@@ -318,6 +318,27 @@ module Wizard like Hero {
 - **Asking what something really is:** `is hero like Wizard? then { … }` says yes when `hero` is a Wizard, or built on one.
 - **Each module decides for itself** whether it's a template or one-of-a-kind (section 13, by whether it's made with `new`). Building on a module doesn't change that: `module Boss like Enemy` can be one-of-a-kind even when Enemy is a template.
 
+### empty
+
+`empty` means "no module here": a target that's gone, a slot with nothing in it. Only modules can be empty; an `int`, a `string` and the like always have a value.
+
+```
+Enemy target: empty;
+
+is target == empty? then {
+    print("No target");
+}
+
+target: new Enemy;
+is target != empty? then {
+    target.hit(5);
+}
+```
+
+- **Any module variable or field can be `empty`.** Nothing marks it up front.
+- **Using an empty one** (reading a field or calling a method) stops the program while it runs, with a message naming the variable and the line: "target is empty, so it can't hit".
+- Ask first with `is target == empty?` or `is target != empty?`.
+
 Everything callable is a method: inside a module, or on its own. The type it gives back comes first, and is left out when nothing comes back. Its values are typed.
 
 ```
