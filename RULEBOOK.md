@@ -209,12 +209,12 @@ print(lives);
 
 `return` gives a method's value back and ends the method. A plain `return;` leaves a method that gives nothing back.
 
-## 13. Classes, objects and methods
+## 13. Modules and methods
 
-A class describes a kind of thing. Its fields are in `has { }`, and its methods follow:
+A `module` describes a thing: its fields in `has { }`, and its methods after them.
 
 ```
-class Dog {
+module Dog {
     has {
         string name = "Rex";
         int hp = 10;
@@ -224,30 +224,36 @@ class Dog {
         print(name + " says woof!");
     }
 }
+```
 
+**A module is either one thing or a template, and how it's used decides which:**
+
+- **Made with `new` anywhere in the program:** it's a template, and each `new` makes a separate thing from it. The braces set fields; any field not mentioned keeps its starting value.
+
+```
 Dog pet = new Dog { name = "Bo" };
 pet:bark();
 print(pet.name);
 ```
 
-- `new` makes a thing from a class. The braces set fields; any field not mentioned keeps its starting value.
-- `.` reads a field, and `:` calls a method.
-
-An object is one ready-made thing, used by its name:
+- **Never made with `new`:** it's one ready-made thing, used by its name.
 
 ```
-object Game {
+module Game {
     has {
         int score = 0;
     }
 
     method addPoint() {
-        score = score + 1;
+        score += 1;
     }
 }
 
 Game:addPoint();
 ```
+
+- Using a template by its name (`Dog:bark();` when the program also has `new Dog`) is a mistake, pointed out before the program runs. So adding a `new Game` later points at every `Game:` that needs changing.
+- `.` reads a field, and `:` calls a method.
 
 Everything callable is a method: inside a class or object, or on its own. The type it gives back comes first, and is left out when nothing comes back. Its values are typed.
 
