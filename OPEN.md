@@ -11,16 +11,6 @@ A scripting language needs an engine to run it.
 - **Recommended: Luau,** the fast Lua made by Roblox. Solis already runs it, it's well tested, and it can be locked down safely for mods.
 - Our own engine would be a large project on its own, for little gain now.
 
-### 4. Ending statements and comments
-
-- **Recommended: `;` ends a statement, and `--` starts a comment,** as in Lust 2. `--` is also what Luau uses.
-
-### 5. More answers to a question
-
-The rulebook only has `is … ? then { }`.
-
-- **Recommended:** keep Lust 2's way of adding more branches: `or is … ? then { }` for another question, and `or { }` for everything else.
-
 ## Next: things games will need
 
 ### 7. Lists and maps
