@@ -24,6 +24,16 @@ Events and waiting are dropped for now, but games need some way to react to what
 
 How one file uses what another file has.
 
+## Being thought about
+
+### 13. `:` instead of `=` for setting values?
+
+The project lead's idea (2026-12-01): `int lives: 3;`, `new Dog { name: "Bo" }`, `lives: lives - 1;`. Not hated, not loved; still being thought about.
+
+- **For:** reads like a list of properties inside braces and `has`. It would free `=` for comparing, so `is lives = 0?` could replace `is lives == 0?`.
+- **Against:** `:` already calls methods (`pet:bark()`), so the sign would do two jobs. Changing a value (`lives: lives - 1;`) looks less like an action. In TypeScript, Python and Rust, `name: something` means a type.
+- **A middle way:** keep `=` for setting, and find another way to compare if `is lives = 0?` is the part that appeals.
+
 ## Later
 
 ### 12. The name
