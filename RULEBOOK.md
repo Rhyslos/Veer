@@ -350,7 +350,15 @@ method int(int n) triple: (int n) { return n * 3; };
 Array(Enemy) weak: find((Enemy e) { return e.hp < 5; });
 ```
 
-A block that is a single value will be able to give it back without `return`; how that's written is still open (OPEN.md, question 18).
+**A one-line block** gives back a single value with `=>`, with no brackets or braces of its own: its values, `=>`, then what it gives back.
+
+```
+Array(Enemy) weak: find(Enemy e => e.hp < 5);
+scores.sortBy(int a, int b => a > b);
+method int(int n) triple: int n => n * 3;
+```
+
+Anything longer than one value uses a block with `{ }` and `return`.
 
 ### nothing
 
