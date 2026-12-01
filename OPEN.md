@@ -32,9 +32,14 @@ The basics are in the rulebook (section 10). Still to settle:
 
 With values in text, `{` starts a value. How to write a plain `{` inside text: recommended `\{`.
 
-### 10. Reacting over time
+### 10. Reacting over time: the rest
 
-Events and waiting are dropped for now, but games need some way to react to what happens and to let time pass. Best decided once the basics are in place.
+`update` is in the rulebook (section 14). Still to design, in this order:
+
+- **Entering and leaving a state:** code that runs once when a module enters an option (draw the sword) or leaves it.
+- **Events:** "something happened", and who gets told.
+- **Waiting:** letting time pass inside a piece of code, or waiting until something is true.
+- **Assemblies,** which tie in with events.
 
 ### 11. Sharing between files
 
