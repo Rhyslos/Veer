@@ -113,7 +113,53 @@ GameState now = GameState.MainMenu;
 now = GameState.ActiveGame.Combat;
 ```
 
-## 9. Classes, objects and methods
+## 9. Maths, comparing and text
+
+**Maths:** `+`, `-`, `*`, `/`, and `%` for the remainder after dividing.
+
+```
+int total = 7 + 2 * 3;      -- 13
+int left = 7 % 2;           -- 1
+float half = 7 / 2;         -- 3.5
+```
+
+- **`/` always gives a `float`,** even between two `int`s: `7 / 2` is `3.5`. Putting it in an `int` (`int half = 7 / 2;`) is a mistake, and the message says to round it.
+- Mixing an `int` and a `float` gives a `float`.
+
+**Comparing:** `==` (the same), `!=` (not the same), `<`, `>`, `<=`, `>=`.
+
+**Joining questions:** `&&` (both), `||` (either), and `not` in front of one to turn it round.
+
+```
+is hp < 5 || poisoned? then {
+    print("Find a healer");
+}
+is not alive? then {
+    print("Game over");
+}
+```
+
+**Joining text:** `+` joins text. When one side is text, the other is turned into text first, so numbers and bools join too:
+
+```
+string line = "hp: " + 12;          -- "hp: 12"
+string done = "alive: " + true;     -- "alive: true"
+```
+
+Joining goes left to right, so `1 + 2 + " lives"` is `"3 lives"`, while `"lives: " + 1 + 2` is `"lives: 12"`.
+
+## 10. print and return
+
+`print( … )` shows a value:
+
+```
+print("Hello");
+print(lives);
+```
+
+`return` gives a method's value back and ends the method. A plain `return;` leaves a method that gives nothing back.
+
+## 11. Classes, objects and methods
 
 A class describes a kind of thing. Its fields are in `has { }`, and its methods follow:
 
