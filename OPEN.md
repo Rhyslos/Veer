@@ -29,3 +29,16 @@ How one file uses what another file has.
 ### 12. The name
 
 "Lust 3" is a placeholder. Search for a name that clicks, rather than picking from a list.
+
+What the project lead likes about "Lust", as a guide for the search: one syllable, a real word, four letters, simple to say and to remember, and catchy. Its only problem is the sexual meaning in English.
+
+Tried and dropped so far (2026-12-01):
+- **Phase:** Phaser is a well-known game framework.
+- **Poise:** a popular Rust library.
+- **Instar, Stance:** didn't click.
+- **Verve:** close to Epic's Verse.
+- **Sable:** a well-known indie game.
+- **Sverve, Switch, Quell, Scratch:** the project lead's own ideas, set aside.
+- **Sixty more from a long list:** none clicked.
+
+The engine (Solis today) will be named after the language: "language + engine".
