@@ -7,7 +7,7 @@ The language as decided so far, and nothing more. Anything not written here isn'
 
 - **Games first.** Apps may come later.
 - **A scripting language:** programs run straight away, with no compile step. A compiled version may come once the language holds still.
-- **Programs run on Luau,** the fast Lua made by Roblox: Lust 3 is translated into Luau, which runs it.
+- **Programs run on Luau,** the fast Lua made by Roblox: Veer is translated into Luau, which runs it.
 
 ## 2. Statements, comments and end
 

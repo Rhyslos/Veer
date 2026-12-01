@@ -1,6 +1,6 @@
 # Notes for Claude sessions
 
-This repository designs a new language, working name "Lust 3", with the project lead (Rhyslos), who isn't a programmer. Read README.md, RULEBOOK.md, DECISIONS.md and OPEN.md before any work.
+This repository designs Veer, a new language (called "Lust 3" before it had a name), with the project lead (Rhyslos), who isn't a programmer. Read README.md, RULEBOOK.md, DECISIONS.md and OPEN.md before any work.
 
 ## The ground rule: back to basics
 
