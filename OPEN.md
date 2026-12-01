@@ -14,9 +14,15 @@ For example whether `3.0` joins as `"3"` or `"3.0"`, and how many digits `1 / 3`
 
 ## Next: things games will need
 
-### 7. Lists and maps
+### 7. Arrays: the rest
 
-Nothing in the rulebook holds several values yet, and games need lists (enemies, items) and lookups (an item by its name). Their basic syntax should be decided soon after the basics.
+The basics are in the rulebook (section 10). Still to settle:
+
+- **Adding to the end:** the obvious rule is that an item added without a key gets the next whole number after the biggest one so far, as positions do.
+- **Removing an item,** and **counting** how many there are (Lust 2 used `#scores`).
+- **Reading a key that isn't there:** stop the program, or give "nothing".
+- **Going through keys and values together** (`loop (key, value in prices)`): when keys are mixed, what type is the key?
+- **cArray:** the table type, with rows and columns, built on arrays.
 
 ### 8. Values in text
 
