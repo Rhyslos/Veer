@@ -255,7 +255,7 @@ Game:addPoint();
 - Using a template by its name (`Dog:bark();` when the program also has `new Dog`) is a mistake, pointed out before the program runs. So adding a `new Game` later points at every `Game:` that needs changing.
 - `.` reads a field, and `:` calls a method.
 
-Everything callable is a method: inside a class or object, or on its own. The type it gives back comes first, and is left out when nothing comes back. Its values are typed.
+Everything callable is a method: inside a module, or on its own. The type it gives back comes first, and is left out when nothing comes back. Its values are typed.
 
 ```
 method int doubleIt(int value) {
