@@ -376,18 +376,18 @@ module Hero {
         state: Phase.Calm;
     }
 
-    update in Calm {
+    update Calm {
         hp +: 1 * delta;          -- heal slowly
     }
 
-    update in Fighting {
+    update Fighting {
         stamina -: 2 * delta;
     }
 }
 ```
 
 - **`delta`** is the time since the last frame, in seconds, so movement and timers run at the same speed however fast the game draws. `dt` is the same thing, for short.
-- **`update { }` without `in`** runs every frame for a module without a state of its own. In a module with a state, it covers every option no other `update` covers.
-- **Options inside options:** `update in Battle` also runs during `Battle.Melee` and `Battle.Ranged`, unless one of them has its own `update`. The most precise one wins.
+- **`update { }` without an option** runs every frame for a module without a state of its own. In a module with a state, it covers every option no other `update` covers.
+- **Options inside options:** `update Battle` also runs during `Battle.Melee` and `Battle.Ranged`, unless one of them has its own `update` (written with its path: `update Battle.Melee { }`). The most precise one wins.
 - An option with no `update` covering it runs nothing every frame.
 
