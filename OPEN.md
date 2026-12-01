@@ -24,12 +24,6 @@ The basics are in the rulebook (section 10). Still to settle:
 
 - **Assemblies:** what they are, and whether they own the modules inside them. Probably best decided together with reacting over time.
 
-### 19. Maths and vectors: the rest
-
-- **Which maths tools `Maths` holds.** Recommended: `sqrt`, `abs`, `min`, `max`, `clamp` (keep within a range), `lerp` (slide between two values), `sin`, `cos`, `atan2`, and `Maths.pi`.
-- **Vector tools.** Recommended, on the vector: `at.length()`, `heading.normalized()` (the same direction, length 1), `a.distanceTo(b)`, `a.dot(b)`, `a.cross(b)`.
-- **Rotations, colours and random numbers** (round 2).
-
 ### 8. A brace in text
 
 With values in text, `{` starts a value. How to write a plain `{` inside text: recommended `\{`.

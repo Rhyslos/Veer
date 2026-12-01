@@ -46,6 +46,8 @@ bool alive: true;
 | `string` | text, in double quotes |
 | `Array`, `Array(int)` | many values: any type, or one type (section 10) |
 | `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
+| `Rotation` | how something is turned in 3D, written in degrees (section 9) |
+| `Colour` or `Color` | a colour: red, green, blue and see-through (section 9) |
 
 - **An `int` holds whole numbers up to 9,007,199,254,740,991** (about nine quadrillion), and down to minus that. Going past it stops the program with a plain message, never a wrong number. Use `bigInt` for bigger ones.
 - **A `float` holds about 15 to 17 digits.** There's no `double` for now: a `float` already holds as much as one would. `double` may come with a compiled version, if it's needed then.
@@ -139,7 +141,21 @@ int hearts: hp.floor();         -- 3 full hearts to draw
 int boxes: (23 / 10).ceil();    -- 3 boxes to hold 23 items
 ```
 
-**Maths tools** are kept together in `Maths`: `Maths.sqrt(16)` is `4.0`. The full list is still open (OPEN.md, question 19).
+**Maths tools** are kept together in `Maths`:
+
+| Tool | Gives |
+| --- | --- |
+| `Maths.sqrt(16)` | the square root: `4.0` |
+| `Maths.pow(2, 3)` | a power: `8` |
+| `Maths.abs(-3)` | without its sign: `3` |
+| `Maths.sign(-3)` | which way: `-1`, `0` or `1` |
+| `Maths.min(a, b)`, `Maths.max(a, b)` | the smaller or larger |
+| `Maths.clamp(x, low, high)` | `x`, kept between `low` and `high` |
+| `Maths.lerp(a, b, t)` | a value between `a` and `b`: halfway when `t` is `0.5` |
+| `Maths.moveTowards(now, target, step)` | `now` moved towards `target` by at most `step`, never past it |
+| `Maths.wrap(i, count)` | `i` counted round in a circle from `0` to `count - 1`: `Maths.wrap(-1, 5)` is `4` |
+| `Maths.sin(x)`, `Maths.cos(x)`, `Maths.atan2(y, x)` | angles' maths, in degrees |
+| `Maths.pi` | 3.14159… |
 
 **Vectors:** a `Vector2` holds two numbers (x and y) and a `Vector3` three (x, y and z), for where something is, which way it points, or how fast it moves. Written with `[ ]`; the type in front says it's a vector, not an `Array`:
 
@@ -155,6 +171,43 @@ at.y: 0;
 
 - `.x`, `.y` and `.z` read and set each part.
 - `+` and `-` work between two vectors of the same size; `*` and `/` scale a vector by a number.
+
+| Tool | Gives |
+| --- | --- |
+| `at.length()` | how long it is |
+| `heading.normalized()` | the same direction, length 1 |
+| `a.distanceTo(b)` | how far apart two places are |
+| `a.dot(b)`, `a.cross(b)` | how alike two directions are; the direction at right angles to both |
+| `a.lerp(b, t)` | a place between `a` and `b`: halfway when `t` is `0.5` |
+| `at.moveTowards(target, step)` | `at` moved towards `target` by at most `step`, never past it |
+| `a.angleTo(b)` | the angle between two directions, in degrees |
+| `Vector3.up`, `Vector3.forward`, `Vector3.right` | ready-made directions, length 1 |
+
+**Rotations** are written in degrees around x, y and z. The engine stores them in a safer form underneath, so they never get stuck:
+
+```
+Rotation facing: [0, 90, 0];
+Vector3 ahead: facing.forward();              -- the direction it faces
+Rotation aim: Rotation.lookAt(at, target);    -- the turn needed to face target
+```
+
+**Colours** are red, green, blue and see-through, each from 0 to 1, or written as a web code. `Colour` and `Color` are the same type:
+
+```
+Colour orange: [1, 0.5, 0];
+Color glass: [0.6, 0.8, 1, 0.3];      -- the fourth number: how see-through
+Colour sky: "#87ceeb";
+```
+
+**Random numbers** come from `Random`:
+
+| Tool | Gives |
+| --- | --- |
+| `Random.int(1, 6)` | a whole number from 1 to 6 |
+| `Random.float()` | a number from 0 up to 1 |
+| `Random.chance(0.25)` | `true` one time in four |
+| `Random.pick(loot)` | one item from an `Array` |
+| `Random.direction()` | a direction, length 1 |
 
 **Comparing:** `==` (the same), `!=` (not the same), `<`, `>`, `<=`, `>=`.
 
