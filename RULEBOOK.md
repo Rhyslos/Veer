@@ -2,14 +2,21 @@
 
 The language as decided so far, and nothing more. Anything not written here isn't part of the language yet. Questions still being settled are in [OPEN.md](OPEN.md), and why each rule is here is in [DECISIONS.md](DECISIONS.md).
 
-The examples end statements with `;` and use `--` for comments, as Lust 2 did. Both are still open questions (OPEN.md, question 4).
 
 ## 1. What the language is
 
 - **Games first.** Apps may come later.
 - **A scripting language:** programs run straight away, with no compile step. A compiled version may come once the language holds still.
 
-## 2. Variables
+## 2. Statements and comments
+
+A statement ends with `;`. A comment starts with `--` and runs to the end of the line:
+
+```
+int lives = 3;      -- how many tries are left
+```
+
+## 3. Variables
 
 A variable is declared with its type, its name and a value. It keeps that type forever.
 
@@ -32,7 +39,7 @@ bool alive = true;
 - **A `float` holds about 15 to 17 digits.** There's no `double` for now: a `float` already holds as much as one would. `double` may come with a compiled version, if it's needed then.
 - There are no sized number types: no `int8`, `uint32` and the like.
 
-## 3. lock
+## 4. lock
 
 `lock` makes a variable keep the value it starts with:
 
@@ -40,11 +47,11 @@ bool alive = true;
 lock int maxLives = 3;
 ```
 
-## 4. true and false
+## 5. true and false
 
 A `bool` is `true` or `false`.
 
-## 5. Questions: is … ? then
+## 6. Questions: is … ? then
 
 There's no `if`. A question starts with `is` and ends with `?`, and `then` gives the block that runs when the answer is yes:
 
@@ -54,7 +61,19 @@ is lives == 0? then {
 }
 ```
 
-## 6. check and when
+More answers follow with `or`: `or is … ? then { }` asks another question when the ones before said no, and a last `or { }` runs when every question said no. The first question that says yes runs, and no other.
+
+```
+is lives == 0? then {
+    print("Game over");
+} or is lives == 1? then {
+    print("Last try!");
+} or {
+    print("Keep going");
+}
+```
+
+## 7. check and when
 
 `check` goes through a state's options, with a `when` block for each. **Every option must be covered:** leave one out and the program doesn't run, with a message naming the option that's missing. So when a state gets a new option, every `check` that needs a `when` for it is pointed out.
 
@@ -69,7 +88,7 @@ check mood {
 }
 ```
 
-## 7. States
+## 8. States
 
 A state is a list of options, and options can hold options of their own:
 
@@ -86,7 +105,7 @@ GameState now = GameState.MainMenu;
 now = GameState.ActiveGame.Combat;
 ```
 
-## 8. Classes, objects and methods
+## 9. Classes, objects and methods
 
 A class describes a kind of thing. Its fields are in `has { }`, and its methods follow:
 
