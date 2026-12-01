@@ -332,7 +332,7 @@ module Wizard like Hero {
 A method can be kept in a variable and passed around, so one method can be given a rule to follow (a sort order, a filter). Its type is written like a method's head without a name, and it gets a value with `:` like anything else: a block made on the spot, or an existing method.
 
 ```
-method int(int n) triple: { return n * 3; };
+method int(int n) triple: (int n) { return n * 3; };
 method int(int n) pick: doubleIt;            -- an existing method
 
 print(triple(5));      -- 15, called like any method
@@ -342,6 +342,15 @@ method int apply(method int(int n) rule, int value) {
     return rule(value);
 }
 ```
+
+**A block made on the spot names its own values,** in brackets before it, so the line explains itself:
+
+```
+method int(int n) triple: (int n) { return n * 3; };
+Array(Enemy) weak: find((Enemy e) { return e.hp < 5; });
+```
+
+A block that is a single value will be able to give it back without `return`; how that's written is still open (OPEN.md, question 18).
 
 ### nothing
 
