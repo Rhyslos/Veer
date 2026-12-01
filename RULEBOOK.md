@@ -9,12 +9,19 @@ The language as decided so far, and nothing more. Anything not written here isn'
 - **A scripting language:** programs run straight away, with no compile step. A compiled version may come once the language holds still.
 - **Programs run on Luau,** the fast Lua made by Roblox: Lust 3 is translated into Luau, which runs it.
 
-## 2. Statements and comments
+## 2. Statements, comments and end
 
 A statement ends with `;`. A comment starts with `--` and runs to the end of the line:
 
 ```
 int lives = 3;      -- how many tries are left
+```
+
+Every file ends with the word `end` on its last line:
+
+```
+print("Hello");
+end
 ```
 
 ## 3. Variables
