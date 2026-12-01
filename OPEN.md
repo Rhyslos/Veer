@@ -28,10 +28,6 @@ The basics are in the rulebook (section 10). Still to settle:
 
 - **Assemblies:** what they are, and whether they own the modules inside them. Probably best decided together with reacting over time.
 
-### 18. The one-line form for blocks
-
-Decided: a block that is a single value gives it back without `return` (decision 55). Still open: how it's written. The project lead wants to rework the syntax. The first suggestion was `(Enemy e) { e.hp < 5 }`.
-
 ### 8. A brace in text
 
 With values in text, `{` starts a value. How to write a plain `{` inside text: recommended `\{`.
