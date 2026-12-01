@@ -23,13 +23,14 @@ bool alive = true;
 | Type | Holds |
 | --- | --- |
 | `int` | whole numbers |
-| `bigInt` | whole numbers too big for an `int` |
+| `bigInt` | whole numbers of any size, more slowly |
 | `float` | numbers with a point |
-| `double` | numbers with a point, more precisely than a `float` |
 | `bool` | `true` or `false` |
 | `string` | text, in double quotes |
 
-There are no sized number types: no `int8`, `uint32` and the like. What `bigInt` and `double` mean exactly in a scripting language is still open (OPEN.md, questions 2 and 3).
+- **An `int` holds whole numbers up to 9,007,199,254,740,991** (about nine quadrillion), and down to minus that. Going past it stops the program with a plain message, never a wrong number. Use `bigInt` for bigger ones.
+- **A `float` holds about 15 to 17 digits.** There's no `double` for now: a `float` already holds as much as one would. `double` may come with a compiled version, if it's needed then.
+- There are no sized number types: no `int8`, `uint32` and the like.
 
 ## 3. lock
 
@@ -55,7 +56,7 @@ is lives == 0? then {
 
 ## 6. check and when
 
-`check` goes through a state's options, with a `when` block for each:
+`check` goes through a state's options, with a `when` block for each. **Every option must be covered:** leave one out and the program doesn't run, with a message naming the option that's missing. So when a state gets a new option, every `check` that needs a `when` for it is pointed out.
 
 ```
 check mood {
