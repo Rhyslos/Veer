@@ -2,15 +2,6 @@
 
 Gaps the rulebook still needs filled, each with Claude's recommendation. The project lead decides; once a question is answered, it moves into the rulebook and DECISIONS.md and leaves this file.
 
-## First: the basics
-
-### 1. What runs the programs?
-
-A scripting language needs an engine to run it.
-
-- **Recommended: Luau,** the fast Lua made by Roblox. Solis already runs it, it's well tested, and it can be locked down safely for mods.
-- Our own engine would be a large project on its own, for little gain now.
-
 ## Next: things games will need
 
 ### 7. Lists and maps
