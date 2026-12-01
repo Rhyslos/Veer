@@ -504,6 +504,30 @@ module Hero {
 - **Options inside options:** `update Battle` also runs during `Battle.Melee` and `Battle.Ranged`, unless one of them has its own `update` (written with its path: `update Battle.Melee { }`). The most precise one wins.
 - An option with no `update` covering it runs nothing every frame.
 
+### enter and exit: once, when the state changes
+
+`enter` runs once when a module comes into an option, and `exit` once when it goes out of one:
+
+```
+module Hero {
+    enter Fighting {
+        print("Draws sword");
+    }
+
+    update Fighting {
+        stamina -: 2 * delta;
+    }
+
+    exit Fighting {
+        print("Sheathes sword");
+    }
+}
+```
+
+- **In order:** going from Calm to Fighting, `exit Calm` runs first, then `enter Fighting`, and from the next frame `update Fighting`.
+- **Options inside options:** going from `Battle.Melee` to `Battle.Ranged` runs `exit Battle.Melee` and `enter Battle.Ranged`, but not `exit Battle` or `enter Battle`: the module never left Battle. Going from Calm to `Battle.Melee` runs `enter Battle`, then `enter Battle.Melee`.
+- An option with no `enter` or `exit` runs nothing when the state changes.
+
 ### Events: link and unlink
 
 A module can tell others that something happened: an **event**. Who hears it is set up with `link`, which connects one module's event to another module's method, and `unlink` cuts that connection:

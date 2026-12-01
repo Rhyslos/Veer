@@ -32,7 +32,6 @@ With values in text, `{` starts a value. How to write a plain `{` inside text: r
 
 `update` is in the rulebook (section 14). Still to design, in this order:
 
-- **Entering and leaving a state:** code that runs once when a module enters an option (draw the sword) or leaves it.
 - **Events, the rest** (link and unlink are decided, section 14):
   - How a module declares its events and sends one. Recommended: `event Opened();` in the module, and `send Opened();` to tell whoever is linked. The project lead is thinking about it.
   - How "tell everyone" is written, and which method hears it, for example a method with the event's name.
