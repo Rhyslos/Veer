@@ -14,7 +14,7 @@ The language as decided so far, and nothing more. Anything not written here isn'
 A statement ends with `;`. A comment starts with `--` and runs to the end of the line:
 
 ```
-int lives = 3;      -- how many tries are left
+int lives: 3;      -- how many tries are left
 ```
 
 Every file ends with the word `end` on its last line:
@@ -28,11 +28,13 @@ end
 
 A variable is declared with its type, its name and a value. It keeps that type forever.
 
+**`:` sets a value,** whenever and wherever one is set: declaring a variable, changing it, a field in `has` or `new`, a key in an array. `=` is only used to define a state's options (section 8), and `==` compares (section 9). This is a trial: if `:` doesn't work out in practice, it can go back to `=`.
+
 ```
-int lives = 3;
-float speed = 1.5;
-string name = "Ada";
-bool alive = true;
+int lives: 3;
+float speed: 1.5;
+string name: "Ada";
+bool alive: true;
 ```
 
 | Type | Holds |
@@ -52,7 +54,7 @@ bool alive = true;
 `lock` makes a variable keep the value it starts with:
 
 ```
-lock int maxLives = 3;
+lock int maxLives: 3;
 ```
 
 ## 5. true and false
@@ -109,8 +111,8 @@ state GameState = [
     ]
 ];
 
-GameState now = GameState.MainMenu;
-now = GameState.ActiveGame.Combat;
+GameState now: GameState.MainMenu;
+now: GameState.ActiveGame.Combat;
 ```
 
 ## 9. Maths, comparing and text
@@ -118,12 +120,12 @@ now = GameState.ActiveGame.Combat;
 **Maths:** `+`, `-`, `*`, `/`, and `%` for the remainder after dividing.
 
 ```
-int total = 7 + 2 * 3;      -- 13
-int left = 7 % 2;           -- 1
-float half = 7 / 2;         -- 3.5
+int total: 7 + 2 * 3;      -- 13
+int left: 7 % 2;           -- 1
+float half: 7 / 2;         -- 3.5
 ```
 
-- **`/` always gives a `float`,** even between two `int`s: `7 / 2` is `3.5`. Putting it in an `int` (`int half = 7 / 2;`) is a mistake, and the message says to round it.
+- **`/` always gives a `float`,** even between two `int`s: `7 / 2` is `3.5`. Putting it in an `int` (`int half: 7 / 2;`) is a mistake, and the message says to round it.
 - Mixing an `int` and a `float` gives a `float`.
 
 **Comparing:** `==` (the same), `!=` (not the same), `<`, `>`, `<=`, `>=`.
@@ -142,40 +144,40 @@ is not alive? then {
 **Joining text:** `+` joins text. When one side is text, the other is turned into text first, so numbers and bools join too:
 
 ```
-string line = "hp: " + 12;          -- "hp: 12"
-string done = "alive: " + true;     -- "alive: true"
+string line: "hp: " + 12;          -- "hp: 12"
+string done: "alive: " + true;     -- "alive: true"
 ```
 
 Joining goes left to right, so `1 + 2 + " lives"` is `"3 lives"`, while `"lives: " + 1 + 2` is `"lives: 12"`.
 
-**Short ways to change a value:** `+=` adds to a value and `-=` takes away from it.
+**Short ways to change a value:** `+:` adds to a value, and `-:` takes away from it.
 
 ```
-lives -= 1;         -- the same as lives = lives - 1;
-score += 10;
-name += "!";        -- joins text too
+lives -: 1;         -- the same as lives: lives - 1;
+score +: 10;
+name +: "!";        -- joins text too
 ```
 
 ## 10. Arrays
 
 One type, `array`, holds many values: as a list, as a map, or both at once. Every value in an array is of one type, written in front: an `int array` holds `int`s.
 
-Every item has a **key**. Written as a list, the keys are positions, counted from 0. Written with `=`, you choose the keys yourself:
+Every item has a **key**. Written as a list, the keys are positions, counted from 0. Written with `:`, you choose the keys yourself:
 
 ```
-int array scores = [10, 20, 30];                    -- keys 0, 1 and 2
-int array prices = ["sword" = 10, "apple" = 2];     -- keys chosen by name
-int array ammo = [Gun.Pistol = 12, Gun.Rifle = 30]; -- keys can be state options
-int array levels = [1 = 100, 50 = 900];             -- or whole numbers, gaps allowed
+int array scores: [10, 20, 30];                    -- keys 0, 1 and 2
+int array prices: ["sword": 10, "apple": 2];     -- keys chosen by name
+int array ammo: [Gun.Pistol: 12, Gun.Rifle: 30]; -- keys can be state options
+int array levels: [1: 100, 50: 900];             -- or whole numbers, gaps allowed
 
 print(scores[0]);           -- 10
 print(prices["sword"]);     -- 10
-ammo[Gun.Pistol] -= 1;
-prices["shield"] = 25;      -- a new key adds an item
+ammo[Gun.Pistol] -: 1;
+prices["shield"]: 25;      -- a new key adds an item
 ```
 
 - **A key can be text, a state's option, or a whole number,** and one array can mix them.
-- **Keys never change by themselves.** When an item is removed, every other item keeps its key: removing key 1 from `[10, 20, 30]` leaves `[0 = 10, 2 = 30]`.
+- **Keys never change by themselves.** When an item is removed, every other item keeps its key: removing key 1 from `[10, 20, 30]` leaves `[0: 10, 2: 30]`.
 - **Items stay in the order they were added,** and a loop goes through them in that order:
 
 ```
@@ -191,7 +193,7 @@ loop { … }                                  -- forever, until stop
 loop 3 { … }                                -- three times
 loop (hp > 0) { … }                         -- while the question says yes
 loop (Mood m in Mood) { … }                 -- each option of a state
-loop (int i = 0; i < 10; i += 1) { … }      -- counting
+loop (int i: 0; i < 10; i +: 1) { … }      -- counting
 ```
 
 - `stop;` leaves the loop, and `skip;` jumps to the next round.
@@ -216,8 +218,8 @@ A `module` describes a thing: its fields in `has { }`, and its methods after the
 ```
 module Dog {
     has {
-        string name = "Rex";
-        int hp = 10;
+        string name: "Rex";
+        int hp: 10;
     }
 
     method bark() {
@@ -231,7 +233,7 @@ module Dog {
 - **Made with `new` anywhere in the program:** it's a template, and each `new` makes a separate thing from it. The braces set fields; any field not mentioned keeps its starting value.
 
 ```
-Dog pet = new Dog { name = "Bo" };
+Dog pet: new Dog { name: "Bo" };
 pet.bark();
 print(pet.name);
 ```
@@ -241,11 +243,11 @@ print(pet.name);
 ```
 module Game {
     has {
-        int score = 0;
+        int score: 0;
     }
 
     method addPoint() {
-        score += 1;
+        score +: 1;
     }
 }
 
@@ -257,31 +259,31 @@ Game.addPoint();
 
 ### A module's own state
 
-A module can have a state of its own, written in its `has` with the state's name in front of the option. Its own methods change it with `state = …`, and anyone can read it:
+A module can have a state of its own, written in its `has` with the state's name in front of the option. Its own methods change it with `state: …`, and anyone can read it:
 
 ```
 state DoorState = [Locked, Shut, Open];
 
 module Door {
     has {
-        int strength = 3;
-        state = DoorState.Locked;
+        int strength: 3;
+        state: DoorState.Locked;
     }
 
     method unlock() {
-        state = DoorState.Shut;
+        state: DoorState.Shut;
     }
 }
 
-Door front = new Door;
+Door front: new Door;
 front.unlock();
 print(front.state);
 ```
 
 ### Who can change what
 
-- **Anyone can read and change a module's fields:** `front.strength = 0;` works from anywhere.
-- **Only the module's own methods change its state.** From outside, `front.state` can be read, but `front.state = DoorState.Open;` is a mistake: call a method, like `front.unlock();`. So whatever has to happen when the state changes can't be skipped.
+- **Anyone can read and change a module's fields:** `front.strength: 0;` works from anywhere.
+- **Only the module's own methods change its state.** From outside, `front.state` can be read, but `front.state: DoorState.Open;` is a mistake: call a method, like `front.unlock();`. So whatever has to happen when the state changes can't be skipped.
 
 ### Building on another module: like
 
@@ -290,7 +292,7 @@ print(front.state);
 ```
 module Hero {
     has {
-        int hp = 10;
+        int hp: 10;
     }
 
     method attack() {
@@ -307,7 +309,7 @@ module Wizard like Hero {
 
 - A Wizard has everything a Hero has: its fields, its state and its methods.
 - A method with the same name replaces the Hero's: a Wizard's `attack()` casts a fireball.
-- A Wizard fits anywhere a Hero is asked for: `Hero h = new Wizard;`.
+- A Wizard fits anywhere a Hero is asked for: `Hero h: new Wizard;`.
 
 Everything callable is a method: inside a module, or on its own. The type it gives back comes first, and is left out when nothing comes back. Its values are typed.
 
