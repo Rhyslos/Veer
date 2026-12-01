@@ -327,6 +327,22 @@ module Wizard like Hero {
 - **Asking what something really is:** `is hero like Wizard? then { … }` says yes when `hero` is a Wizard, or built on one.
 - **Each module decides for itself** whether it's a template or one-of-a-kind (section 13, by whether it's made with `new`). Building on a module doesn't change that: `module Boss like Enemy` can be one-of-a-kind even when Enemy is a template.
 
+### Methods kept as values
+
+A method can be kept in a variable and passed around, so one method can be given a rule to follow (a sort order, a filter). Its type is written like a method's head without a name, and it gets a value with `:` like anything else: a block made on the spot, or an existing method.
+
+```
+method int(int n) triple: { return n * 3; };
+method int(int n) pick: doubleIt;            -- an existing method
+
+print(triple(5));      -- 15, called like any method
+pick: triple;          -- swap what's inside
+
+method int apply(method int(int n) rule, int value) {
+    return rule(value);
+}
+```
+
 ### nothing
 
 `nothing` means "no module here": a target that's gone, a slot with nothing in it. Only a module variable can hold `nothing`; an `int`, a `string` and the like always have a value.
@@ -396,10 +412,11 @@ module Hero {
 A module can tell others that something happened: an **event**. Who hears it is set up with `link`, which connects one module's event to another module's method, and `unlink` cuts that connection:
 
 ```
-link front.Opened to alarm.ring;      -- when front's Opened happens, alarm.ring() runs
-unlink front.Opened from alarm.ring;  -- not any more
+link front.Opened: alarm.ring;      -- when front's Opened happens, alarm.ring() runs
+unlink front.Opened: alarm.ring;    -- not any more
 ```
 
+- **`:` here means "make this link active"**, and one event can be linked to several methods: a new `link` adds to the others rather than replacing them. This is a trial, like `:` for values.
 - **Any method can be linked.** The method needs nothing special, so the same alarm works with a door, a window or a tripwire.
 - **Linked methods run right after the code that sent the event has finished,** never in the middle of it, so nothing changes under the sender's feet.
 - **A module can also tell everyone,** without links. How that's written is still open.
