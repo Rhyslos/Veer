@@ -1,6 +1,6 @@
 # Veer
 
-Veer is a new game-first programming language, designed from scratch by Rhyslos with Claude's help. It was called "Lust 3" while it had no name.
+Veer is a new game-first programming language, designed from scratch by Rhyslos with Claude's help. It was called "Lust 3" while it had no name: Veer is meant to be a slightly matured Lust, with the same spirit, tidier.
 
 It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what's written in this repository's rulebook is part of the language. Lust 2 stays as it is and is used here only as a reference.
 
