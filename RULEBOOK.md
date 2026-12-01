@@ -148,6 +148,14 @@ string done = "alive: " + true;     -- "alive: true"
 
 Joining goes left to right, so `1 + 2 + " lives"` is `"3 lives"`, while `"lives: " + 1 + 2` is `"lives: 12"`.
 
+**Short ways to change a value:** `+=` adds to a value and `-=` takes away from it.
+
+```
+lives -= 1;         -- the same as lives = lives - 1;
+score += 10;
+name += "!";        -- joins text too
+```
+
 ## 10. Loops
 
 `loop` does every kind of repeating:
@@ -157,7 +165,7 @@ loop { … }                                  -- forever, until stop
 loop 3 { … }                                -- three times
 loop (hp > 0) { … }                         -- while the question says yes
 loop (Mood m in Mood) { … }                 -- each option of a state
-loop (int i = 0; i < 10; i = i + 1) { … }   -- counting
+loop (int i = 0; i < 10; i += 1) { … }      -- counting
 ```
 
 - `stop;` leaves the loop, and `skip;` jumps to the next round.
