@@ -232,7 +232,7 @@ module Dog {
 
 ```
 Dog pet = new Dog { name = "Bo" };
-pet:bark();
+pet.bark();
 print(pet.name);
 ```
 
@@ -249,11 +249,11 @@ module Game {
     }
 }
 
-Game:addPoint();
+Game.addPoint();
 ```
 
-- Using a template by its name (`Dog:bark();` when the program also has `new Dog`) is a mistake, pointed out before the program runs. So adding a `new Game` later points at every `Game:` that needs changing.
-- `.` reads a field, and `:` calls a method.
+- Using a template by its name (`Dog.bark();` when the program also has `new Dog`) is a mistake, pointed out before the program runs. So adding a `new Game` later points at every `Game.` use that needs changing.
+- `.` reads a field and calls a method: `pet.name`, `pet.bark()`.
 
 ### A module's own state
 
@@ -274,14 +274,14 @@ module Door {
 }
 
 Door front = new Door;
-front:unlock();
+front.unlock();
 print(front.state);
 ```
 
 ### Who can change what
 
 - **Anyone can read and change a module's fields:** `front.strength = 0;` works from anywhere.
-- **Only the module's own methods change its state.** From outside, `front.state` can be read, but `front.state = DoorState.Open;` is a mistake: call a method, like `front:unlock();`. So whatever has to happen when the state changes can't be skipped.
+- **Only the module's own methods change its state.** From outside, `front.state` can be read, but `front.state = DoorState.Open;` is a mistake: call a method, like `front.unlock();`. So whatever has to happen when the state changes can't be skipped.
 
 ### Building on another module: like
 
