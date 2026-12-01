@@ -45,6 +45,7 @@ bool alive: true;
 | `bool` | `true` or `false` |
 | `string` | text, in double quotes |
 | `Array`, `Array(int)` | many values: any type, or one type (section 10) |
+| `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
 
 - **An `int` holds whole numbers up to 9,007,199,254,740,991** (about nine quadrillion), and down to minus that. Going past it stops the program with a plain message, never a wrong number. Use `bigInt` for bigger ones.
 - **A `float` holds about 15 to 17 digits.** There's no `double` for now: a `float` already holds as much as one would. `double` may come with a compiled version, if it's needed then.
@@ -128,6 +129,32 @@ float half: 7 / 2;         -- 3.5
 
 - **`/` always gives a `float`,** even between two `int`s: `7 / 2` is `3.5`. Putting it in an `int` (`int half: 7 / 2;`) is a mistake, and the message says to round it.
 - Mixing an `int` and a `float` gives a `float`.
+
+**Rounding:** `.round()` goes to the nearest whole number, `.floor()` always down and `.ceil()` always up, each giving an `int`:
+
+```
+float hp: 3.6;
+int nearest: hp.round();        -- 4
+int hearts: hp.floor();         -- 3 full hearts to draw
+int boxes: (23 / 10).ceil();    -- 3 boxes to hold 23 items
+```
+
+**Maths tools** are kept together in `Maths`: `Maths.sqrt(16)` is `4.0`. The full list is still open (OPEN.md, question 19).
+
+**Vectors:** a `Vector2` holds two numbers (x and y) and a `Vector3` three (x, y and z), for where something is, which way it points, or how fast it moves. Written with `[ ]`; the type in front says it's a vector, not an `Array`:
+
+```
+Vector3 at: [0, 1, 5];
+Vector3 heading: [0, 0, 1];
+Vector2 aim: [1, 0];
+
+at +: heading * 20 * delta;     -- move 20 a second along heading
+print(at.y);                    -- 1
+at.y: 0;
+```
+
+- `.x`, `.y` and `.z` read and set each part.
+- `+` and `-` work between two vectors of the same size; `*` and `/` scale a vector by a number.
 
 **Comparing:** `==` (the same), `!=` (not the same), `<`, `>`, `<=`, `>=`.
 
