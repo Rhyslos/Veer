@@ -255,6 +255,60 @@ Game:addPoint();
 - Using a template by its name (`Dog:bark();` when the program also has `new Dog`) is a mistake, pointed out before the program runs. So adding a `new Game` later points at every `Game:` that needs changing.
 - `.` reads a field, and `:` calls a method.
 
+### A module's own state
+
+A module can have a state of its own, written in its `has` with the state's name in front of the option. Its own methods change it with `state = …`, and anyone can read it:
+
+```
+state DoorState = [Locked, Shut, Open];
+
+module Door {
+    has {
+        int strength = 3;
+        state = DoorState.Locked;
+    }
+
+    method unlock() {
+        state = DoorState.Shut;
+    }
+}
+
+Door front = new Door;
+front:unlock();
+print(front.state);
+```
+
+### Who can change what
+
+- **Anyone can read and change a module's fields:** `front.strength = 0;` works from anywhere.
+- **Only the module's own methods change its state.** From outside, `front.state` can be read, but `front.state = DoorState.Open;` is a mistake: call a method, like `front:unlock();`. So whatever has to happen when the state changes can't be skipped.
+
+### Building on another module: like
+
+`like` makes a module that builds on another:
+
+```
+module Hero {
+    has {
+        int hp = 10;
+    }
+
+    method attack() {
+        print("Swing!");
+    }
+}
+
+module Wizard like Hero {
+    method attack() {
+        print("Fireball!");
+    }
+}
+```
+
+- A Wizard has everything a Hero has: its fields, its state and its methods.
+- A method with the same name replaces the Hero's: a Wizard's `attack()` casts a fireball.
+- A Wizard fits anywhere a Hero is asked for: `Hero h = new Wizard;`.
+
 Everything callable is a method: inside a module, or on its own. The type it gives back comes first, and is left out when nothing comes back. Its values are typed.
 
 ```
