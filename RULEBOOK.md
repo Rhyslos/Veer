@@ -315,6 +315,8 @@ module Wizard like Hero {
 - A Wizard has everything a Hero has: its fields, its state and its methods.
 - A method with the same name replaces the Hero's: a Wizard's `attack()` casts a fireball.
 - A Wizard fits anywhere a Hero is asked for: `Hero h: new Wizard;`.
+- **Asking what something really is:** `is hero like Wizard? then { … }` says yes when `hero` is a Wizard, or built on one.
+- **Each module decides for itself** whether it's a template or one-of-a-kind (section 13, by whether it's made with `new`). Building on a module doesn't change that: `module Boss like Enemy` can be one-of-a-kind even when Enemy is a template.
 
 Everything callable is a method: inside a module, or on its own. The type it gives back comes first, and is left out when nothing comes back. Its values are typed.
 

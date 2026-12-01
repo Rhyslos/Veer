@@ -26,8 +26,6 @@ The basics are in the rulebook (section 10). Still to settle:
 
 ### 17. Modules: the rest
 
-- **Asking what something really is,** for example whether a Hero is actually a Wizard (Lust 2 wrote `is hero like Wizard?`).
-- **`like` and one-of-a-kind modules:** whether a template can build on a module that's never made with `new`, and the other way round.
 - **Assemblies:** what they are, and whether they own the modules inside them. Probably best decided together with reacting over time.
 
 ### 8. Values in text
