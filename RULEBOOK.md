@@ -149,6 +149,15 @@ string line: "hp: " + 12;          -- "hp: 12"
 string done: "alive: " + true;     -- "alive: true"
 ```
 
+**Values in text:** a value in `{ }` inside text is put into it:
+
+```
+int hp: 12;
+string name: "Ada";
+print("{name} has {hp} hp");          -- Ada has 12 hp
+print("Next level: {hp + 1}");        -- Next level: 13
+```
+
 Joining goes left to right, so `1 + 2 + " lives"` is `"3 lives"`, while `"lives: " + 1 + 2` is `"lives: 12"`.
 
 **Short ways to change a value:** `+:` adds to a value, and `-:` takes away from it.

@@ -28,9 +28,9 @@ The basics are in the rulebook (section 10). Still to settle:
 
 - **Assemblies:** what they are, and whether they own the modules inside them. Probably best decided together with reacting over time.
 
-### 8. Values in text
+### 8. A brace in text
 
-For example `"hp: {hp}"`. Lust 2 had this, and it reads well.
+With values in text, `{` starts a value. How to write a plain `{` inside text: recommended `\{`.
 
 ### 10. Reacting over time
 
