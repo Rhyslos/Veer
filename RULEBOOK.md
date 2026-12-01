@@ -44,6 +44,7 @@ bool alive: true;
 | `float` | numbers with a point |
 | `bool` | `true` or `false` |
 | `string` | text, in double quotes |
+| `Array`, `Array(int)` | many values: any type, or one type (section 10) |
 
 - **An `int` holds whole numbers up to 9,007,199,254,740,991** (about nine quadrillion), and down to minus that. Going past it stops the program with a plain message, never a wrong number. Use `bigInt` for bigger ones.
 - **A `float` holds about 15 to 17 digits.** There's no `double` for now: a `float` already holds as much as one would. `double` may come with a compiled version, if it's needed then.
@@ -160,15 +161,19 @@ name +: "!";        -- joins text too
 
 ## 10. Arrays
 
-One type, `array`, holds many values: as a list, as a map, or both at once. Every value in an array is of one type, written in front: an `int array` holds `int`s.
+One type, `Array`, holds many values: as a list, as a map, or both at once.
+
+- **A plain `Array` holds values of any type,** mixed: `Array stuff: [10, "sword", true];`.
+- **`Array(int)` only holds `int`s,** and putting anything else in is a mistake caught before the program runs. Any type can go in the brackets: `Array(string)`, `Array(Dog)`.
+- **Taking a value out of a plain `Array`** into a typed variable is checked while the program runs: `int x: stuff[1];` stops the program with a clear message if `stuff[1]` isn't an `int`. The same goes for a loop over a plain `Array`. So `Array(int)` and the like are the safer choice for game data, and a plain `Array` is for when a mix is really needed.
 
 Every item has a **key**. Written as a list, the keys are positions, counted from 0. Written with `:`, you choose the keys yourself:
 
 ```
-int array scores: [10, 20, 30];                    -- keys 0, 1 and 2
-int array prices: ["sword": 10, "apple": 2];     -- keys chosen by name
-int array ammo: [Gun.Pistol: 12, Gun.Rifle: 30]; -- keys can be state options
-int array levels: [1: 100, 50: 900];             -- or whole numbers, gaps allowed
+Array(int) scores: [10, 20, 30];                    -- keys 0, 1 and 2
+Array(int) prices: ["sword": 10, "apple": 2];     -- keys chosen by name
+Array(int) ammo: [Gun.Pistol: 12, Gun.Rifle: 30]; -- keys can be state options
+Array(int) levels: [1: 100, 50: 900];             -- or whole numbers, gaps allowed
 
 print(scores[0]);           -- 10
 print(prices["sword"]);     -- 10
