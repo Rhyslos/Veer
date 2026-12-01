@@ -1,0 +1,18 @@
+# Lust 3 (working name)
+
+A new game-first programming language, designed from scratch by Rhyslos with Claude's help. "Lust 3" is only a placeholder until the real name is found.
+
+It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what's written in this repository's rulebook is part of the language. Lust 2 stays as it is and is used here only as a reference.
+
+## What's here
+
+| File | What it holds |
+| --- | --- |
+| [RULEBOOK.md](RULEBOOK.md) | The language as decided so far. The one source of truth. |
+| [DECISIONS.md](DECISIONS.md) | Every decision in one list, each with its date and reason. |
+| [OPEN.md](OPEN.md) | Questions still to decide, each with a recommendation. |
+| [CLAUDE.md](CLAUDE.md) | Working notes for Claude sessions. |
+
+## Status
+
+Design only. Nothing is built yet.

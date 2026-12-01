@@ -1,0 +1,23 @@
+# Notes for Claude sessions
+
+This repository designs a new language, working name "Lust 3", with the project lead (Rhyslos), who isn't a programmer. Read README.md, RULEBOOK.md, DECISIONS.md and OPEN.md before any work.
+
+## The ground rule: back to basics
+
+- **Only what RULEBOOK.md says is part of the language.** When the project lead says a feature "is the same as in Lust 2", that means its basic syntax only, never Lust 2's smaller rules around it. Everything else from Lust 2 is dropped unless the project lead brings it back.
+- Lust 2 (github.com/Rhyslos/Lust, its LUST.md) is a reference to look things up in, not a source of rules. Never copy a rule across without asking.
+- **The project lead decides; Claude fills gaps.** A gap that needs filling goes into OPEN.md as a question with a recommendation, and to the project lead as a question to click, one per choice. Nothing goes into RULEBOOK.md until it's answered.
+- **No rule because another language has it.** Every rule must earn its place by what it does for this language: states first, plain and readable, nothing surprising.
+- **Be honest.** When an idea of the project lead's is weak, say so first and say why, before anything good about it.
+
+## Direction (2026-12-01)
+
+- Games first. Apps may come later, mostly as libraries rather than new language features.
+- A scripting language for now; a compiled version may come once the language holds still.
+
+## Working
+
+- Every decision gets a line in DECISIONS.md (date, decision, reason) in the same change that puts it in RULEBOOK.md, and its question leaves OPEN.md.
+- One change per pull request, never straight to `main`. Merge it yourself once it's ready.
+- Plain words in everything, for someone who isn't a programmer.
+- Commits end with the session's attribution lines.
