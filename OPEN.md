@@ -2,6 +2,16 @@
 
 Gaps the rulebook still needs filled, each with Claude's recommendation. The project lead decides; once a question is answered, it moves into the rulebook and DECISIONS.md and leaves this file.
 
+## Small gaps found while deciding the basics
+
+### 14. Rounding
+
+`int half = 7 / 2;` is a mistake that says to round, so the language needs a way to round a `float` into an `int`: down, up, or to the nearest.
+
+### 15. How a float looks as text
+
+For example whether `3.0` joins as `"3"` or `"3.0"`, and how many digits `1 / 3` shows.
+
 ## Next: things games will need
 
 ### 7. Lists and maps
