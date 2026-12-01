@@ -4,10 +4,6 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 
 ## Small gaps found while deciding the basics
 
-### 14. Rounding
-
-`int half = 7 / 2;` is a mistake that says to round, so the language needs a way to round a `float` into an `int`: down, up, or to the nearest.
-
 ### 15. How a float looks as text
 
 For example whether `3.0` joins as `"3"` or `"3.0"`, and how many digits `1 / 3` shows.
@@ -27,6 +23,12 @@ The basics are in the rulebook (section 10). Still to settle:
 ### 17. Modules: the rest
 
 - **Assemblies:** what they are, and whether they own the modules inside them. Probably best decided together with reacting over time.
+
+### 19. Maths and vectors: the rest
+
+- **Which maths tools `Maths` holds.** Recommended: `sqrt`, `abs`, `min`, `max`, `clamp` (keep within a range), `lerp` (slide between two values), `sin`, `cos`, `atan2`, and `Maths.pi`.
+- **Vector tools.** Recommended, on the vector: `at.length()`, `heading.normalized()` (the same direction, length 1), `a.distanceTo(b)`, `a.dot(b)`, `a.cross(b)`.
+- **Rotations, colours and random numbers** (round 2).
 
 ### 8. A brace in text
 
