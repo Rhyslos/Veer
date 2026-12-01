@@ -148,7 +148,23 @@ string done = "alive: " + true;     -- "alive: true"
 
 Joining goes left to right, so `1 + 2 + " lives"` is `"3 lives"`, while `"lives: " + 1 + 2` is `"lives: 12"`.
 
-## 10. print and return
+## 10. Loops
+
+`loop` does every kind of repeating:
+
+```
+loop { … }                                  -- forever, until stop
+loop 3 { … }                                -- three times
+loop (hp > 0) { … }                         -- while the question says yes
+loop (Mood m in Mood) { … }                 -- each option of a state
+loop (int i = 0; i < 10; i = i + 1) { … }   -- counting
+```
+
+- `stop;` leaves the loop, and `skip;` jumps to the next round.
+- **Counting** has three parts, split by `;`: a new variable to count with, the question that keeps the loop going, and the change after each round.
+- Going through each item of a list or a map comes with lists and maps (OPEN.md, question 7).
+
+## 11. print and return
 
 `print( … )` shows a value:
 
@@ -159,7 +175,7 @@ print(lives);
 
 `return` gives a method's value back and ends the method. A plain `return;` leaves a method that gives nothing back.
 
-## 11. Classes, objects and methods
+## 12. Classes, objects and methods
 
 A class describes a kind of thing. Its fields are in `has { }`, and its methods follow:
 

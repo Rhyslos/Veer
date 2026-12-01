@@ -12,6 +12,10 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 
 For example whether `3.0` joins as `"3"` or `"3.0"`, and how many digits `1 / 3` shows.
 
+### 16. Short ways to change a value
+
+`i += 1` for `i = i + 1`, and `-=`, `*=`, `/=` likewise. Not decided yet, so the rulebook writes `i = i + 1`.
+
 ## Next: things games will need
 
 ### 7. Lists and maps
