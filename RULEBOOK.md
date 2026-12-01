@@ -156,7 +156,33 @@ score += 10;
 name += "!";        -- joins text too
 ```
 
-## 10. Loops
+## 10. Arrays
+
+One type, `array`, holds many values: as a list, as a map, or both at once. Every value in an array is of one type, written in front: an `int array` holds `int`s.
+
+Every item has a **key**. Written as a list, the keys are positions, counted from 0. Written with `=`, you choose the keys yourself:
+
+```
+int array scores = [10, 20, 30];                    -- keys 0, 1 and 2
+int array prices = ["sword" = 10, "apple" = 2];     -- keys chosen by name
+int array ammo = [Gun.Pistol = 12, Gun.Rifle = 30]; -- keys can be state options
+int array levels = [1 = 100, 50 = 900];             -- or whole numbers, gaps allowed
+
+print(scores[0]);           -- 10
+print(prices["sword"]);     -- 10
+ammo[Gun.Pistol] -= 1;
+prices["shield"] = 25;      -- a new key adds an item
+```
+
+- **A key can be text, a state's option, or a whole number,** and one array can mix them.
+- **Keys never change by themselves.** When an item is removed, every other item keeps its key: removing key 1 from `[10, 20, 30]` leaves `[0 = 10, 2 = 30]`.
+- **Items stay in the order they were added,** and a loop goes through them in that order:
+
+```
+loop (int s in scores) { … }    -- each value, in the order added
+```
+
+## 11. Loops
 
 `loop` does every kind of repeating:
 
@@ -170,9 +196,9 @@ loop (int i = 0; i < 10; i += 1) { … }      -- counting
 
 - `stop;` leaves the loop, and `skip;` jumps to the next round.
 - **Counting** has three parts, split by `;`: a new variable to count with, the question that keeps the loop going, and the change after each round.
-- Going through each item of a list or a map comes with lists and maps (OPEN.md, question 7).
+- `loop (int s in scores)` goes through each value of an array (section 10).
 
-## 11. print and return
+## 12. print and return
 
 `print( … )` shows a value:
 
@@ -183,7 +209,7 @@ print(lives);
 
 `return` gives a method's value back and ends the method. A plain `return;` leaves a method that gives nothing back.
 
-## 12. Classes, objects and methods
+## 13. Classes, objects and methods
 
 A class describes a kind of thing. Its fields are in `has { }`, and its methods follow:
 
