@@ -28,10 +28,9 @@ The basics are in the rulebook (section 10). Still to settle:
 
 - **Assemblies:** what they are, and whether they own the modules inside them. Probably best decided together with reacting over time.
 
-### 18. Methods kept as values: the rest
+### 18. The one-line form for blocks
 
-- **Where a block's names come from:** in `apply({ return n + 1; }, 4)`, from the method type (`n`), or written at the call (`(int n) { return n + 1; }`). The project lead will think about it; a simple example in chat first.
-- **A one-line form:** whether `{ n * 3 }` gives its value back without `return`. To explain and revisit.
+Decided: a block that is a single value gives it back without `return` (decision 55). Still open: how it's written. The project lead wants to rework the syntax. The first suggestion was `(Enemy e) { e.hp < 5 }`.
 
 ### 8. A brace in text
 
