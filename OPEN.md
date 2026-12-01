@@ -32,10 +32,6 @@ The basics are in the rulebook (section 10). Still to settle:
 
 For example `"hp: {hp}"`. Lust 2 had this, and it reads well.
 
-### 9. "No thing here yet"
-
-A variable of a class type needs a way to say it holds nothing yet. Lust 2 used `nothing`.
-
 ### 10. Reacting over time
 
 Events and waiting are dropped for now, but games need some way to react to what happens and to let time pass. Best decided once the basics are in place.
