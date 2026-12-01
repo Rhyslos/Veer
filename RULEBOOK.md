@@ -391,3 +391,17 @@ module Hero {
 - **Options inside options:** `update Battle` also runs during `Battle.Melee` and `Battle.Ranged`, unless one of them has its own `update` (written with its path: `update Battle.Melee { }`). The most precise one wins.
 - An option with no `update` covering it runs nothing every frame.
 
+### Events: link and unlink
+
+A module can tell others that something happened: an **event**. Who hears it is set up with `link`, which connects one module's event to another module's method, and `unlink` cuts that connection:
+
+```
+link front.Opened to alarm.ring;      -- when front's Opened happens, alarm.ring() runs
+unlink front.Opened from alarm.ring;  -- not any more
+```
+
+- **Any method can be linked.** The method needs nothing special, so the same alarm works with a door, a window or a tripwire.
+- **Linked methods run right after the code that sent the event has finished,** never in the middle of it, so nothing changes under the sender's feet.
+- **A module can also tell everyone,** without links. How that's written is still open.
+- How a module declares its events and sends one is still open (OPEN.md, question 10).
+
