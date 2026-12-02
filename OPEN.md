@@ -21,6 +21,8 @@ From the engine builder's review (2026-12-02). Not rules, but how to build the r
 
 - **`destroy`:** empty the module's insides and mark it gone, so a destroyed module fails when touched while living modules cost nothing extra; `== nothing` checks for both.
 - **Arrays:** arrays that only use positions become plain, fast Luau lists; an array switches to the fuller form only when it gets a chosen key. Most game arrays never do.
+- **Removing from the middle of a plain list** also switches it to the fuller form, since keys never change: taking key 1 from `[10, 20, 30]` leaves `[0: 10, 2: 30]`, a gap a plain list can't hold. Only removing the last item keeps it plain. The switch happens in place, in the same table, so everything holding the array sees it.
+- **A destroyed module counts as `nothing` everywhere that asks:** `== nothing`, `!= nothing`, `??`, and inside arrays, as an item or as a key. Array tools like `find`, `first` and `count` must skip or report destroyed modules as `nothing`, so they never hand back a module that's gone.
 - **`:` has many jobs** (setting values, keys, named values, fields, one-line checks, `link`), so error messages need care to say which one went wrong. Ledger's messages too.
 
 ## Set aside, to bring back if needed
