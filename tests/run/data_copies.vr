@@ -1,0 +1,81 @@
+-- A data block is copied when handed over: changing a copy never changes the original.
+data Move {
+    float speed;
+    string clip;
+}
+
+data Pack {
+    Move move;
+    int count;
+}
+
+Move sprint: { speed: 9, clip: "sprint" };
+
+-- To a variable.
+Move copy: sprint;
+copy.speed: 1;
+print(sprint.speed, copy.speed);    -- 9.0 1.0
+
+-- To a method, and back out of one.
+method Move slowed(Move m) {
+    m.speed: m.speed / 3;
+    return m;
+}
+Move slow: slowed(sprint);
+print(sprint.speed, slow.speed);    -- 9.0 3.0
+
+method Move same(Move m) {
+    return m;
+}
+Move back: same(sprint);
+back.clip: "back";
+print(sprint.clip, back.clip);
+
+-- To a field.
+module Hero {
+    has {
+        Move move: { speed: 5, clip: "walk" };
+    }
+}
+Hero hero: new Hero;
+hero.move: sprint;
+hero.move.speed: 0;
+print(sprint.speed, hero.move.speed);
+Move kept: hero.move;
+kept.speed: 7;
+print(hero.move.speed, kept.speed);
+
+-- Into an array, and out of one.
+Array(Move) moves: [sprint, sprint];
+moves[0].speed: 2;
+print(sprint.speed, moves[0].speed, moves[1].speed);
+Move out: moves[1];
+out.clip: "out";
+print(moves[1].clip, out.clip);
+moves.add(sprint);
+sprint.clip: "changed";
+print(moves[2].clip, sprint.clip);
+
+-- Inside another data block.
+Pack pack: { move: sprint, count: 1 };
+Pack other: pack;
+other.move.speed: 100;
+other.count +: 1;
+print(pack, other);
+Move inner: pack.move;
+inner.speed: 50;
+print(pack.move.speed, inner.speed);
+
+-- A method kept as a value gets its own copy too.
+method Move(Move m) boost: (Move m) {
+    m.speed +: 10;
+    return m;
+};
+Move boosted: boost(sprint);
+print(sprint.speed, boosted.speed);
+
+-- In a grid, every square starts with its own copy.
+Grid(Move) tiles: Grid.filled(2, 1, sprint);
+tiles[0, 0].speed: 4;
+print(tiles[0, 0].speed, tiles[1, 0].speed);
+end

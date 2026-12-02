@@ -1,0 +1,31 @@
+data Move {
+    float speed;
+    int steps;
+}
+data Pack {
+    Move move;
+}
+lock Move fixed: { speed: 1, steps: 0 };
+fixed.speed: 2;
+lock Pack pack: { move: { speed: 1, steps: 0 } };
+pack.move.speed: 2;
+Array(Move) moves: [{ speed: 1, steps: 0 }];
+loop (Move m in moves) {
+    m.speed: 0;
+}
+method Move make() {
+    return { speed: 1, steps: 0 };
+}
+make().speed: 3;
+Move ok: { speed: 1, steps: 0 };
+ok.steps +: 0.5;
+ok.steps: "three";
+ok.nope: 1;
+module Hero {
+    has {
+        lock Move move: { speed: 1, steps: 0 };
+    }
+}
+Hero h: new Hero;
+h.move.speed: 2;
+end

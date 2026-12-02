@@ -6,9 +6,11 @@
 //! checks states, `check` and everything else about states' options; `modules.rs` checks
 //! modules, `new`, fields and methods used with `.`, `like` and `destroy`; `arrays.rs` checks
 //! arrays and grids, their tools and loops through them; `maths.rs` checks vectors, rotations,
-//! colours, and the `Maths` and `Random` tools.
+//! colours, and the `Maths` and `Random` tools; `data.rs` checks data blocks, their values and
+//! `attach`.
 
 mod arrays;
+mod data;
 mod maths;
 mod modules;
 mod statements;
@@ -19,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Expr, ExprKind, Param, Program, Statement, Type};
 use crate::mistake::{Mistakes, Pos};
+use data::DataInfo;
 use modules::{FieldInfo, ModuleInfo};
 use states::StateInfo;
 
@@ -33,6 +36,8 @@ pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
         methods: HashMap::new(),
         states: HashMap::new(),
         modules: HashMap::new(),
+        data: HashMap::new(),
+        attached: HashMap::new(),
         made_at_top: HashSet::new(),
         scopes: Vec::new(),
         method: None,
@@ -40,8 +45,11 @@ pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
         loops: 0,
     };
     checker.gather_states(&program.statements);
+    checker.gather_data_names(&program.statements);
     checker.gather_module_names(&program.statements);
+    checker.gather_data_insides(&mut program.statements);
     checker.gather_module_insides(&mut program.statements);
+    checker.gather_attaches(&program.statements);
     checker.gather(&mut program.statements);
     for statement in &mut program.statements {
         checker.statement(statement);
@@ -79,6 +87,10 @@ struct Checker<'m> {
     states: HashMap<String, StateInfo>,
     /// Every module and assembly, by name, made at the top of a file like states.
     modules: HashMap<String, ModuleInfo>,
+    /// Every data block, by name, made at the top of a file like states.
+    data: HashMap<String, DataInfo>,
+    /// For each state, the data blocks attached to it, and where each `attach` is.
+    attached: HashMap<String, Vec<(String, Pos)>>,
     /// Top variables whose line has been passed, outside methods: using one before that is a
     /// mistake.
     made_at_top: HashSet<String>,
@@ -100,6 +112,8 @@ enum Found {
     State,
     /// A module, by its name.
     Module,
+    /// A data block's shape, by its name.
+    Data,
     /// A field of the module whose method is being checked.
     Field(FieldInfo),
     /// A method of the module whose method is being checked.
@@ -233,6 +247,7 @@ impl Checker<'_> {
             (Some(v), _, _) => Some(("a variable", v.pos)),
             (_, Some(m), _) => Some(("a method", m.pos)),
             (_, _, Some(s)) => Some(("a state", s.pos)),
+            _ if self.data.contains_key(name) => Some(("a data block", self.data[name].pos)),
             _ => self.modules.get(name).map(|m| {
                 let what = if m.assembly {
                     "an assembly"
@@ -312,6 +327,9 @@ impl Checker<'_> {
         if self.modules.contains_key(name) {
             return Found::Module;
         }
+        if self.data.contains_key(name) {
+            return Found::Data;
+        }
         Found::Unknown
     }
 
@@ -332,7 +350,8 @@ impl Checker<'_> {
             .chain(self.top.keys())
             .chain(self.methods.keys())
             .chain(self.states.keys())
-            .chain(self.modules.keys());
+            .chain(self.modules.keys())
+            .chain(self.data.keys());
         for known in visible {
             if known.eq_ignore_ascii_case(name) {
                 return format!(
@@ -358,10 +377,7 @@ impl Checker<'_> {
     /// Whether a value uses a variable or calls a method anywhere inside it. A state's option
     /// (`Mood.Calm`) is written out in full, so it doesn't count.
     fn uses_names(&self, e: &Expr) -> bool {
-        if self.option_written(e) {
-            return false;
-        }
-        uses_names(e)
+        uses_names(e, &|name| self.states.contains_key(name))
     }
 
     /// Whether a value, as written, might be `nothing`, before the checker has looked at it:
@@ -384,8 +400,11 @@ impl Checker<'_> {
     }
 }
 
-/// Whether a value uses a variable or calls a method anywhere inside it.
-fn uses_names(e: &Expr) -> bool {
+/// Whether a value uses a variable or calls a method anywhere inside it. A state's option
+/// written out (`Mood.Calm`, `Pose.Run.speed`), starting with a name `is_state` says is a
+/// state's, doesn't count.
+fn uses_names(e: &Expr, is_state: &dyn Fn(&str) -> bool) -> bool {
+    let uses_names = |e: &Expr| uses_names(e, is_state);
     match &e.kind {
         ExprKind::Name(_)
         | ExprKind::Call { .. }
@@ -399,7 +418,10 @@ fn uses_names(e: &Expr) -> bool {
         | ExprKind::Block { .. } => true,
         ExprKind::Like { value, .. } => uses_names(value),
         ExprKind::StateOption { .. } => false,
-        ExprKind::Field { of, .. } => uses_names(of),
+        ExprKind::Field { of, .. } => match &of.kind {
+            ExprKind::Name(name) => !is_state(name),
+            _ => uses_names(of),
+        },
         ExprKind::Pick { subject, branches } => {
             uses_names(subject) || branches.iter().any(|b| uses_names(&b.value))
         }
@@ -425,16 +447,20 @@ fn uses_names(e: &Expr) -> bool {
             uses_names(question) || uses_names(yes) || uses_names(no)
         }
         ExprKind::Range { from, to, by } => {
-            uses_names(from) || uses_names(to) || by.as_deref().is_some_and(uses_names)
+            uses_names(from) || uses_names(to) || by.as_deref().is_some_and(&uses_names)
         }
         ExprKind::In { value, range } => uses_names(value) || uses_names(range),
         ExprKind::List(items) => items
             .iter()
-            .any(|i| uses_names(&i.value) || i.key.as_ref().is_some_and(uses_names)),
-        ExprKind::Index { of, keys } => uses_names(of) || keys.iter().any(uses_names),
+            .any(|i| uses_names(&i.value) || i.key.as_ref().is_some_and(&uses_names)),
+        ExprKind::Index { of, keys } => uses_names(of) || keys.iter().any(&uses_names),
         // `Maths.pi` and `Vector3.up` are written out in full; tools on them are calls.
         ExprKind::Library(_) | ExprKind::LibValue { .. } => false,
-        ExprKind::Convert(inner) | ExprKind::Part { of: inner, .. } => uses_names(inner),
+        ExprKind::Convert(inner)
+        | ExprKind::Part { of: inner, .. }
+        | ExprKind::DataField { of: inner, .. }
+        | ExprKind::Attached { of: inner, .. } => uses_names(inner),
+        ExprKind::DataValue(fields) => fields.iter().any(|(_, _, v)| uses_names(v)),
     }
 }
 
@@ -448,6 +474,7 @@ fn can_be_nothing(e: &Expr) -> bool {
         | ExprKind::Template(_)
         | ExprKind::Bool(_)
         | ExprKind::List(_)
+        | ExprKind::DataValue(_)
         | ExprKind::LibValue { .. } => false,
         ExprKind::Unary { value, .. } | ExprKind::Brackets(value) => can_be_nothing(value),
         _ => true,

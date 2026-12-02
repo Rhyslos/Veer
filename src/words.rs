@@ -28,7 +28,7 @@ const BUILT: &[&str] = &[
     "is", "then", "or", "not", "loop", "stop", "skip", "return", "in", "by", "either", "method",
     "state", "check", "when", "module", "assembly", "has", "new", "like", "destroy",
     "Array", "key", "Grid", "Vector2", "Vector3", "Rotation", "Colour", "Color", "Maths",
-    "Random",
+    "Random", "data", "attach",
 ];
 
 /// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.
@@ -76,7 +76,6 @@ pub fn not_ready(word: &str) -> String {
 /// The version a word that isn't built yet comes in, from the plan in the brief.
 fn coming_in(word: &str) -> Option<&'static str> {
     Some(match word {
-        "data" | "attach" => "0.6",
         "Timer" | "Cooldown" | "Task" | "delta" | "dt" | "update" | "enter" | "exit" | "event"
         | "send" | "link" | "unlink" | "async" | "await" | "wait" | "after" | "every" | "all"
         | "first" | "tween" | "over" | "ease" | "Ease" => "0.7",

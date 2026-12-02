@@ -1,0 +1,17 @@
+-- Reading an attached value from a state's option that's nothing stops the program.
+state Pose = [Idle, Run];
+
+data Move {
+    float speed;
+}
+
+attach Move: Pose {
+    Idle: { speed: 0 };
+    Run:  { speed: 6.5 };
+}
+
+Pose pose: Pose.Run;
+print(pose.speed);
+pose: nothing;
+print(pose.speed);
+end

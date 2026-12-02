@@ -86,6 +86,10 @@ pub enum Statement {
         pos: Pos,
         value: Expr,
     },
+    /// `data Move { float speed; string clip; }`
+    Data(DataDef),
+    /// `attach Move: Pose { Idle: { … }; Run: { … }; }`
+    Attach(AttachDef),
     /// `prices["shield"]: 25;`, `ammo[Gun.Pistol] -: 1;` or `tiles[3, 4]: 1;`: an item of an
     /// array or a grid given a value.
     SetIndex {
@@ -97,6 +101,48 @@ pub enum Statement {
         value: Expr,
         short: Option<&'static str>,
     },
+}
+
+/// A data block's shape, as written: `data Move { float speed; string clip; }`.
+#[derive(Clone)]
+pub struct DataDef {
+    pub pos: Pos,
+    pub name: String,
+    pub name_pos: Pos,
+    pub values: Vec<DataValueDef>,
+}
+
+/// One value in a data block's shape: `float speed;`.
+#[derive(Clone)]
+pub struct DataValueDef {
+    pub ty: Type,
+    pub ty_pos: Pos,
+    pub name: String,
+    pub name_pos: Pos,
+}
+
+/// `attach Move: Pose { Idle: { … }; Run: { … }; }`: values for each of a state's options.
+#[derive(Clone)]
+pub struct AttachDef {
+    pub pos: Pos,
+    pub data: String,
+    pub data_pos: Pos,
+    pub state: String,
+    pub state_pos: Pos,
+    pub entries: Vec<AttachEntry>,
+    pub close: Pos,
+}
+
+/// One option's values in an `attach`: `Run: { speed: 6.5, clip: "run" };`.
+#[derive(Clone)]
+pub struct AttachEntry {
+    /// The option's path from its state, as written: `["Run", "Fast"]`.
+    pub path: Vec<String>,
+    pub pos: Pos,
+    pub value: Expr,
+    /// Filled in by the checker: every option these values go to (its own, and those inside
+    /// it that aren't given their own), as paths.
+    pub covers: Vec<String>,
 }
 
 /// A module (or an assembly) as written.
@@ -221,6 +267,8 @@ impl Statement {
             | Statement::SetIndex { pos, .. }
             | Statement::Destroy { pos, .. } => *pos,
             Statement::Module(m) => m.pos,
+            Statement::Data(d) => d.pos,
+            Statement::Attach(a) => a.pos,
         }
     }
 }
@@ -472,6 +520,22 @@ pub enum ExprKind {
         of: Box<Expr>,
         name: String,
     },
+    /// A data block's values written out: `{ speed: 9, clip: "sprint" }`. It takes its shape
+    /// (its `ty`) from where it goes.
+    DataValue(Vec<(String, Pos, Expr)>),
+    /// One value of a data block read: `sprint.speed`. Made by the checker.
+    DataField {
+        of: Box<Expr>,
+        name: String,
+    },
+    /// A value attached to a state's options, read from an option: `pose.speed` or
+    /// `Pose.Run.speed`. `data` is the data block attached that has it. Made by the checker.
+    Attached {
+        of: Box<Expr>,
+        state: String,
+        data: String,
+        name: String,
+    },
 }
 
 /// One item of an array as written: `10`, or `"sword": 10` with its key.
@@ -572,6 +636,8 @@ pub enum Type {
     Vector3,
     Rotation,
     Colour,
+    /// A data block with this name.
+    Data(Rc<str>),
 }
 
 impl Type {
@@ -611,7 +677,9 @@ impl Type {
     /// The type as written in Veer, for mistakes: `int`, `string`, `Mood`.
     pub fn word(&self) -> String {
         match self {
-            Type::State(name) | Type::Named(name) | Type::Module(name) => name.to_string(),
+            Type::State(name) | Type::Named(name) | Type::Module(name) | Type::Data(name) => {
+                name.to_string()
+            }
             Type::Method(m) => m.word(),
             Type::Array(of) if **of == Type::Any => "Array".to_string(),
             Type::Array(of) => format!("Array({})", of.word()),
@@ -625,6 +693,7 @@ impl Type {
             Type::State(_) => "state",
             Type::Named(_) => "name",
             Type::Module(_) => "module",
+            Type::Data(_) => "data",
             Type::Method(_) => "method",
             Type::Array(_) => "Array",
             Type::Grid(_) => "Grid",
@@ -653,7 +722,9 @@ impl Type {
             Type::Text => "text".to_string(),
             Type::Nothing => "`nothing`".to_string(),
             Type::Range => "a range".to_string(),
-            Type::State(name) | Type::Named(name) | Type::Module(name) => format!("a `{name}`"),
+            Type::State(name) | Type::Named(name) | Type::Module(name) | Type::Data(name) => {
+                format!("a `{name}`")
+            }
             Type::Method(m) => format!("a method (`{}`)", m.word()),
             Type::Any => "a value from a plain `Array`, which could be of any type".to_string(),
             Type::Array(_) => format!("an `{}`", self.word()),
@@ -746,6 +817,9 @@ pub fn shown(e: &Expr) -> String {
         ExprKind::Library(name) => name.to_string(),
         ExprKind::LibValue { lib, name } => format!("{lib}.{name}"),
         ExprKind::Convert(inner) => shown(inner),
-        ExprKind::Part { of, name } => format!("{}.{name}", shown(of)),
+        ExprKind::Part { of, name }
+        | ExprKind::DataField { of, name }
+        | ExprKind::Attached { of, name, .. } => format!("{}.{name}", shown(of)),
+        ExprKind::DataValue(_) => "{ … }".to_string(),
     }
 }

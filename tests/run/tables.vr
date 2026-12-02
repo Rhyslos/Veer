@@ -1,0 +1,56 @@
+-- Tables: arrays of data blocks, each item a row and each value a column.
+data Item {
+    string name;
+    int amount;
+}
+
+Array(Item) bag: [
+    "sword": { name: "Sword", amount: 1 },
+    "apple": { name: "Apple", amount: 5 },
+];
+
+bag["apple"].amount -: 1;
+print(bag["apple"].amount);         -- 4
+Array(Item) food: bag.find(Item i => i.amount > 2);
+print(food);
+
+bag["bread"]: { name: "Bread", amount: 3 };
+bag.add({ name: "Coin", amount: 50 });
+print(bag.count(), bag.count(Item i => i.amount > 2));
+print(bag.first(Item i => i.name.contains("o")));
+print(bag.any(Item i => i.amount == 0), bag.all(Item i => i.amount > 0));
+Array(Item) most: bag.sortBy(Item a, Item b => a.amount > b.amount);
+print(most[0].name, most.last().name);
+print(bag.contains({ name: "Sword", amount: 1 }), bag.has("pear"));
+print(bag["pear"] == nothing, bag.get("pear", { name: "Nothing", amount: 0 }));
+
+loop (key k, Item i in bag) {
+    print("{k}: {i.amount} x {i.name}");
+}
+
+-- A list of rows, numbered from 0.
+Array(Item) list: [{ name: "Rope", amount: 2 }, { name: "Torch", amount: 1 }];
+list[1].amount +: 4;
+print(list);
+
+-- A plain Array can hold data blocks too; taking one out checks its shape.
+Item found: { name: "Gem", amount: 1 };
+Array stuff: [found, 3];
+Item gem: stuff[0];
+print(gem.name);
+
+-- A grid of data blocks.
+data Tile {
+    string kind;
+    bool solid;
+}
+Grid(Tile) map: Grid.filled(3, 2, { kind: "grass", solid: false });
+map[1, 1]: { kind: "rock", solid: true };
+map[2, 0].kind: "water";
+loop (int x, int y, Tile t in map) {
+    is t.solid || t.kind != "grass"? then {
+        print(x, y, t.kind);
+    }
+}
+print(map);
+end

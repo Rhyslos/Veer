@@ -1,0 +1,24 @@
+module Dog { has { int hp: 1; } }
+data Bad {
+    Array(int) list;
+    Dog pet;
+    method int(int n) rule;
+    float speed: 1;
+    lock int most;
+    string name;
+    string name;
+}
+data Empty { }
+data Move { float speed; }
+data Move { int n; }
+method go() {
+    data Inner { int n; }
+}
+data Stuff { Grid(int) tiles; Feeling f; }
+module Box {
+    data Inside { int n; }
+}
+data Lost {
+    method int n() { return 1; }
+}
+end

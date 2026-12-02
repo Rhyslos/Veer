@@ -230,7 +230,8 @@ impl Writer {
             | Type::Vector2
             | Type::Vector3
             | Type::Rotation
-            | Type::Colour => {
+            | Type::Colour
+            | Type::Data(_) => {
                 format!("V.as_kind({v}, {}, {b}, {a})", luau_text(&to.word()))
             }
             _ => v.to_string(),

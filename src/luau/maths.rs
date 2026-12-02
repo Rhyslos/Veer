@@ -3,7 +3,7 @@
 //! `maths.luau`.
 
 use super::{luau_text, Writer};
-use crate::ast::{shown, Arg, Expr, ExprKind, Type};
+use crate::ast::{shown, Arg, Expr, Type};
 
 impl Writer {
     /// The values given to a tool, each checked not to be `nothing`.
@@ -129,72 +129,6 @@ impl Writer {
                 );
                 format!("V.vdiv({a}, {b}, {})", luau_text(&zero))
             }
-        }
-    }
-
-    /// `at.y: 0;` or `at.y +: 1;`: the holder of the vector (a variable, a field or an item)
-    /// gets a new vector with that part changed. The vector is held while the value is worked
-    /// out, since `+:` reads its part.
-    pub(super) fn set_part(&mut self, target: &Expr, value: &Expr) -> String {
-        let ExprKind::Part { of: holder, name } = &target.kind else {
-            unreachable!("set_part() is only given a vector's part");
-        };
-        let h = shown(holder);
-        let message = luau_text(&format!(
-            "{h} is nothing, so its .{name} can't be set. Give it a vector first, like \
-             `{h}: [0, 0, 0];`."
-        ));
-        let held = self.hidden("h");
-        let with = |w: &mut Writer| {
-            w.held = Some(held.clone());
-            let v = w.value(value);
-            w.held = None;
-            format!("V.with({held}, \"{name}\", {v}, {message})")
-        };
-        match &holder.kind {
-            ExprKind::Name(var) => {
-                let place = self.name(var);
-                let new = with(self);
-                format!("do local {held} = {place}; {place} = {new}; end;")
-            }
-            ExprKind::FieldOf { of, name: field } => {
-                let o = self.module_value(of, &format!(".{field} can't be read from it"));
-                let m = self.hidden("o");
-                let new = with(self);
-                format!(
-                    "do local {m} = {o}; local {held} = {m}.v_{field}; {m}.v_{field} = {new}; end;"
-                )
-            }
-            ExprKind::Index { of, keys } => {
-                let a = self.checked(
-                    of,
-                    &format!("{} is nothing, so its items can't be changed.", shown(of)),
-                );
-                let ks = self.keys(of, keys);
-                let arr = self.hidden("a");
-                let names: Vec<String> = (0..ks.len()).map(|_| self.hidden("k")).collect();
-                let new = with(self);
-                let (read, write) = match of.ty {
-                    Type::Grid(_) => (
-                        format!("V.grid_get({arr}, {})", names.join(", ")),
-                        format!(
-                            "V.grid_set({arr}, {}, {new}, {})",
-                            names.join(", "),
-                            luau_text(&shown(of))
-                        ),
-                    ),
-                    _ => (
-                        format!("V.get({arr}, {})", names[0]),
-                        format!("V.set({arr}, {}, {new})", names[0]),
-                    ),
-                };
-                format!(
-                    "do local {arr}, {} = {a}, {}; local {held} = {read}; {write}; end;",
-                    names.join(", "),
-                    ks.join(", ")
-                )
-            }
-            _ => unreachable!("the checker lets only places through"),
         }
     }
 }

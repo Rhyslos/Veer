@@ -6,53 +6,77 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.5)
+## What works today (version 0.6)
 
-Version 0.5 brings arrays and game maths: lists and tables of things, grids for tile maps and boards, and the vectors, rotations, colours and maths tools that games use all the time. They build on the modules from 0.4, the states from 0.3 and the basics from 0.2.
+Version 0.6 brings data blocks: named groups of plain values, like a move's speed and animation, that are copied wherever they're handed, so changing one copy never changes another. Arrays of them are tables, and attaching one to a state gives each of its options its own values. They build on the arrays and game maths from 0.5, the modules from 0.4, the states from 0.3 and the basics from 0.2.
 
 ```
 -- game.vr
-state Gun = [Pistol, Rifle];
+state Pose = [Idle, Run [Fast], Fighting];
 
-module Enemy {
+data Move {
+    float speed;
+    string clip;
+}
+
+attach Move: Pose {
+    Idle:     { speed: 0,   clip: "idle" };
+    Run:      { speed: 6.5, clip: "run" };
+    Run.Fast: { speed: 10,  clip: "sprint" };
+    Fighting: { speed: 4,   clip: "fight" };
+}
+
+module Hero {
     has {
-        int hp: 10;
-        Vector3 at: [0, 0, 0];
+        Move move: { speed: 5, clip: "walk" };
+        state: Pose.Idle;
     }
 }
 
-Array(int) scores: [10, 20, 30];                    -- keys 0, 1 and 2
-Array(int) ammo: [Gun.Pistol: 12, Gun.Rifle: 30];  -- keys chosen yourself
-ammo[Gun.Pistol] -: 1;
-scores.remove(1);                                    -- the others keep their keys
-print(scores);                                       -- [0: 10, 2: 30]
+Move sprint: { speed: 9, clip: "sprint" };
+Move copy: sprint;
+copy.speed: 1;                       -- sprint keeps its 9
+print(sprint, copy.speed);           -- { speed: 9.0, clip: "sprint" } 1.0
 
-Array(Enemy) enemies: [new Enemy, new Enemy { hp: 3 }];
-Array(Enemy) weak: enemies.find(Enemy e => e.hp < 5);
-enemies[0].at.y: 2;
+Pose pose: Pose.Run.Fast;
+print(pose.clip, Pose.Run.speed);    -- sprint 6.5
 
-Grid(int) tiles: Grid.filled(20, 10, 0);
-tiles[3, 4]: 1;
+data Item {
+    string name;
+    int amount;
+}
 
-Vector3 heading: [0, 0, 1];
-Vector3 at: [0, 1, 5];
-at +: heading * 20 * 0.5;
-print(at.y, Maths.sqrt(16), weak.count());
+Array(Item) bag: [
+    "sword": { name: "Sword", amount: 1 },
+    "apple": { name: "Apple", amount: 5 },
+];
+bag["apple"].amount -: 1;
+print(bag.find(Item i => i.amount > 2));   -- [{ name: "Apple", amount: 4 }]
 end
 ```
 
-**Arrays (new in 0.5):**
+**Data blocks (new in 0.6):**
+
+- **A shape, written once:** `data Move { float speed; string clip; }`. A data block holds plain values: numbers, text, `true`/`false`, keys, vectors, rotations, colours, state options, `nothing`, and other data blocks. Not modules, methods, arrays or grids.
+- **Values written in braces take their shape from where they go:** `Move sprint: { speed: 9, clip: "sprint" };`, in a variable, a field's starting value, a method's value, an array or `==`. Every value is given (`clip: nothing` for none yet).
+- **Reading and changing:** `sprint.speed`, `sprint.speed: 3;`, `hero.move.speed +: 1;`, `bag["apple"].amount -: 1;`.
+- **Copied when handed over:** to a variable, a field, a method or what it gives back, or an array. Changing a copy never changes the original; modules are what's shared.
+- **`==` compares every value,** and a data block shows as it's written: `{ speed: 9.0, clip: "sprint" }`.
+- **Tables:** `Array(Item)` holds rows, with every array tool (`find`, `sortBy`, `count` …) and loops, and `Grid(Tile)` holds data blocks too.
+- **`attach Move: Pose { … }`** gives each of a state's options its own values, read as `pose.speed` or `Pose.Run.speed`. Every option is covered, options inside options take their outer option's values unless given their own, several blocks can be attached to one state, and attached values are fixed: a change for one character lives on that character.
+
+**Arrays (from 0.5):**
 
 - **One type, `Array`, for lists and maps.** `Array(int)` holds only `int`s, checked before running; a plain `Array` holds anything, and what's taken out of it is checked while running (`int x: stuff[1];` stops with a plain message if it isn't an `int`).
 - **Every item has a key:** positions from 0 when written as a list (`[10, 20, 30]`), or keys you choose with `:` (`["sword": 10]`, `[Gun.Pistol: 12]`, `[1: 100, 50: 900]`), mixed freely. **Keys never change by themselves**, and items stay in the order they were added.
 - **Reading and changing:** `scores[0]`, `prices["shield"]: 25;`, `ammo[Gun.Pistol] -: 1;`. A key that isn't there gives `nothing`; `prices.get("pear", 0)` gives a fallback instead.
 - **The array tools:** `add`, `remove`, `count`, `has`, `get`, `clear`, `find`, `first`, `any`, `all`, `count(rule)`, `sort`, `sortBy`, `sum`, `min`, `max`, `first()`, `last()`, `shuffle` and `contains`. Tools that give a list give a new one, numbered from 0.
 - **Loops:** `loop (int s in scores)` and `loop (key k, int price in prices)`, with the `key` type for keys.
-- **Tables are arrays of modules for now** (`Array(Enemy)`); arrays of data blocks come with data blocks in 0.6. **A destroyed module counts as `nothing` inside an array:** tools with a rule skip it, and none hands it back.
+- **Arrays of modules** (`Array(Enemy)`) work like tables of data blocks. **A destroyed module counts as `nothing` inside an array:** tools with a rule skip it, and none hands it back.
 - **`line.split(",")`** gives the pieces of text as an `Array(string)`.
 - **Grids:** `Grid(int) tiles: Grid.filled(20, 10, 0);`, `tiles[3, 4]`, `tiles.width()`, `tiles.height()`, and `loop (int x, int y, int tile in tiles)`. Outside the grid gives `nothing`.
 
-**Game maths (new in 0.5):**
+**Game maths (from 0.5):**
 
 - **Vectors:** `Vector2` and `Vector3`, written `[0, 1, 5]`, with parts `.x`, `.y` and `.z` to read and set, `+` and `-` between them, `*` and `/` by a number, the tools `length`, `normalized`, `distanceTo`, `dot`, `cross`, `lerp`, `moveTowards` and `angleTo`, and `Vector3.up`, `Vector3.forward` and `Vector3.right`.
 - **Rotations** in degrees (`Rotation facing: [0, 90, 0];`), with `facing.forward()` and `Rotation.lookAt(at, target)`.
@@ -77,7 +101,7 @@ end
 - **`print( … )`** shows any value; a `float` always shows its point (`3.0`), and `nothing` shows as `nothing`.
 - **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words, and each says how to put it right. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0, a `check` on `nothing`) stop the program with the line, a plain message and a way forward: "lives is nothing, so 1 can't be taken from it", then how to ask about it first.
 
-Data blocks and `attach` (0.6), reacting over time with `update`, `enter`, `exit`, events, `link` and `async` (0.7), and saving, `try`, tests and sharing between files (0.8) come in the next versions, one milestone at a time. Using them now gives a plain message saying which version they come in.
+Reacting over time with `update`, `enter`, `exit`, events, `link` and `async` (0.7), and saving, `try`, tests and sharing between files (0.8) come in the next versions, one milestone at a time. Using them now gives a plain message saying which version they come in.
 
 ## Using it
 

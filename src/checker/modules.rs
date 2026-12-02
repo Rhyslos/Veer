@@ -90,6 +90,14 @@ impl Checker<'_> {
             }
             let message = if self.modules.contains_key(parent) {
                 None
+            } else if self.data.contains_key(parent) {
+                Some(format!(
+                    "`{parent}` is a data block, and `like` builds on a module. Build on a \
+                     module, or give `{}` a field that holds a `{parent}`: \
+                     `has {{ {parent} kept: {}; }}`.",
+                    d.name,
+                    self.data_example(parent)
+                ))
             } else if self.states.contains_key(parent) {
                 Some(format!(
                     "`{parent}` is a state, and `like` builds on a module. Build on a module, \
@@ -762,6 +770,12 @@ impl Checker<'_> {
                      written with a `.`: `{}`.",
                     self.first_option(&module)
                 )
+            } else if self.data.contains_key(&module) {
+                format!(
+                    "`{module}` is a data block, and `new` makes modules. A data block's values \
+                     are written in braces, without `new`: `{module} kept: {};`.",
+                    self.data_example(&module)
+                )
             } else {
                 match self
                     .modules
@@ -857,6 +871,14 @@ impl Checker<'_> {
                      option, write `{} in {}`.",
                     shown(value),
                     self.first_option(module)
+                )
+            } else if self.data.contains_key(module.as_str()) {
+                format!(
+                    "`{module}` is a data block, and `like` asks about modules. A data block's \
+                     type is known before running; to compare its values, use `==`: \
+                     `{} == {}`.",
+                    shown(value),
+                    self.data_example(module)
                 )
             } else {
                 format!(

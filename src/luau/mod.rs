@@ -26,9 +26,14 @@
 //!
 //! Every name from the Veer program gets `v_` in front, so none can clash with Luau's own
 //! words or the runtime's `V`. `statements.rs` writes statements; `values.rs` writes values;
-//! `modules.rs` writes modules and what's done with them.
+//! `modules.rs` writes modules and what's done with them; `data.rs` writes data blocks and
+//! `attach`.
+//!
+//! Data blocks' shapes are made at the very start (`local D = {}; D.Move = V.shape(…);`), and
+//! each `attach` between the pieces, like a state, into `A`.
 
 mod arrays;
+mod data;
 mod maths;
 mod modules;
 mod statements;
@@ -42,15 +47,18 @@ use crate::ast::{Program, Statement};
 /// The helpers a translated program needs, as Luau. Run it first, giving it a function that
 /// shows text; it gives back the helpers, which the program takes as its one value.
 ///
-/// It's kept in four files, joined into one: `runtime.luau` (nothing, numbers, text, states
+/// It's kept in five files, joined into one: `runtime.luau` (nothing, numbers, text, states
 /// and modules), `arrays.luau` (arrays and grids), `maths.luau` (vectors, rotations, colours,
-/// `Maths` and `Random`) and `kinds.luau` (showing, comparing and checking values of any type).
+/// `Maths` and `Random`), `data.luau` (data blocks) and `kinds.luau` (showing, comparing and
+/// checking values of any type).
 pub const RUNTIME: &str = concat!(
     include_str!("runtime.luau"),
     "\n",
     include_str!("arrays.luau"),
     "\n",
     include_str!("maths.luau"),
+    "\n",
+    include_str!("data.luau"),
     "\n",
     include_str!("kinds.luau"),
     "\nreturn V\n"
@@ -94,6 +102,24 @@ pub fn write(program: &Program) -> String {
     if !modules.is_empty() {
         start.push_str(" local C = {};");
     }
+    let shapes: Vec<String> = program
+        .statements
+        .iter()
+        .filter_map(|s| match s {
+            Statement::Data(d) => Some(Writer::shape(d)),
+            _ => None,
+        })
+        .collect();
+    if !shapes.is_empty() {
+        let _ = write!(start, " local D = {{}}; {}", shapes.join(" "));
+    }
+    if program
+        .statements
+        .iter()
+        .any(|s| matches!(s, Statement::Attach(_)))
+    {
+        start.push_str(" local A = {};");
+    }
     if writer.in_table {
         start.push_str(" local T = {};");
     } else if !top.is_empty() {
@@ -107,6 +133,7 @@ pub fn write(program: &Program) -> String {
             Statement::Method(m) => writer.method(m),
             Statement::State(d) => writer.state(d),
             Statement::Module(d) => writer.module(d),
+            Statement::Attach(a) => writer.attach(a),
             other => writer.statement(other),
         }
     }
@@ -309,6 +336,42 @@ mod tests {
         );
         assert_eq!(lines[2], "do return v_m end;");
         assert_eq!(lines[3], "end;");
+    }
+
+    #[test]
+    fn data_shapes_come_first_and_attach_goes_between_the_pieces() {
+        let source = "attach M: S {\n    A: { n: 1 };\n    B: { n: 2 };\n}\nstate S = [A, B];\n\
+                      data M { float n; }\nM m: { n: 3 };\nend";
+        let luau = crate::translate(source).unwrap();
+        let lines: Vec<&str> = luau.lines().collect();
+        assert!(
+            lines[0]
+                .contains("local D = {}; D.M = V.shape(\"M\", {\"n\"}, {\"n\"}); local A = {};"),
+            "{luau}"
+        );
+        assert!(lines[0].ends_with("end; do local _t1 = {};"), "{luau}");
+        assert_eq!(
+            lines[1],
+            "local _d2 = setmetatable({v_n = 1}, D.M); _t1[\"A\"] = _d2;"
+        );
+        assert_eq!(lines[3], "A[\"S:M\"] = _t1; end; P[#P + 1] = function()");
+        assert_eq!(lines[6], "v_m = setmetatable({v_n = 3}, D.M);");
+    }
+
+    #[test]
+    fn a_value_deep_inside_is_changed_from_the_inside_out() {
+        let source = "data Q { int y; }\ndata P { Q q; }\nP p: { q: { y: 1 } };\np.q.y +: 2;\nend";
+        let luau = crate::translate(source).unwrap();
+        let line = luau.lines().nth(3).unwrap();
+        assert!(line.starts_with("do local _h1 = V.n(v_p, "), "{line}");
+        assert!(line.contains("local _h2 = V.n(_h1.v_q, "), "{line}");
+        assert!(
+            line.contains(
+                "v_p = V.dwith(_h1, \"v_q\", V.dwith(_h2, \"v_y\", V.whole(V.n(_h2.v_y, "
+            ),
+            "{line}"
+        );
+        assert!(line.ends_with(") + 2))); end;"), "{line}");
     }
 
     #[test]

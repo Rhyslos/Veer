@@ -1,0 +1,11 @@
+data Move { float speed, string clip; }
+data Look = { int n; }
+data { int n; }
+data Pace { float speed; }
+Pace a: { speed = 1 };
+Pace b: { speed: 1 clip: 2 };
+Pace c: { 1, 2 };
+Pace d: { speed: 1;
+Pace e: { speed: };
+print("after");
+end

@@ -1,0 +1,4 @@
+4
+(didn't run to its end)
+stops_missing_row.vr, line 10: bag["pear"] is nothing, so its amount can't be changed. Give it a value first, or ask before changing it: `is bag["pear"] != nothing? then { … }`.
+The program stopped.

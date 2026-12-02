@@ -1,0 +1,22 @@
+{ speed: 9.0, clip: "sprint" }
+9.0
+sprint at 9.0
+as text: { speed: 9.0, clip: "sprint" }
+{ speed: 2.5, clip: "walk" }
+{ speed: 3.5, clip: "walking" }
+{ tint: [1.0, 0.501960784313725, 0.0, 1.0], offset: [0.0, 1.0, 0.0], turn: [0.0, 90.0, 0.0], pose: Run, shiny: true, worth: 99999999999999999999, move: { speed: 1.0, clip: "hop" } }
+2.0 [0.0, 5.0, 0.0] Run
+true
+{ speed: nothing, clip: nothing }
+nothing true { speed: 9.0, clip: "sprint" }
+true
+false true
+true
+false
+{ speed: 6.0, clip: "jog" } 6.0
+{ speed: 12.0, clip: "dash" }
+{ n: 1, next: { n: 2, next: { n: 3, next: nothing, k: nothing }, k: 3 }, k: "x" }
+3
+{ speed: 2.0, clip: "go" }
+{ speed: 3.0, clip: "given" }
+{ speed: 3.0, clip: "b" } { speed: 5.0, clip: "d" } { speed: 6.0, clip: "e" }

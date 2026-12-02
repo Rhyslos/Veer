@@ -77,6 +77,17 @@ impl Checker<'_> {
                     }
                     // Made into a `SetField` by `own_field_set`.
                     Found::Field(_) => None,
+                    Found::Data => {
+                        let example = self.data_example(name);
+                        self.mistakes.add(
+                            *pos,
+                            format!(
+                                "`{name}` is a data block's shape, so it can't be given a value. \
+                                 To keep one, make a variable: `{name} kept: {example};`."
+                            ),
+                        );
+                        None
+                    }
                     Found::State => {
                         let example = self.first_option(name);
                         self.mistakes.add(
@@ -101,6 +112,7 @@ impl Checker<'_> {
                 };
                 let expect = var.as_ref().map(|v| v.ty.clone());
                 self.expr(value, expect);
+                self.not_a_range(value);
                 let Some(var) = var else { return };
                 if var.lock {
                     self.mistakes.add(
@@ -207,6 +219,19 @@ impl Checker<'_> {
                 }
             }
             Statement::Method(m) => self.method(m),
+            Statement::Data(d) => {
+                if !self.at_top() {
+                    self.mistakes.add(
+                        d.pos,
+                        format!(
+                            "A data block is made at the top of the file, not inside a block or \
+                             method: move `data {} {{ … }}` out to the top.",
+                            d.name
+                        ),
+                    );
+                }
+            }
+            Statement::Attach(a) => self.attach_statement(a),
         }
     }
 
@@ -279,6 +304,9 @@ impl Checker<'_> {
         self.expr(target, None);
         if let ExprKind::Part { .. } = target.kind {
             return self.set_part(pos, target, value, short);
+        }
+        if let ExprKind::DataField { .. } | ExprKind::Attached { .. } = target.kind {
+            return self.set_data(pos, target, value, short);
         }
         let ExprKind::FieldOf { of, name } = &target.kind else {
             let s = shown(target);
