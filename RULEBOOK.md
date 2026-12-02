@@ -9,6 +9,8 @@ The language as decided so far, and nothing more. Anything not written here isn'
 - **A scripting language:** programs run straight away, with no compile step. A compiled version may come once the language holds still.
 - **Programs run on Luau,** the fast Lua made by Roblox: Veer is translated into Luau, which runs it.
 
+Veer files end in `.vr`: `hero.vr`.
+
 ## 2. Statements, comments and end
 
 A statement ends with `;`. A comment starts with `--` and runs to the end of the line:
@@ -1002,13 +1004,13 @@ test "a hero can't go below 0 hp" {
 Nothing in a file is shared unless it's exported, and another file uses it only once it's imported. `export` goes in front of anything: a module, an assembly, a state, a data block, an event, a method or a variable.
 
 ```
--- file: enemies.veer
+-- file: enemies.vr
 export module Goblin { … }
 export state Mood = [Calm, Angry];
 module Helper { … }               -- not exported: only this file can use it
 end
 
--- file: level.veer
+-- file: level.vr
 import Goblin, Mood from "enemies";
 Goblin g: new Goblin;
 end
