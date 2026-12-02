@@ -46,6 +46,7 @@ bool alive: true;
 | `string` | text, in double quotes |
 | `Array`, `Array(int)` | many values: any type, or one type (section 10) |
 | `key` | an array's key: text, a state's option or a whole number (section 10) |
+| a data block's name | a group of plain values, copied when handed over (section 13) |
 | `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
 | `Rotation` | how something is turned in 3D, written in degrees (section 9) |
 | `Colour` or `Color` | a colour: red, green, blue and see-through (section 9) |
@@ -531,6 +532,55 @@ destroy goblin;
 
 - **Everything it owns goes with it:** an assembly's parts, its links (in both directions) and its waiting code.
 - **Every variable and field that held it holds `nothing` afterwards,** so nothing can use a module that's gone by mistake: `is goblin == nothing?` says yes.
+
+### Data blocks
+
+A `data` block is a named group of plain values: no methods, no state, nothing it does. Its shape is written once:
+
+```
+data Move {
+    float speed;
+    string clip;
+}
+```
+
+It's used like any other value, in variables, fields and events:
+
+```
+Move sprint: { speed: 9, clip: "sprint" };
+
+module Hero {
+    has {
+        Move move: { speed: 5, clip: "walk" };
+    }
+}
+
+event Moved(Move how);
+print(sprint.speed);        -- 9
+```
+
+- **It holds plain values:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, `nothing`, and other data blocks. Not modules, and not methods.
+- **It's copied when handed over,** like a number: to a variable, a field, a method, an event, a save, another file or the engine. Changing a copy never changes the original. To share one set of values between several places, use a module instead: modules are shared, data is copied.
+
+**Attaching data to a state** gives each of its options its own values, while the state itself stays a plain list:
+
+```
+state Pose = [Idle, Run, Fighting];
+
+attach Move: Pose {
+    Idle:     { speed: 0,   clip: "idle" };
+    Run:      { speed: 6.5, clip: "run" };
+    Fighting: { speed: 4,   clip: "fight" };
+}
+
+sprite.play(pose.clip);     -- the current option's clip
+float s: Pose.Run.speed;    -- 6.5
+```
+
+- **Every option gets a value,** as every `check` covers every option: one left out is a mistake that names it.
+- **Options inside options** take their outer option's values unless they're given their own.
+- **A state can have several data blocks attached** (`Move`, `Sound`…). Two attached blocks with a value of the same name is a mistake, so `pose.speed` always means one thing.
+- **Attached values are fixed:** `Pose.Run.speed: 3;` is a mistake. They're the same for everything in that option, so a change would reach every character at once; a change for one character lives on that character instead (`has { float slow: 1; }`).
 
 ## 14. Reacting over time
 
