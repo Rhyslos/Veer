@@ -2,15 +2,18 @@
 
 Gaps the rulebook still needs filled, each with Claude's recommendation. The project lead decides; once a question is answered, it moves into the rulebook and DECISIONS.md and leaves this file.
 
-## Small gaps found while deciding the basics
+**The design of Veer's first version is complete** (2 December 2026). Nothing below blocks building it.
 
-## Comfort for making games (the project lead, 2026-12-02)
+## Next: where Veer meets the engine
 
-Veer counts as ready for making games when writing one is comfortable, not just possible. Time, writing less, game data and finding problems are in the rulebook (decisions 87 to 100, filled in by Claude as the project lead asked). Still to design:
+Designed when Veer and the engine meet: input (keys, mouse, controllers, actions), collisions and physics, scenes and levels, spawning, sound, animation, camera, particles, pausing and slow motion, tile maps, pathfinding.
 
-- Nothing left in this list: states doing more ended with attached data blocks (decision 85); allowed moves and `new … in` were set aside (decision 101).
+## Set aside, to bring back if needed
 
-Things for the engine rather than the language (input, collisions, scenes, sound, animation, camera, particles, pausing, tile maps, pathfinding) are designed when Veer and the engine meet.
-
-## Next: things games will need
-
+- **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.
+- **Starting in a state:** `new Hero in Phase.Fighting` (decision 101).
+- **Locking data blocks,** whole or one value at a time.
+- **Marking values that might be `nothing`** (`Enemy? target`), if `nothing` crashes turn out common in testing (decisions 41 and 77).
+- **`cArray`,** if arrays of data blocks fall short as tables (decision 95).
+- **Kinds of problems** for `try` (Lust's `Problem`).
+- **`*=` and `/=`.**
