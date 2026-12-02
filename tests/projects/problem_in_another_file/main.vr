@@ -1,0 +1,11 @@
+-- A problem while running in an imported file names that file and its line; `try` catches it
+-- like any other.
+import divide from "maths";
+try {
+    print(divide(4, 0));
+} error (string message) {
+    print("caught:", message);
+}
+print(divide(9, 3));
+print(divide(1, 0));
+end

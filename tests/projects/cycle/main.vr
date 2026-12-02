@@ -1,0 +1,10 @@
+-- Two files can import from each other: modules that know about each other are common.
+import Cat from "cat";
+export module Dog {
+    method chase(Cat prey) { print("the dog chases the", prey); }
+}
+Dog d: new Dog;
+Cat c: new Cat;
+c.flee(d);
+d.chase(c);
+end

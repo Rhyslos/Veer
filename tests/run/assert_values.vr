@@ -1,0 +1,15 @@
+-- assert passes quietly when it holds.
+int hp: 5;
+assert hp >= 0;
+assert hp == 5, "hp should be 5";
+string name: "Bo";
+try { assert name == "Ada"; } error (string m) { print(m); }
+try { assert hp < 0; } error (string m) { print(m); }
+try { assert 3 > hp, "too few"; } error (string m) { print(m); }
+bool ready: false;
+try { assert ready; } error (string m) { print(m); }
+float speed: 2.5;
+try { assert speed > hp * 2; } error (string m) { print(m); }
+assert hp > 10;
+print("not reached");
+end

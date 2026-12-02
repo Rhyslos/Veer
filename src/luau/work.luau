@@ -44,7 +44,7 @@ do
 			if source == nil then
 				return nil
 			end
-			if source == "program" or source == "=program" then
+			if V.chunk(source) then
 				return line
 			end
 			level += 1
@@ -187,7 +187,15 @@ do
 		W.current, W.here, W.module = task, here, mine
 		if not ok then
 			if err ~= STOPPED then
-				error(err, 0)
+				if #t.awaiters == 0 then
+					error(err, 0)
+				end
+				-- Code is waiting for this task with `await`: the problem goes to it, where a
+				-- `try` can catch it, rather than stopping the game here.
+				t.failed = err
+				W.deliver(t.mark)
+				W.finish(t, nil)
+				return
 			end
 			-- Stopped where it was: the events it sent first are still heard.
 			W.deliver(t.mark)
@@ -373,7 +381,8 @@ do
 	function W.settle(thing)
 		for _, w in thing.awaiters do
 			if w.task and w.task.waiting == w then
-				w.left -= 1
+				-- A task that went wrong wakes its awaiters at once, to hand them the problem.
+				w.left -= if thing.failed then math.huge else 1
 				if w.left <= 0 then
 					table.insert(W.ready, w)
 				end
@@ -407,8 +416,18 @@ do
 	end
 
 	-- `await gate.open()`, `await opening` or `await tween …`: gives what it gave back.
+	-- A problem in a task that was awaited goes on in the code that awaited it.
+	local function hand_on(things)
+		for _, thing in things do
+			if thing.failed then
+				error(thing.failed, 0)
+			end
+		end
+	end
+
 	function V.await(thing)
 		await_these({ thing })
+		hand_on({ thing })
 		return thing.value
 	end
 
@@ -421,6 +440,7 @@ do
 			end
 		end
 		await_these(things)
+		hand_on(things)
 	end
 
 	-- `await first(a, b)`: until one has finished; the others keep going.
@@ -433,10 +453,12 @@ do
 		end
 		for _, thing in things do
 			if thing.done or thing.stopped then
+				hand_on({ thing })
 				return
 			end
 		end
 		await_these(things, 1)
+		hand_on(things)
 	end
 
 	-- Lets every task that can go on now go on, in the order they became ready.

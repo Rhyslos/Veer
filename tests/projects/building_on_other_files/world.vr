@@ -1,0 +1,28 @@
+data Stats { int hp; string name; }
+data Move { float speed; }
+export state Pose = [Walk, Run];
+attach Move: Pose {
+    Walk: { speed: 1.5 };
+    Run: { speed: 6 };
+}
+
+export module Goblin {
+    has { int hp: 7; Stats stats: { hp: 7, name: "gob" }; }
+    method growl() { print("grr"); }
+    method hurt() {
+        hp -: 2;
+        stats.hp -: 2;
+        growl();
+    }
+}
+
+export module Game {
+    has { int points: 0; }
+    method addPoint() { points +: 1; }
+}
+
+export async method pause(float seconds) {
+    print("pausing");
+    wait seconds;
+}
+end

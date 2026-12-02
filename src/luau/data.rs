@@ -22,7 +22,7 @@ use crate::ast::{shown, AttachDef, DataDef, Expr, ExprKind, Type};
 impl Writer {
     /// A data block's shape: `D.Move = V.shape("Move", {"speed", "clip"}, {"speed"});`, the
     /// last list naming the values that are `float`s, so they show with their point.
-    pub(super) fn shape(d: &DataDef) -> String {
+    pub(super) fn shape(&self, d: &DataDef) -> String {
         let names: Vec<String> = d.values.iter().map(|v| luau_text(&v.name)).collect();
         let floats: Vec<String> = d
             .values
@@ -30,8 +30,16 @@ impl Writer {
             .filter(|v| v.ty == Type::Float)
             .map(|v| luau_text(&v.name))
             .collect();
+        // For `Save`: what each value is, worked out the first time it's needed, once every
+        // state is made.
+        let kinds = if self.saves {
+            let kinds: Vec<String> = d.values.iter().map(|v| self.save_kind(&v.ty)).collect();
+            format!(", function() return {{{}}} end", kinds.join(", "))
+        } else {
+            String::new()
+        };
         format!(
-            "D.{} = V.shape({}, {{{}}}, {{{}}});",
+            "D.{} = V.shape({}, {{{}}}, {{{}}}{kinds});",
             d.name,
             luau_text(&d.name),
             names.join(", "),

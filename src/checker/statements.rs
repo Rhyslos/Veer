@@ -256,6 +256,9 @@ impl Checker<'_> {
             Statement::Link(l) => self.link(l),
             Statement::Wait { pos, kind } => self.wait(*pos, kind),
             Statement::Tween(t) => self.tween(t),
+            Statement::Try(t) => self.try_statement(t),
+            Statement::Assert { value, message, .. } => self.assert(value, message),
+            Statement::Test(t) => self.test(t),
         }
     }
 
@@ -696,6 +699,10 @@ pub(super) fn always_returns(statements: &[Statement]) -> bool {
         Statement::Check { whens, .. } => {
             !whens.is_empty() && whens.iter().all(|w| always_returns(&w.body.statements))
         }
+        // Either the `try` block runs to its end, or the `error` block runs.
+        Statement::Try(t) => {
+            always_returns(&t.body.statements) && always_returns(&t.handler.statements)
+        }
         _ => false,
     })
 }
@@ -711,6 +718,7 @@ fn stops(statements: &[Statement]) -> bool {
                 || otherwise.as_ref().is_some_and(|b| stops(&b.statements))
         }
         Statement::Check { whens, .. } => whens.iter().any(|w| stops(&w.body.statements)),
+        Statement::Try(t) => stops(&t.body.statements) || stops(&t.handler.statements),
         _ => false,
     })
 }

@@ -1,0 +1,6 @@
+module Secret { }
+export method Open() { }
+export int Gold: 5;
+export int Shared: 2;
+print(oops);
+end

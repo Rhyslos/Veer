@@ -10,6 +10,8 @@
 
 mod data;
 mod modules;
+mod problems;
+mod sharing;
 mod statements;
 mod states;
 mod time;
@@ -20,7 +22,13 @@ use crate::mistake::{Mistakes, Pos};
 use crate::token::Token;
 
 pub fn parse(tokens: &[Token], mistakes: &mut Mistakes) -> Program {
+    parse_file(tokens, 0, mistakes)
+}
+
+/// The same, for file number `file` of a program made of several files.
+pub fn parse_file(tokens: &[Token], file: usize, mistakes: &mut Mistakes) -> Program {
     let mut parser = Parser {
+        file,
         tokens,
         at: 0,
         mistakes,
@@ -30,6 +38,8 @@ pub fn parse(tokens: &[Token], mistakes: &mut Mistakes) -> Program {
 }
 
 pub(crate) struct Parser<'t, 'm> {
+    /// Which file of the program this is.
+    file: usize,
     tokens: &'t [Token],
     at: usize,
     mistakes: &'m mut Mistakes,
@@ -73,8 +83,11 @@ impl<'t> Parser<'t, '_> {
     /// Just after the token before this one: where something missing would have gone.
     fn after_last(&self) -> Pos {
         match self.at.checked_sub(1).and_then(|i| self.tokens.get(i)) {
-            Some(t) => Pos::new(t.last.line, t.last.column + 1),
-            None => Pos::new(1, 1),
+            Some(t) => Pos {
+                column: t.last.column + 1,
+                ..t.last
+            },
+            None => Pos::in_file(1, 1, self.file),
         }
     }
 
@@ -131,28 +144,33 @@ impl<'t> Parser<'t, '_> {
     /// The statements of a whole file, which must end with `end`.
     fn file(&mut self) -> Program {
         let mut statements = Vec::new();
+        let mut imports = Vec::new();
+        let mut exports = Vec::new();
+        let mut export_all = None;
+        let program = |statements, end_line, imports, exports, export_all| Program {
+            statements,
+            end_line,
+            imports,
+            exports,
+            export_all,
+            imported_vars: Default::default(),
+        };
         loop {
             match self.peek() {
                 None => {
                     let line = self.tokens.last().map_or(1, |t| t.last.line);
                     self.mistakes.add_always(
-                        Pos::new(line, 1),
+                        Pos::in_file(line, 1, self.file),
                         "The file doesn't end with `end`. Every file ends with the word `end` \
                          on its last line.",
                     );
-                    return Program {
-                        statements,
-                        end_line: line,
-                    };
+                    return program(statements, line, imports, exports, export_all);
                 }
                 Some(t) if t.is_word("end") => {
                     let end_line = t.pos.line;
                     self.at += 1;
                     self.after_end(end_line);
-                    return Program {
-                        statements,
-                        end_line,
-                    };
+                    return program(statements, end_line, imports, exports, export_all);
                 }
                 Some(t) if t.is_sign("}") => {
                     self.mistakes.add(
@@ -161,6 +179,28 @@ impl<'t> Parser<'t, '_> {
                              the `{` it belongs to.",
                     );
                     self.at += 1;
+                }
+                Some(t) if t.is_word("export") => {
+                    let start = self.at;
+                    if let Some(statement) = self.export(&mut exports, &mut export_all) {
+                        statements.push(statement);
+                    } else if self.at == start + 1 && !std::mem::take(&mut self.resynced) {
+                        self.skip_statement();
+                    }
+                }
+                Some(t) if t.is_word("import") => {
+                    let start = self.at;
+                    match self.import() {
+                        Some(import) => imports.push(import),
+                        None => {
+                            if self.at == start {
+                                self.at += 1;
+                            }
+                            if !std::mem::take(&mut self.resynced) {
+                                self.skip_statement();
+                            }
+                        }
+                    }
                 }
                 Some(_) => {
                     if let Some(statement) = self.statement_or_skip() {

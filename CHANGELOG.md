@@ -2,6 +2,20 @@
 
 What each version of Veer added, newest first.
 
+## 0.8.0: The rest
+
+Everything in the rulebook's sections 15 to 17: saving and loading, finding problems, and sharing between files. With it, the whole rulebook is built.
+
+- **Saving:** `Save.write`, `Save.read`, `Save.has` and `Save.delete`. Numbers (`bigInt`s too), text, `true`/`false`, vectors, rotations, colours, options, keys, data blocks, and arrays and grids of them can be saved; modules, methods, timers, tasks, cooldowns and plain `Array`s are mistakes saying what to save instead. `Save.read` takes its type from the place it goes, and gives `nothing` when there's no save or it doesn't fit, never half a value. Save names (letters, digits, `_`, `-`, up to 64, any capitals) are checked before running when written out. `veer run` keeps saves as JSON files in the project's `saves` folder, never left half written; tests keep them in memory; an engine gives its own store.
+- **`try { … } error (string message) { … }`:** catches problems in its block and in the methods it calls, and in methods it awaits even after they waited. It can wait itself, and `return`, `stop` and `skip` inside it work as anywhere. Code being stopped (its module destroyed) isn't caught.
+- **`assert`,** with or without a message; without one, it shows the values it compared.
+- **`test "…" { … }` and `veer test <file or folder>`:** each test in a fresh copy of the program, frame after frame at 1/64 of a second (or `--step`), listed as passed or failed with what it printed, the line and the message. `veer run` leaves tests out.
+- **`export` and `import`:** `export` in front of a module, assembly, state, data block, event, method or variable, `export all;`, `import A, B from "file";`, `import all from "file";`, files named from the project folder (the nearest folder with a `main.vr`), with `/` for folders. Imported files run first, each once, and files may import from each other. Mistakes say which file to add `export` to, which file a name Veer doesn't know is made in, and when a name is imported twice or the file already has it. Exported variables are one shared value. Two files can each have something of their own with the same name.
+- **Programs of several files** work in `veer run`, `veer check` (each mistake names its own file, and `--json` gives each its `file`) and `veer test`. A problem while running names the file it happened in.
+- **For engines:** `veer::project::translate` with `Files` (`InMemory` or `Disk`), `Game::start_translated`, and a `Save` store given to the runtime.
+- **Every word in the rulebook is built,** so the messages saying a word comes in a later version are gone.
+- **Tests:** test programs for `try` (with `return`, `stop` and `skip`, waiting, and stopped code), `assert`'s messages, saving every kind of value and reading it back (and as the wrong type), mistakes for `Save`, `try`, `assert` and `test`, eight projects of several files in `tests/projects` (sharing everything, names two files share, import mistakes, names made in other files, problems in another file, files importing each other, building on modules from another file), tests of the `veer` command (saves kept between runs, broken saves, `veer check --json` inside a project, `veer test` on a file and a folder), and new random tests: random projects of several files, and random saves read back exactly.
+
 ## 0.7.0: Reacting over time
 
 Everything in the rulebook's section 14: the frame loop, `update`, `enter` and `exit`, events, waiting, timers, cooldowns and tweens.

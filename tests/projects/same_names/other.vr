@@ -1,0 +1,21 @@
+module Helper { has { string label: "other's" ; } }
+int count: 20;
+method helper() { print("other's helper, count", count); }
+export method showOther() { helper(); }
+export module Box {
+    has { Helper keep: nothing; }
+    method Helper inside() {
+        keep: new Helper;
+        return keep;
+    }
+    method breakIt() {
+        count: nothing;
+        try {
+            count +: 1;
+        } error (string message) {
+            print("caught:", message);
+        }
+        print(count * 2);
+    }
+}
+end

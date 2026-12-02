@@ -1,9 +1,11 @@
-//! The `veer` command: `veer run`, `veer check` and `veer --version`.
+//! The `veer` command: `veer run`, `veer check`, `veer test` and `veer --version`.
 
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use veer::mistake::{as_json, as_text};
-use veer::run::{report, run, Clock};
+use veer::mistake::{as_json_in, as_text_in};
+use veer::project::{project_folder, translate, Built, Disk};
+use veer::run::{report_in, run_tests, run_translated, Clock, Saves, Stop, TestResult};
 
 const HELP: &str = "\
 Veer, a game-first scripting language.
@@ -13,6 +15,8 @@ Veer, a game-first scripting language.
   veer run --frames 600 <file>  stops after 600 frames at most
   veer check <file.vr>          looks for mistakes, without running
   veer check --json <file.vr>   the same, written as JSON for editors
+  veer test <file.vr or folder> runs the tests in a file, or in every file in a folder
+  veer test --step 0.1 <file>   every frame of a test takes 0.1 seconds (1/64 unless given)
   veer --version                shows which version of Veer this is
 ";
 
@@ -20,6 +24,10 @@ Veer, a game-first scripting language.
 /// 2 when the command itself couldn't be carried out (a missing file, a misspelt command).
 const MISTAKES: u8 = 1;
 const TROUBLE: u8 = 2;
+
+/// How long each frame of a test is, unless `--step` says: 1/64 of a second, about 60 frames
+/// a second, and a number a computer holds exactly, so waits in tests add up exactly.
+const TEST_STEP: f64 = 1.0 / 64.0;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -42,6 +50,21 @@ fn main() -> ExitCode {
         },
         ["check", file] => check_file(file, false),
         ["check", "--json", file] | ["check", file, "--json"] => check_file(file, true),
+        ["test", rest @ ..] => {
+            match run_options(rest) {
+                Ok((place, clock)) if clock.frames.is_none() => {
+                    test_place(place, clock.step.unwrap_or(TEST_STEP))
+                }
+                Ok(_) => {
+                    eprintln!("`veer test` doesn't take `--frames`: each test runs until it ends.\n\n{HELP}");
+                    ExitCode::from(TROUBLE)
+                }
+                Err(message) => {
+                    eprintln!("{}\n\n{HELP}", message.replace("veer run", "veer test"));
+                    ExitCode::from(TROUBLE)
+                }
+            }
+        }
         _ => {
             eprintln!("Veer doesn't know that command.\n\n{HELP}");
             ExitCode::from(TROUBLE)
@@ -96,33 +119,51 @@ fn run_options<'a>(args: &[&'a str]) -> Result<(&'a str, Clock), String> {
     }
 }
 
+/// The program whose first file is `file`, with every file it imports, translated.
+fn build(file: &str, tests: bool) -> Result<(Built, PathBuf), ExitCode> {
+    let source = read(file)?;
+    let (folder, name) = project_folder(Path::new(file));
+    let mut disk = Disk {
+        folder: folder.clone(),
+    };
+    Ok((translate(file, &name, &source, &mut disk, tests), folder))
+}
+
 fn run_file(file: &str, clock: Clock) -> ExitCode {
-    let source = match read(file) {
-        Ok(source) => source,
+    let (built, folder) = match build(file, false) {
+        Ok(built) => built,
         Err(code) => return code,
     };
+    let program = match built.result {
+        Ok(program) => program,
+        Err(mistakes) => {
+            eprint!("{}", report_in(&built.names, &Stop::Mistakes(mistakes)));
+            return ExitCode::from(MISTAKES);
+        }
+    };
     let stdout = std::io::stdout();
-    match run(&source, &mut stdout.lock(), clock) {
+    let saves = Saves::Folder(folder.join("saves"));
+    match run_translated(&program, &mut stdout.lock(), clock, &saves) {
         Ok(()) => ExitCode::SUCCESS,
         Err(stop) => {
-            eprint!("{}", report(file, &stop));
+            eprint!("{}", report_in(&built.names, &stop));
             ExitCode::from(MISTAKES)
         }
     }
 }
 
 fn check_file(file: &str, json: bool) -> ExitCode {
-    let source = match read(file) {
-        Ok(source) => source,
+    let (built, _) = match build(file, false) {
+        Ok(built) => built,
         Err(code) => return code,
     };
-    let mistakes = veer::check(&source);
+    let mistakes = built.result.err().unwrap_or_default();
     if json {
-        print!("{}", as_json(file, &mistakes));
+        print!("{}", as_json_in(&built.names, &mistakes));
     } else if mistakes.is_empty() {
         println!("No mistakes found in {file}.");
     } else {
-        print!("{}", as_text(file, &mistakes));
+        print!("{}", as_text_in(&built.names, &mistakes));
         let s = if mistakes.len() == 1 { "" } else { "s" };
         println!("{} mistake{s} found.", mistakes.len());
     }
@@ -130,6 +171,125 @@ fn check_file(file: &str, json: bool) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(MISTAKES)
+    }
+}
+
+/// `veer test` on a file, or on every Veer file in a folder (and the folders in it) that has
+/// tests.
+fn test_place(place: &str, step: f64) -> ExitCode {
+    let path = Path::new(place);
+    let files: Vec<String> = if path.is_dir() {
+        let mut found = Vec::new();
+        vr_files_in(path, &mut found);
+        found.sort();
+        found
+    } else {
+        vec![place.to_string()]
+    };
+    let mut passed = 0;
+    let mut failed = 0;
+    let mut broken = 0;
+    let mut any = false;
+    for file in &files {
+        let (built, _) = match build(file, true) {
+            Ok(built) => built,
+            Err(code) => return code,
+        };
+        if built.tests.is_empty() && path.is_dir() {
+            continue;
+        }
+        any = true;
+        println!("{file}:");
+        let program = match built.result {
+            Ok(program) => program,
+            Err(mistakes) => {
+                for line in as_text_in(&built.names, &mistakes).lines() {
+                    println!("  {line}");
+                }
+                println!("  Nothing was run.");
+                broken += 1;
+                continue;
+            }
+        };
+        if program.tests.is_empty() {
+            println!(
+                "  No tests here. Write one with `test \"what it shows\" {{ … }}`, then run \
+                 `veer test` again."
+            );
+            continue;
+        }
+        for result in run_tests(&program, step) {
+            show_test(&built.names, &result);
+            if result.failed.is_none() {
+                passed += 1;
+            } else {
+                failed += 1;
+            }
+        }
+    }
+    if !any {
+        println!(
+            "No tests found in {place}. Write one in any Veer file with \
+             `test \"what it shows\" {{ … }}`."
+        );
+        return ExitCode::SUCCESS;
+    }
+    let total = passed + failed;
+    let tests = if total == 1 { "test" } else { "tests" };
+    let mut summary = format!("{total} {tests}: {passed} passed");
+    if failed > 0 {
+        summary.push_str(&format!(", {failed} failed"));
+    }
+    if broken > 0 {
+        let files = if broken == 1 { "file" } else { "files" };
+        summary.push_str(&format!(", and {broken} {files} with mistakes didn't run"));
+    }
+    println!("\n{summary}.");
+    if failed + broken == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(MISTAKES)
+    }
+}
+
+/// One test's result: passed or failed, what it printed, and why it failed.
+fn show_test(names: &[String], result: &TestResult) {
+    let word = if result.failed.is_none() {
+        "passed"
+    } else {
+        "failed"
+    };
+    println!("  {word}: {} (line {})", result.name, result.line);
+    for line in result.printed.lines() {
+        println!("    | {line}");
+    }
+    if let Some(stop) = &result.failed {
+        let report = report_in(names, stop);
+        for line in report.lines().filter(|l| *l != "The program stopped.") {
+            println!("    {line}");
+        }
+    }
+}
+
+/// Every `.vr` file in a folder and the folders inside it, leaving out hidden folders and
+/// `saves`.
+fn vr_files_in(folder: &Path, found: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            if name != "saves" && name != "target" {
+                vr_files_in(&path, found);
+            }
+        } else if name.ends_with(".vr") {
+            found.push(path.display().to_string());
+        }
     }
 }
 

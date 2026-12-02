@@ -33,7 +33,7 @@ pub fn unexpected(t: &Token) -> Option<String> {
 
 /// Veer's ready-made tool boxes, used with a `.` after them: `Maths.sqrt(16)`.
 pub const LIBRARIES: &[&str] = &[
-    "Maths", "Random", "Vector2", "Vector3", "Rotation", "Grid", "Colour", "Color",
+    "Maths", "Random", "Vector2", "Vector3", "Rotation", "Grid", "Colour", "Color", "Save",
 ];
 
 impl<'t> Parser<'t, '_> {
@@ -446,6 +446,9 @@ impl<'t> Parser<'t, '_> {
                         "Random" => "`Random` holds the tools for random numbers, used after a \
                                      `.`: `Random.int(1, 6)`."
                             .to_string(),
+                        "Save" => "`Save` holds the tools for saving, used after a `.`: \
+                                   `Save.write(\"slot1\", progress);`."
+                            .to_string(),
                         "Grid" => "`Grid` is a type. A grid is made with `Grid.filled(width, \
                                    height, start)`: `Grid(int) tiles: Grid.filled(20, 10, 0);`."
                             .to_string(),
@@ -778,6 +781,7 @@ impl<'t> Parser<'t, '_> {
                         return None;
                     }
                     let mut inner = Parser {
+                        file: self.file,
                         tokens,
                         at: 0,
                         mistakes: &mut *self.mistakes,

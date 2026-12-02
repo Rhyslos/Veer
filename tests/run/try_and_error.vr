@@ -1,0 +1,56 @@
+-- try catches a problem while running, even one inside a method it calls, and the rest of the
+-- try block is skipped.
+method int half(int n) {
+    int nope: nothing;
+    return n * 2 + nope;
+}
+
+try {
+    print("before");
+    int x: half(4);
+    print("never shown", x);
+} error (string message) {
+    print("caught:", message);
+}
+
+-- return, stop and skip inside a try leave it as they would anywhere.
+method int first_big(Array(int) items) {
+    loop (int n in items) {
+        try {
+            is n > 10? then { return n; }
+            is n == 3? then { skip; }
+            is n < 0? then { stop; }
+            print("looked at", n);
+        } error (string message) {
+            print(message);
+        }
+    }
+    return 0;
+}
+print(first_big([1, 3, 5, 20, 7]));
+print(first_big([2, -1, 50]));
+
+-- A try inside a try: the inner one catches first.
+try {
+    try {
+        assert 1 > 2, "inner went wrong";
+    } error (string m) {
+        print("inner caught:", m);
+        assert false, "and again";
+    }
+} error (string m) {
+    print("outer caught:", m);
+}
+
+-- What's made in the error block can be used after it as usual.
+int tries: 0;
+loop 3 {
+    try {
+        tries +: 1;
+        is tries < 3? then { assert false, "not yet"; }
+        print("worked on try", tries);
+    } error (string m) {
+        print(m, tries);
+    }
+}
+end

@@ -5,7 +5,13 @@ use crate::token::{Kind, Piece, Token, SIGNS};
 
 /// The tokens of a program, in order. Anything that can't be a token is reported and skipped.
 pub fn lex(source: &str, mistakes: &mut Mistakes) -> Vec<Token> {
+    lex_file(source, 0, mistakes)
+}
+
+/// The same, for file number `file` of a program made of several files: every place is in it.
+pub fn lex_file(source: &str, file: usize, mistakes: &mut Mistakes) -> Vec<Token> {
     let mut lexer = Lexer {
+        file,
         chars: source.chars().collect(),
         at: 0,
         line: 1,
@@ -22,6 +28,7 @@ pub fn lex(source: &str, mistakes: &mut Mistakes) -> Vec<Token> {
 }
 
 struct Lexer<'m> {
+    file: usize,
     chars: Vec<char>,
     at: usize,
     line: usize,
@@ -36,7 +43,7 @@ impl Lexer<'_> {
     }
 
     fn pos(&self) -> Pos {
-        Pos::new(self.line, self.column)
+        Pos::in_file(self.line, self.column, self.file)
     }
 
     /// Moves past one letter, keeping track of lines and columns.
@@ -205,7 +212,7 @@ impl Lexer<'_> {
                 }
             }
         }
-        let last = Pos::new(self.line, self.column.saturating_sub(1).max(1));
+        let last = Pos::in_file(self.line, self.column.saturating_sub(1).max(1), self.file);
         let has_values = pieces.iter().any(|p| matches!(p, Piece::Value(..)));
         if has_values {
             if !text.is_empty() {

@@ -4,7 +4,7 @@
 -- text (veer run sends it to the screen; an engine can send it anywhere), and gives back the
 -- table of helpers that the program receives as `V`.
 
-local write = ...
+local write, store = ...
 local V = {}
 
 -- The biggest whole number an int holds: as far as Luau holds whole numbers exactly.
@@ -19,14 +19,28 @@ local function stop(message: string): never
 		if source == nil then
 			break
 		end
-		if source == "program" or source == "=program" then
-			error("program:" .. line .. ": " .. message, 0)
+		local chunk = V.chunk(source)
+		if chunk then
+			error(chunk .. ":" .. line .. ": " .. message, 0)
 		end
 		level += 1
 	end
 	error(message, 0)
 end
 V.stop = stop
+
+-- The name of a piece of the program from where Luau says code is (`program`, or `program2`
+-- for the third file of a program made of several), or nothing for the runtime's own code.
+function V.chunk(source: string?): string?
+	if source == nil then
+		return nil
+	end
+	local name = if string.sub(source, 1, 1) == "=" then string.sub(source, 2) else source
+	if string.match(name, "^program%d*$") then
+		return name
+	end
+	return nil
+end
 
 ---------------------------------------------------------------------------------------------
 -- nothing, and whole numbers
@@ -460,6 +474,9 @@ end
 -- Each option is a table of its own, so `==` is the very same option, and it knows the option
 -- it's inside. The state holds each option twice: by its path, to find it, and in order (1, 2,
 -- 3…), for loops.
+-- Every state, by its name, so an option kept in a `key` can be found again from a save.
+V.states = {}
+
 function V.state(name: string, paths: { string })
 	local state = {}
 	for i, path in paths do
@@ -469,7 +486,9 @@ function V.state(name: string, paths: { string })
 		state[i] = option
 		state[path] = option
 	end
-	return table.freeze(state)
+	state = table.freeze(state)
+	V.states[name] = state
+	return state
 end
 
 -- Whether `option` is `outer`, or inside it.
@@ -500,8 +519,10 @@ end
 -- on. A destroyed module is emptied and given a metatable that counts it as nothing, so living
 -- modules cost nothing extra.
 
-function V.module(name: string, parent: string?)
-	local module = { __name = name, __parentname = parent, __gone = false }
+-- `shown` is the name to show when it differs from `name`: in a program made of several files,
+-- two files may each have a module of the same name, and one is then known by another inside.
+function V.module(name: string, parent: string?, shown: string?)
+	local module = { __name = name, __shown = shown or name, __parentname = parent, __gone = false }
 	module.__index = module
 	return module
 end
@@ -607,7 +628,7 @@ function V.module_text(thing): string
 	if V.gone(thing) then
 		return "nothing"
 	end
-	return getmetatable(thing).__name
+	return getmetatable(thing).__shown
 end
 
 -- One of a module's methods kept as a value, ready to call on it.

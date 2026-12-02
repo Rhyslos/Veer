@@ -8,7 +8,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use veer::run::{report, run, Clock};
+use veer::project::{translate, Disk};
+use veer::run::{report, report_in, run, run_translated, Clock, Saves};
 
 /// How a test program's clock runs: a quarter of a second each frame, at most 2000 frames,
 /// unless its first line says otherwise, as `veer run` would be told:
@@ -52,6 +53,87 @@ fn mistake_programs_stop_with_their_err_files() {
             Err(stop) => report(name, &stop),
         }
     });
+}
+
+/// Programs made of several files: each folder in `tests/projects` is a project, run from its
+/// `main.vr` as `veer run` would, giving exactly its `main.out`: what it printed, then the
+/// problem it stopped with or the mistakes it has.
+#[test]
+fn projects_print_their_out_files() {
+    let bless = std::env::var_os("VEER_BLESS").is_some();
+    let projects = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("projects");
+    let mut folders: Vec<PathBuf> = fs::read_dir(&projects)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_dir())
+        .collect();
+    folders.sort();
+    assert!(!folders.is_empty(), "tests/projects has no projects");
+    let mut failures = Vec::new();
+    for folder in &folders {
+        let main = folder.join("main.vr");
+        let source = fs::read_to_string(&main).unwrap();
+        let mut disk = Disk {
+            folder: folder.clone(),
+        };
+        let shown = main.display().to_string();
+        let built = translate(&shown, "main", &source, &mut disk, false);
+        let got = match built.result {
+            Ok(program) => {
+                let mut printed = Vec::new();
+                let result =
+                    run_translated(&program, &mut printed, clock_for(&source), &Saves::Memory);
+                let printed = String::from_utf8(printed).unwrap();
+                match result {
+                    Ok(()) => printed,
+                    Err(stop) => format!(
+                        "{printed}(didn't run to its end)\n{}",
+                        report_in(&built.names, &stop)
+                    ),
+                }
+            }
+            Err(mistakes) => report_in(&built.names, &veer::run::Stop::Mistakes(mistakes)),
+        };
+        // Names from where the tests are kept, the same on every computer.
+        let real = veer::project::shown_folder(folder);
+        let sep = std::path::MAIN_SEPARATOR;
+        let got = got
+            .replace(&format!("{real}{sep}"), "")
+            .replace(&format!("{}{sep}", folder.display()), "")
+            .replace(&real, "<project>");
+        // Files in folders are shown with `\` between folders on Windows.
+        let got = if cfg!(windows) {
+            let mut got = got;
+            for inner in fs::read_dir(folder).unwrap() {
+                let inner = inner.unwrap().path();
+                if inner.is_dir() {
+                    let name = inner.file_name().unwrap().to_string_lossy().into_owned();
+                    got = got.replace(&format!("{name}\\"), &format!("{name}/"));
+                }
+            }
+            got
+        } else {
+            got
+        };
+        let expected_file = folder.join("main.out");
+        let name = folder.file_name().unwrap().to_string_lossy().into_owned();
+        if bless {
+            fs::write(&expected_file, &got).unwrap();
+            continue;
+        }
+        match fs::read_to_string(&expected_file) {
+            Ok(want) if want.replace("\r\n", "\n") == got => {}
+            Ok(want) => failures.push(format!(
+                "tests/projects/{name}\n--- expected ---\n{want}--- got ---\n{got}"
+            )),
+            Err(_) => failures.push(format!(
+                "tests/projects/{name} has no main.out. It gives:\n{got}"
+            )),
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 /// Runs `test` on every `.vr` file in `tests/<folder>` and compares what it gives with the

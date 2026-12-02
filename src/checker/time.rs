@@ -112,7 +112,7 @@ impl Checker<'_> {
 
     /// The code of a method, `update`, `enter`, `exit` or timer, where `place` says whether it
     /// can wait.
-    fn code_block(&mut self, name: &str, place: Place, body: &mut Block) {
+    pub(super) fn code_block(&mut self, name: &str, place: Place, body: &mut Block) {
         let outer_method = self.method.replace((name.to_string(), None));
         let outer_place = std::mem::replace(&mut self.place, place);
         let loops = std::mem::take(&mut self.loops);

@@ -270,6 +270,9 @@ impl Writer {
     }
 
     fn tool(&mut self, e: &Expr, of: &Expr, name: &str, args: &[Arg]) -> String {
+        if let ExprKind::Library("Save") = of.kind {
+            return self.save_tool(e, name, args);
+        }
         if let ExprKind::Library(lib) = of.kind {
             return self.library_tool(e, lib, name, args);
         }

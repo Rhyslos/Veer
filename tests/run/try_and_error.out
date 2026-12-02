@@ -1,0 +1,12 @@
+before
+caught: nope is nothing, so it can't be added to n * 2. Give nope a value first, or ask before using it: `is nope != nothing? then { … }`.
+looked at 1
+looked at 5
+20
+looked at 2
+0
+inner caught: inner went wrong
+outer caught: and again
+not yet 1
+not yet 2
+worked on try 3

@@ -1,0 +1,6 @@
+loading
+blowing up
+couldn't load: missing is nothing, so 1 can't be added to it. Give missing a value first, or ask before using it: `is missing != nothing? then { … }`.
+waited inside a try
+done at 0.25
+after the bomb

@@ -3,15 +3,27 @@
 use std::fmt::Write as _;
 
 /// A place in a file. Lines and columns count from 1; a column counts letters, not bytes.
+/// `file` says which file of a program made of several files it's in (0 for the first, or
+/// the only one), so places sort by file first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Pos {
+    pub file: usize,
     pub line: usize,
     pub column: usize,
 }
 
 impl Pos {
     pub fn new(line: usize, column: usize) -> Pos {
-        Pos { line, column }
+        Pos {
+            file: 0,
+            line,
+            column,
+        }
+    }
+
+    /// The same place, in file number `file`.
+    pub fn in_file(line: usize, column: usize, file: usize) -> Pos {
+        Pos { file, line, column }
     }
 }
 
@@ -32,7 +44,11 @@ impl Mistakes {
     /// Adds a mistake, unless its line already has one: a second mistake on the same line is
     /// almost always a knock-on effect of the first, and only muddles things.
     pub fn add(&mut self, pos: Pos, message: impl Into<String>) {
-        if self.list.iter().any(|m| m.pos.line == pos.line) {
+        if self
+            .list
+            .iter()
+            .any(|m| m.pos.line == pos.line && m.pos.file == pos.file)
+        {
             return;
         }
         self.add_always(pos, message);
@@ -59,16 +75,40 @@ impl Mistakes {
 
 /// Mistakes as a person reads them: `hello.vr, line 3: …`, one to a line.
 pub fn as_text(file: &str, mistakes: &[Mistake]) -> String {
+    as_text_in(&[file.to_string()], mistakes)
+}
+
+/// The same, for a program of several files, with each file's name by its number.
+pub fn as_text_in(names: &[String], mistakes: &[Mistake]) -> String {
     let mut out = String::new();
     for m in mistakes {
-        let _ = writeln!(out, "{file}, line {}: {}", m.pos.line, m.message);
+        let _ = writeln!(
+            out,
+            "{}, line {}: {}",
+            file_name(names, m.pos.file),
+            m.pos.line,
+            m.message
+        );
     }
     out
+}
+
+fn file_name(names: &[String], file: usize) -> &str {
+    names
+        .get(file)
+        .or(names.first())
+        .map(String::as_str)
+        .unwrap_or_default()
 }
 
 /// Mistakes as JSON, for editors such as Ledger: a list of
 /// `{"file": …, "line": …, "column": …, "message": …}`, `[]` when there are none.
 pub fn as_json(file: &str, mistakes: &[Mistake]) -> String {
+    as_json_in(&[file.to_string()], mistakes)
+}
+
+/// The same, for a program of several files: each mistake names its own file.
+pub fn as_json_in(names: &[String], mistakes: &[Mistake]) -> String {
     if mistakes.is_empty() {
         return "[]\n".to_string();
     }
@@ -78,7 +118,7 @@ pub fn as_json(file: &str, mistakes: &[Mistake]) -> String {
         let _ = writeln!(
             out,
             "  {{\"file\": {}, \"line\": {}, \"column\": {}, \"message\": {}}}{comma}",
-            json_text(file),
+            json_text(file_name(names, m.pos.file)),
             m.pos.line,
             m.pos.column,
             json_text(&m.message)

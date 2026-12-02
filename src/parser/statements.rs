@@ -126,6 +126,21 @@ impl<'t> Parser<'t, '_> {
                  `module Dog { has { int hp: 10; } }`.",
             ),
             "check" => self.check(pos),
+            "try" => self.try_statement(pos),
+            "assert" => self.assert(pos),
+            "test" => self.test(pos),
+            "error" => self.fail(
+                pos,
+                "`error` goes straight after a `try` block: \
+                 `try { … } error (string message) { … }`.",
+            ),
+            "export" | "import" => self.fail(
+                pos,
+                format!(
+                    "`{word}` goes at the top of the file, outside every block and method: \
+                     move it out to the top."
+                ),
+            ),
             "async" => self.async_method(pos),
             "wait" => self.wait(),
             "await" => self.await_statement(pos),
