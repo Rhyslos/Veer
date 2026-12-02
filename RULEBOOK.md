@@ -215,6 +215,15 @@ Colour sky: "#87ceeb";
 
 **Comparing:** `==` (the same), `!=` (not the same), `<`, `>`, `<=`, `>=`.
 
+For a state's options, `==` asks for exactly that option, and `in` for that option or any option inside it:
+
+```
+is now == GameState.ActiveGame? then { … }   -- exactly ActiveGame
+is now in GameState.ActiveGame? then { … }   -- ActiveGame, or Exploration or Combat inside it
+```
+
+For modules, `==` asks whether it's the very same one; for data blocks, whether every value is the same.
+
 **Joining questions:** `&&` (both), `||` (either), and `not` in front of one to turn it round.
 
 ```
