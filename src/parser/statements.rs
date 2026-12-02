@@ -9,7 +9,8 @@ use crate::ast::{
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
 use crate::words::{
-    capitals_of_veer_word, is_later_word, is_veer_word, not_ready, other_languages_word,
+    capitals_of_veer_word, is_later_word, is_other_languages_kind, is_veer_word, not_ready,
+    other_languages_kind, other_languages_word,
 };
 
 impl<'t> Parser<'t, '_> {
@@ -228,8 +229,14 @@ impl<'t> Parser<'t, '_> {
                         };
                         self.fail(next.unwrap().pos, message)
                     }
+                    Some(Kind::Sign("+")) if self.peek_at(2).is_some_and(|t| t.is_sign("+")) => {
+                        self.fail(
+                            next.unwrap().pos,
+                            format!("Veer has no `++`: to add 1, write `{w} +: 1;`."),
+                        )
+                    }
                     Some(Kind::Word(second)) if !is_veer_word(second) => {
-                        if let Some(hint) = other_languages_word(w) {
+                        if let Some(hint) = self.other_languages_head(w, second) {
                             return self.fail(pos, hint);
                         }
                         // A type the checker will look for, such as a state's name:
@@ -237,7 +244,9 @@ impl<'t> Parser<'t, '_> {
                         self.declare(pos, false).map(Statement::Declare)
                     }
                     _ => {
-                        if let Some(hint) = other_languages_word(w) {
+                        if let Some(hint) =
+                            other_languages_word(w).filter(|_| self.other_languages_shape())
+                        {
                             return self.fail(pos, hint);
                         }
                         let value = self.expr()?;
@@ -250,6 +259,63 @@ impl<'t> Parser<'t, '_> {
                     }
                 }
             }
+        }
+    }
+
+    /// With `word name` next, where neither is Veer's own: the mistake when `word` is another
+    /// language's word, as in `class Pet { … }` or `let lives: 3;`. A declaration of a type
+    /// the program made (`match m: new match;`) has a `:` after its name, and is left alone
+    /// for words that can be a module's name.
+    fn other_languages_head(&self, word: &str, name: &str) -> Option<String> {
+        let declares = self.peek_at(2).is_some_and(|t| t.is_sign(":"));
+        if is_other_languages_kind(word) {
+            return if declares {
+                None
+            } else {
+                other_languages_kind(word, name)
+            };
+        }
+        // `public class Pet { … }`: the kind of thing matters more than the word in front.
+        if is_other_languages_kind(name) && other_languages_word(word).is_some() {
+            let real = match self.peek_at(2).map(|t| &t.kind) {
+                Some(Kind::Word(n)) if !is_veer_word(n) => n.as_str(),
+                _ => "Pet",
+            };
+            return other_languages_kind(name, real);
+        }
+        if declares && matches!(word, "switch" | "match" | "case") {
+            return None;
+        }
+        other_languages_word(word)
+    }
+
+    /// Whether what follows a word at the start of a statement looks like another language's
+    /// statement (`else { … }`, `case 1:`, `while (x) { … }`) rather than a name in use
+    /// (`self.hp: 3;`, `match(x);`, `var[0]: 1;`), which the checker looks up.
+    fn other_languages_shape(&self) -> bool {
+        match self.peek_at(1).map(|t| &t.kind) {
+            None | Some(Kind::Word(_)) | Some(Kind::Sign("{" | "<")) => true,
+            Some(Kind::Int(_) | Kind::Float(_) | Kind::Text(_) | Kind::Template(_)) => true,
+            Some(Kind::Sign("(")) => {
+                // What follows the matching `)`: a block or a word never follows a call.
+                let mut depth = 0usize;
+                let mut i = 1;
+                while let Some(t) = self.peek_at(i) {
+                    if t.is_sign("(") {
+                        depth += 1;
+                    } else if t.is_sign(")") {
+                        depth -= 1;
+                        if depth == 0 {
+                            return self.peek_at(i + 1).is_some_and(|t| {
+                                t.is_sign("{") || matches!(t.kind, Kind::Word(_))
+                            });
+                        }
+                    }
+                    i += 1;
+                }
+                false
+            }
+            _ => false,
         }
     }
 
@@ -513,6 +579,32 @@ impl<'t> Parser<'t, '_> {
                 }
                 self.at += 1;
                 Some((w.clone(), *pos))
+            }
+            // `int[] scores` or `Array<int> scores`, as other languages write a list's type.
+            Some(t)
+                if t.is_sign("<")
+                    || (t.is_sign("[") && self.peek_at(1).is_some_and(|n| n.is_sign("]"))) =>
+            {
+                let at = t.pos;
+                let items = match (after, self.peek_at(1).map(|n| &n.kind)) {
+                    (_, Some(Kind::Word(inner))) if t.is_sign("<") => inner.clone(),
+                    ("Array" | "Grid", _) => "int".to_string(),
+                    (ty, _) => ty.to_string(),
+                };
+                let kind = if after == "Grid" { "Grid" } else { "Array" };
+                // The name after `[]` or `<int>`, when there is one.
+                let name_at = if t.is_sign("<") { 3 } else { 2 };
+                let name = match self.peek_at(name_at).map(|n| &n.kind) {
+                    Some(Kind::Word(n)) if !is_veer_word(n) => n.clone(),
+                    _ => "scores".to_string(),
+                };
+                self.fail(
+                    at,
+                    format!(
+                        "The type of what's inside goes in brackets after `{kind}`: \
+                         `{kind}({items}) {name}: …;`."
+                    ),
+                )
             }
             _ => {
                 let at = self.here();

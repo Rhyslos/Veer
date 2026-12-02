@@ -41,6 +41,27 @@ impl<'t> Parser<'t, '_> {
         };
         let Some(open) = self.peek().filter(|t| t.is_sign("{")).map(|t| t.pos) else {
             let at = self.here();
+            // `extends Pet`, `implements Pet`, `: Pet` or `(Pet)`, from other languages.
+            let other = match self.peek().map(|t| &t.kind) {
+                Some(Kind::Word(w))
+                    if matches!(w.as_str(), "extends" | "implements" | "inherits") =>
+                {
+                    Some(format!(
+                        "Veer has no `{w}`: a {word} builds on another with `like`"
+                    ))
+                }
+                Some(Kind::Sign(s @ (":" | "("))) => Some(format!(
+                    "A {word} builds on another with `like`, not with `{s}`"
+                )),
+                _ => None,
+            };
+            if let Some(start) = other {
+                let base = match self.peek_at(1).map(|t| &t.kind) {
+                    Some(Kind::Word(b)) if !is_veer_word(b) => b.clone(),
+                    _ => "Pet".to_string(),
+                };
+                return self.fail(at, format!("{start}: `{word} {name} like {base} {{ … }}`."));
+            }
             return self.fail(
                 at,
                 format!(

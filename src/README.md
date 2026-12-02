@@ -21,7 +21,7 @@ The other files:
 | `ast.rs` | The program's shape: statements, values and types. |
 | `token.rs` | The tokens the lexer makes. |
 | `mistake.rs` | A mistake (where and what), the list of them and of hints (things that might be wrong but don't stop the program), and how they're shown: as text, or as JSON for editors, each with its `kind`. |
-| `words.rs` | Veer's own words, which of them this version can use, and help for words from other languages (`if`, `while`). |
+| `words.rs` | Veer's own words, which of them this version can use, and help for words from other languages (`if`, `class`, `struct`, `switch`, `this`), saying how Veer writes them. |
 | `run.rs` | Runs the Luau with Luau itself, through the `mlua` crate: the top of the file, then frame after frame (the `Clock` says how long each is, and how many at most) until nothing is left to happen, with `Save` keeping saves in a folder or in memory (`Saves`). `Game` is the same for an engine, which moves the frames itself, and `run_tests` runs each test in a fresh copy of the program. Only with the `run` feature, which is on unless turned off. |
 | `main.rs` | The `veer` command: `run` (with `--step` and `--frames`), `check`, `test` and `--version`. |
 

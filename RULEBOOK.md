@@ -470,7 +470,7 @@ print(lives);
 
 ## 13. Modules and methods
 
-A `module` describes a thing: its fields in `has { }`, and its methods after them.
+A `module` describes a thing: its fields in `has { }`, and its methods after them. Veer has no `class` or `object`: a module is both.
 
 ```
 module Dog {

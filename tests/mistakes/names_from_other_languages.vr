@@ -1,0 +1,19 @@
+module Dog {
+    has {
+        int hp: 3;
+    }
+
+    method hit() {
+        this.hp -: 1;
+        print(self.hp);
+    }
+}
+
+method void bark() { }
+Dog d: new Dog();
+println("hi");
+console.log("hi");
+print(len("four"));
+List items: [1];
+int nope: None;
+end

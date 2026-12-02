@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.10.2)
+## What works today (version 0.10.3)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -19,6 +19,8 @@ Version 0.10 builds the project lead's answers to the choices made while buildin
 - **Tweens slide anything that can be set with `:`** (`tween hero.at.y: 2 over 1;`, `tween scores[0]: 100 over 1;`), and rotations turn the short way round.
 - **Text:** `\n` is a new line; `.upper()` and `.lower()` handle every letter; text sorts and compares alphabetically, with æ, ø and å after z; `nothing` joined into text is empty.
 - **`async` methods can be kept as values** (`Array(async method()) steps`), **`Random.seed(42);`** makes random numbers repeat, and **ranges written with plain numbers count either way** (`10..1` counts down), with a hint for a worked-out one that might be meant to.
+
+Version 0.10.3 makes words from other languages teach the Veer way: `class Pet { }` says Veer has no `class`, a module does that job, and shows `module Pet { … }`; the same for `object`, `struct`, `enum`, `interface`, `extends`, `else`, `switch`, `this`, `void`, `catch`, `===`, `new Pet()` and more (see the [changelog](CHANGELOG.md)). Those words can still be names.
 
 Version 0.10.2 allows a `;` straight after any block's closing `}` (`wait { is ticks >= 3? };`), so `};` can be written everywhere; lines that set a value, like `Timer t: every 0.5 { … };`, still need theirs, and the mistake now says so.
 
@@ -129,9 +131,9 @@ end
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.10.2-windows-x64.zip` for Windows, or `veer-0.10.2-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.10.3-windows-x64.zip` for Windows, or `veer-0.10.3-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.10.2-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.10.3-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 

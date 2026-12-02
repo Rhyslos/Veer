@@ -447,7 +447,7 @@ impl Checker<'_> {
             );
         }
         if let Some(hint) = crate::words::other_languages_word(name) {
-            return hint.to_string();
+            return hint;
         }
         let visible = self
             .scopes

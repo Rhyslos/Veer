@@ -27,6 +27,10 @@ pub fn unexpected(t: &Token) -> Option<String> {
              `mood is? Calm: 1 | Angry: 2`. To join two questions, write `||`."
             .to_string(),
         Kind::Word(w) if is_later_word(w) => not_ready(w),
+        Kind::Word(w) if w == "and" || w == "or" => format!(
+            "Questions are joined with `&&` (both) and `||` (either), not `{w}`: \
+             `is hp > 0 && alive? then {{ … }}`."
+        ),
         _ => return None,
     })
 }
@@ -185,6 +189,21 @@ impl<'t> Parser<'t, '_> {
             }
         } else if let Some(sign) = SIGNS.iter().copied().find(|s| self.at_sign(s)) {
             self.at += 1;
+            // `===` and `!==`, from other languages, are read as `==` or `!=` with `=` after.
+            if let (Some(t), Some(before)) = (self.peek(), self.tokens.get(self.at - 1)) {
+                let touching =
+                    t.pos.line == before.last.line && t.pos.column == before.last.column + 1;
+                if t.is_sign("=") && touching && (sign == "==" || sign == "!=") {
+                    let right = if sign == "==" {
+                        "Veer has no `===`: `==` already asks whether two values are exactly the \
+                         same: `is lives == 0? then { … }`."
+                    } else {
+                        "Veer has no `!==`: `!=` already asks whether two values are different: \
+                         `is lives != 0? then { … }`."
+                    };
+                    return self.fail(before.pos, right);
+                }
+            }
             let right = self.range()?;
             Expr::new(
                 ExprKind::Binary {
@@ -724,6 +743,15 @@ impl<'t> Parser<'t, '_> {
             }
         };
         self.at += 1;
+        if let Some(t) = self.peek().filter(|t| t.is_sign("(")) {
+            return self.fail(
+                t.pos,
+                format!(
+                    "A module is made with `new {module}`, without brackets. To give its fields \
+                     values, add them in braces: `new {module} {{ hp: 5 }}`."
+                ),
+            );
+        }
         let mut fields = Vec::new();
         let braces = self.at_sign("{")
             && (self.peek_at(1).is_some_and(|t| t.is_sign("}"))
