@@ -251,6 +251,35 @@ score +: 10;
 name +: "!";        -- joins text too
 ```
 
+**Ranges:** `1..6` means every whole number from 1 to 6, both ends included. `by` sets the step:
+
+```
+loop (int i in 0..9) { … }              -- 0, 1, 2 … 9
+loop (int i in 10..0 by -2) { … }       -- 10, 8, 6, 4, 2, 0
+is hp in 1..5? then { print("Low"); }
+```
+
+**A one-line choice:** `either` picks one of two values with a question:
+
+```
+string mood: either hp > 5? "fine" or "hurt";
+```
+
+After `+` or another sign, `either` goes in brackets: `"You feel " + (either hp > 5? "fine" or "hurt")`.
+
+**Text tools:**
+
+| Tool | Gives |
+| --- | --- |
+| `name.count()` | how many letters |
+| `name.upper()`, `name.lower()` | in capitals, in small letters |
+| `name.contains("Ad")` | whether that text is in it |
+| `line.split(",")` | the pieces between the commas, as an `Array(string)` |
+| `name.trim()` | without spaces at either end |
+| `"42".int()`, `"1.5".float()` | text read as a number, or `nothing` if it isn't one |
+| `speed.decimals(2)` | a number as text with that many decimals: `"3.14"` |
+| `score.padded(3)` | a whole number as text, filled with zeros in front: `"007"` |
+
 ## 10. Arrays
 
 One type, `Array`, holds many values: as a list, as a map, or both at once.
@@ -302,6 +331,21 @@ loop (key k, int price in prices) {
     print("{k} costs {price}");
 }
 ```
+
+**Array tools.** Tools that give a list give a new one, with positions from 0; the original keeps its keys and order:
+
+| Tool | Gives |
+| --- | --- |
+| `enemies.find(Enemy e => e.hp < 5)` | a new list of the items the rule says yes to |
+| `enemies.first(Enemy e => e.hp < 5)` | the first item the rule says yes to, or `nothing` |
+| `enemies.any(Enemy e => e.hp < 5)`, `.all(…)` | whether any, or every, item gets a yes |
+| `enemies.count(Enemy e => e.hp < 5)` | how many get a yes (`count()` with no rule counts them all) |
+| `scores.sort()` | a new list from smallest to largest, or A to Z |
+| `enemies.sortBy(Enemy a, Enemy b => a.hp < b.hp)` | a new list, `a` before `b` whenever the rule says yes |
+| `scores.sum()`, `scores.min()`, `scores.max()` | added up; the smallest; the largest |
+| `scores.first()`, `scores.last()` | the first and last item, or `nothing` when it's empty |
+| `scores.shuffle()` | a new list in a random order |
+| `scores.contains(20)` | whether that value is in it (`has` asks about keys) |
 
 ## 11. Loops
 
@@ -431,6 +475,24 @@ module Wizard like Hero {
 - A Wizard fits anywhere a Hero is asked for: `Hero h: new Wizard;`.
 - **Asking what something really is:** `is hero like Wizard? then { … }` says yes when `hero` is a Wizard, or built on one.
 - **Each module decides for itself** whether it's a template or one-of-a-kind (section 13, by whether it's made with `new`). Building on a module doesn't change that: `module Boss like Enemy` can be one-of-a-kind even when Enemy is a template.
+
+### Default and named values
+
+A method's value can have a default, used when the call leaves it out:
+
+```
+method hit(int damage: 1) { … }
+
+goblin.hit();         -- damage is 1
+goblin.hit(5);
+```
+
+A call can name its values, in any order, so long calls can't be mixed up. A call names all of them or none:
+
+```
+spawn(x: 3, y: 5);
+spawn(y: 5, x: 3);    -- the same
+```
 
 ### Methods kept as values
 
