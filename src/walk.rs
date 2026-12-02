@@ -210,7 +210,9 @@ pub fn expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             }
         }
         ExprKind::Call { args, .. } => args.iter().for_each(|a| expr(&a.value, f)),
-        ExprKind::Tool { of, args, .. } | ExprKind::ModuleCall { of, args, .. } => {
+        ExprKind::Tool { of, args, .. }
+        | ExprKind::ModuleCall { of, args, .. }
+        | ExprKind::CallValue { of, args, .. } => {
             expr(of, f);
             args.iter().for_each(|a| expr(&a.value, f));
         }

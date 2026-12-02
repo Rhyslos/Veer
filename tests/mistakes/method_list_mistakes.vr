@@ -1,0 +1,35 @@
+method hello() {
+    print("hello");
+}
+async method wave() {
+    wait 1;
+}
+method int triple(int n) {
+    return n * 3;
+}
+Array(method()) greetings: [hello];
+Array(async method()) steps: [wave];
+Array(method int(int n)) rules: [triple];
+Array(int) scores: [1, 2];
+Array stuff: [1, "two"];
+
+scores[0]();
+stuff[1]();
+rules[0]();
+rules[0](1, 2);
+rules[0](n: 1);
+await greetings[0]();
+int kept: greetings[0]();
+string word: rules[0](2);
+loop (method() step in steps) {
+    step();
+}
+loop (async method() greet in greetings) {
+    await greet();
+}
+loop (method int(int n) rule in scores) {
+    print(rule(1));
+}
+print(triple(2)(3));
+greetings[0]("hi");
+end

@@ -636,6 +636,66 @@ fn random_values_never_crash() {
     }
 }
 
+/// Random calls of methods kept in arrays, right or wrong: called straight from an item
+/// (`steps[0]()`), awaited or not, kept or shown, with the right values or the wrong ones, and
+/// items that are `nothing`. Each must be a mistake found before running, or run, or stop
+/// with one of Veer's own plain messages.
+#[test]
+fn random_method_items_never_crash() {
+    const HOLDERS: &[&str] = &[
+        "greetings[0]",
+        "greetings[4]",
+        "steps[0]",
+        "steps[9]",
+        "rules[\"triple\"]",
+        "rules[\"none\"]",
+        "rules[k]",
+        "a[0]",
+        "stuff[1]",
+        "pick()",
+        "g()",
+        "c.parts[0]",
+        "c.parts[2]",
+        "rules[\"triple\"](2)",
+    ];
+    const VALUES: &[&str] = &["", "1", "1, 2", "\"x\"", "n: 1", "greetings[0]()"];
+    let start = "async method wave() { wait 0.25; print(\"wave\"); }\n\
+                 method hello() { print(\"hello\"); }\n\
+                 method int triple(int n) { return n * 3; }\n\
+                 method int g() { return 2; }\n\
+                 Array(method()) greetings: [hello, hello];\n\
+                 Array(async method()) steps: [wave];\n\
+                 Array(method int(int n)) rules: [\"triple\": triple];\n\
+                 Array(int) a: [1]; Array stuff: [1, \"x\"]; key k: \"triple\";\n\
+                 method method int(int n) pick() { return rules[\"triple\"]; }\n\
+                 module C { has { Array(async method()) parts: [wave]; } }\n\
+                 C c: new C;\n";
+    assert!(veer::check(&format!("{start}end\n")).is_empty());
+    let mut random = Random(0x3e7a_0d5e_17e5_0003);
+    for _ in 0..1500 {
+        let mut source = start.to_string();
+        for _ in 0..1 + random.below(3) {
+            let call = format!(
+                "{}({})",
+                HOLDERS[random.below(HOLDERS.len())],
+                VALUES[random.below(VALUES.len())]
+            );
+            let statement = match random.below(6) {
+                0 => format!("await {call};"),
+                1 => format!("print({call});"),
+                2 => format!("int r: {call};"),
+                3 => format!("Task t: {call};"),
+                4 => format!("print(await {call});"),
+                _ => format!("{call};"),
+            };
+            source.push_str(&statement);
+            source.push('\n');
+        }
+        source.push_str("end\n");
+        check_never_panics(&source);
+    }
+}
+
 /// Random states, each option checked with a `check` and a one-line check that name some of
 /// its options: every option must go to the most precise one that covers it.
 #[test]

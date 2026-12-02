@@ -424,7 +424,7 @@ impl Checker<'_> {
                     }
                 }
             }
-            ExprKind::Tool { .. } | ExprKind::Call { .. } => {
+            ExprKind::Tool { .. } | ExprKind::Call { .. } | ExprKind::CallValue { .. } => {
                 let s = shown(e);
                 let bare = s.split('(').next().unwrap_or(&s).to_string();
                 self.mistakes.add(

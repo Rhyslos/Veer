@@ -288,7 +288,9 @@ impl<'a> Renamer<'a> {
                 self.name(name);
                 args.iter_mut().for_each(|a| self.expr(&mut a.value));
             }
-            ExprKind::Tool { of, args, .. } | ExprKind::ModuleCall { of, args, .. } => {
+            ExprKind::Tool { of, args, .. }
+            | ExprKind::ModuleCall { of, args, .. }
+            | ExprKind::CallValue { of, args, .. } => {
                 self.expr(of);
                 args.iter_mut().for_each(|a| self.expr(&mut a.value));
             }

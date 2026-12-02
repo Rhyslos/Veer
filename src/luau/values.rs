@@ -101,6 +101,23 @@ impl Writer {
                     self.call_to(None, &callee, args, written_order)
                 }
             },
+            ExprKind::CallValue {
+                of,
+                args,
+                alongside,
+            } => {
+                let s = shown(of);
+                let message = format!(
+                    "{s} is nothing, so it can't be called. Give it a method first, or ask \
+                     before calling it: `is {s} != nothing? then {{ … }}`."
+                );
+                let f = self.checked(of, &message);
+                if *alongside {
+                    self.call_with(None, "V.go_value", vec![f], args, &[])
+                } else {
+                    self.call_to(None, &f, args, &[])
+                }
+            }
             ExprKind::Tool { of, name, args } => self.tool(e, of, name, args),
             ExprKind::Unary { sign: "not", value } => {
                 format!("(not {})", self.yes_or_no(value))
@@ -545,7 +562,7 @@ pub(super) fn plural(ty: &Type) -> String {
 /// Whether a value calls a method anywhere inside it.
 pub(super) fn has_call(e: &Expr) -> bool {
     match &e.kind {
-        ExprKind::Call { .. } | ExprKind::ModuleCall { .. } => true,
+        ExprKind::Call { .. } | ExprKind::ModuleCall { .. } | ExprKind::CallValue { .. } => true,
         ExprKind::Me
         | ExprKind::Held(_)
         | ExprKind::ModuleName(_)

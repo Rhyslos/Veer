@@ -451,7 +451,7 @@ loop (int i: 0; i < 10; i +: 1) { … }      -- counting
 
 - `stop;` leaves the loop, and `skip;` jumps to the next round.
 - **Counting** has three parts, split by `;`: a new variable to count with, the question that keeps the loop going, and the change after each round.
-- `loop (int s in scores)` goes through each value of an array (section 10).
+- `loop (int s in scores)` goes through each value of an array (section 10). An array of methods is gone through the same way, with the method's type: `loop (method() step in steps) { step(); }` (section 13).
 
 ## 12. print and return
 
@@ -639,6 +639,18 @@ async method() step: openGate;
 Array(async method()) steps: [openGate, wave, closeGate];
 await step();
 ```
+
+**Methods kept in an array** are called straight from their item, or gone through with a loop whose variable has the method's type:
+
+```
+loop (async method() step in steps) {
+    await step();
+}
+await steps[0]();                   -- one item, called
+actions["jump"]();                  -- by its key
+```
+
+Calling an item that is `nothing` is a problem while the program runs, like any other use of `nothing`.
 
 **A one-line block** gives back a single value with `=>`, with no brackets or braces of its own: its values, `=>`, then what it gives back.
 

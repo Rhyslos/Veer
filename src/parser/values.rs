@@ -262,9 +262,23 @@ impl<'t> Parser<'t, '_> {
     /// A value followed by any number of tools: `name.trim().upper()`.
     pub(super) fn tools(&mut self) -> Option<Expr> {
         let mut value = self.single()?;
-        while self.at_sign(".") || self.at_sign("[") {
+        while self.at_sign(".") || self.at_sign("[") || self.call_follows(&value) {
             if self.at_sign("[") {
                 value = self.index(value)?;
+                continue;
+            }
+            if self.at_sign("(") {
+                // A method held by an array's item, or given back by a call: `steps[i]()`.
+                let args = self.arguments(&crate::ast::shown(&value))?;
+                let start = value.pos;
+                value = Expr::new(
+                    ExprKind::CallValue {
+                        of: Box::new(value),
+                        args,
+                        alongside: false,
+                    },
+                    start,
+                );
                 continue;
             }
             self.at += 1;
@@ -309,6 +323,23 @@ impl<'t> Parser<'t, '_> {
             );
         }
         Some(value)
+    }
+
+    /// Whether a `(` next, on the same line, calls the method `value` holds: after an item
+    /// (`steps[i]()`) or a call that gives a method back (`maker()(3)`). Anything else before a
+    /// `(` is left for the statement to point out.
+    fn call_follows(&self, value: &Expr) -> bool {
+        self.at_sign("(")
+            && self
+                .peek()
+                .is_some_and(|t| t.pos.line == self.after_last().line)
+            && matches!(
+                value.kind,
+                ExprKind::Index { .. }
+                    | ExprKind::Call { .. }
+                    | ExprKind::Tool { .. }
+                    | ExprKind::CallValue { .. }
+            )
     }
 
     /// `scores[0]` or `tiles[3, 4]`, with the `[` next.

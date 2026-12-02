@@ -514,6 +514,7 @@ fn uses_names(e: &Expr, is_state: &dyn Fn(&str) -> bool) -> bool {
     match &e.kind {
         ExprKind::Name(_)
         | ExprKind::Call { .. }
+        | ExprKind::CallValue { .. }
         | ExprKind::ModuleCall { .. }
         | ExprKind::New { .. }
         | ExprKind::FieldOf { .. }

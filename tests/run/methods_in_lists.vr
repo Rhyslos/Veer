@@ -1,0 +1,73 @@
+-- Methods kept in an array: gone through with a loop, or called straight from the array.
+method hello() {
+    print("hello");
+}
+method bye() {
+    print("bye");
+}
+async method openGate() {
+    print("gate opens");
+    wait 0.5;
+    print("gate is open");
+}
+async method wave() {
+    wait 0.25;
+    print("a wave comes");
+}
+method int triple(int n) {
+    return n * 3;
+}
+
+-- A loop's variable can be a method, plain or `async`.
+Array(method()) greetings: [hello, bye];
+loop (method() greet in greetings) {
+    greet();
+}
+Array(async method()) steps: [openGate, wave];
+loop (async method() step in steps) {
+    await step();
+}
+
+-- An item called straight from the array, by position or by name.
+greetings[1]();
+await steps[1]();
+Array(method int(int n)) rules: ["triple": triple, "double": int n => n * 2];
+print(rules["triple"](5), rules["double"](5));
+loop (key k, method int(int n) rule in rules) {
+    print(k, rule(10));
+}
+
+-- Called without `await`, an `async` item runs alongside and gives its Task.
+Task t: steps[0]();
+print("goes straight on");
+await t;
+
+-- A method given back by a call is called the same way.
+method method int(int n) pick(string name) {
+    return rules[name];
+}
+print(pick("double")(21));
+
+-- An array of methods kept in a module's field.
+module Cutscene {
+    has {
+        Array(async method()) parts: [openGate];
+    }
+
+    async method play() {
+        loop (int i: 0; i < parts.count(); i +: 1) {
+            await parts[i]();
+        }
+    }
+}
+Cutscene intro: new Cutscene;
+intro.parts.add(wave);
+await intro.play();
+await intro.parts[1]();
+
+-- An item that might be nothing can be asked about first.
+Array(method()) maybe: [hello];
+is maybe[3] == nothing? then {
+    print("no method at key 3");
+}
+end
