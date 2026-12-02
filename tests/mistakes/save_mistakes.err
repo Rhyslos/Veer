@@ -16,6 +16,6 @@ save_mistakes.vr, line 22: `Save.read` gives back the save as the type of the pl
 save_mistakes.vr, line 24: `stuff[0]` comes from a plain `Array`, so its type isn't known before running. Take it out into a variable of its type first, like `int best: stuff[0];`, and save that.
 save_mistakes.vr, line 26: `rule` can't be saved: a method is code, and a save holds only values. Save the values it works with instead.
 save_mistakes.vr, line 27: `Save` holds the tools for saving, used after a `.`: `Save.write("slot1", progress);`.
-save_mistakes.vr, line 28: `Save.has(…)` works out a value but does nothing with it. To show it, write `print(Save.has(…));`.
+save_mistakes.vr, line 28: `Save.has(…)` works out a value but does nothing with it. To show it, write `print(Save.has("slot1"));`.
 save_mistakes.vr, line 29: `Save.write()` doesn't take named values: leave out `name:`.
 Nothing was run.

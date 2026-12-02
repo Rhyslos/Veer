@@ -264,8 +264,11 @@ impl<'t> Parser<'t, '_> {
                 let at = self.here();
                 return self.fail(
                     at,
-                    "After `wait { … } or`, write `after` and the most seconds to wait: \
-                     `wait { is door.open? } or after 5;`.",
+                    format!(
+                        "After `wait {{ … }} or`, write `after` and the most seconds to wait: \
+                         `wait {{ is {}? }} or after 5;`.",
+                        crate::ast::shown(&question)
+                    ),
                 );
             }
             self.at += 1;

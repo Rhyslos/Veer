@@ -7,7 +7,7 @@ array_mistakes.vr, line 8: A key is a whole number, text or a state's option, an
 array_mistakes.vr, line 9: An array's item is read with one key: `scores[0]`.
 array_mistakes.vr, line 10: The value in `.add()` is an `int`, but `"forty"` is text. Give it an `int` instead, like `3`.
 array_mistakes.vr, line 11: `.add()` changes `scores` and gives nothing back, so it can't be used as a value. Call it on its own line: `scores.add(…);`.
-array_mistakes.vr, line 12: `scores.sort()` gives back a new value, but doesn't change `scores`. To keep it, write `scores: scores.sort();`.
+array_mistakes.vr, line 12: `scores.sort()` gives back a new list, but doesn't change `scores`. To keep it, put it in a variable: `Array(int) sorted: scores.sort();`, or give it back to `scores`: `scores: scores.sort();`.
 array_mistakes.vr, line 13: This block is wanted as `method bool(int item)`, so it takes the same values: write `(int item) { … }`.
 array_mistakes.vr, line 14: What the block gives back is a `bool`, but `s + 1` is an `int`. Give it a `bool` instead, like `true`.
 array_mistakes.vr, line 15: Veer has no tool called `.flip()` for arrays. Their tools: `add`, `remove`, `count`, `has`, `get`, `clear`, `find`, `first`, `any`, `all`, `sort`, `sortBy`, `sum`, `min`, `max`, `last`, `shuffle` and `contains`.
@@ -32,6 +32,6 @@ array_mistakes.vr, line 35: A plain `Array` can't hold methods, since what they 
 array_mistakes.vr, line 36: `.count()` takes no values or a rule: `scores.count()`, or with a rule.
 array_mistakes.vr, line 37: `stuff[0]` is a value from a plain `Array`, which could be of any type, so its tools aren't known until it's taken out into a variable of its own type, like `string text: stuff[0];`, then `text.upper()`.
 array_mistakes.vr, line 39: A key can't be `nothing`: every item has a key. Use a whole number, text or a state's option, like `0` or `"sword"`.
-array_mistakes.vr, line 40: `Random.int(…)` works out a value but does nothing with it. To show it, write `print(Random.int(…));`.
+array_mistakes.vr, line 40: `Random.int(…)` works out a value but does nothing with it. To show it, write `print(Random.int(1, 6));`.
 array_mistakes.vr, line 41: `scores.first()` works out a value but does nothing with it. To show it, write `print(scores.first());`.
 Nothing was run.

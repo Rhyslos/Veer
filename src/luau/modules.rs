@@ -84,7 +84,7 @@ impl Writer {
     }
 
     /// A module's value, stopping the program when it's `nothing` (or destroyed), for
-    /// `what` to be done with it: "pet is nothing, so .bark() can't be called on it."
+    /// `what` to be done with it: "pet is nothing, so bark() can't be called on it."
     pub(super) fn module_value(&mut self, of: &Expr, what: &str) -> String {
         match &of.kind {
             ExprKind::Me => "self".to_string(),
@@ -114,7 +114,14 @@ impl Writer {
             }
             return format!("self.v_{name} = {v};");
         }
-        let o = self.module_value(of, &format!(".{name} can't be given a value"));
+        let s = shown(of);
+        let o = self.module_value(
+            of,
+            &format!(
+                "its {name} can't be changed. Give {s} a value first, or ask before changing it: \
+                 `is {s} != nothing? then {{ … }}`"
+            ),
+        );
         let held = self.hidden("o");
         self.held = Some(held.clone());
         let v = self.value(value);
@@ -129,12 +136,12 @@ impl Writer {
             ExprKind::Held(_) => self.held.clone().unwrap_or_else(|| "self".to_string()),
             ExprKind::ModuleName(name) => self.name(name),
             ExprKind::FieldOf { of, name } => {
-                let o = self.module_value(of, &format!(".{name} can't be read from it"));
+                let o = self.module_value(of, &format!("its {name} can't be read"));
                 format!("{o}.v_{name}")
             }
             ExprKind::MethodValue { of: None, name } => self.name(name),
             ExprKind::MethodValue { of: Some(of), name } => {
-                let o = self.module_value(of, &format!(".{name} can't be kept from it"));
+                let o = self.module_value(of, &format!("its method {name} can't be kept"));
                 format!("V.bind({o}, \"v_{name}\")")
             }
             ExprKind::New { module, fields, .. } => {
@@ -159,10 +166,10 @@ impl Writer {
             } => {
                 let s = shown(of);
                 if *alongside {
-                    let o = self.module_value(of, &format!(".{name}() can't be called on it"));
+                    let o = self.module_value(of, &format!("{name}() can't be called on it"));
                     self.go(o, luau_text(&format!("v_{name}")), args, written_order)
                 } else if *field {
-                    let o = self.module_value(of, &format!(".{name}() can't be called on it"));
+                    let o = self.module_value(of, &format!("{name}() can't be called on it"));
                     let message = format!(
                         "{s}.{name} is nothing, so it can't be called. Give it a method first, \
                          or ask before calling it: `is {s}.{name} != nothing? then {{ … }}`."
@@ -170,7 +177,7 @@ impl Writer {
                     let callee = format!("V.n({o}.v_{name}, {})", luau_text(&message));
                     self.call_to(None, &callee, args, written_order)
                 } else {
-                    let o = self.module_value(of, &format!(".{name}() can't be called on it"));
+                    let o = self.module_value(of, &format!("{name}() can't be called on it"));
                     self.call_to(Some(o), &format!("v_{name}"), args, written_order)
                 }
             }

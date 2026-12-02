@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::modules::StateFix;
 use super::{Checker, Found, Var};
 use crate::ast::{shown, Block, Declare, Expr, ExprKind, LoopKind, Method, Statement, Type};
 use crate::mistake::Pos;
@@ -369,25 +370,9 @@ impl Checker<'_> {
             .field_of(&module, name)
             .expect("a field read is one the module has");
         let s = shown(target);
-        if field.state && !me {
-            let fix = match self.state_changer(&module) {
-                Some(method) => format!(
-                    "Call one of its methods instead, like `{}.{method}();`.",
-                    shown(of)
-                ),
-                None => format!(
-                    "Write a method in `{module}` that changes it, like `method change() {{ state: \
-                     {}; }}`, and call that.",
-                    self.example_value(&field.ty).unwrap_or_default()
-                ),
-            };
-            self.mistakes.add(
-                pos,
-                format!(
-                    "Only `{module}`'s own methods change its state, so whatever has to happen \
-                     along with the change can't be skipped. {fix}"
-                ),
-            );
+        let from_outside = field.state && !me;
+        if from_outside {
+            // Said once the value is checked, since the fix names the option it gives.
         } else if field.lock {
             self.mistakes.add(
                 pos,
@@ -436,6 +421,26 @@ impl Checker<'_> {
         }
         self.expr(value, Some(field.ty.clone()));
         self.not_a_range(value);
+        if from_outside {
+            let fix = match self.state_fix(&module, value) {
+                StateFix::Call(method) => format!(
+                    "Call its method that does it instead: `{}.{method}();`.",
+                    shown(of)
+                ),
+                StateFix::Write { method, call } => format!(
+                    "Write a method in `{module}` that changes it: `{method}`, and call that: \
+                     `{}.{call};`.",
+                    shown(of)
+                ),
+            };
+            self.mistakes.add(
+                pos,
+                format!(
+                    "Only `{module}`'s own methods change its state, so whatever has to happen \
+                     along with the change can't be skipped. {fix}"
+                ),
+            );
+        }
         if short.is_some() && value.ty == Type::Float && field.ty == Type::Int {
             self.mistakes.add(
                 pos,
@@ -556,7 +561,22 @@ impl Checker<'_> {
                             "`loop` repeats a whole number of times, but `{shown}` is {}.{}",
                             times.ty.plain(),
                             if times.ty == Type::Float {
-                                format!(" Round it first: `loop ({shown}).round() {{ … }}`.")
+                                // A `(` straight after `loop` starts a question, so a sum is
+                                // rounded on a line of its own first.
+                                if needs_brackets(times) {
+                                    let bare = match &times.kind {
+                                        ExprKind::Brackets(inner) => crate::ast::shown(inner),
+                                        _ => shown.clone(),
+                                    };
+                                    let times = self.free_name("times");
+                                    format!(
+                                        " Round it first, on a line of its own: \
+                                         `int {times}: ({bare}).round();`, then \
+                                         `loop {times} {{ … }}`."
+                                    )
+                                } else {
+                                    format!(" Round it first: `loop {shown}.round() {{ … }}`.")
+                                }
                             } else {
                                 " Give it an `int`, like `loop 3 { … }`.".to_string()
                             }
@@ -727,5 +747,28 @@ pub(super) fn too_early(name: &str, line: usize) -> String {
     format!(
         "`{name}` is used here before it's made, on line {line}. Move the line that makes it \
          above the line that uses it."
+    )
+}
+
+/// Whether a value needs brackets around it before a tool can follow it: `(1 + 1.5).round()`,
+/// but `hp.round()`.
+fn needs_brackets(e: &Expr) -> bool {
+    !matches!(
+        e.kind,
+        ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Name(_)
+            | ExprKind::Call { .. }
+            | ExprKind::Tool { .. }
+            | ExprKind::Field { .. }
+            | ExprKind::FieldOf { .. }
+            | ExprKind::ModuleCall { .. }
+            | ExprKind::Index { .. }
+            | ExprKind::Part { .. }
+            | ExprKind::DataField { .. }
+            | ExprKind::Attached { .. }
+            | ExprKind::LibValue { .. }
+            | ExprKind::Delta
+            | ExprKind::Convert(_)
     )
 }

@@ -25,7 +25,7 @@ module_use_mistakes.vr, line 38: `destroy` removes a module from the game, and `
 module_use_mistakes.vr, line 39: `pet` is a `Dog`, and a `Dog` can never be a `Cat`: neither is built on the other. Ask about a module built on `Dog`, or build `Cat` on it: `module Cat like Dog`.
 module_use_mistakes.vr, line 40: `Mood` is a state, and `like` asks about modules. To ask about an option, write `pet in Mood.Calm`.
 module_use_mistakes.vr, line 41: `like` asks what a module really is, and `3` is an `int`. Ask it about a module: `is hero like Dog? then { … }`.
-module_use_mistakes.vr, line 42: `Dog` is a module, not a method, so it isn't called with `( )`. To make one, write `new Dog`; to call one of its methods, name it after a `.`: `Dog.start()`.
+module_use_mistakes.vr, line 42: `Dog` is a module, not a method, so it isn't called with `( )`. To make one, write `new Dog`: `Dog dog: new Dog;`. To call one of its methods, name it after a `.`: `dog.bark();`.
 module_use_mistakes.vr, line 43: `Dog` is a template, since `new Dog` makes one (line 13), so it can't be used by its name. Make one and use that: `Dog dog: new Dog;`.
 module_use_mistakes.vr, line 44: `pet.hp` is an `int`, which has no `.size` to read. Fields are read from modules, like `pet.size`, and parts from vectors, like `at.x`.
 Nothing was run.

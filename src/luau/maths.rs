@@ -18,12 +18,9 @@ impl Writer {
 
     /// A tool used on a vector or a rotation: `at.length()`, `facing.forward()`.
     pub(super) fn vector_tool(&mut self, of: &Expr, name: &str, args: &[Arg]) -> String {
-        let message = format!(
-            "{} is nothing, so .{name}() can't be used on it.",
-            shown(of)
-        );
+        let message = format!("{} is nothing, so {name}() can't be used on it.", shown(of));
         let v = self.checked(of, &message);
-        let values = self.tool_args(&format!(".{name}()"), args);
+        let values = self.tool_args(&format!("{name}()"), args);
         let helper = match name {
             "length" => "V.length",
             "normalized" => "V.normalized",
@@ -98,10 +95,7 @@ impl Writer {
 
     /// `at.y`
     pub(super) fn part(&mut self, of: &Expr, name: &str) -> String {
-        let message = format!(
-            "{} is nothing, so .{name} can't be read from it.",
-            shown(of)
-        );
+        let message = format!("{} is nothing, so its {name} can't be read.", shown(of));
         let v = self.checked(of, &message);
         format!("{v}.{name}")
     }

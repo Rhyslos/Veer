@@ -3,11 +3,11 @@ module_state_mistakes.vr, line 14: `Plain` has no state of its own. Give it one 
 module_state_mistakes.vr, line 15: `Plain` has no state of its own. Give it one in its `has`, with the option it starts in: `state: DoorState.Locked;`.
 module_state_mistakes.vr, line 19: A module's own state starts as one of a state's options, and `3` is an `int`. Write the option it starts in: `state: DoorState.Locked;`.
 module_state_mistakes.vr, line 20: This module already has its state (line 19). A module has one state of its own: take out one of the two.
-module_state_mistakes.vr, line 24: Only `Door`'s own methods change its state, so whatever has to happen along with the change can't be skipped. Call one of its methods instead, like `front.unlock();`.
-module_state_mistakes.vr, line 26: Only `Gate`'s own methods change its state, so whatever has to happen along with the change can't be skipped. Write a method in `Gate` that changes it, like `method change() { state: DoorState.Locked; }`, and call that.
+module_state_mistakes.vr, line 24: Only `Door`'s own methods change its state, so whatever has to happen along with the change can't be skipped. Write a method in `Door` that changes it: `method open() { state: DoorState.Open; }`, and call that: `front.open();`.
+module_state_mistakes.vr, line 26: Only `Gate`'s own methods change its state, so whatever has to happen along with the change can't be skipped. Write a method in `Gate` that changes it: `method shut() { state: DoorState.Shut; }`, and call that: `gate.shut();`.
 module_state_mistakes.vr, line 27: `state` on its own means a module's own state, inside one of its methods: `method unlock() { state: DoorState.Shut; }`. To read a module's state, write `front.state`.
 module_state_mistakes.vr, line 28: `state` on its own means a module's own state, inside one of its methods: `method unlock() { state: DoorState.Shut; }`. To read a module's state, write `front.state`.
-module_state_mistakes.vr, line 29: A module starts in the state its `has` gives it, and only its own methods change it. Leave out `state: …` here, and call one of its methods after making it, like `.unlock()`.
+module_state_mistakes.vr, line 29: A module starts in the state its `has` gives it, and only its own methods change it. Leave out `state: DoorState.Open` here: give `Door` a method that changes it, `method open() { state: DoorState.Open; }`, and call `open()` after making it.
 module_state_mistakes.vr, line 30: `.upper()` works on text, and `front.state` is a `DoorState`. Put it in text first: `"{front.state}".upper()`.
 module_state_mistakes.vr, line 31: A `Plain` has no state of its own. To give it one, write `state: …;` in its `has`, with the option it starts in.
 Nothing was run.

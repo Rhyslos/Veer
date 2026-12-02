@@ -5,7 +5,7 @@ type_mistakes.vr, line 7: `hp` is an `int` and `name` is text, so they can never
 type_mistakes.vr, line 8: `nothing` can't be used with `+`: it means no value at all. Use a number instead, like `0`.
 type_mistakes.vr, line 9: `nothing` can't be compared with `<`: it means no value at all. To ask whether a value is there, write `x != nothing`.
 type_mistakes.vr, line 10: A question needs a yes or no (`true` or `false`), but `hp` is an `int`. Compare it to make a question: `hp > 0`.
-type_mistakes.vr, line 11: `loop` repeats a whole number of times, but `2.5` is a `float`. Round it first: `loop (2.5).round() { … }`.
+type_mistakes.vr, line 11: `loop` repeats a whole number of times, but `2.5` is a `float`. Round it first: `loop 2.5.round() { … }`.
 type_mistakes.vr, line 12: `loop ( … )` repeats while a question says yes. To repeat a number of times, leave out the brackets: `loop hp { … }`.
 type_mistakes.vr, line 13: To repeat while a question says yes, put it in brackets: `loop (alive) { … }`.
 type_mistakes.vr, line 14: `either` picks one of two values of the same type, but `1` is an `int` and `"one"` is text. Give both the same type.

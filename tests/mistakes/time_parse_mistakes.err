@@ -2,7 +2,7 @@ time_parse_mistakes.vr, line 1: `update` goes inside a module with a state of it
 time_parse_mistakes.vr, line 2: `wait` says how long, in seconds (`wait 2;`), or what to wait for, in braces: `wait { is hp <= 0? }`.
 time_parse_mistakes.vr, line 3: Inside `wait { }` goes a question, with `is` and `?`: `wait { is hp <= 0? }`.
 time_parse_mistakes.vr, line 4: The question in `wait { }` ends with `?`: `wait { is hp <= 0? }`.
-time_parse_mistakes.vr, line 5: After `wait { … } or`, write `after` and the most seconds to wait: `wait { is door.open? } or after 5;`.
+time_parse_mistakes.vr, line 5: After `wait { … } or`, write `after` and the most seconds to wait: `wait { is true? } or after 5;`.
 time_parse_mistakes.vr, line 6: Veer writes `:` between the event and the method, not `to`: `link front.Opened: alarm.ring;`.
 time_parse_mistakes.vr, line 7: After the `:`, name the method to run: `link front.Opened: alarm.ring;`.
 time_parse_mistakes.vr, line 8: `send` names the event, then its values in brackets: `send Opened();`.

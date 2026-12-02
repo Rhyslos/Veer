@@ -183,7 +183,7 @@ impl Writer {
                 }
             }
             ExprKind::FieldOf { of, name } => {
-                let o = self.module_value(of, &format!(".{name} can't slide"));
+                let o = self.module_value(of, &format!("its {name} can't slide"));
                 (o, format!("\"v_{name}\""), "nil".into(), "nil".into())
             }
             _ => unreachable!("the checker lets only variables and fields slide"),
@@ -270,10 +270,7 @@ impl Writer {
             (Type::Cooldown, "left") => "V.cooldown_left",
             _ => return None,
         };
-        let message = format!(
-            "{} is nothing, so .{name}() can't be used on it.",
-            shown(of)
-        );
+        let message = format!("{} is nothing, so {name}() can't be used on it.", shown(of));
         let v = self.checked(of, &message);
         Some(format!("{helper}({v})"))
     }

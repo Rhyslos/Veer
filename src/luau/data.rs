@@ -138,7 +138,7 @@ impl Writer {
             let h = shown(holder);
             let message = if *part {
                 format!(
-                    "{h} is nothing, so its .{name} can't be set. Give it a vector first, like \
+                    "{h} is nothing, so its {name} can't be changed. Give it a vector first, like \
                      `{h}: [0, 0, 0];`."
                 )
             } else {
@@ -183,7 +183,7 @@ impl Writer {
                 (read, Box::new(move |new| format!("{place} = {new};")))
             }
             ExprKind::FieldOf { of, name } => {
-                let o = self.module_value(of, &format!(".{name} can't be read from it"));
+                let o = self.module_value(of, &format!("its {name} can't be read"));
                 let m = self.hidden("o");
                 let _ = write!(text, "local {m} = {o}; ");
                 let field = format!("{m}.v_{name}");
