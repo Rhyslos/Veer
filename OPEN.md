@@ -27,7 +27,7 @@ The engine (Veer Game Engine, step 24) runs Veer once these are answered. They'r
 4. **In the engine, `update` runs once a tick,** 60 times a second whatever the screen draws, so `delta` is always 1/60. *Recommended,* because the same inputs then always give the same game, which co-op over a network needs. *Alternative:* once a frame, with `delta` changing.
 5. **Turning is written in degrees** in Veer (as the rulebook's rotations are), and the engine turns it into its own measure underneath. *Recommended:* one way of writing turns everywhere. *Alternative:* the engine's own measure (radians).
 
-Not a question, just how it's built: Veer's own random numbers (`Random.pick` and the rest) come from the engine's seeded numbers when it runs in the engine, so a game plays the same every run.
+Not a question, just how it's built: Veer's own random numbers (`Random.pick` and the rest) come from the engine's seeded numbers when it runs in the engine, so a game plays the same every run. (Built in 0.10.5.)
 
 With the recommendations, the slime's walk would read about like this:
 

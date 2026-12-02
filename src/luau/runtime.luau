@@ -3,10 +3,27 @@
 -- Loaded once, before the program. It's given `write`, which shows a piece of text (veer run
 -- sends it to the screen; an engine can send it anywhere), the store `Save` keeps saves in,
 -- and `problem`, which is told of each problem shown while the game carries on (a program
--- without `strict;`). It gives back the table of helpers that the program receives as `V`.
+-- without `strict;`). An engine may also give `chance`, its own random numbers (a table with
+-- `float()`, a number from 0 up to 1, and `seed(n)`), so a game plays the same every run; without
+-- it, Luau's are used, started from the clock. It gives back the table of helpers that the
+-- program receives as `V`.
 
-local write, store, problem = ...
+local write, store, problem, chance = ...
 local V = {}
+
+-- Random numbers: the engine's when it gives them, Luau's otherwise.
+local random = {}
+if chance then
+	random.float, random.seed = chance.float, chance.seed
+else
+	random.float, random.seed = math.random, math.randomseed
+	math.randomseed(os.time() + math.floor(os.clock() * 1000000))
+end
+
+-- A whole number from `low` to `high`, both included.
+function random.whole(low: number, high: number): number
+	return low + math.floor(random.float() * (high - low + 1))
+end
 
 -- Whether the program starts with `strict;` (and every program `veer test` runs): any problem
 -- stops the whole program. Without it, a problem stops only the piece of code it happened in.

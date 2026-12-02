@@ -476,7 +476,7 @@ end
 function V.shuffle(t)
 	local list = present_items(t)
 	for i = #list, 2, -1 do
-		local j = math.random(1, i)
+		local j = random.whole(1, i)
 		list[i], list[j] = list[j], list[i]
 	end
 	return new_list(t, list)
@@ -539,7 +539,7 @@ function V.pick(t)
 	if #list == 0 then
 		return nil
 	end
-	return list[math.random(1, #list)]
+	return list[random.whole(1, #list)]
 end
 
 -- line.split(","): the pieces between the commas. An empty separator gives each letter.

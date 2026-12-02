@@ -347,29 +347,27 @@ function V.random_int(low: number, high: number): number
 				.. "). Give the lower one first: `Random.int(1, 6)`."
 		)
 	end
-	return low + math.floor(math.random() * (high - low + 1))
+	return random.whole(low, high)
 end
 
 function V.chance(p: number): boolean
-	return math.random() < p
+	return random.float() < p
 end
 
 -- A direction, length 1, any way round.
 function V.direction()
-	local z = math.random() * 2 - 1
-	local around = math.random() * 2 * math.pi
+	local z = random.float() * 2 - 1
+	local around = random.float() * 2 * math.pi
 	local r = math.sqrt(1 - z * z)
 	return V.v3(r * math.cos(around), r * math.sin(around), z)
 end
-
-math.randomseed(os.time() + math.floor(os.clock() * 1000000))
 
 -- Random.seed(42): random numbers repeat from here on, the same on every computer.
 function V.seed(n: number?)
 	if n == nil then
 		stop("The seed is nothing, so random numbers can't start from it. Give it a whole number, like `Random.seed(42);`.")
 	end
-	math.randomseed(n % 2147483647)
+	random.seed(n % 2147483647)
 end
 
 V.same_rotation = same_rotation
