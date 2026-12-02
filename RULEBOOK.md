@@ -47,6 +47,7 @@ bool alive: true;
 | `Array`, `Array(int)` | many values: any type, or one type (section 10) |
 | `key` | an array's key: text, a state's option or a whole number (section 10) |
 | a data block's name | a group of plain values, copied when handed over (section 13) |
+| `Timer`, `Cooldown` | a timer that can be stopped; a wait-before-again (section 14) |
 | `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
 | `Rotation` | how something is turned in 3D, written in degrees (section 9) |
 | `Colour` or `Color` | a colour: red, green, blue and see-through (section 9) |
@@ -735,4 +736,64 @@ lever.pull();                          -- runs alongside
 - **States stop waiting code.** Code started in `enter Fighting`, and anything it starts, stops waiting for good when the module leaves Fighting. When a module is gone, all its waiting code stops.
 - **`update` can't wait.** It runs every frame, so a `wait` there would pile up a new paused copy each frame; it's a mistake, and the message says to wait in an `async` method, or in `enter`, instead.
 - **A linked method that's `async`** runs alongside when its event is sent.
+
+### Timers: after and every
+
+`after` runs a block once, a number of seconds from now; `every` runs it again and again. Neither pauses the code around it:
+
+```
+after 2 {
+    door.close();
+}
+
+every 0.5 {
+    spawnEnemy();
+}
+```
+
+- **They belong to where they were made,** like waiting code: a timer made in `enter Fighting` stops when the module leaves Fighting, and a module's timers stop when it's destroyed.
+- **Kept in a `Timer`, they can be stopped by hand,** and asked how long is left:
+
+```
+Timer spawning: every 0.5 { spawnEnemy(); };
+print(spawning.left());     -- seconds until it next runs
+spawning.stop();
+```
+
+### Cooldowns
+
+A `Cooldown` is a wait-before-again: "can fire again in 0.3 seconds".
+
+```
+module Gun {
+    has {
+        Cooldown reload: 0.3;
+    }
+
+    method fire() {
+        is reload.ready()? then {
+            shoot();
+            reload.start();       -- not ready again for 0.3 seconds
+        }
+    }
+}
+```
+
+- `ready()` says whether it's ready, `start()` starts it again, and `left()` gives the seconds left.
+- A new cooldown starts out ready.
+
+### Tweens: sliding a value
+
+`tween` slides a value to a new one over a number of seconds, instead of jumping there:
+
+```
+tween door.at: [0, 5, 0] over 1.5;
+tween hp: 0 over 2 ease Ease.Out;
+await tween camera.zoom: 2 over 0.5;     -- waits until it's there
+```
+
+- **Works on** `int`, `float`, vectors, rotations and colours. An `int` is rounded at each step.
+- **Easing** is optional and shapes the slide: `Ease.Linear` (the default, even speed), `Ease.In` (starts slow), `Ease.Out` (ends slow), `Ease.InOut`, `Ease.Bounce`, `Ease.Elastic` and `Ease.Back` (overshoots a little, then settles).
+- **It runs alongside** the code around it; `await tween …` waits until the value has arrived (inside an `async` method, `enter` or `exit`).
+- **A new tween on the same value replaces the old one,** and tweens belong to where they were made, like timers.
 
