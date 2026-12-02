@@ -373,6 +373,12 @@ impl Checker<'_> {
             self.expr(value, None);
             return;
         };
+        if self.is_host_field(name) {
+            let name = name.clone();
+            self.host_field_set(&name, pos);
+            self.expr(value, None);
+            return;
+        }
         let me = matches!(of.kind, ExprKind::Me);
         let module = match &of.ty {
             Type::Module(m) => m.to_string(),

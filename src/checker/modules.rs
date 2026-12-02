@@ -198,6 +198,10 @@ impl Checker<'_> {
                     );
                     continue;
                 }
+                if self.is_host_field(&m.name) {
+                    self.host_field_taken(&m.name, m.name_pos, &d.name, "a method");
+                    continue;
+                }
                 if let Some(f) = fields.iter().find(|f| f.name == m.name) {
                     self.mistakes.add(
                         m.name_pos,
@@ -238,6 +242,10 @@ impl Checker<'_> {
         };
         for f in &mut has.fields {
             self.known_type(&mut f.ty, f.ty_pos);
+            if self.is_host_field(&f.name) {
+                self.host_field_taken(&f.name, f.name_pos, &d.name, "a field of its own");
+                continue;
+            }
             if let Some(first) = fields.iter().find(|g| g.name == f.name) {
                 self.mistakes.add(
                     f.name_pos,
@@ -522,6 +530,11 @@ impl Checker<'_> {
 
     /// A field a module has, its own or from the modules it's built on.
     pub(super) fn field_of(&self, module: &str, name: &str) -> Option<FieldInfo> {
+        if self.is_host_field(name) {
+            // Every module has the host's fields, filled in by the host (section 18).
+            let pos = self.modules.get(module)?.pos;
+            return self.host_field(name, pos);
+        }
         self.chain(module).iter().find_map(|m| {
             self.modules
                 .get(m)?
@@ -622,12 +635,13 @@ impl Checker<'_> {
             .find(|known| known.eq_ignore_ascii_case(name) && known != name);
         match close {
             Some(close) => format!(
-                "A `{module}` has no {what} called `{name}`. Capitals matter in names: did you \
-                 mean `{close}`?"
+                "{} has no {what} called `{name}`. Capitals matter in names: did you mean \
+                 `{close}`?",
+                crate::ast::capital_a(module)
             ),
             None => format!(
-                "A `{module}` has no {what} called `{name}`. {} To add one, write it in \
-                 `{} {module}`.",
+                "{} has no {what} called `{name}`. {} To add one, write it in `{} {module}`.",
+                crate::ast::capital_a(module),
                 self.members_in_words(module),
                 self.kind_word(module)
             ),

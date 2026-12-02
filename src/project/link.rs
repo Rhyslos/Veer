@@ -25,6 +25,9 @@ pub struct LoadedFile {
 
 pub struct Loaded {
     pub files: Vec<LoadedFile>,
+    /// A host's library (section 18), read even when no file imports it, since the host's
+    /// fields have their types from it: its number, once read.
+    pub host_library: Option<usize>,
 }
 
 /// Reads the first file, then every file imported, and the files those import, each once.
@@ -46,7 +49,56 @@ pub fn load(
         loaded[at].from = from;
         at += 1;
     }
-    Loaded { files: loaded }
+    Loaded {
+        files: loaded,
+        host_library: None,
+    }
+}
+
+/// Reads the host's library, the file named `name`, if no file imported it already, and
+/// every file it imports. Its number, or `None` (with a mistake) when there's no such file.
+pub fn load_host_library(
+    loaded: &mut Loaded,
+    name: &str,
+    files: &mut dyn Files,
+    mistakes: &mut Mistakes,
+) -> Option<usize> {
+    let number = match loaded.files.iter().position(|f| f.name == name) {
+        Some(found) => found,
+        None => {
+            let Some((shown, text)) = files.read(name) else {
+                mistakes.add(
+                    Pos {
+                        file: 0,
+                        line: 1,
+                        column: 1,
+                    },
+                    format!(
+                        "The host's library, {name}.vr, isn't there, so the fields it gives \
+                         modules can't be known. This is a mistake in the host, not in your code."
+                    ),
+                );
+                return None;
+            };
+            let number = loaded.files.len();
+            loaded
+                .files
+                .push(read_file(number, &shown, name, &text, mistakes));
+            let mut at = number;
+            while at < loaded.files.len() {
+                let imports = loaded.files[at].program.imports.clone();
+                let mut from = Vec::new();
+                for import in &imports {
+                    from.push(find_file(at, import, &mut loaded.files, files, mistakes));
+                }
+                loaded.files[at].from = from;
+                at += 1;
+            }
+            number
+        }
+    };
+    loaded.host_library = Some(number);
+    Some(number)
 }
 
 fn read_file(
@@ -333,6 +385,10 @@ pub fn join(loaded: Loaded, mistakes: &mut Mistakes) -> Joined {
         }
         order.push(at);
     }
+    // A host's library runs first, even when nothing imports it.
+    if let Some(library) = loaded.host_library {
+        visit(library, &files, &mut seen, &mut order);
+    }
     visit(0, &files, &mut seen, &mut order);
 
     // Inside names: a name a file makes is changed when another file uses the same word for
@@ -469,6 +525,7 @@ pub fn join(loaded: Loaded, mistakes: &mut Mistakes) -> Joined {
             imported_vars,
             strict_allowed: false,
             strict: false,
+            host_fields: Vec::new(),
         },
         end_lines,
         order,

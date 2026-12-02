@@ -32,9 +32,15 @@ impl Writer {
         self.put(
             d.pos.line,
             &format!(
-                "end; do local M = V.module({}, {like}{shown}); C.{} = M;",
+                "end; do local M = V.module({}, {like}{shown}); C.{} = M;{}",
                 luau_text(&d.name),
-                d.name
+                d.name,
+                // A host never puts a one-of-a-kind module on its things (`V.attach`).
+                if d.one_of_a_kind {
+                    " M.__one = true;"
+                } else {
+                    ""
+                }
             ),
         );
         if let Some(has) = &d.has {
@@ -117,6 +123,17 @@ impl Writer {
         match &of.kind {
             ExprKind::Me => "self".to_string(),
             ExprKind::Held(_) => self.held.clone().unwrap_or_else(|| "self".to_string()),
+            ExprKind::FieldOf { name, .. } if self.host_fields.contains(name) => {
+                let s = shown(of);
+                // Only what can't be done: the way forward is the host's.
+                let what = what.split(". ").next().unwrap_or(what);
+                let message = format!(
+                    "{s} is nothing, so {what}: the host fills in `{name}` when it puts the module \
+                     on one of its things, and this one isn't on one (or that thing is gone). Ask \
+                     first: `is {s} != nothing? then {{ … }}`."
+                );
+                self.checked(of, &message)
+            }
             _ => {
                 let message = format!("{} is nothing, so {what}.", shown(of));
                 self.checked(of, &message)

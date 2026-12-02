@@ -9,11 +9,13 @@
 //! colours, and the `Maths` and `Random` tools; `data.rs` checks data blocks, their values and
 //! `attach`; `time.rs` checks what reacts over time: `update`, `enter` and `exit`, waiting and
 //! the `async` mark, timers and tweens; `events.rs` checks events, `send` and links;
+//! `host.rs` gives every module the fields a host gives modules (section 18);
 //! `written.rs` finds a statement as it was written, for fixes built from the programmer's own line.
 
 mod arrays;
 mod data;
 mod events;
+mod host;
 mod maths;
 mod modules;
 pub mod problems;
@@ -67,6 +69,7 @@ impl<'m> Checker<'m> {
             group_ok: false,
             partial_data: false,
             narrowed: Vec::new(),
+            host_fields: Vec::new(),
         }
     }
 
@@ -76,6 +79,7 @@ impl<'m> Checker<'m> {
     }
 
     fn check_program(&mut self, program: &mut Program) {
+        self.host_fields = program.host_fields.clone();
         let checker = self;
         checker.gather_states(&program.statements);
         checker.gather_data_names(&program.statements);
@@ -195,6 +199,8 @@ struct Checker<'m> {
     /// Variables that count as another module for now, innermost last: after
     /// `is hero like Wizard? then`, `hero` counts as a Wizard in that block.
     narrowed: Vec<(String, Type)>,
+    /// The fields a host gives every module (section 18), from the program.
+    host_fields: Vec<(String, Type)>,
 }
 
 /// What a name means where it's used.

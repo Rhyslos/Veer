@@ -1,0 +1,11 @@
+-- Where a vector is wanted, a list written out in a sum is one: `entity.position +: [1, 0] * delta;`.
+Vector2 at: [0, 0];
+at +: [1, 0] * 2;
+at +: 3 * [0, 1];
+Vector2 b: [1, 1] * 2 + [1, 0];
+Vector3 c: ([1, 2, 3] - [1, 1, 1]) / 2;
+print(at, b, c);
+float f: 2 * 3;
+int i: 2 + 3;
+print(f, i);
+end

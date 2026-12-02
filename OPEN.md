@@ -305,6 +305,17 @@ From the health check of 0.10.3, approved by the project lead on 2026-12-02.
 - **`destroy` and grids:** a grid square holding a destroyed module holds `nothing`, as a square can't be removed (decision 138 covers arrays). (0.10.4)
 - **`print(pet)` still shows only the module's name** (`Dog`); see 0.4 above. (0.10.4)
 
+### Made in 0.11
+
+Building the rulebook's section 18 (decision 144).
+
+- **A host gives its library and fields to the translator** (`translate_hosted`, with a `Host`): the library is a Veer file, read through the same `Files` as the rest, even when nothing imports it, and it runs before the other files. Each field is typed by a module in that library, found by its name as written, so a program with a module of the same name keeps its own. Why: the rulebook says a host's library is brought in like any other file, and its fields are used like any other field; this asks nothing new of the language. (0.11)
+- **Every module has the host's fields,** whether or not the host ever puts it on one of its things: `nothing` until it does, locked, and a module can't make a field or method of its own with that name. Using one when it's `nothing` says the host fills it in, and to ask first. (0.11)
+- **A module whose own code uses a host's field counts as a template** (decision 112: a module the host puts on things is one), so it's one Veer can see. A host can only put a template on its things, and `V.attach` says so for a one-of-a-kind one. A module built on it with `like` decides for itself, as with `new`. Why: the translator can't know which modules a game puts on which things, but using the host's field means it's meant to be on one. (0.11)
+- **A host fills in its library's methods** with its own (`V.hosted`, by module and method name, applied as the program gets ready), so the library's own versions stand in outside the host. Why: a library is a Veer file, so its methods need bodies; the host's versions do the real work, with no new words in the language. (0.11)
+- **`V.attach` makes the module as the program's own code would** (its fields given, then `init`, then it joins the game), as waiting code of its own, so a problem in its `init` is shown and the game carries on. (0.11)
+- **Where a vector is wanted, a list written out in a sum is one:** `[1, 0] * delta`, `3 * [0, 1]`, `[1, 1] * 2 + [1, 0]`. Before, `*` asked for a vector variable first. Why: the engine's first example, `entity.position +: [1, 0] * delta;`, didn't run, and a vector written out where one is wanted reads plainly. (0.11)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

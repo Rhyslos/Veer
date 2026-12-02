@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.10.4)
+## What works today (version 0.11.0)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -19,6 +19,25 @@ Version 0.10 builds the project lead's answers to the choices made while buildin
 - **Tweens slide anything that can be set with `:`** (`tween hero.at.y: 2 over 1;`, `tween scores[0]: 100 over 1;`), and rotations turn the short way round.
 - **Text:** `\n` is a new line; `.upper()` and `.lower()` handle every letter; text sorts and compares alphabetically, with æ, ø and å after z; `nothing` joined into text is empty.
 - **`async` methods can be kept as values** (`Array(async method()) steps`), **`Random.seed(42);`** makes random numbers repeat, and **ranges written with plain numbers count either way** (`10..1` counts down), with a hint for a worked-out one that might be meant to.
+
+Version 0.11 runs Veer inside a host (the rulebook's section 18, decision 144), such as Veer Game Engine. The language stays the same: the host adds what it needs as its own library. A host gives the translator its library, a Veer file brought in with `import` like any other, and fields every module gets; the engine, for one, gives every module `entity`, and a library holding `Input` and the game's `Action`s:
+
+```
+import Input, Action from "game";
+
+module Walker {
+    update {
+        entity.position +: Input.axis(Action.Move) * 4 * delta;
+    }
+}
+end
+```
+
+- **A host's fields are used like any other field,** filled in by the host when it puts the module on one of its things, and `nothing` until then. A module whose own code uses one is a template (decision 112), which the host makes one of for each thing.
+- **A host fills in its library's methods,** so `Input.isHeld(Action.Jump)` asks the engine, while the library's own version stands in outside it.
+- **Where a vector is wanted, a list written out in a sum is one:** `at +: [1, 0] * delta;`.
+
+Version 0.10.5 lets an engine give Veer its own seeded random numbers.
 
 Version 0.10.4 fixes what a health check of 0.10.3 found: each round of a counting loop has its own copy of its counter, so a method or timer made in a round keeps that round's value; sums and joined text of any length, and values and blocks nested up to 200 deep, run (anything deeper is a plain mistake, never a crash); `destroy` takes a module out of every array holding it (decision 138); and a few mistakes say more plainly how to fix them (`1e3`, `-7.padded(3)`, `1 < x < 5`, "an `Owl`"). See the [changelog](CHANGELOG.md).
 
@@ -133,9 +152,9 @@ end
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.10.4-windows-x64.zip` for Windows, or `veer-0.10.4-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.11.0-windows-x64.zip` for Windows, or `veer-0.11.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.10.4-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.11.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 
@@ -183,7 +202,7 @@ cargo test                   runs every test
 
 The tests are described in [tests/README.md](tests/README.md), and how the code fits together in [src/README.md](src/README.md).
 
-**For engines:** the translator is also a Rust library. Without its default `run` feature (`veer = { …, default-features = false }`) it needs nothing but Rust's own library: `veer::translate` turns a program into Luau, which the engine runs with its own Luau after `veer::luau::RUNTIME`. Running the program runs its top of the file; then the engine calls the runtime's `V.frame(delta)` once for every frame it draws, the same step `veer run` takes, and `V.status()` says whether anything is left to happen. With the `run` feature, `veer::run::Game` does this from Rust: `Game::start`, then `game.frame(delta)` each frame, and `game.take_problems()` for the problems shown while the game carried on (a program without `strict;`). The runtime takes a third value, a function told of each such problem, and a fourth, `chance`, the engine's own random numbers (a table with `float()` and `seed(n)`), so a game plays the same every run without Veer touching the computer's clock; `V.status()` gives `"quit"` once the program has run `quit;`. A program of several files is translated with `veer::project::translate`, given its files through `veer::project::Files` (from memory with `InMemory`, or the disk with `Disk`), and comes as pieces of Luau run in turn (see `src/luau/mod.rs`); `Game::start_translated` runs them. The runtime is given a store for `Save` as its second value (read, write, has and delete, by a save's name), so an engine can keep saves wherever it likes.
+**For engines:** the translator is also a Rust library. Without its default `run` feature (`veer = { …, default-features = false }`) it needs nothing but Rust's own library: `veer::translate` turns a program into Luau, which the engine runs with its own Luau after `veer::luau::RUNTIME`. Running the program runs its top of the file; then the engine calls the runtime's `V.frame(delta)` once for every frame it draws, the same step `veer run` takes, and `V.status()` says whether anything is left to happen. With the `run` feature, `veer::run::Game` does this from Rust: `Game::start`, then `game.frame(delta)` each frame, and `game.take_problems()` for the problems shown while the game carried on (a program without `strict;`). The runtime takes a third value, a function told of each such problem, and a fourth, `chance`, the engine's own random numbers (a table with `float()` and `seed(n)`), so a game plays the same every run without Veer touching the computer's clock; `V.status()` gives `"quit"` once the program has run `quit;`. **A host** (section 18) translates with `veer::project::translate_hosted`, giving a `Host`: its library (a file read through `Files`, even when nothing imports it) and the fields every module gets, each typed by a module in that library (`("entity", "Entity")`). Before running the program it may set `V.hosted`, its own versions of its library's methods, by module and method; `V.attach("Walker", { entity = … })` then puts a new module of that template on one of its things, its fields given before its `init` runs (see `src/luau/host.luau`). A program of several files is translated with `veer::project::translate`, given its files through `veer::project::Files` (from memory with `InMemory`, or the disk with `Disk`), and comes as pieces of Luau run in turn (see `src/luau/mod.rs`); `Game::start_translated` runs them. The runtime is given a store for `Save` as its second value (read, write, has and delete, by a save's name), so an engine can keep saves wherever it likes.
 
 ## What's here
 

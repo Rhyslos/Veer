@@ -4,7 +4,7 @@ event_mistakes.vr, line 9: There's already a game-wide event called `Scored` (li
 event_mistakes.vr, line 13: Veer doesn't know an event called `Closed`. Declare it in `Door`: `event Closed();`, or at the top of the file for a game-wide one.
 event_mistakes.vr, line 24: A `Door` has no event called `Closed`: its events are `Opened` and `Scored`. To add one, declare it in `module Door`: `event Closed();`.
 event_mistakes.vr, line 25: `Scored` sends an `int`, but `alarm.score` takes text. A linked method takes the same values as its event, so `score` needs the head `method score(int points)`.
-event_mistakes.vr, line 26: A `Alarm` has no method called `nope`. Its methods are `ring` and `score`. To add one, write it in `module Alarm`.
+event_mistakes.vr, line 26: An `Alarm` has no method called `nope`. Its methods are `ring` and `score`. To add one, write it in `module Alarm`.
 event_mistakes.vr, line 27: A link names the method without calling it, so leave out the brackets: `link … : alarm.ring;`. The event gives it its values.
 event_mistakes.vr, line 28: Veer doesn't know a method called `nope`. Check its spelling, or write the method: `method nope() { … }`.
 event_mistakes.vr, line 29: Veer doesn't know a game-wide event called `Missing`. Declare it at the top of the file: `event Missing();`. A module's own events are sent from inside its methods.
