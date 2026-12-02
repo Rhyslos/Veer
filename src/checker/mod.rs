@@ -2,15 +2,18 @@
 //! values of the wrong type, `stop` outside a loop. It works out the type of every value, and
 //! whether it might be `nothing`, which the Luau writer needs.
 //!
-//! `statements.rs` checks statements and methods; `values.rs` checks values.
+//! `statements.rs` checks statements and methods; `values.rs` checks values; `states.rs`
+//! checks states, `check` and everything else about states' options.
 
 mod statements;
+mod states;
 mod values;
 
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Expr, ExprKind, Param, Program, Statement, Type};
 use crate::mistake::{Mistakes, Pos};
+use states::StateInfo;
 
 /// The biggest whole number an `int` holds (RULEBOOK section 3): as far as Luau holds whole
 /// numbers exactly.
@@ -21,11 +24,13 @@ pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
         mistakes,
         top: HashMap::new(),
         methods: HashMap::new(),
+        states: HashMap::new(),
         made_at_top: HashSet::new(),
         scopes: Vec::new(),
         method: None,
         loops: 0,
     };
+    checker.gather_states(&program.statements);
     checker.gather(&mut program.statements);
     for statement in &mut program.statements {
         checker.statement(statement);
@@ -58,6 +63,8 @@ struct Checker<'m> {
     top: HashMap<String, Var>,
     /// Every method, by name. Methods are only made at the top of a file.
     methods: HashMap<String, Signature>,
+    /// Every state, by name. States are only made at the top of a file too.
+    states: HashMap<String, StateInfo>,
     /// Top variables whose line has been passed, outside methods: using one before that is a
     /// mistake.
     made_at_top: HashSet<String>,
@@ -73,6 +80,7 @@ struct Checker<'m> {
 enum Found {
     Var(Var),
     Method,
+    State,
     /// A variable made at the top of the file further down, used above its line.
     TooEarly(Var),
     Unknown,
@@ -85,35 +93,43 @@ impl Checker<'_> {
         for statement in statements.iter_mut() {
             match statement {
                 Statement::Declare(d) => {
-                    if self.already_named(&d.name, d.name_pos) {
+                    self.known_type(&mut d.ty, d.ty_pos);
+                    if self.already_named(&d.name, d.name_pos, "a variable") {
                         continue;
                     }
+                    let maybe_nothing = !d.lock || self.can_be_nothing(&d.value);
                     self.top.insert(
                         d.name.clone(),
                         Var {
-                            ty: d.ty,
+                            ty: d.ty.clone(),
                             pos: d.name_pos,
                             lock: d.lock,
-                            maybe_nothing: !d.lock || can_be_nothing(&d.value),
+                            maybe_nothing,
                             counter: false,
                         },
                     );
                 }
                 Statement::Method(m) => {
-                    if self.already_named(&m.name, m.name_pos) {
+                    if let Some((ty, at)) = &mut m.gives {
+                        self.known_type(ty, *at);
+                    }
+                    for p in &mut m.params {
+                        self.known_type(&mut p.ty, p.ty_pos);
+                    }
+                    if self.already_named(&m.name, m.name_pos, "a method") {
                         continue;
                     }
                     self.defaults(&mut m.params);
                     let params = m
                         .params
                         .iter()
-                        .map(|p| (p.name.clone(), p.ty, p.default.clone()))
+                        .map(|p| (p.name.clone(), p.ty.clone(), p.default.clone()))
                         .collect();
                     self.methods.insert(
                         m.name.clone(),
                         Signature {
                             pos: m.name_pos,
-                            gives: m.gives,
+                            gives: m.gives.as_ref().map(|(ty, _)| ty.clone()),
                             params,
                         },
                     );
@@ -129,19 +145,21 @@ impl Checker<'_> {
         for p in params.iter_mut() {
             match &mut p.default {
                 Some(value) => {
-                    if uses_names(value) {
+                    if self.uses_names(value) {
                         self.mistakes.add(
                             value.pos,
                             format!(
                                 "A default value is written out in full, like `int {}: 1`: it \
-                                 can't use variables or call methods.",
-                                p.name
+                                 can't use variables or call methods. To work one out, give \
+                                 `{}` the default `nothing`, and work it out inside the method \
+                                 when it's `nothing`.",
+                                p.name, p.name
                             ),
                         );
                         continue;
                     }
-                    self.expr(value, Some(p.ty));
-                    self.fit(p.ty, value, &format!("`{}`", p.name));
+                    self.expr(value, Some(p.ty.clone()));
+                    self.fit(&p.ty, value, &format!("`{}`", p.name));
                     default_seen.get_or_insert(&p.name);
                 }
                 None => {
@@ -161,22 +179,39 @@ impl Checker<'_> {
     }
 
     /// Whether a name made at the top of the file is taken already, saying so if it is.
-    fn already_named(&mut self, name: &str, pos: Pos) -> bool {
-        let earlier = match (self.top.get(name), self.methods.get(name)) {
-            (Some(v), _) => Some(("a variable", v.pos)),
-            (_, Some(m)) => Some(("a method", m.pos)),
-            _ => None,
-        };
+    /// `this` says what the new one is ("a variable"), for when the one already taken is
+    /// further down the file (states are gathered first): the mistake goes on the later line.
+    fn already_named(&mut self, name: &str, pos: Pos, this: &str) -> bool {
+        let earlier = self.named_at_top(name);
         if let Some((what, at)) = earlier {
+            let (here, what, line) = if at > pos {
+                (at, this, pos.line)
+            } else {
+                (pos, what, at.line)
+            };
             self.mistakes.add(
-                pos,
+                here,
                 format!(
-                    "There's already {what} called `{name}` (line {}). Give this one another name.",
-                    at.line
+                    "There's already {what} called `{name}` (line {line}). Give this one another \
+                     name."
                 ),
             );
         }
         earlier.is_some()
+    }
+
+    /// What a name at the top of the file already is, and where it was made.
+    fn named_at_top(&self, name: &str) -> Option<(&'static str, Pos)> {
+        match (
+            self.top.get(name),
+            self.methods.get(name),
+            self.states.get(name),
+        ) {
+            (Some(v), _, _) => Some(("a variable", v.pos)),
+            (_, Some(m), _) => Some(("a method", m.pos)),
+            (_, _, Some(s)) => Some(("a state", s.pos)),
+            _ => None,
+        }
     }
 
     /// Makes a variable inside a block or method, unless its name can already be seen.
@@ -187,8 +222,7 @@ impl Checker<'_> {
             .rev()
             .find_map(|s| s.get(name))
             .map(|v| ("a variable", v.pos))
-            .or_else(|| self.top.get(name).map(|v| ("a variable", v.pos)))
-            .or_else(|| self.methods.get(name).map(|m| ("a method", m.pos)));
+            .or_else(|| self.named_at_top(name));
         if let Some((what, at)) = earlier {
             self.mistakes.add(
                 var.pos,
@@ -224,6 +258,9 @@ impl Checker<'_> {
         if self.methods.contains_key(name) {
             return Found::Method;
         }
+        if self.states.contains_key(name) {
+            return Found::State;
+        }
         Found::Unknown
     }
 
@@ -242,7 +279,8 @@ impl Checker<'_> {
             .iter()
             .flat_map(|s| s.keys())
             .chain(self.top.keys())
-            .chain(self.methods.keys());
+            .chain(self.methods.keys())
+            .chain(self.states.keys());
         for known in visible {
             if known.eq_ignore_ascii_case(name) {
                 return format!(
@@ -251,7 +289,10 @@ impl Checker<'_> {
             }
         }
         if as_method {
-            format!("Veer doesn't know a method called `{name}`.")
+            format!(
+                "Veer doesn't know a method called `{name}`. Check its spelling, or write the \
+                 method: `method {name}() {{ … }}`."
+            )
         } else {
             format!(
                 "Veer doesn't know `{name}`. A variable is made with its type first, as in \
@@ -261,10 +302,45 @@ impl Checker<'_> {
     }
 }
 
+impl Checker<'_> {
+    /// Whether a value uses a variable or calls a method anywhere inside it. A state's option
+    /// (`Mood.Calm`) is written out in full, so it doesn't count.
+    fn uses_names(&self, e: &Expr) -> bool {
+        if self.option_written(e) {
+            return false;
+        }
+        uses_names(e)
+    }
+
+    /// Whether a value, as written, might be `nothing`, before the checker has looked at it:
+    /// only plain written values, and states' options, are sure not to be.
+    fn can_be_nothing(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Unary { value, .. } | ExprKind::Brackets(value) => self.can_be_nothing(value),
+            _ => !self.option_written(e) && can_be_nothing(e),
+        }
+    }
+
+    /// Whether a value is a state's option written out: `GameState.ActiveGame.Combat`.
+    fn option_written(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Field { of, .. } => self.option_written(of),
+            ExprKind::Name(name) => self.states.contains_key(name),
+            ExprKind::StateOption { .. } => true,
+            _ => false,
+        }
+    }
+}
+
 /// Whether a value uses a variable or calls a method anywhere inside it.
 fn uses_names(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Name(_) | ExprKind::Call { .. } => true,
+        ExprKind::StateOption { .. } => false,
+        ExprKind::Field { of, .. } => uses_names(of),
+        ExprKind::Pick { subject, branches } => {
+            uses_names(subject) || branches.iter().any(|b| uses_names(&b.value))
+        }
         ExprKind::Int(_)
         | ExprKind::Float(_)
         | ExprKind::Text(_)

@@ -60,6 +60,17 @@ impl Writer {
                 let no = self.value(no);
                 format!("(if {q} then {yes} else {no})")
             }
+            ExprKind::In { value, range } if !matches!(range.kind, ExprKind::Range { .. }) => {
+                let (v, o) = (shown(value), shown(range));
+                let message = format!(
+                    "{v} is nothing, so it isn't any option, and can't be inside {o}. Ask first: \
+                     `is {v} != nothing && {v} in {o}?`."
+                );
+                let a = self.checked(value, &message);
+                let message = format!("{o} is nothing, so no option can be inside it.");
+                let b = self.checked(range, &message);
+                format!("V.inside({a}, {b})")
+            }
             ExprKind::In { value, range } => {
                 let message = format!(
                     "{} is nothing, so it can't be compared with {}.",
@@ -73,6 +84,11 @@ impl Writer {
             }
             ExprKind::ToBig(inner) => format!("V.big({})", self.value(inner)),
             ExprKind::Range { .. } => unreachable!("ranges are written by the loop or `in`"),
+            ExprKind::StateOption { state, path } => {
+                format!("{}[{}]", self.name(state), luau_text(path))
+            }
+            ExprKind::Pick { subject, branches } => self.pick(subject, branches),
+            ExprKind::Field { .. } => unreachable!("the checker makes fields into options"),
         }
     }
 
@@ -80,11 +96,16 @@ impl Writer {
     /// might be `nothing` are checked.
     pub(super) fn checked(&mut self, e: &Expr, message: &str) -> String {
         let v = self.value(e);
-        if e.maybe_nothing {
-            format!("V.n({v}, {})", luau_text(message))
-        } else {
-            v
+        if !e.maybe_nothing {
+            return v;
         }
+        // Every message offers a way forward; those without one of their own get this.
+        let message = if message.contains('`') {
+            message.to_string()
+        } else {
+            format!("{message}{}", nothing_fix(e))
+        };
+        format!("V.n({v}, {})", luau_text(&message))
     }
 
     /// A question's value: `nothing` isn't a yes or a no, so it stops the program.
@@ -101,6 +122,7 @@ impl Writer {
             Type::Float => format!("V.float_text({v})"),
             Type::Bool => format!("V.bool_text({v})"),
             Type::BigInt => format!("V.big_text({v})"),
+            Type::State(_) => format!("V.option_text({v})"),
             Type::Text if !e.maybe_nothing => v,
             _ => format!("V.text({v})"),
         }
@@ -156,6 +178,61 @@ impl Writer {
             .collect();
         out.push_str(&format!("return {method}({}) end)()", values.join(", ")));
         out
+    }
+
+    /// The one-line check: `(if c == A then a elseif c == B then b else z)`, with the value
+    /// worked out once. Every option is covered, so the last one needs no question.
+    fn pick(&mut self, subject: &Expr, branches: &[crate::ast::Branch]) -> String {
+        let s = shown(subject);
+        let message = format!(
+            "{s} is nothing, so the one-line check has no option to go to. Give it an option \
+             first, or give a value for nothing with `??`: `({s} ?? …) is? …`."
+        );
+        let state = match &subject.ty {
+            Type::State(state) => state.to_string(),
+            _ => unreachable!("the checker lets only states' options through"),
+        };
+        let checked = self.checked(subject, &message);
+        let simple = matches!(subject.kind, ExprKind::Name(_));
+        let c = if simple {
+            self.value(subject)
+        } else {
+            self.hidden("c")
+        };
+        let mut out = String::from("(");
+        for (i, b) in branches.iter().enumerate() {
+            let value = self.value(&b.value);
+            if i + 1 == branches.len() && i > 0 {
+                out.push_str(&format!(" else {value}"));
+                break;
+            }
+            // The first question checks the value isn't nothing.
+            let first = if i == 0 && simple {
+                checked.clone()
+            } else {
+                c.clone()
+            };
+            let asks = self.is_one_of(&first, &state, &b.covers);
+            let asks = if i == 0 && simple && b.covers.len() > 1 {
+                // Only the first comparison needs the check.
+                let rest = self.is_one_of(&c, &state, &b.covers[1..]);
+                let one = self.is_one_of(&first, &state, &b.covers[..1]);
+                format!("{one} or {rest}")
+            } else {
+                asks
+            };
+            let word = if i == 0 { "if" } else { " elseif" };
+            out.push_str(&format!("{word} {asks} then {value}"));
+            if branches.len() == 1 {
+                out.push_str(" else nil");
+            }
+        }
+        out.push(')');
+        if simple {
+            out
+        } else {
+            format!("(function({c}) return {out} end)({checked})")
+        }
     }
 
     fn tool(&mut self, of: &Expr, name: &str, args: &[Expr]) -> String {
@@ -241,9 +318,12 @@ impl Writer {
                 let (left_message, right_message) = nothing_in_maths(sign, &l, &r);
                 let a = self.checked(left, &left_message);
                 let b = self.checked(right, &right_message);
-                let zero = luau_text(&format!("{r} is 0, and numbers can't be divided by 0."));
+                let zero = luau_text(&format!(
+                    "{r} is 0, and numbers can't be divided by 0. Ask first: \
+                     `is {r} != 0? then {{ … }}`."
+                ));
                 let big = left.ty == Type::BigInt || right.ty == Type::BigInt;
-                match (sign, big, e.ty) {
+                match (sign, big, &e.ty) {
                     ("/", true, _) => format!("V.big_divide({a}, {b}, {zero})"),
                     ("/", false, _) => format!("V.divide({a}, {b}, {zero})"),
                     ("%", true, _) => format!("V.big_remainder({a}, {b}, {zero})"),
@@ -257,6 +337,24 @@ impl Writer {
             }
         }
     }
+}
+
+/// How to keep a value from being `nothing` where it's used: ask first, or give a fallback.
+fn nothing_fix(e: &Expr) -> String {
+    let s = shown(e);
+    if let ExprKind::Name(name) = &e.kind {
+        return format!(
+            " Give {name} a value first, or ask before using it: `is {name} != nothing? then {{ … }}`."
+        );
+    }
+    let example = match e.ty {
+        Type::Int | Type::BigInt => "0",
+        Type::Float => "0.0",
+        Type::Text => "\"\"",
+        Type::Bool => "false",
+        _ => "…",
+    };
+    format!(" Give a value to use instead of nothing with `??`: `{s} ?? {example}`.")
 }
 
 /// What to say when one side of a sum is `nothing`: for the left side, then the right.
@@ -307,5 +405,10 @@ fn has_call(e: &Expr) -> bool {
             has_call(from) || has_call(to) || by.as_deref().is_some_and(has_call)
         }
         ExprKind::In { value, range } => has_call(value) || has_call(range),
+        ExprKind::StateOption { .. } => false,
+        ExprKind::Field { of, .. } => has_call(of),
+        ExprKind::Pick { subject, branches } => {
+            has_call(subject) || branches.iter().any(|b| has_call(&b.value))
+        }
     }
 }

@@ -8,7 +8,7 @@ Veer's tests. `cargo test` runs them all, along with the small tests written ins
 | `mistakes/` | Programs with mistakes. Each `name.vr` sits beside `name.err`: exactly the mistakes `veer run` should show, then "Nothing was run." |
 | `suite.rs` | Runs every program in `run/` and `mistakes/` and compares what it gives with its `.out` or `.err` file. Every difference is listed. |
 | `cli.rs` | The `veer` command itself, run as a user would: `run`, `check`, `check --json`, `--version`, and what it says when something's wrong. |
-| `fuzz.rs` | Random and broken programs, made from a fixed seed so any failure repeats: the translator must never crash on them, and any Luau it writes must run, or stop with one of Veer's own plain messages. One test builds random values from every type and sign, right or wrong, to reach every corner of the checker and the Luau writer. |
+| `fuzz.rs` | Random and broken programs, made from a fixed seed so any failure repeats: the translator must never crash on them, and any Luau it writes must run, or stop with one of Veer's own plain messages. One test builds random values from every type and sign, right or wrong, to reach every corner of the checker and the Luau writer; another makes random states with options inside options, and checks that a `check` and a one-line check send every option to the most precise `when`. |
 
 ## Adding a test
 

@@ -3,6 +3,8 @@
 //! The checker fills in what the parser can't know: each value's type, whether it might be
 //! `nothing`, and where each name was made.
 
+use std::rc::Rc;
+
 use crate::mistake::Pos;
 
 pub struct Program {
@@ -55,6 +57,58 @@ pub enum Statement {
         value: Option<Expr>,
     },
     Method(Method),
+    /// `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`
+    State(StateDef),
+    /// `check mood { when Calm { … } when Angry { … } }`
+    Check {
+        pos: Pos,
+        subject: Expr,
+        whens: Vec<When>,
+    },
+}
+
+/// A state and its options, as written.
+pub struct StateDef {
+    pub pos: Pos,
+    pub name: String,
+    pub name_pos: Pos,
+    pub options: Vec<OptionDef>,
+}
+
+/// One of a state's options, with the options inside it.
+pub struct OptionDef {
+    pub name: String,
+    pub pos: Pos,
+    pub inner: Vec<OptionDef>,
+}
+
+/// `when ActiveGame.Combat { … }` in a `check`.
+pub struct When {
+    pub pos: Pos,
+    /// The option's path from its state, as written: `["ActiveGame", "Combat"]`.
+    pub path: Vec<String>,
+    pub path_pos: Pos,
+    pub body: Block,
+    /// Filled in by the checker: every option this `when` runs for (its own, and those inside
+    /// it with no `when` of their own), as paths: `"ActiveGame.Combat"`.
+    pub covers: Vec<String>,
+}
+
+impl When {
+    /// A `when` that couldn't be read, already pointed out: it keeps the `check` from
+    /// pointing out options as missing because of it.
+    pub fn broken(pos: Pos) -> When {
+        When {
+            pos,
+            path: Vec::new(),
+            path_pos: pos,
+            body: Block {
+                statements: Vec::new(),
+                close: pos,
+            },
+            covers: Vec::new(),
+        }
+    }
 }
 
 impl Statement {
@@ -70,6 +124,8 @@ impl Statement {
             Statement::Declare(d) => d.pos,
             Statement::Call(e) => e.pos,
             Statement::Method(m) => m.pos,
+            Statement::State(d) => d.pos,
+            Statement::Check { pos, .. } => *pos,
         }
     }
 }
@@ -78,6 +134,7 @@ pub struct Declare {
     pub pos: Pos,
     pub lock: bool,
     pub ty: Type,
+    pub ty_pos: Pos,
     pub name: String,
     pub name_pos: Pos,
     pub value: Expr,
@@ -96,13 +153,15 @@ pub enum LoopKind {
         keep_going: Expr,
         change: Box<Statement>,
     },
-    /// `loop (int i in 0..9 by 2) { }`, the range being an [`ExprKind::Range`].
-    Range {
+    /// `loop (int i in 0..9 by 2) { }`, over an [`ExprKind::Range`], or
+    /// `loop (Mood m in Mood) { }`, over a state's options (then `over` is the state's name,
+    /// given the state's type by the checker).
+    In {
         ty: Type,
         ty_pos: Pos,
         name: String,
         name_pos: Pos,
-        range: Expr,
+        over: Expr,
     },
 }
 
@@ -110,14 +169,15 @@ pub struct Method {
     pub pos: Pos,
     pub name: String,
     pub name_pos: Pos,
-    /// What it gives back; `None` when it gives nothing back.
-    pub gives: Option<Type>,
+    /// What it gives back, and where its type is written; `None` when it gives nothing back.
+    pub gives: Option<(Type, Pos)>,
     pub params: Vec<Param>,
     pub body: Block,
 }
 
 pub struct Param {
     pub ty: Type,
+    pub ty_pos: Pos,
     pub name: String,
     pub pos: Pos,
     /// The value used when a call leaves it out.
@@ -210,6 +270,35 @@ pub enum ExprKind {
     },
     /// A whole number made into a `bigInt` where one is needed. Added by the checker.
     ToBig(Box<Expr>),
+    /// `a.b` without brackets: the parser can't tell what it is, so the checker works it out.
+    /// Today that's a state's option (`GameState.ActiveGame`), which the checker makes into
+    /// an [`ExprKind::StateOption`].
+    Field {
+        of: Box<Expr>,
+        name: String,
+        name_pos: Pos,
+    },
+    /// One of a state's options: `GameState.ActiveGame.Combat` is state `GameState`, path
+    /// `ActiveGame.Combat`. Made by the checker.
+    StateOption {
+        state: String,
+        path: String,
+    },
+    /// A one-line check: `mood is? Calm: "relaxed" | Angry: "furious"`.
+    Pick {
+        subject: Box<Expr>,
+        branches: Vec<Branch>,
+    },
+}
+
+/// One option of a one-line check, and its value: `Calm: "relaxed"`.
+#[derive(Clone)]
+pub struct Branch {
+    pub path: Vec<String>,
+    pub pos: Pos,
+    pub value: Expr,
+    /// Filled in by the checker, as for [`When::covers`].
+    pub covers: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -218,7 +307,7 @@ pub enum TextPiece {
     Value(Expr),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Type {
     /// Not worked out, because of a mistake already reported: fits anywhere, so one mistake
     /// doesn't cause others.
@@ -232,6 +321,9 @@ pub enum Type {
     Nothing,
     /// A range, `1..6`, which only goes in loops and after `in`.
     Range,
+    /// One of the options of the state with this name. The parser takes any name written as
+    /// a type to be a state's; the checker points out names that aren't.
+    State(Rc<str>),
 }
 
 impl Type {
@@ -247,9 +339,17 @@ impl Type {
         })
     }
 
-    /// The type as written in Veer, for mistakes: `int`, `string`.
-    pub fn word(self) -> &'static str {
+    /// The type as written in Veer, for mistakes: `int`, `string`, `Mood`.
+    pub fn word(&self) -> String {
         match self {
+            Type::State(name) => name.to_string(),
+            other => other.builtin_word().to_string(),
+        }
+    }
+
+    fn builtin_word(&self) -> &'static str {
+        match self {
+            Type::State(_) => "state",
             Type::Unknown => "value",
             Type::Int => "int",
             Type::BigInt => "bigInt",
@@ -262,22 +362,23 @@ impl Type {
     }
 
     /// The type in plain words, with "a" or "an": "an `int`", "text".
-    pub fn plain(self) -> String {
+    pub fn plain(&self) -> String {
         match self {
             Type::Unknown => "a value".to_string(),
             Type::Int => "an `int`".to_string(),
             Type::Text => "text".to_string(),
             Type::Nothing => "`nothing`".to_string(),
             Type::Range => "a range".to_string(),
+            Type::State(name) => format!("a `{name}`"),
             other => format!("a `{}`", other.word()),
         }
     }
 
-    pub fn is_number(self) -> bool {
+    pub fn is_number(&self) -> bool {
         matches!(self, Type::Int | Type::BigInt | Type::Float)
     }
 
-    pub fn is_whole(self) -> bool {
+    pub fn is_whole(&self) -> bool {
         matches!(self, Type::Int | Type::BigInt)
     }
 }
@@ -324,5 +425,8 @@ pub fn shown(e: &Expr) -> String {
         },
         ExprKind::In { value, range } => format!("{} in {}", shown(value), shown(range)),
         ExprKind::ToBig(inner) => shown(inner),
+        ExprKind::Field { of, name, .. } => format!("{}.{name}", shown(of)),
+        ExprKind::StateOption { state, path } => format!("{state}.{path}"),
+        ExprKind::Pick { subject, .. } => format!("{} is? …", shown(subject)),
     }
 }

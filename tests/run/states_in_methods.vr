@@ -1,0 +1,32 @@
+state Mood = [Calm, Busy, Angry];
+
+-- States in a method's values, its default values, and what it gives back.
+method Mood calmer(Mood m) {
+    check m {
+        when Calm { return Mood.Calm; }
+        when Busy { return Mood.Calm; }
+        when Angry { return Mood.Busy; }
+    }
+}
+
+method greet(string who, Mood m: Mood.Calm) {
+    print("{who} is {m}");
+}
+
+Mood mood: Mood.Angry;
+mood: calmer(mood);
+print(mood);
+mood: calmer(calmer(Mood.Angry));
+print(mood);
+greet("Ada");
+greet("Bo", Mood.Busy);
+greet(m: Mood.Angry, who: "Cy");
+
+-- A method can give back nothing in place of an option.
+method Mood find(string word) {
+    is word == "calm"? then { return Mood.Calm; }
+    return nothing;
+}
+print(find("calm"), find("sleepy"));
+print(find("sleepy") ?? Mood.Busy);
+end

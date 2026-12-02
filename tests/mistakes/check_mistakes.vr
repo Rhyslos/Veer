@@ -1,0 +1,42 @@
+state Mood = [Calm, Busy, Angry];
+state GameState = [MainMenu, ActiveGame [Exploration, Combat]];
+Mood mood: Mood.Calm;
+GameState now: GameState.MainMenu;
+check mood {
+    when Calm { print("a"); }
+}
+check now {
+    when MainMenu { print("a"); }
+    when ActiveGame.Combat { print("b"); }
+}
+check mood {
+    when Calm { print("a"); }
+    when Calm { print("b"); }
+    when Busy { print("c"); }
+    when Angry { print("d"); }
+}
+check mood {
+    when Mood.Calm { print("a"); }
+}
+check now {
+    when Combat { print("a"); }
+}
+check mood {
+    when Sleepy { print("a"); }
+}
+check mood {
+    when Calm, Busy { print("a"); }
+}
+check mood {
+    when Calm { print("a"); }
+    or { print("b"); }
+}
+check mood {
+    print("a");
+}
+check 3 {
+    when Calm { print("a"); }
+}
+when Calm { print("a"); }
+check mood
+end

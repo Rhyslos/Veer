@@ -1,3 +1,3 @@
 (didn't run to its end)
-stops_nothing_loop_count.vr, line 2: times is nothing, so the loop can't count to it.
+stops_nothing_loop_count.vr, line 2: times is nothing, so the loop can't count to it. Give times a value first, or ask before using it: `is times != nothing? then { … }`.
 The program stopped.

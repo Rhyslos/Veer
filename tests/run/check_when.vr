@@ -1,0 +1,65 @@
+state GameState = [
+    MainMenu,
+    ActiveGame [
+        Exploration,
+        Combat [
+            Boss
+        ]
+    ],
+    Paused
+];
+
+method show(GameState now) {
+    -- The most precise `when` wins, whatever order they're written in.
+    check now {
+        when ActiveGame.Combat {
+            print("{now}: fighting");
+        }
+        when ActiveGame {
+            print("{now}: playing");
+        }
+        when MainMenu {
+            print("{now}: in the menu");
+        }
+        when Paused {
+            print("{now}: paused");
+        }
+    }
+}
+
+loop (GameState g in GameState) {
+    show(g);
+}
+
+-- A check whose every `when` gives back a value is a method's return.
+method string name(GameState g) {
+    check g {
+        when MainMenu { return "menu"; }
+        when ActiveGame { return "game"; }
+        when Paused { return "pause"; }
+    }
+}
+print(name(GameState.ActiveGame.Combat.Boss));
+
+-- The value is worked out once, however many `when`s there are.
+int asked: 0;
+method GameState next() {
+    asked +: 1;
+    return GameState.Paused;
+}
+check next() {
+    when MainMenu { print("menu"); }
+    when ActiveGame { print("game"); }
+    when Paused { print("paused"); }
+}
+print("asked {asked} time");
+
+-- Checks inside loops and checks: stop and skip still work.
+loop (GameState g in GameState) {
+    check g {
+        when MainMenu { skip; }
+        when ActiveGame { print("found {g}"); }
+        when Paused { stop; }
+    }
+}
+end

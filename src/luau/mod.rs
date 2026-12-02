@@ -16,6 +16,10 @@
 //! end; for _, p in P do p() end
 //! ```
 //!
+//! States are made the same way as methods, between the pieces (`end; v_Mood = V.state(…);
+//! P[#P + 1] = function()`), so every line can use them, wherever they're written. Each option
+//! is a table of its own, found by its path: `v_GameState["ActiveGame.Combat"]`.
+//!
 //! Every name from the Veer program gets `v_` in front, so none can clash with Luau's own
 //! words or the runtime's `V`. `statements.rs` writes statements; `values.rs` writes values.
 
@@ -43,6 +47,7 @@ pub fn write(program: &Program) -> String {
         .filter_map(|s| match s {
             Statement::Declare(d) => Some(d.name.as_str()),
             Statement::Method(m) => Some(m.name.as_str()),
+            Statement::State(d) => Some(d.name.as_str()),
             _ => None,
         })
         .collect();
@@ -65,6 +70,7 @@ pub fn write(program: &Program) -> String {
     for statement in &program.statements {
         match statement {
             Statement::Method(m) => writer.method(m),
+            Statement::State(d) => writer.state(d),
             other => writer.statement(other),
         }
     }
@@ -168,6 +174,34 @@ mod tests {
         let luau = crate::translate("int end_: 1;\nprint(end_);\nend").unwrap();
         assert!(luau.contains("local v_end_;"), "{luau}");
         assert!(luau.contains("v_end_ = 1;"), "{luau}");
+    }
+
+    #[test]
+    fn states_are_made_between_the_pieces() {
+        let luau =
+            crate::translate("state S = [A, B [C]];\nS s: S.B.C;\nprint(s in S.B);\nend").unwrap();
+        let lines: Vec<&str> = luau.lines().collect();
+        assert!(
+            lines[0].ends_with(
+                "end; v_S = V.state(\"S\", {\"A\", \"B\", \"B.C\"}); P[#P + 1] = function()"
+            ),
+            "{luau}"
+        );
+        assert_eq!(lines[1], "v_s = v_S[\"B.C\"];");
+        assert_eq!(lines[2], "V.print(V.bool_text(V.inside(V.n(v_s, \"s is nothing, so it isn't any option, and can't be inside S.B. Ask first: `is s != nothing && s in S.B?`.\"), v_S[\"B\"])));");
+    }
+
+    #[test]
+    fn a_one_line_check_on_a_name_asks_about_nothing_once() {
+        let luau =
+            crate::translate("state S = [A, B [C]];\nS s: S.A;\nint n: s is? A: 1 | B: 2;\nend")
+                .unwrap();
+        let line = luau.lines().nth(2).unwrap();
+        assert!(
+            line.starts_with("v_n = (if V.n(v_s, ")
+                && line.contains(") == v_S[\"A\"] then 1 else 2);"),
+            "{line}"
+        );
     }
 
     #[test]

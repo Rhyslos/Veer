@@ -1,0 +1,28 @@
+state Mood = [Calm, Busy, Angry];
+state GameState = [MainMenu, ActiveGame [Exploration, Combat], Paused];
+
+-- Each option, in the order written: an outer option before the options inside it.
+loop (Mood m in Mood) {
+    print(m);
+}
+loop (GameState g in GameState) {
+    print(g, g in GameState.ActiveGame);
+}
+
+int count: 0;
+loop (GameState g in GameState) {
+    is g == GameState.ActiveGame.Exploration? then { skip; }
+    is g == GameState.Paused? then { stop; }
+    count +: 1;
+}
+print("counted {count}");
+
+-- Loops inside loops.
+loop (Mood a in Mood) {
+    loop (Mood b in Mood) {
+        is a == b? then {
+            print("{a} twice");
+        }
+    }
+}
+end

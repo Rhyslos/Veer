@@ -80,6 +80,25 @@ Gaps the rulebook doesn't answer, filled by the smallest, least surprising choic
 - **Words from other languages** (`if`, `while`, `for`, `null`, `var`, `function`, `break`, `continue`) get a message showing how Veer says it. Not a rule: only help with a mistake. (0.2)
 - **Values in text replace the 0.1 choice about braces:** `{` starts a value, and a lone `}`, an empty `{}`, or a `{` with no `}` before the text ends, is a mistake that shows `\{` and `\}`. (0.2)
 
+### Made in 0.3
+
+- **A `when` names one option,** and a one-line check gives one value per option: `when Calm, Busy { }` is a mistake saying to give each option its own `when`. Why: the rulebook only shows one option per `when`; Lust allowed several, but rules aren't copied across without asking. (0.3)
+- **The most precise `when` wins, whatever order they're written in:** a `when` for an outer option covers the options inside it that have no `when` of their own. Why: section 14 says this for `update` (`update Battle` and `update Battle.Melee`); a check reads the same way, and order can't then hide a `when`. (0.3)
+- **An outer option is a value of its own,** so a `check` with `when ActiveGame.Exploration` and `when ActiveGame.Combat` still needs `when ActiveGame` (a variable can be exactly `GameState.ActiveGame`). The message names only the outermost option missing, since its `when` covers the rest. Why: section 9 shows `now == GameState.ActiveGame` as a value it can hold. (0.3)
+- **In `when` and a one-line check, options are written without the state's name** (`when Calm`, not `when Mood.Calm`), **and inner options with their path from the state** (`when ActiveGame.Combat`). `when Combat` alone is a mistake that shows the path. Why: the rulebook's examples write `when Calm`, and section 14 writes `update Battle.Melee` with its path. (0.3)
+- **An option shows as text by its path from its state:** `print(now)` shows `Calm`, or `ActiveGame.Combat`. Why: short enough to show a player, and never mistaken when options inside different options share a name; it's also how a `when` names it. The full `GameState.ActiveGame.Combat` was weighed. (0.3)
+- **A `check` or one-line check on `nothing` stops the program,** with a message saying to give it an option or ask first. Why: there's no option to go to, and a check has no "anything else". (0.3)
+- **`in` with an option on its right stops the program when the left side is `nothing`,** as `in` with a range does; `==` just says no, as for any value. Why: the same word behaves the same way. (0.3)
+- **`loop (Mood m in Mood)` goes through every option, inner ones too, in the order written,** each outer option just before the options inside it. Only a state's name goes after `in` (`in Mood.Calm` is a mistake), and the loop's variable can't be changed inside the loop, like a range's counter. Why: every option is a value a variable can hold. (0.3)
+- **States are made at the top of a file, and can be used above their line,** like methods. Why: a state is a definition, not a step; a state made inside a block is a mistake. (0.3)
+- **A `,` after a state's last option is allowed** (`[Calm, Angry,]`), and **an empty `[ ]` is a mistake,** for a state or an option. Why: the rulebook's arrays allow the last comma, which makes adding options one per line easy. (0.3)
+- **Options side by side need different names,** but options inside different options may share one (`Red [Light], Blue [Light]`), told apart by their paths. (0.3)
+- **A one-line check's values are read like `either`'s:** `either` works in one, but another one-line check inside it, or a one-line check after a sign, goes in brackets. Its values share one type (an `int` fits with `float`s, as everywhere). It may run over several lines. (0.3)
+- **A state's option can be a method's default value** (`Mood m: Mood.Calm`), since it's written out in full. (0.3)
+- **A name written as a type that isn't `int`, `bigInt`, `float`, `bool` or `string` must be a state's.** Otherwise it's a mistake, which says how to make it a state; modules and data blocks join it in later versions. (0.3)
+- **Options can't be compared with `<` or `>`, have no tools, and can't be used in maths;** the messages say to use `==` or `in`, or to put the option in text. (0.3)
+- **Problems while running that might be `nothing` say how to avoid it:** a variable gets "ask before using it: `is lives != nothing? then { … }`", anything else "give a value for nothing with `??`". Why: decision 117, every message offers the fix; the 0.1 and 0.2 messages were given fixes too. (0.3)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

@@ -1,0 +1,45 @@
+-- States: a list of options, with options inside options.
+state GameState = [
+    MainMenu,
+    ActiveGame [
+        Exploration,
+        Combat
+    ]
+];
+state Mood = [Calm, Busy, Angry,];    -- a comma after the last option is fine
+
+GameState now: GameState.MainMenu;
+print(now);
+now: GameState.ActiveGame.Combat;
+print("Now: {now}");
+print("Mood: " + Mood.Angry);
+
+-- == asks for exactly that option; in for that option or any inside it.
+print(now == GameState.ActiveGame);
+print(now in GameState.ActiveGame);
+print(now == GameState.ActiveGame.Combat);
+print(now != GameState.MainMenu);
+print(GameState.ActiveGame in GameState.ActiveGame);
+print(GameState.ActiveGame in GameState.ActiveGame.Combat);
+print(GameState.MainMenu in GameState.ActiveGame);
+print(not now in GameState.MainMenu);
+
+is now in GameState.ActiveGame? then {
+    print("Playing");
+}
+
+-- A state can be used above the line it's written on.
+Weather sky: Weather.Rain;
+print(sky);
+state Weather = [Sun, Rain];
+
+-- Any variable can hold nothing, a state's too.
+Mood later: nothing;
+print(later);
+print(later == nothing);
+print(later == Mood.Calm);
+later: Mood.Busy;
+print(later ?? Mood.Calm);
+lock Mood fixed: Mood.Calm;
+print(either fixed == Mood.Calm? "calm" or "not calm");
+end

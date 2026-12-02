@@ -1,0 +1,4 @@
+state Mood = [Calm, Angry];
+Mood mood: nothing;
+print(mood is? Calm: "calm" | Angry: "angry");
+end

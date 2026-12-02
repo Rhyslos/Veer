@@ -1,0 +1,21 @@
+state Mood = [Calm, Busy, Angry];
+state GameState = [MainMenu, ActiveGame [Exploration, Combat]];
+Mood a: Mood.Sleepy;
+Mood b: Mood.calm;
+Mood c: Mood;
+Mood d: "Calm";
+Mood e: GameState.MainMenu;
+GameState f: GameState.ActiveGame.Fight;
+GameState g: GameState.MainMenu.Settings;
+print(Mood());
+Mood: Mood.Calm;
+Feeling h: Mood.Calm;
+mood i: Mood.Calm;
+int j: Mood.Calm;
+Mood k: Mood.Calm;
+is k? then { print("yes"); }
+print(k + 1);
+print(k.upper());
+print(k.Calm);
+print(k < Mood.Busy);
+end
