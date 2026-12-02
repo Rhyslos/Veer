@@ -1,0 +1,6 @@
+module Dog {
+    has { string name: "Rex"; }
+}
+Dog pet: nothing;
+print(pet.name);
+end

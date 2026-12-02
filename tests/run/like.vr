@@ -1,0 +1,95 @@
+state Mood = [Calm, Angry];
+
+module Hero {
+    has {
+        string name: "Hero";
+        int hp: 10;
+        state: Mood.Calm;
+    }
+
+    method attack() {
+        print("{name}: Swing!");
+    }
+
+    method hurt(int damage: 1) {
+        hp -: damage;
+        state: Mood.Angry;
+    }
+}
+
+-- A Wizard has everything a Hero has, and its own `attack` replaces the Hero's.
+module Wizard like Hero {
+    has {
+        int mana: 5;
+        -- A new starting value for a field it gets from Hero.
+        int hp: 6;
+    }
+
+    method attack() {
+        mana -: 1;
+        print("{name}: Fireball! ({mana} mana left)");
+    }
+
+    method calm() {
+        state: Mood.Calm;
+    }
+}
+
+-- Built on a module built on another.
+module Archmage like Wizard {
+    method attack() {
+        print("{name}: Meteor!");
+    }
+}
+
+Hero h: new Hero { name: "Ada" };
+Wizard w: new Wizard { name: "Merlin" };
+Hero a: new Archmage { name: "Zed" };
+
+-- A Wizard fits anywhere a Hero is asked for.
+Hero fighter: w;
+h.attack();
+fighter.attack();
+a.attack();
+print(w.hp, w.mana, h.hp);
+
+-- Fields, state and methods all come from Hero.
+w.hurt(2);
+print(w.hp, w.state);
+w.calm();
+print(w.state);
+
+method fight(Hero who) {
+    who.attack();
+    is who like Wizard? then {
+        print("  ({who.name} is a Wizard, or built on one)");
+    }
+}
+fight(h);
+fight(w);
+fight(a);
+
+-- Asking what something really is.
+print(h like Wizard, w like Wizard, a like Wizard, a like Archmage, w like Hero);
+
+-- A one-of-a-kind module built on a template.
+module Boss like Hero {
+    has {
+        string name: "The Boss";
+        int hp: 100;
+    }
+
+    method attack() {
+        print("{name}: Crush!");
+    }
+}
+fight(Boss);
+Hero last: Boss;
+print(last.hp, last == Boss, Boss like Hero);
+
+-- `either` and `??` with a Wizard and a Hero give a Hero.
+Hero picked: either w.hp > 3? w or h;
+Hero kept: nothing;
+Hero found: kept ?? h;
+print(picked.name, found.name);
+end

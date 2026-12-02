@@ -1,0 +1,248 @@
+//! Writing modules as Luau, and what's done with them: fields, calls with `.`, `new`, setting
+//! fields, and blocks made on the spot.
+//!
+//! A module is a table in `C`, made between the pieces of top-level code like a state:
+//!
+//! ```text
+//! end; do local M = V.module("Dog", nil); C.Dog = M;
+//!   M.__own = function(self)        -- its `has`: gives a new Dog its fields
+//!     self.v_name = "Rex";
+//!   end;
+//!   M.v_bark = function(self) … end;
+//! end; P[#P + 1] = function()
+//! ```
+//!
+//! A module made from it is a table whose metatable is `C.Dog`, so `pet:v_bark()` finds the
+//! method, and a module built on another with `like` finds the other's methods after its own.
+
+use super::{luau_text, Writer};
+use crate::ast::{shown, Arg, BlockBody, Expr, ExprKind, ModuleDef, Param, Type};
+
+impl Writer {
+    pub(super) fn module(&mut self, d: &ModuleDef) {
+        let like = match &d.like {
+            Some((parent, _)) => luau_text(parent),
+            None => "nil".to_string(),
+        };
+        self.put(
+            d.pos.line,
+            &format!(
+                "end; do local M = V.module({}, {like}); C.{} = M;",
+                luau_text(&d.name),
+                d.name
+            ),
+        );
+        if let Some(has) = &d.has {
+            self.put(has.pos.line, "M.__own = function(self)");
+            self.depth += 1;
+            // Each field on its own line, in the order written.
+            let mut fields: Vec<(crate::mistake::Pos, String)> = Vec::new();
+            for f in &has.fields {
+                self.line = f.pos.line;
+                let value = match (&f.value, &f.ty) {
+                    (Some(value), _) => self.value(value),
+                    (None, Type::Module(part)) => format!("V.part(self, C.{part})"),
+                    (None, _) => unreachable!("the checker lets only modules be parts"),
+                };
+                fields.push((f.pos, format!("self.v_{} = {value};", f.name)));
+            }
+            if let Some((at, value)) = &has.state {
+                self.line = at.line;
+                let value = self.value(value);
+                fields.push((*at, format!("self.v_state = {value};")));
+            }
+            fields.sort_by_key(|(pos, _)| *pos);
+            for (pos, text) in fields {
+                self.put(pos.line, &text);
+            }
+            self.depth -= 1;
+            self.put(has.close.line, "end;");
+        }
+        for m in &d.methods {
+            let params: Vec<String> = std::iter::once("self".to_string())
+                .chain(m.params.iter().map(|p| format!("v_{}", p.name)))
+                .collect();
+            self.put(
+                m.pos.line,
+                &format!("M.v_{} = function({})", m.name, params.join(", ")),
+            );
+            self.depth += 1;
+            self.statements(&m.body.statements);
+            self.depth -= 1;
+            self.put(m.body.close.line, "end;");
+        }
+        self.put(d.close.line, "end; P[#P + 1] = function()");
+    }
+
+    /// A module's value, stopping the program when it's `nothing` (or destroyed), for
+    /// `what` to be done with it: "pet is nothing, so .bark() can't be called on it."
+    pub(super) fn module_value(&mut self, of: &Expr, what: &str) -> String {
+        match &of.kind {
+            ExprKind::Me => "self".to_string(),
+            ExprKind::Held(_) => self.held.clone().unwrap_or_else(|| "self".to_string()),
+            _ => {
+                let message = format!("{} is nothing, so {what}.", shown(of));
+                self.checked(of, &message)
+            }
+        }
+    }
+
+    /// `pet.name: "Bo";`: the module is worked out once, then its field is set.
+    pub(super) fn set_field(&mut self, target: &Expr, value: &Expr) -> String {
+        let ExprKind::FieldOf { of, name } = &target.kind else {
+            unreachable!("the checker lets only fields through");
+        };
+        if matches!(of.kind, ExprKind::Me) {
+            self.held = Some("self".to_string());
+            let v = self.value(value);
+            self.held = None;
+            return format!("self.v_{name} = {v};");
+        }
+        let o = self.module_value(of, &format!(".{name} can't be given a value"));
+        let held = self.hidden("o");
+        self.held = Some(held.clone());
+        let v = self.value(value);
+        self.held = None;
+        format!("do local {held} = {o}; {held}.v_{name} = {v}; end;")
+    }
+
+    /// Values to do with modules; `None` for every other value.
+    pub(super) fn module_kinds(&mut self, e: &Expr) -> Option<String> {
+        Some(match &e.kind {
+            ExprKind::Me => "self".to_string(),
+            ExprKind::Held(_) => self.held.clone().unwrap_or_else(|| "self".to_string()),
+            ExprKind::ModuleName(name) => self.name(name),
+            ExprKind::FieldOf { of, name } => {
+                let o = self.module_value(of, &format!(".{name} can't be read from it"));
+                format!("{o}.v_{name}")
+            }
+            ExprKind::MethodValue { of: None, name } => self.name(name),
+            ExprKind::MethodValue { of: Some(of), name } => {
+                let o = self.module_value(of, &format!(".{name} can't be kept from it"));
+                format!("V.bind({o}, \"v_{name}\")")
+            }
+            ExprKind::New { module, fields, .. } => {
+                let mut values = vec![format!("C.{module}")];
+                for (name, _, value) in fields {
+                    values.push(format!("\"v_{name}\""));
+                    values.push(self.value(value));
+                }
+                format!("V.new({})", values.join(", "))
+            }
+            ExprKind::Like { value, module, .. } => {
+                let v = self.value(value);
+                format!("V.like({v}, C.{module})")
+            }
+            ExprKind::ModuleCall {
+                of,
+                name,
+                args,
+                written_order,
+                field,
+            } => {
+                let s = shown(of);
+                if *field {
+                    let o = self.module_value(of, &format!(".{name}() can't be called on it"));
+                    let message = format!(
+                        "{s}.{name} is nothing, so it can't be called. Give it a method first, \
+                         or ask before calling it: `is {s}.{name} != nothing? then {{ … }}`."
+                    );
+                    let callee = format!("V.n({o}.v_{name}, {})", luau_text(&message));
+                    self.call_to(None, &callee, args, written_order)
+                } else {
+                    let o = self.module_value(of, &format!(".{name}() can't be called on it"));
+                    self.call_to(Some(o), &format!("v_{name}"), args, written_order)
+                }
+            }
+            ExprKind::Block { params, body } => self.block_value(e.pos.line, params, body),
+            _ => return None,
+        })
+    }
+
+    /// A block made on the spot, as a Luau function. A block in braces keeps each of its
+    /// statements on its own line, so the text runs over as many lines as the block does.
+    fn block_value(&mut self, start: usize, params: &[Param], body: &BlockBody) -> String {
+        let names: Vec<String> = params.iter().map(|p| format!("v_{}", p.name)).collect();
+        let head = format!("function({})", names.join(", "));
+        let mut inner = self.inner(start);
+        match body {
+            BlockBody::Value(value) => {
+                let v = inner.value(value);
+                self.hidden = inner.hidden;
+                format!("{head} return {v} end")
+            }
+            BlockBody::Statements(block) => {
+                inner.statements(&block.statements);
+                self.hidden = inner.hidden;
+                let close = block.close.line.max(start);
+                let mut text = "\n".repeat(start.saturating_sub(self.line));
+                text.push_str(&head);
+                for line in start..=close {
+                    if line > start {
+                        text.push('\n');
+                    }
+                    if let Some(piece) = inner.lines.get(line - 1).filter(|p| !p.is_empty()) {
+                        if line == start {
+                            text.push(' ');
+                        }
+                        text.push_str(piece);
+                    }
+                }
+                text.push_str(if text.ends_with('\n') { "end" } else { " end" });
+                self.line = close;
+                text
+            }
+        }
+    }
+
+    /// A call: `object:method(values)` when there's an object, or `method(values)`. The values
+    /// are already in the method's order; when a call named them in another order and they do
+    /// things (call methods), they're worked out in the order written first.
+    pub(super) fn call_to(
+        &mut self,
+        object: Option<String>,
+        method: &str,
+        args: &[Arg],
+        written_order: &[usize],
+    ) -> String {
+        let in_order = written_order.windows(2).all(|w| w[0] < w[1]);
+        let calls_inside = args.iter().any(|a| super::values::has_call(&a.value));
+        if in_order || !calls_inside {
+            let values: Vec<String> = args.iter().map(|a| self.value(&a.value)).collect();
+            return match object {
+                Some(o) => format!("{o}:{method}({})", values.join(", ")),
+                None => format!("{method}({})", values.join(", ")),
+            };
+        }
+        let names: Vec<String> = (0..args.len()).map(|_| self.hidden("a")).collect();
+        let mut out = String::from("(function() ");
+        let object = object.map(|o| {
+            let held = self.hidden("o");
+            out.push_str(&format!("local {held} = {o}; "));
+            held
+        });
+        for &slot in written_order {
+            let v = self.value(&args[slot].value);
+            out.push_str(&format!("local {} = {v}; ", names[slot]));
+        }
+        let values: Vec<String> = args
+            .iter()
+            .enumerate()
+            .map(|(slot, a)| {
+                if written_order.contains(&slot) {
+                    names[slot].clone()
+                } else {
+                    self.value(&a.value)
+                }
+            })
+            .collect();
+        match object {
+            Some(o) => out.push_str(&format!(
+                "return {o}:{method}({}) end)()",
+                values.join(", ")
+            )),
+            None => out.push_str(&format!("return {method}({}) end)()", values.join(", "))),
+        }
+        out
+    }
+}

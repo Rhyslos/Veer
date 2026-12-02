@@ -1,0 +1,128 @@
+-- A template: made with `new`, so each one is a separate thing.
+module Dog {
+    has {
+        string name: "Rex";
+        int hp: 10;
+        bool good: true;
+    }
+
+    method bark() {
+        print(name + " says woof!");
+    }
+
+    -- A default value, and a method calling another of its own.
+    method hit(int damage: 1) {
+        hp -: damage;
+        is hp <= 0? then {
+            whine();
+        }
+    }
+
+    method whine() {
+        print("{name} whines");
+    }
+
+    method int doubled() {
+        return hp * 2;
+    }
+}
+
+Dog pet: new Dog { name: "Bo" };
+Dog stray: new Dog;
+pet.bark();
+stray.bark();
+print(pet.name, pet.hp, pet.good);
+
+-- Fields not given in `new` keep their starting values.
+Dog spot: new Dog { hp: 3, name: "Spot", };
+print(spot.name, spot.hp);
+
+-- Anyone can change a module's fields.
+pet.hp: 4;
+pet.hp +: 2;
+pet.name +: "!";
+print(pet.name, pet.hp, pet.doubled());
+
+-- Default and named values on a module's methods.
+spot.hit();
+spot.hit(damage: 2);
+print(spot.hp);
+
+-- A one-of-a-kind module: never made with `new`, used by its name.
+module Game {
+    has {
+        int score: 0;
+        string title: "Dog Park";
+    }
+
+    method addPoint(int points: 1) {
+        score +: points;
+    }
+}
+
+Game.addPoint();
+Game.addPoint(points: 5);
+print(Game.title, Game.score);
+Game.score: 0;
+print(Game.score);
+
+-- A module shows as its module's name; `==` asks for the very same one.
+Dog same: pet;
+print(pet, same == pet, stray == pet);
+same.hp: 99;
+print(pet.hp);
+
+-- Methods can take and give back modules.
+method Dog stronger(Dog a, Dog b) {
+    return either a.hp > b.hp? a or b;
+}
+print(stronger(pet, stray).name);
+
+-- A field can hold a module, or nothing.
+module Walker {
+    has {
+        Dog dog: nothing;
+        int walks: 0;
+    }
+
+    method walk() {
+        is dog == nothing? then {
+            print("No dog to walk");
+            return;
+        }
+        walks +: 1;
+        print("Walking {dog.name}");
+    }
+}
+Walker.walk();
+Walker.dog: stray;
+Walker.walk();
+Walker.dog.hp -: 5;
+print(stray.hp, Walker.walks);
+print("{Walker.dog.name} in text, and {Game}");
+
+-- Named values in another order are worked out in the order written.
+int calls: 0;
+method int nextCall() {
+    calls +: 1;
+    return calls;
+}
+module Board {
+    method place(int x, int y) {
+        print("placed at", x, y);
+    }
+}
+Board.place(y: nextCall(), x: nextCall());
+
+-- A counting loop can change a field, inside the module's own method.
+module Countdown {
+    has { int left: 3; }
+
+    method run() {
+        loop (int i: 0; left > 0; left -: 1) {
+            print("left", left);
+        }
+    }
+}
+Countdown.run();
+end

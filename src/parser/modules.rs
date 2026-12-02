@@ -1,0 +1,318 @@
+//! Modules: `module Dog { has { … } method bark() { … } }`, assemblies, and `destroy`.
+
+use super::Parser;
+use crate::ast::{FieldDef, Has, Method, ModuleDef, Statement};
+use crate::mistake::Pos;
+use crate::token::{Kind, Token};
+use crate::words::is_veer_word;
+
+impl<'t> Parser<'t, '_> {
+    /// `module Dog like Pet { has { … } method … }`, or `assembly House { … }`.
+    pub(super) fn module_def(&mut self, pos: Pos, assembly: bool) -> Option<Statement> {
+        let word = if assembly { "assembly" } else { "module" };
+        self.at += 1;
+        let (name, name_pos) = self.new_name(word)?;
+        let like = if self.at_word("like") {
+            self.at += 1;
+            match self.peek() {
+                Some(Token {
+                    kind: Kind::Word(w),
+                    pos,
+                    ..
+                }) if !is_veer_word(w) => {
+                    self.at += 1;
+                    Some((w.clone(), *pos))
+                }
+                _ => {
+                    let at = self.here();
+                    return self.fail(
+                        at,
+                        format!(
+                            "After `like`, name the module {name} builds on: \
+                             `{word} {name} like Hero {{ … }}`."
+                        ),
+                    );
+                }
+            }
+        } else {
+            None
+        };
+        let Some(open) = self.peek().filter(|t| t.is_sign("{")).map(|t| t.pos) else {
+            let at = self.here();
+            return self.fail(
+                at,
+                format!(
+                    "A {word}'s insides go in braces: its fields in `has {{ }}`, then its \
+                     methods, as in `{word} {name} {{ has {{ int hp: 10; }} method hit() {{ … }} }}`."
+                ),
+            );
+        };
+        self.at += 1;
+        let mut has: Option<Has> = None;
+        let mut methods: Vec<Method> = Vec::new();
+        let close = loop {
+            match self.peek() {
+                None => break self.module_unclosed(open),
+                Some(t) if t.is_word("end") => break self.module_unclosed(open),
+                Some(t) if t.is_sign("}") => {
+                    self.at += 1;
+                    break t.pos;
+                }
+                Some(t) if t.is_word("has") => {
+                    let at = t.pos;
+                    let start = self.at;
+                    let found = self.has();
+                    if let Some(found) = found {
+                        if let Some(first) = &has {
+                            self.mistakes.add(
+                                at,
+                                format!(
+                                    "`{name}` already has a `has` (line {}). Put all its fields \
+                                     in that one.",
+                                    first.pos.line
+                                ),
+                            );
+                        } else if let Some(m) = methods.first() {
+                            self.mistakes.add(
+                                at,
+                                format!(
+                                    "A module's `has` comes first, before its methods: move it \
+                                     above `method {}` (line {}).",
+                                    m.name, m.pos.line
+                                ),
+                            );
+                        } else {
+                            has = Some(found);
+                        }
+                    } else {
+                        self.skip_after(start);
+                    }
+                }
+                Some(t) => {
+                    let at = t.pos;
+                    match self.statement_or_skip() {
+                        Some(Statement::Method(m)) => methods.push(m),
+                        Some(Statement::Declare(d)) => {
+                            self.mistakes.add(
+                                d.pos,
+                                format!(
+                                    "A module's fields go in its `has`: `has {{ {} {}: … }}`.",
+                                    d.ty.word(),
+                                    d.name
+                                ),
+                            );
+                        }
+                        Some(Statement::Module(m)) => {
+                            self.mistakes.add(
+                                m.pos,
+                                format!(
+                                    "A module is written at the top of the file, not inside \
+                                     another: move `module {} {{ … }}` out to the top.",
+                                    m.name
+                                ),
+                            );
+                        }
+                        Some(Statement::State(d)) => {
+                            self.mistakes.add(
+                                d.pos,
+                                format!(
+                                    "A state is made at the top of the file, not inside a \
+                                     module: move `state {} = [ … ];` out to the top. To give \
+                                     the module a state of its own, write `state: {}.…;` in \
+                                     its `has`.",
+                                    d.name, d.name
+                                ),
+                            );
+                        }
+                        Some(_) => {
+                            self.mistakes.add(
+                                at,
+                                "Inside a module go its `has { }` and its methods. To run \
+                                 this, put it in a method, like `method start() { … }`, and \
+                                 call that."
+                                    .to_string(),
+                            );
+                        }
+                        // Already pointed out: a word that comes later, like `update`, says so.
+                        None => {}
+                    }
+                }
+            }
+        };
+        Some(Statement::Module(ModuleDef {
+            pos,
+            assembly,
+            name,
+            name_pos,
+            like,
+            has,
+            methods,
+            close,
+            one_of_a_kind: false,
+        }))
+    }
+
+    fn module_unclosed(&mut self, open: Pos) -> Pos {
+        self.mistakes.add_always(
+            open,
+            format!(
+                "The `{{` on line {} isn't closed: the module needs a `}}` after its last method.",
+                open.line
+            ),
+        );
+        self.after_last()
+    }
+
+    /// After a mistake that may not have moved on: skips the rest of the statement, as
+    /// [`Parser::statement_or_skip`] does.
+    fn skip_after(&mut self, start: usize) {
+        if !std::mem::take(&mut self.resynced) {
+            if self.at == start {
+                self.at += 1;
+            }
+            self.skip_statement();
+        }
+    }
+
+    /// `has { int hp: 10; Door front; state: DoorState.Locked; }`, with `has` next.
+    fn has(&mut self) -> Option<Has> {
+        let pos = self.next()?.pos;
+        let Some(open) = self.peek().filter(|t| t.is_sign("{")).map(|t| t.pos) else {
+            let at = self.here();
+            return self.fail(
+                at,
+                "`has` is followed by the module's fields in braces: `has { int hp: 10; }`.",
+            );
+        };
+        self.at += 1;
+        let mut fields = Vec::new();
+        let mut state: Option<(Pos, crate::ast::Expr)> = None;
+        let close = loop {
+            match self.peek() {
+                None => break self.module_unclosed(open),
+                Some(t) if t.is_word("end") => break self.module_unclosed(open),
+                Some(t) if t.is_sign("}") => {
+                    self.at += 1;
+                    break t.pos;
+                }
+                Some(t)
+                    if t.is_word("state") && self.peek_at(1).is_some_and(|n| n.is_sign(":")) =>
+                {
+                    let at = t.pos;
+                    let start = self.at;
+                    self.at += 2;
+                    let value = self.expr().and_then(|v| self.semicolon().map(|_| v));
+                    match value {
+                        Some(value) => match &state {
+                            Some((first, _)) => self.mistakes.add(
+                                at,
+                                format!(
+                                    "This module already has its state (line {}). A module has \
+                                     one state of its own: take out one of the two.",
+                                    first.line
+                                ),
+                            ),
+                            None => state = Some((at, value)),
+                        },
+                        None => self.skip_after(start),
+                    }
+                }
+                Some(t) if t.is_word("method") && !self.method_value_ahead() => {
+                    let at = t.pos;
+                    self.at += 1;
+                    self.mistakes.add(
+                        at,
+                        "A module's methods go after its `has { }`, not inside it.",
+                    );
+                    self.skip_statement();
+                }
+                Some(t) => {
+                    let at = t.pos;
+                    let start = self.at;
+                    match self.field(at) {
+                        Some(field) => fields.push(field),
+                        None => self.skip_after(start),
+                    }
+                }
+            }
+        };
+        Some(Has {
+            pos,
+            fields,
+            state,
+            close,
+        })
+    }
+
+    /// One field: `int hp: 10;`, `lock int most: 99;`, or `Door front;` with no value.
+    fn field(&mut self, pos: Pos) -> Option<FieldDef> {
+        let lock = self.at_word("lock");
+        if lock {
+            self.at += 1;
+        }
+        let (ty, ty_pos) = self.type_word(
+            "Each field in `has` starts with its type, then its name and value: `int hp: 10;`.",
+        )?;
+        let (name, name_pos) = self.new_name(&ty.word())?;
+        let value = match self.peek() {
+            Some(t) if t.is_sign(":") => {
+                self.at += 1;
+                Some(self.expr()?)
+            }
+            Some(t) if t.is_sign(";") => None,
+            Some(t) if t.is_sign("=") => {
+                return self.fail(
+                    t.pos,
+                    format!(
+                        "Values are set with `:`, not `=`: `{} {name}: …;`.",
+                        ty.word()
+                    ),
+                );
+            }
+            Some(t) if t.is_sign("(") => {
+                return self.fail(
+                    t.pos,
+                    format!(
+                        "A module's methods go after its `has {{ }}`, written with `method` in \
+                         front: `method {name}( … ) {{ … }}`."
+                    ),
+                );
+            }
+            _ => {
+                let at = self.here();
+                return self.fail(
+                    at,
+                    format!(
+                        "A field is written with its type, its name and a value: `{} {name}: …;`.",
+                        ty.word()
+                    ),
+                );
+            }
+        };
+        self.semicolon()?;
+        Some(FieldDef {
+            pos,
+            lock,
+            ty,
+            ty_pos,
+            name,
+            name_pos,
+            value,
+        })
+    }
+
+    /// `destroy goblin;`
+    pub(super) fn destroy(&mut self, pos: Pos) -> Option<Statement> {
+        self.at += 1;
+        if self.at_sign(";") {
+            let at = self.here();
+            return self.fail(
+                at,
+                "`destroy` names the module to remove: `destroy goblin;`.",
+            );
+        }
+        let value = self.expr()?;
+        self.semicolon()?;
+        Some(Statement::Destroy { pos, value })
+    }
+}

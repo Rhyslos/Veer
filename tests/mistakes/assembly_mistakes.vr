@@ -1,0 +1,30 @@
+module Door {
+    has { int strength: 3; }
+}
+assembly House {
+    has {
+        Door front;
+        lock Door back;
+        int rooms;
+    }
+}
+assembly Tree {
+    has {
+        Tree branch;
+    }
+}
+assembly Egg {
+    has { Chicken mother; }
+}
+assembly Chicken {
+    has { Egg egg; }
+}
+assembly Mansion like House {
+    has {
+        Door front;
+        Door spare: nothing;
+    }
+}
+House home: new House { front: new Door };
+home.front: new Door;
+end

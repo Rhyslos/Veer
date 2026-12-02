@@ -20,9 +20,15 @@
 //! P[#P + 1] = function()`), so every line can use them, wherever they're written. Each option
 //! is a table of its own, found by its path: `v_GameState["ActiveGame.Combat"]`.
 //!
+//! Modules are made the same way too, each a table in `C` (`C.Dog`) holding its methods, with
+//! the code that gives a new one its fields. Once every module is made, `V.ready(C)` joins each
+//! to the module it's built on, and the one-of-a-kind modules are made, before the pieces run.
+//!
 //! Every name from the Veer program gets `v_` in front, so none can clash with Luau's own
-//! words or the runtime's `V`. `statements.rs` writes statements; `values.rs` writes values.
+//! words or the runtime's `V`. `statements.rs` writes statements; `values.rs` writes values;
+//! `modules.rs` writes modules and what's done with them.
 
+mod modules;
 mod statements;
 mod values;
 
@@ -48,6 +54,15 @@ pub fn write(program: &Program) -> String {
             Statement::Declare(d) => Some(d.name.as_str()),
             Statement::Method(m) => Some(m.name.as_str()),
             Statement::State(d) => Some(d.name.as_str()),
+            Statement::Module(d) if d.one_of_a_kind => Some(d.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    let modules: Vec<&crate::ast::ModuleDef> = program
+        .statements
+        .iter()
+        .filter_map(|s| match s {
+            Statement::Module(d) => Some(d),
             _ => None,
         })
         .collect();
@@ -57,8 +72,13 @@ pub fn write(program: &Program) -> String {
         top: top.iter().map(|s| s.to_string()).collect(),
         hidden: 0,
         depth: 0,
+        held: None,
+        line: 1,
     };
     let mut start = String::from("local V = ...;");
+    if !modules.is_empty() {
+        start.push_str(" local C = {};");
+    }
     if writer.in_table {
         start.push_str(" local T = {};");
     } else if !top.is_empty() {
@@ -71,10 +91,19 @@ pub fn write(program: &Program) -> String {
         match statement {
             Statement::Method(m) => writer.method(m),
             Statement::State(d) => writer.state(d),
+            Statement::Module(d) => writer.module(d),
             other => writer.statement(other),
         }
     }
-    writer.put(program.end_line, "end; for _, p in P do p() end");
+    let mut last = String::from("end;");
+    if !modules.is_empty() {
+        last.push_str(" V.ready(C);");
+        for d in modules.iter().filter(|d| d.one_of_a_kind) {
+            let _ = write!(last, " {} = V.new(C.{});", writer.name(&d.name), d.name);
+        }
+    }
+    last.push_str(" for _, p in P do p() end");
+    writer.put(program.end_line, &last);
     let mut out = writer.lines.join("\n");
     out.push('\n');
     out
@@ -90,19 +119,44 @@ struct Writer {
     hidden: usize,
     /// How deep in blocks and methods the writer is: 0 at the top of the file.
     depth: usize,
+    /// The local holding a module already worked out, for `pet.hp +: 1;`.
+    held: Option<String>,
+    /// The line the statement being written starts on, so a block made on the spot inside it
+    /// can put each of its own statements on its own line.
+    line: usize,
 }
 
 impl Writer {
-    /// Adds Luau to a line, after anything already on it.
+    /// Adds Luau to a line, after anything already on it. Text running over several lines
+    /// (a block made on the spot) goes on to the lines after.
     fn put(&mut self, line: usize, text: &str) {
-        if self.lines.len() < line {
-            self.lines.resize(line, String::new());
+        for (i, piece) in text.split('\n').enumerate() {
+            let line = line + i;
+            if self.lines.len() < line {
+                self.lines.resize(line, String::new());
+            }
+            if piece.is_empty() {
+                continue;
+            }
+            let out = &mut self.lines[line - 1];
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(piece);
         }
-        let out = &mut self.lines[line - 1];
-        if !out.is_empty() {
-            out.push(' ');
+    }
+
+    /// A writer for a block made on the spot, sharing this one's names.
+    fn inner(&self, line: usize) -> Writer {
+        Writer {
+            lines: Vec::new(),
+            top: self.top.clone(),
+            in_table: self.in_table,
+            hidden: self.hidden,
+            depth: self.depth + 1,
+            held: None,
+            line,
         }
-        out.push_str(text);
     }
 
     /// A Veer name as Luau.
@@ -202,6 +256,44 @@ mod tests {
                 && line.contains(") == v_S[\"A\"] then 1 else 2);"),
             "{line}"
         );
+    }
+
+    #[test]
+    fn modules_are_made_between_the_pieces() {
+        let source = "module Dog {\n    has { int hp: 3; }\n    method bark() { print(hp); }\n}\n\
+                      module Game { }\nDog d: new Dog;\nend";
+        let luau = crate::translate(source).unwrap();
+        let lines: Vec<&str> = luau.lines().collect();
+        assert!(
+            lines[0].starts_with("local V = ...; local C = {}; local v_Game, v_d;"),
+            "{luau}"
+        );
+        assert!(lines[0].ends_with("end; do local M = V.module(\"Dog\", nil); C.Dog = M;"));
+        assert_eq!(lines[1], "M.__own = function(self) self.v_hp = 3; end;");
+        assert_eq!(
+            lines[2],
+            "M.v_bark = function(self) V.print(V.int_text(self.v_hp)); end;"
+        );
+        assert_eq!(lines[5], "v_d = V.new(C.Dog);");
+        assert_eq!(
+            lines[6],
+            "end; V.ready(C); v_Game = V.new(C.Game); for _, p in P do p() end"
+        );
+    }
+
+    #[test]
+    fn a_block_over_several_lines_keeps_its_lines() {
+        let source = "method int(int n) f: (int n) {\n    int m: n + 1;\n    return m;\n};\n\
+                      print(f(1));\nend";
+        let luau = crate::translate(source).unwrap();
+        let lines: Vec<&str> = luau.lines().collect();
+        assert!(lines[0].ends_with("v_f = function(v_n)"), "{luau}");
+        assert!(
+            lines[1].starts_with("local v_m = V.whole(V.n(v_n, "),
+            "{luau}"
+        );
+        assert_eq!(lines[2], "do return v_m end;");
+        assert_eq!(lines[3], "end;");
     }
 
     #[test]

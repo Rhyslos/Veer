@@ -1,0 +1,28 @@
+module Dog {
+    has { string name: "Rex"; }
+    method bark() { print(name); }
+}
+Dog.bark();
+print(Dog.name);
+Dog pet: new Dog;
+Dog other: Dog;
+Dog.name: "Bo";
+
+-- A part makes its module a template too.
+module Door {
+    has { int strength: 3; }
+}
+assembly House {
+    has { Door front; }
+}
+Door.strength: 1;
+
+-- Each module decides for itself: Boss is one-of-a-kind, even built on a template.
+module Enemy {
+    has { int hp: 1; }
+}
+module Boss like Enemy { }
+Enemy e: new Enemy;
+Boss.hp: 100;
+Enemy.hp: 2;
+end

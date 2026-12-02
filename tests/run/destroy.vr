@@ -1,0 +1,104 @@
+module Goblin {
+    has {
+        string name: "Grub";
+        int hp: 3;
+    }
+
+    method hit(int damage) {
+        hp -: damage;
+    }
+}
+
+Goblin goblin: new Goblin;
+Goblin target: goblin;
+print(goblin, target, goblin == nothing);
+
+-- After `destroy`, every variable and field that held it holds nothing.
+destroy goblin;
+print(goblin, target);
+print(goblin == nothing, target == nothing, target != nothing, goblin == target);
+is target == nothing? then {
+    print("The goblin is gone");
+}
+Goblin next: target ?? new Goblin { name: "Snot" };
+print(next.name);
+print("Text shows {target} too");
+print(target like Goblin);
+
+-- Destroying something already gone does nothing.
+destroy goblin;
+destroy target;
+Goblin none: nothing;
+destroy none;
+
+-- A destroyed module is no longer the same as anything but nothing.
+Goblin a: new Goblin;
+Goblin b: new Goblin;
+Goblin a2: a;
+destroy a;
+print(a == b, a2 == a, a2 == nothing);
+
+-- Holders inside other modules see it too.
+module Hunter {
+    has {
+        Goblin prey: nothing;
+    }
+
+    method report() {
+        is prey == nothing? then {
+            print("Nothing to hunt");
+        } or {
+            print("Hunting {prey.name}");
+        }
+    }
+}
+Hunter.prey: b;
+Hunter.report();
+destroy b;
+Hunter.report();
+
+-- An assembly's parts go with it.
+module Wheel {
+    has {
+        int size: 16;
+    }
+}
+module Engine {
+    has {
+        int power: 90;
+    }
+}
+assembly Car {
+    has {
+        Wheel front;
+        Engine engine;
+    }
+}
+assembly Convoy {
+    has {
+        Car lead;
+    }
+}
+Convoy convoy: new Convoy;
+Wheel wheel: convoy.lead.front;
+Engine engine: convoy.lead.engine;
+Car car: convoy.lead;
+print(wheel.size, engine.power);
+destroy convoy;
+print(wheel, engine, car, convoy);
+
+-- Destroying a part leaves its assembly holding nothing there.
+Car other: new Car;
+destroy other.engine;
+print(other.engine == nothing, other.front.size);
+
+-- A one-of-a-kind module can be destroyed too.
+module Level {
+    has {
+        int number: 1;
+    }
+}
+Level current: Level;
+destroy Level;
+print(current == nothing, Level == nothing);
+end

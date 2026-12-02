@@ -10,14 +10,8 @@ use crate::words::is_veer_word;
 impl<'t> Parser<'t, '_> {
     /// `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`
     pub(super) fn state(&mut self, pos: Pos) -> Option<Statement> {
+        // `state: …` (a module's own state) was read as a change before coming here.
         self.at += 1;
-        if self.at_sign(":") {
-            return self.fail(
-                pos,
-                "`state: …` changes a module's own state, and modules aren't ready yet in this \
-                 version of Veer. To make a state, write `state Mood = [Calm, Angry];`.",
-            );
-        }
         let (name, name_pos) = self.new_name("state")?;
         match self.peek() {
             Some(t) if t.is_sign("=") => self.at += 1,

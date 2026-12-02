@@ -5,10 +5,13 @@
 //! `nothing` (written numbers, sums, text) aren't checked, so they cost nothing extra.
 
 use super::{luau_text, Writer};
-use crate::ast::{shown, Expr, ExprKind, TextPiece, Type};
+use crate::ast::{shown, Arg, Callee, Expr, ExprKind, TextPiece, Type};
 
 impl Writer {
     pub(super) fn value(&mut self, e: &Expr) -> String {
+        if let Some(text) = self.module_kinds(e) {
+            return text;
+        }
         match &e.kind {
             ExprKind::Int(digits) => {
                 if e.ty == Type::BigInt {
@@ -38,7 +41,32 @@ impl Writer {
                 name,
                 args,
                 written_order,
-            } => self.call(name, args, written_order),
+                callee,
+            } => match callee {
+                Callee::Method => {
+                    let method = self.name(name);
+                    self.call_to(None, &method, args, written_order)
+                }
+                Callee::Own => self.call_to(
+                    Some("self".to_string()),
+                    &format!("v_{name}"),
+                    args,
+                    written_order,
+                ),
+                Callee::Value | Callee::OwnValue => {
+                    let held = if *callee == Callee::Value {
+                        self.name(name)
+                    } else {
+                        format!("self.v_{name}")
+                    };
+                    let message = format!(
+                        "{name} is nothing, so it can't be called. Give it a method first, or ask \
+                         before calling it: `is {name} != nothing? then {{ … }}`."
+                    );
+                    let callee = format!("V.n({held}, {})", luau_text(&message));
+                    self.call_to(None, &callee, args, written_order)
+                }
+            },
             ExprKind::Tool { of, name, args } => self.tool(of, name, args),
             ExprKind::Unary { sign: "not", value } => {
                 format!("(not {})", self.yes_or_no(value))
@@ -89,6 +117,7 @@ impl Writer {
             }
             ExprKind::Pick { subject, branches } => self.pick(subject, branches),
             ExprKind::Field { .. } => unreachable!("the checker makes fields into options"),
+            _ => unreachable!("module values are written by module_kinds()"),
         }
     }
 
@@ -105,7 +134,13 @@ impl Writer {
         } else {
             format!("{message}{}", nothing_fix(e))
         };
-        format!("V.n({v}, {})", luau_text(&message))
+        // A module also counts as nothing once it's destroyed.
+        let helper = if matches!(e.ty, Type::Module(_)) {
+            "V.m"
+        } else {
+            "V.n"
+        };
+        format!("{helper}({v}, {})", luau_text(&message))
     }
 
     /// A question's value: `nothing` isn't a yes or a no, so it stops the program.
@@ -123,6 +158,7 @@ impl Writer {
             Type::Bool => format!("V.bool_text({v})"),
             Type::BigInt => format!("V.big_text({v})"),
             Type::State(_) => format!("V.option_text({v})"),
+            Type::Module(_) => format!("V.module_text({v})"),
             Type::Text if !e.maybe_nothing => v,
             _ => format!("V.text({v})"),
         }
@@ -146,38 +182,6 @@ impl Writer {
             format!("V.step({})", self.checked(by, &message))
         });
         (from, to, by)
-    }
-
-    /// A call to a method. Its values are already in the method's order; when a call named
-    /// them in another order and they do things (call methods), they're worked out in the
-    /// order written first.
-    fn call(&mut self, name: &str, args: &[crate::ast::Arg], written_order: &[usize]) -> String {
-        let method = self.name(name);
-        let in_order = written_order.windows(2).all(|w| w[0] < w[1]);
-        let calls_inside = args.iter().any(|a| has_call(&a.value));
-        if in_order || !calls_inside {
-            let values: Vec<String> = args.iter().map(|a| self.value(&a.value)).collect();
-            return format!("{method}({})", values.join(", "));
-        }
-        let names: Vec<String> = (0..args.len()).map(|_| self.hidden("a")).collect();
-        let mut out = String::from("(function() ");
-        for &slot in written_order {
-            let v = self.value(&args[slot].value);
-            out.push_str(&format!("local {} = {v}; ", names[slot]));
-        }
-        let values: Vec<String> = args
-            .iter()
-            .enumerate()
-            .map(|(slot, a)| {
-                if written_order.contains(&slot) {
-                    names[slot].clone()
-                } else {
-                    self.value(&a.value)
-                }
-            })
-            .collect();
-        out.push_str(&format!("return {method}({}) end)()", values.join(", ")));
-        out
     }
 
     /// The one-line check: `(if c == A then a elseif c == B then b else z)`, with the value
@@ -235,15 +239,18 @@ impl Writer {
         }
     }
 
-    fn tool(&mut self, of: &Expr, name: &str, args: &[Expr]) -> String {
+    fn tool(&mut self, of: &Expr, name: &str, args: &[Arg]) -> String {
         let message = format!(
             "{} is nothing, so .{name}() can't be used on it.",
             shown(of)
         );
         let v = self.checked(of, &message);
         let arg = |w: &mut Writer, i: usize| {
-            let message = format!("{} is nothing, so .{name}() can't use it.", shown(&args[i]));
-            w.checked(&args[i], &message)
+            let message = format!(
+                "{} is nothing, so .{name}() can't use it.",
+                shown(&args[i].value)
+            );
+            w.checked(&args[i].value, &message)
         };
         match name {
             "round" | "floor" | "ceil" if of.ty == Type::Int => v,
@@ -266,6 +273,16 @@ impl Writer {
     fn binary(&mut self, e: &Expr, sign: &str, left: &Expr, right: &Expr) -> String {
         let (l, r) = (shown(left), shown(right));
         match sign {
+            "??" if matches!(left.ty, Type::Module(_)) => {
+                // A destroyed module counts as nothing here too.
+                let a = self.value(left);
+                let b = self.value(right);
+                if matches!(left.kind, ExprKind::Name(_)) {
+                    format!("(if V.gone({a}) then {b} else {a})")
+                } else {
+                    format!("V.fallback_module({a}, function() return {b} end)")
+                }
+            }
             "??" => {
                 let a = self.value(left);
                 let b = self.value(right);
@@ -282,6 +299,23 @@ impl Writer {
                 let b = self.yes_or_no(right);
                 let word = if sign == "&&" { "and" } else { "or" };
                 format!("({a} {word} {b})")
+            }
+            "==" | "!=" if is_module(left) || is_module(right) => {
+                // A destroyed module counts as nothing: `== nothing` says yes for it.
+                let same = match (&left.kind, &right.kind) {
+                    (_, ExprKind::Nothing) => format!("V.gone({})", self.value(left)),
+                    (ExprKind::Nothing, _) => format!("V.gone({})", self.value(right)),
+                    _ => {
+                        let a = self.value(left);
+                        let b = self.value(right);
+                        format!("V.same({a}, {b})")
+                    }
+                };
+                if sign == "==" {
+                    same
+                } else {
+                    format!("(not {same})")
+                }
             }
             "==" | "!=" => {
                 let a = self.value(left);
@@ -342,9 +376,9 @@ impl Writer {
 /// How to keep a value from being `nothing` where it's used: ask first, or give a fallback.
 fn nothing_fix(e: &Expr) -> String {
     let s = shown(e);
-    if let ExprKind::Name(name) = &e.kind {
+    if let ExprKind::Name(_) | ExprKind::FieldOf { .. } = &e.kind {
         return format!(
-            " Give {name} a value first, or ask before using it: `is {name} != nothing? then {{ … }}`."
+            " Give {s} a value first, or ask before using it: `is {s} != nothing? then {{ … }}`."
         );
     }
     let example = match e.ty {
@@ -379,10 +413,23 @@ fn nothing_in_maths(sign: &str, l: &str, r: &str) -> (String, String) {
     }
 }
 
+/// Whether a value is a module (or `nothing` beside one).
+fn is_module(e: &Expr) -> bool {
+    matches!(e.ty, Type::Module(_))
+}
+
 /// Whether a value calls a method anywhere inside it.
-fn has_call(e: &Expr) -> bool {
+pub(super) fn has_call(e: &Expr) -> bool {
     match &e.kind {
-        ExprKind::Call { .. } => true,
+        ExprKind::Call { .. } | ExprKind::ModuleCall { .. } => true,
+        ExprKind::Me
+        | ExprKind::Held(_)
+        | ExprKind::ModuleName(_)
+        | ExprKind::Block { .. }
+        | ExprKind::MethodValue { of: None, .. } => false,
+        ExprKind::MethodValue { of: Some(of), .. } | ExprKind::FieldOf { of, .. } => has_call(of),
+        ExprKind::Like { value, .. } => has_call(value),
+        ExprKind::New { fields, .. } => fields.iter().any(|(_, _, v)| has_call(v)),
         ExprKind::Int(_)
         | ExprKind::Float(_)
         | ExprKind::Text(_)
@@ -393,7 +440,7 @@ fn has_call(e: &Expr) -> bool {
             TextPiece::Value(v) => has_call(v),
             TextPiece::Text(_) => false,
         }),
-        ExprKind::Tool { of, args, .. } => has_call(of) || args.iter().any(has_call),
+        ExprKind::Tool { of, args, .. } => has_call(of) || args.iter().any(|a| has_call(&a.value)),
         ExprKind::Unary { value, .. } | ExprKind::Brackets(value) | ExprKind::ToBig(value) => {
             has_call(value)
         }

@@ -1,0 +1,24 @@
+method int doubleIt(int value) { return value * 2; }
+method greet() { }
+method int(int n) a: (string s) { return 1; };
+method int(int n) b: (int n) { print(n); };
+method int(int n) c: int n => "text";
+method(int n) d: int n => n;
+method int(int n) e: greet;
+method int(int n) f: 3;
+int g: doubleIt;
+print((int n) { return n; });
+print(int n => n);
+method int(int n) h: doubleIt;
+print(h(n: 3));
+print(h(1, 2));
+print(h);
+print("{h}");
+method int(int n: 1) i: doubleIt;
+method int(int n) j: (int n: 2) { return n; };
+method int(int n) k: () => 3;
+method int(int n) l: (int n) => n;
+method float(int n) m: doubleIt;
+print(h.size);
+int total: h + 1;
+end

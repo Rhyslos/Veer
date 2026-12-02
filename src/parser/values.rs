@@ -6,7 +6,7 @@
 //! `Mood.Calm`).
 
 use super::Parser;
-use crate::ast::{Arg, Expr, ExprKind, TextPiece};
+use crate::ast::{Arg, BlockBody, Expr, ExprKind, Param, TextPiece, Type};
 use crate::mistake::Pos;
 use crate::token::{Kind, Piece, Token};
 use crate::words::{is_later_word, is_veer_word, not_ready};
@@ -21,9 +21,9 @@ pub fn unexpected(t: &Token) -> Option<String> {
                 .to_string()
         }
         Kind::Sign("[") => arrays_not_ready(),
-        Kind::Sign("=>") => {
-            "One-line blocks with `=>` aren't ready yet in this version of Veer.".to_string()
-        }
+        Kind::Sign("=>") => "A one-line block names its values before `=>`, each with its \
+             type, then gives back one value: `int n => n * 3`."
+            .to_string(),
         Kind::Sign("|") => "`|` splits the options of a one-line check, as in \
              `mood is? Calm: 1 | Angry: 2`. To join two questions, write `||`."
             .to_string(),
@@ -33,7 +33,9 @@ pub fn unexpected(t: &Token) -> Option<String> {
 }
 
 fn arrays_not_ready() -> String {
-    "Arrays and vectors, written with `[ ]`, aren't ready yet in this version of Veer.".to_string()
+    "Arrays and vectors, written with `[ ]`, aren't ready yet in this version of Veer: they \
+     come in version 0.5. Leave them out for now."
+        .to_string()
 }
 
 impl<'t> Parser<'t, '_> {
@@ -156,6 +158,33 @@ impl<'t> Parser<'t, '_> {
                 },
                 pos,
             )
+        } else if self.at_word("like") {
+            self.at += 1;
+            match self.peek() {
+                Some(Token {
+                    kind: Kind::Word(module),
+                    pos: module_pos,
+                    ..
+                }) if !is_veer_word(module) => {
+                    self.at += 1;
+                    Expr::new(
+                        ExprKind::Like {
+                            value: Box::new(left),
+                            module: module.clone(),
+                            module_pos: *module_pos,
+                        },
+                        pos,
+                    )
+                }
+                _ => {
+                    let at = self.here();
+                    return self.fail(
+                        at,
+                        "`like` asks what a module really is, so a module's name follows it: \
+                         `is hero like Wizard? then { … }`.",
+                    );
+                }
+            }
         } else if let Some(sign) = SIGNS.iter().copied().find(|s| self.at_sign(s)) {
             self.at += 1;
             let right = self.range()?;
@@ -172,7 +201,7 @@ impl<'t> Parser<'t, '_> {
         };
         if let Some(t) = self
             .peek()
-            .filter(|t| SIGNS.iter().any(|s| t.is_sign(s)) || t.is_word("in"))
+            .filter(|t| SIGNS.iter().any(|s| t.is_sign(s)) || t.is_word("in") || t.is_word("like"))
         {
             return self.fail(
                 t.pos,
@@ -264,23 +293,15 @@ impl<'t> Parser<'t, '_> {
                 );
                 continue;
             }
+            // A tool (`hp.round()`) or a module's method (`pet.bark()`): the checker works out
+            // which, and whether named values are allowed.
             let args = self.arguments(name)?;
-            let mut values = Vec::new();
-            for arg in args {
-                if let Some((arg_name, at)) = arg.name {
-                    return self.fail(
-                        at,
-                        format!("`{name}` doesn't take named values: leave out `{arg_name}:`."),
-                    );
-                }
-                values.push(arg.value);
-            }
             let start = value.pos;
             value = Expr::new(
                 ExprKind::Tool {
                     of: Box::new(value),
                     name: name.clone(),
-                    args: values,
+                    args,
                 },
                 start,
             );
@@ -303,7 +324,11 @@ impl<'t> Parser<'t, '_> {
                 self.at += 1;
                 return self.template(pieces, pos);
             }
+            Kind::Word(_) if self.one_liner_ahead() => return self.one_liner(),
             Kind::Word(w) => match w.as_str() {
+                "new" => return self.new_module(pos),
+                // A module's own state, read inside one of its methods.
+                "state" => ExprKind::Name("state".to_string()),
                 "true" => ExprKind::Bool(true),
                 "false" => ExprKind::Bool(false),
                 "nothing" => ExprKind::Nothing,
@@ -337,6 +362,7 @@ impl<'t> Parser<'t, '_> {
                                 name: name.to_string(),
                                 args,
                                 written_order: Vec::new(),
+                                callee: crate::ast::Callee::Method,
                             },
                             pos,
                         ));
@@ -344,6 +370,7 @@ impl<'t> Parser<'t, '_> {
                     return Some(Expr::new(ExprKind::Name(name.to_string()), pos));
                 }
             },
+            Kind::Sign("(") if self.block_ahead() => return self.block_value(),
             Kind::Sign("(") => {
                 let open = pos;
                 self.at += 1;
@@ -369,7 +396,8 @@ impl<'t> Parser<'t, '_> {
             Kind::Sign("{") => {
                 return self.fail(
                     pos,
-                    "Data blocks, written with `{ }`, aren't ready yet in this version of Veer.",
+                    "Data blocks, written with `{ }`, aren't ready yet in this version of Veer: they come \
+                     in version 0.6. Leave them out for now.",
                 );
             }
             Kind::Sign(s @ (";" | ")" | "," | "}" | "?")) => {
@@ -385,6 +413,202 @@ impl<'t> Parser<'t, '_> {
         };
         self.at += 1;
         Some(Expr::new(kind, pos))
+    }
+
+    /// With `(` next: whether a block made on the spot starts here, `(int n) { … }`, rather
+    /// than a value in brackets. A type and a name together can't start a value.
+    fn block_ahead(&self) -> bool {
+        match self.peek_at(1).map(|t| &t.kind) {
+            Some(Kind::Sign(")")) => self
+                .peek_at(2)
+                .is_some_and(|t| t.is_sign("{") || t.is_sign("=>")),
+            Some(Kind::Word(w)) if w == "method" => true,
+            Some(Kind::Word(w)) if Type::from_word(w).is_some() || !is_veer_word(w) => {
+                matches!(self.peek_at(2), Some(Token { kind: Kind::Word(n), .. }) if !is_veer_word(n))
+            }
+            _ => false,
+        }
+    }
+
+    /// `(int n) { return n * 3; }`, with the `(` next.
+    fn block_value(&mut self) -> Option<Expr> {
+        let open = self.next()?.pos;
+        let mut params = Vec::new();
+        if !self.eat_sign(")") {
+            loop {
+                params.push(self.param()?);
+                if self.eat_sign(",") {
+                    continue;
+                }
+                if self.eat_sign(")") {
+                    break;
+                }
+                let at = self.here();
+                return self.fail(
+                    at,
+                    format!(
+                        "The `(` on line {} isn't closed: it needs a `)`, with a `,` between the \
+                         block's values.",
+                        open.line
+                    ),
+                );
+            }
+        }
+        if let Some(t) = self.peek().filter(|t| t.is_sign("=>")) {
+            let message = if params.is_empty() {
+                "A one-line block names its values before `=>`. A block with no values is \
+                 written in braces: `() { return 3; }`."
+            } else {
+                "A one-line block has no brackets of its own: `int n => n * 3`. With brackets, \
+                 the block goes in braces: `(int n) { return n * 3; }`."
+            };
+            return self.fail(t.pos, message);
+        }
+        let body = self.block(
+            "A block made on the spot goes in braces after its values: \
+             `(int n) { return n * 3; }`.",
+        )?;
+        Some(Expr::new(
+            ExprKind::Block {
+                params,
+                body: BlockBody::Statements(body),
+            },
+            open,
+        ))
+    }
+
+    /// Whether a one-line block starts here: its values, each a type and a name, split by `,`,
+    /// then `=>`.
+    fn one_liner_ahead(&self) -> bool {
+        let mut i = 0;
+        loop {
+            let ty = matches!(self.peek_at(i), Some(Token { kind: Kind::Word(w), .. })
+                if Type::from_word(w).is_some() || !is_veer_word(w));
+            let name = matches!(self.peek_at(i + 1), Some(Token { kind: Kind::Word(w), .. })
+                if !is_veer_word(w));
+            if !ty || !name {
+                return false;
+            }
+            match self.peek_at(i + 2) {
+                Some(t) if t.is_sign("=>") => return true,
+                Some(t) if t.is_sign(",") => i += 3,
+                _ => return false,
+            }
+        }
+    }
+
+    /// `int a, int b => a > b`, with the first type next.
+    fn one_liner(&mut self) -> Option<Expr> {
+        let pos = self.peek()?.pos;
+        let mut params = Vec::new();
+        loop {
+            let (ty, ty_pos) =
+                self.type_word("A one-line block's values each have a type: `int n => n * 3`.")?;
+            let (name, at) = self.new_name(&ty.word())?;
+            params.push(Param {
+                ty,
+                ty_pos,
+                name,
+                pos: at,
+                default: None,
+            });
+            if !self.eat_sign(",") {
+                break;
+            }
+        }
+        // one_liner_ahead() found the `=>`.
+        self.at += 1;
+        let value = self.expr()?;
+        Some(Expr::new(
+            ExprKind::Block {
+                params,
+                body: BlockBody::Value(Box::new(value)),
+            },
+            pos,
+        ))
+    }
+
+    /// `new Dog`, or `new Dog { name: "Bo", hp: 3 }`, with `new` next.
+    fn new_module(&mut self, pos: Pos) -> Option<Expr> {
+        self.at += 1;
+        let (module, module_pos) = match self.peek() {
+            Some(Token {
+                kind: Kind::Word(w),
+                pos,
+                ..
+            }) if !is_veer_word(w) => (w.clone(), *pos),
+            _ => {
+                let at = self.here();
+                return self.fail(
+                    at,
+                    "`new` makes a module from a template, so the module's name follows it: \
+                     `new Dog`.",
+                );
+            }
+        };
+        self.at += 1;
+        let mut fields = Vec::new();
+        let braces = self.at_sign("{")
+            && (self.peek_at(1).is_some_and(|t| t.is_sign("}"))
+                || self.peek_at(2).is_some_and(|t| t.is_sign(":")));
+        if braces {
+            let open = self.next()?.pos;
+            loop {
+                if self.eat_sign("}") {
+                    break;
+                }
+                let (name, at) = match (self.peek(), self.peek_at(1)) {
+                    (
+                        Some(Token {
+                            kind: Kind::Word(w),
+                            pos,
+                            ..
+                        }),
+                        Some(colon),
+                    ) if colon.is_sign(":") => (w.clone(), *pos),
+                    _ => {
+                        let at = self.here();
+                        let message = match self.peek() {
+                            Some(t) if t.is_sign(";") || t.is_word("end") => format!(
+                                "The `{{` on line {} isn't closed: it needs a `}}` after the \
+                                 last field.",
+                                open.line
+                            ),
+                            _ => format!(
+                                "Inside `new {module} {{ }}`, each field is named, then `:` and \
+                                 its value, split by `,`: `new {module} {{ name: \"Bo\" }}`."
+                            ),
+                        };
+                        return self.fail(at, message);
+                    }
+                };
+                self.at += 2;
+                let value = self.expr()?;
+                fields.push((name, at, value));
+                if self.eat_sign(",") {
+                    continue;
+                }
+                if self.eat_sign("}") {
+                    break;
+                }
+                let at = self.here();
+                return self.fail(
+                    at,
+                    format!(
+                        "Put a `,` between the fields in `new {module} {{ … }}`, and close it with \
+                         `}}`."
+                    ),
+                );
+            }
+        }
+        Some(Expr::new(
+            ExprKind::New {
+                module,
+                module_pos,
+                fields,
+            },
+            pos,
+        ))
     }
 
     fn value_missing(&self) -> String {

@@ -1,7 +1,9 @@
 //! Statements: `print`, variables, `is … ? then`, `loop`, `method` and the rest.
 
 use super::Parser;
-use crate::ast::{Declare, Expr, ExprKind, LoopKind, Method, Param, Statement, Type};
+use std::rc::Rc;
+
+use crate::ast::{Declare, Expr, ExprKind, LoopKind, Method, MethodType, Param, Statement, Type};
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
 use crate::words::{
@@ -92,8 +94,33 @@ impl<'t> Parser<'t, '_> {
                 self.semicolon()?;
                 Some(Statement::Return { pos, value })
             }
+            "method" if self.method_value_ahead() => {
+                self.declare(pos, false).map(Statement::Declare)
+            }
             "method" => self.method(pos),
+            "state"
+                if self
+                    .peek_at(1)
+                    .is_some_and(|t| t.is_sign(":") || t.is_sign("+:") || t.is_sign("-:")) =>
+            {
+                // A module's own state, changed inside one of its methods: `state: Door.Open;`.
+                self.set(pos)
+            }
             "state" => self.state(pos),
+            "module" => self.module_def(pos, false),
+            "assembly" => self.module_def(pos, true),
+            "destroy" => self.destroy(pos),
+            "new" => {
+                // Pointed out by the checker, which says how to keep what it makes.
+                let value = self.expr()?;
+                self.semicolon()?;
+                Some(Statement::Call(value))
+            }
+            "has" => self.fail(
+                pos,
+                "`has` goes inside a module, before its methods: \
+                 `module Dog { has { int hp: 10; } }`.",
+            ),
             "check" => self.check(pos),
             "when" => self.fail(
                 pos,
@@ -146,6 +173,10 @@ impl<'t> Parser<'t, '_> {
                             return self.fail(pos, hint);
                         }
                         let value = self.expr()?;
+                        if let Some(sign) = [":", "+:", "-:"].into_iter().find(|s| self.at_sign(s))
+                        {
+                            return self.set_field(pos, value, sign);
+                        }
                         self.semicolon()?;
                         Some(Statement::Call(value))
                     }
@@ -184,7 +215,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// A type's word, next: `int`, or a mistake for one that isn't a type (yet).
-    fn type_word(&mut self, missing: &str) -> Option<(Type, Pos)> {
+    pub(super) fn type_word(&mut self, missing: &str) -> Option<(Type, Pos)> {
         let token = self.peek();
         let Some(Token {
             kind: Kind::Word(w),
@@ -200,6 +231,9 @@ impl<'t> Parser<'t, '_> {
             self.at += 1;
             return Some((ty, pos));
         }
+        if w == "method" {
+            return self.method_type().map(|ty| (ty, pos));
+        }
         let message = if is_later_word(w) {
             not_ready(w)
         } else if let Some(right) = capitals_of_veer_word(w) {
@@ -207,11 +241,112 @@ impl<'t> Parser<'t, '_> {
         } else if is_veer_word(w) {
             missing.to_string()
         } else {
-            // Any other name may be a state's: the checker looks for it.
+            // Any other name may be a state's or a module's: the checker looks for it.
             self.at += 1;
-            return Some((Type::State(w.as_str().into()), pos));
+            return Some((Type::Named(w.as_str().into()), pos));
         };
         self.fail(pos, message)
+    }
+
+    /// A method's type, with `method` next: `method int(int n)`, or `method(string who)` for
+    /// one that gives nothing back.
+    fn method_type(&mut self) -> Option<Type> {
+        self.at += 1;
+        let gives = if self.at_sign("(") {
+            None
+        } else {
+            Some(
+                self.type_word(
+                    "A method's type is written like its head without a name: `method int(int n)`.",
+                )?
+                .0,
+            )
+        };
+        if !self.at_sign("(") {
+            let at = self.here();
+            return self.fail(
+                at,
+                "A method's type has its values in brackets, each with its type and a name: \
+                 `method int(int n)`.",
+            );
+        }
+        let open = self.next()?.pos;
+        let mut params = Vec::new();
+        let mut names = Vec::new();
+        if !self.eat_sign(")") {
+            loop {
+                let (ty, _) = self.type_word(
+                    "Each value in a method's type needs its type and a name: `method int(int n)`.",
+                )?;
+                let (name, _) = self.new_name(&ty.word())?;
+                if let Some(t) = self.peek().filter(|t| t.is_sign(":")) {
+                    return self.fail(
+                        t.pos,
+                        "A method kept as a value has no default values: it's called with every \
+                         value. Leave out the `:` and what follows it.",
+                    );
+                }
+                params.push(ty);
+                names.push(name);
+                if self.eat_sign(",") {
+                    continue;
+                }
+                if self.eat_sign(")") {
+                    break;
+                }
+                let at = self.here();
+                return self.fail(
+                    at,
+                    format!(
+                        "The `(` on line {} isn't closed: it needs a `)`, with a `,` between the \
+                         values.",
+                        open.line
+                    ),
+                );
+            }
+        }
+        Some(Type::Method(Rc::new(MethodType {
+            params,
+            names,
+            gives,
+        })))
+    }
+
+    /// With `method` next: whether this keeps a method as a value (`method int(int n) triple:
+    /// …;`), rather than making one (`method int triple(int n) { … }`). It is when a name, not
+    /// a `{`, follows the brackets.
+    pub(super) fn method_value_ahead(&self) -> bool {
+        // `method method int(int n) maker() { … }` makes a method that gives one back.
+        if self.peek_at(1).is_some_and(|t| t.is_word("method")) {
+            return false;
+        }
+        let mut i = 1;
+        while self
+            .peek_at(i)
+            .is_some_and(|t| matches!(t.kind, Kind::Word(_)))
+        {
+            i += 1;
+        }
+        if i > 3 || !self.peek_at(i).is_some_and(|t| t.is_sign("(")) {
+            return false;
+        }
+        let mut depth = 0;
+        loop {
+            match self.peek_at(i) {
+                Some(t) if t.is_sign("(") => depth += 1,
+                Some(t) if t.is_sign(")") => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                Some(t) if t.is_sign("{") || t.is_sign(";") => return false,
+                None => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+        matches!(self.peek_at(i + 1), Some(Token { kind: Kind::Word(w), .. }) if !is_veer_word(w))
     }
 
     /// A new name, next: `lives`. `what` names what's being made, for mistakes.
@@ -240,6 +375,8 @@ impl<'t> Parser<'t, '_> {
                 let example = match after {
                     "method" => "`method greet() { … }`".to_string(),
                     "state" => "`state Mood = [Calm, Angry];`".to_string(),
+                    "module" => "`module Dog { … }`".to_string(),
+                    "assembly" => "`assembly House { … }`".to_string(),
                     ty => format!("`{ty} lives: …;`"),
                 };
                 self.fail(
@@ -318,7 +455,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// `lives: 2;`, `lives +: 1;` or `lives -: 1;`.
-    fn set(&mut self, pos: Pos) -> Option<Statement> {
+    pub(super) fn set(&mut self, pos: Pos) -> Option<Statement> {
         let statement = self.change(pos)?;
         self.semicolon()?;
         Some(statement)
@@ -361,6 +498,30 @@ impl<'t> Parser<'t, '_> {
             name: name.clone(),
             value,
             short,
+        })
+    }
+
+    /// `pet.name: "Bo";` or `pet.hp +: 1;`, with the field already read and `sign` next.
+    fn set_field(&mut self, pos: Pos, target: Expr, sign: &'static str) -> Option<Statement> {
+        if !matches!(target.kind, ExprKind::Field { .. }) {
+            let at = self.here();
+            let shown = crate::ast::shown(&target);
+            return self.fail(
+                at,
+                format!(
+                    "Only a variable or a module's field can be given a value, and `{shown}` is \
+                     neither. To keep what it gives, make a variable: `int kept: {shown};`."
+                ),
+            );
+        }
+        self.at += 1;
+        let value = self.expr()?;
+        self.semicolon()?;
+        Some(Statement::SetField {
+            pos,
+            target,
+            value,
+            short: (sign != ":").then_some(sign),
         })
     }
 
@@ -461,7 +622,8 @@ impl<'t> Parser<'t, '_> {
             (Some(_), true, Some(t)) if t.is_sign(",") => {
                 return self.fail(
                     t.pos,
-                    "Loops through arrays and grids aren't ready yet in this version of Veer.",
+                    "Loops through arrays and grids aren't ready yet in this version of Veer: they \
+                     come in version 0.5. Leave them out for now.",
                 );
             }
             (Some(_), true, Some(t)) if t.is_word("in") => {
@@ -535,8 +697,15 @@ impl<'t> Parser<'t, '_> {
             (Some(Kind::Word(w)), Some(t)) if t.is_sign("(") && Type::from_word(w).is_some() => {
                 return self.fail(
                     pos,
-                    "Methods kept as values aren't ready yet in this version of Veer.",
+                    format!(
+                        "A method needs a name after the type it gives back: \
+                         `method {w} total() {{ … }}`. To keep a method as a value, give the \
+                         variable a name after the brackets: `method {w}(int n) rule: …;`."
+                    ),
                 );
+            }
+            (Some(Kind::Word(w)), Some(_)) if w == "method" => {
+                Some(self.type_word("A type is missing here, as in `method int total() { … }`.")?)
             }
             (
                 Some(Kind::Word(_)),
@@ -591,7 +760,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// One of a method's values: `int damage`, or `int damage: 1` with a default.
-    fn param(&mut self) -> Option<Param> {
+    pub(super) fn param(&mut self) -> Option<Param> {
         if let (
             Some(Token {
                 kind: Kind::Word(w),

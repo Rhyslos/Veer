@@ -3,8 +3,10 @@
 //! whether it might be `nothing`, which the Luau writer needs.
 //!
 //! `statements.rs` checks statements and methods; `values.rs` checks values; `states.rs`
-//! checks states, `check` and everything else about states' options.
+//! checks states, `check` and everything else about states' options; `modules.rs` checks
+//! modules, `new`, fields and methods used with `.`, `like` and `destroy`.
 
+mod modules;
 mod statements;
 mod states;
 mod values;
@@ -13,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Expr, ExprKind, Param, Program, Statement, Type};
 use crate::mistake::{Mistakes, Pos};
+use modules::{FieldInfo, ModuleInfo};
 use states::StateInfo;
 
 /// The biggest whole number an `int` holds (RULEBOOK section 3): as far as Luau holds whole
@@ -25,16 +28,21 @@ pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
         top: HashMap::new(),
         methods: HashMap::new(),
         states: HashMap::new(),
+        modules: HashMap::new(),
         made_at_top: HashSet::new(),
         scopes: Vec::new(),
         method: None,
+        module: None,
         loops: 0,
     };
     checker.gather_states(&program.statements);
+    checker.gather_module_names(&program.statements);
+    checker.gather_module_insides(&mut program.statements);
     checker.gather(&mut program.statements);
     for statement in &mut program.statements {
         checker.statement(statement);
     }
+    checker.finish_modules(program);
 }
 
 /// A variable, as the checker knows it.
@@ -65,6 +73,8 @@ struct Checker<'m> {
     methods: HashMap<String, Signature>,
     /// Every state, by name. States are only made at the top of a file too.
     states: HashMap<String, StateInfo>,
+    /// Every module and assembly, by name, made at the top of a file like states.
+    modules: HashMap<String, ModuleInfo>,
     /// Top variables whose line has been passed, outside methods: using one before that is a
     /// mistake.
     made_at_top: HashSet<String>,
@@ -72,6 +82,9 @@ struct Checker<'m> {
     scopes: Vec<HashMap<String, Var>>,
     /// The method being checked: its name and what it gives back.
     method: Option<(String, Option<Type>)>,
+    /// The module whose method (or field) is being checked, whose fields and methods can be
+    /// named on their own.
+    module: Option<String>,
     /// How many loops the statement being checked is inside.
     loops: usize,
 }
@@ -81,6 +94,12 @@ enum Found {
     Var(Var),
     Method,
     State,
+    /// A module, by its name.
+    Module,
+    /// A field of the module whose method is being checked.
+    Field(FieldInfo),
+    /// A method of the module whose method is being checked.
+    OwnMethod(Signature),
     /// A variable made at the top of the file further down, used above its line.
     TooEarly(Var),
     Unknown,
@@ -210,7 +229,14 @@ impl Checker<'_> {
             (Some(v), _, _) => Some(("a variable", v.pos)),
             (_, Some(m), _) => Some(("a method", m.pos)),
             (_, _, Some(s)) => Some(("a state", s.pos)),
-            _ => None,
+            _ => self.modules.get(name).map(|m| {
+                let what = if m.assembly {
+                    "an assembly"
+                } else {
+                    "a module"
+                };
+                (what, m.pos)
+            }),
         }
     }
 
@@ -222,6 +248,7 @@ impl Checker<'_> {
             .rev()
             .find_map(|s| s.get(name))
             .map(|v| ("a variable", v.pos))
+            .or_else(|| self.member(name))
             .or_else(|| self.named_at_top(name));
         if let Some((what, at)) = earlier {
             self.mistakes.add(
@@ -239,9 +266,26 @@ impl Checker<'_> {
         }
     }
 
+    /// A field or method of the module whose method is being checked, and where it's made.
+    pub(super) fn member(&self, name: &str) -> Option<(&'static str, Pos)> {
+        let module = self.module.as_ref()?;
+        if let Some(f) = self.field_of(module, name) {
+            return Some(("a field", f.pos));
+        }
+        self.method_of(module, name).map(|m| ("a method", m.pos))
+    }
+
     fn find(&self, name: &str) -> Found {
         if let Some(var) = self.scopes.iter().rev().find_map(|s| s.get(name)) {
             return Found::Var(var.clone());
+        }
+        if let Some(module) = &self.module {
+            if let Some(f) = self.field_of(module, name) {
+                return Found::Field(f);
+            }
+            if let Some(m) = self.method_of(module, name) {
+                return Found::OwnMethod(m);
+            }
         }
         if let Some(var) = self.top.get(name) {
             if self.method.is_none() && !self.made_at_top.contains(name) {
@@ -260,6 +304,9 @@ impl Checker<'_> {
         }
         if self.states.contains_key(name) {
             return Found::State;
+        }
+        if self.modules.contains_key(name) {
+            return Found::Module;
         }
         Found::Unknown
     }
@@ -280,7 +327,8 @@ impl Checker<'_> {
             .flat_map(|s| s.keys())
             .chain(self.top.keys())
             .chain(self.methods.keys())
-            .chain(self.states.keys());
+            .chain(self.states.keys())
+            .chain(self.modules.keys());
         for known in visible {
             if known.eq_ignore_ascii_case(name) {
                 return format!(
@@ -335,7 +383,17 @@ impl Checker<'_> {
 /// Whether a value uses a variable or calls a method anywhere inside it.
 fn uses_names(e: &Expr) -> bool {
     match &e.kind {
-        ExprKind::Name(_) | ExprKind::Call { .. } => true,
+        ExprKind::Name(_)
+        | ExprKind::Call { .. }
+        | ExprKind::ModuleCall { .. }
+        | ExprKind::New { .. }
+        | ExprKind::FieldOf { .. }
+        | ExprKind::Me
+        | ExprKind::Held(_)
+        | ExprKind::ModuleName(_)
+        | ExprKind::MethodValue { .. }
+        | ExprKind::Block { .. } => true,
+        ExprKind::Like { value, .. } => uses_names(value),
         ExprKind::StateOption { .. } => false,
         ExprKind::Field { of, .. } => uses_names(of),
         ExprKind::Pick { subject, branches } => {
@@ -350,7 +408,9 @@ fn uses_names(e: &Expr) -> bool {
             crate::ast::TextPiece::Value(v) => uses_names(v),
             crate::ast::TextPiece::Text(_) => false,
         }),
-        ExprKind::Tool { of, args, .. } => uses_names(of) || args.iter().any(uses_names),
+        ExprKind::Tool { of, args, .. } => {
+            uses_names(of) || args.iter().any(|a| uses_names(&a.value))
+        }
         ExprKind::Unary { value, .. } | ExprKind::Brackets(value) | ExprKind::ToBig(value) => {
             uses_names(value)
         }

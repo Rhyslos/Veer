@@ -1,0 +1,11 @@
+module Goblin {
+    has { int hp: 3; }
+    method hit(int damage) { hp -: damage; }
+}
+Goblin goblin: new Goblin;
+Goblin target: goblin;
+destroy goblin;
+print("destroyed");
+target.hit(1);
+print("never shown");
+end

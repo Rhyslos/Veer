@@ -1,0 +1,88 @@
+state DoorState = [Shut, Open];
+
+module Door {
+    has {
+        string where: "somewhere";
+        state: DoorState.Shut;
+    }
+
+    method open() {
+        state: DoorState.Open;
+        print("The {where} door opens");
+    }
+}
+
+module Alarm {
+    has {
+        int rings: 0;
+    }
+
+    method ring() {
+        rings +: 1;
+        print("Ring!");
+    }
+}
+
+module Player {
+    has {
+        string name: "Ada";
+    }
+}
+
+-- An assembly's module fields with no value are its parts, made along with it.
+assembly House {
+    has {
+        Door front;
+        Door back;
+        Alarm alarm;
+        int visitors: 0;
+        -- A module field with a value isn't a part: the house only points at it.
+        Player owner: nothing;
+    }
+
+    method visit() {
+        visitors +: 1;
+        front.open();
+        alarm.ring();
+    }
+}
+
+House home: new House;
+home.front.where: "front";
+home.back.where: "back";
+home.visit();
+home.back.open();
+print(home.front.state, home.back.state, home.alarm.rings, home.visitors);
+
+-- Every house gets its own parts.
+House other: new House;
+print(other.front.state, other.alarm.rings, other.front == home.front);
+print(home.owner);
+home.owner: new Player;
+print(home.owner.name);
+
+-- Assemblies can be parts of other assemblies: a town with houses.
+assembly Town {
+    has {
+        House north;
+        House south;
+        string name: "Brook";
+    }
+}
+Town town: new Town;
+town.south.visit();
+print(town.north.visitors, town.south.visitors, town.south.alarm.rings);
+
+-- An assembly can be built on another; it gets the parts too.
+assembly Mansion like House {
+    has {
+        Door gate;
+    }
+}
+Mansion big: new Mansion;
+big.gate.where: "gate";
+big.gate.open();
+big.visit();
+House asHouse: big;
+print(asHouse.visitors, big.front.state);
+end

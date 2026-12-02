@@ -491,4 +491,173 @@ function V.option_text(option): string
 	return option.path
 end
 
+---------------------------------------------------------------------------------------------
+-- Modules
+--
+-- A module (`C.Dog`) is a table holding its methods, with `__own`, which gives a new one the
+-- fields its `has` says. A module made from it is a table whose metatable is `C.Dog`, so its
+-- methods are found there; `like` sends anything a module hasn't got on to the one it's built
+-- on. A destroyed module is emptied and given a metatable that counts it as nothing, so living
+-- modules cost nothing extra.
+
+function V.module(name: string, parent: string?)
+	local module = { __name = name, __parentname = parent, __gone = false }
+	module.__index = module
+	return module
+end
+
+-- Once every module is made: joins each to the module it's built on.
+function V.ready(modules)
+	for _, module in modules do
+		local parent = module.__parentname
+		if parent then
+			module.__parent = modules[parent]
+			setmetatable(module, { __index = modules[parent] })
+		end
+	end
+end
+
+-- Gives `thing` the fields of `module`: those of the module it's built on first, so its own
+-- starting values win.
+local function own_fields(module, thing)
+	local parent = rawget(module, "__parent")
+	if parent then
+		own_fields(parent, thing)
+	end
+	local own = rawget(module, "__own")
+	if own then
+		own(thing)
+	end
+end
+
+-- A new module made from `module`, with fields set: V.new(C.Dog, "v_name", "Bo").
+function V.new(module, ...)
+	local thing = setmetatable({}, module)
+	own_fields(module, thing)
+	for i = 1, select("#", ...), 2 do
+		local key, value = select(i, ...)
+		thing[key] = value
+	end
+	return thing
+end
+
+-- A part of an assembly: made with it, and destroyed with it.
+function V.part(owner, module)
+	local thing = V.new(module)
+	local parts = rawget(owner, "__parts")
+	if parts == nil then
+		parts = {}
+		rawset(owner, "__parts", parts)
+	end
+	table.insert(parts, thing)
+	return thing
+end
+
+-- Whether a value is nothing: nil, or a module that's been destroyed.
+--
+-- Arrays (0.5) must ask this too: a destroyed module counts as nothing inside an array, as an
+-- item or as a key, so array tools like find, first and count skip it or give nothing for it.
+function V.gone(thing): boolean
+	return thing == nil or thing.__gone == true
+end
+
+-- A module that mustn't be nothing (or destroyed) here.
+function V.m(thing, message: string)
+	if thing == nil or thing.__gone then
+		stop(message)
+	end
+	return thing
+end
+
+-- `==` between modules: the very same one. Two that are nothing (or destroyed) are the same.
+function V.same(a, b): boolean
+	local a_gone, b_gone = V.gone(a), V.gone(b)
+	if a_gone or b_gone then
+		return a_gone and b_gone
+	end
+	return rawequal(a, b)
+end
+
+-- `??` on a module: the fallback when it's nothing or destroyed, worked out only then.
+function V.fallback_module(a, later)
+	if V.gone(a) then
+		return later()
+	end
+	return a
+end
+
+-- `hero like Wizard`: whether it's a Wizard, or built on one.
+function V.like(thing, module): boolean
+	if V.gone(thing) then
+		return false
+	end
+	local at = getmetatable(thing)
+	while at ~= nil do
+		if at == module then
+			return true
+		end
+		at = rawget(at, "__parent")
+	end
+	return false
+end
+
+-- A module as text: its module's name, or nothing.
+function V.module_text(thing): string
+	if V.gone(thing) then
+		return "nothing"
+	end
+	return getmetatable(thing).__name
+end
+
+-- One of a module's methods kept as a value, ready to call on it.
+function V.bind(thing, key: string)
+	return function(...)
+		return thing[key](thing, ...)
+	end
+end
+
+-- What a destroyed module becomes: anything done with it stops the program.
+local gone_kinds = {}
+local function gone_kind(name: string)
+	local kind = gone_kinds[name]
+	if kind == nil then
+		local function used(): never
+			stop(
+				"This "
+					.. name
+					.. " was destroyed, so it counts as nothing and can't be used. Ask before using it: `is … != nothing? then { … }`."
+			)
+		end
+		kind = {
+			__index = function(_, key)
+				if key == "__gone" then
+					return true
+				end
+				return used()
+			end,
+			__newindex = used,
+		}
+		gone_kinds[name] = kind
+	end
+	return kind
+end
+
+-- `destroy goblin;`: it's emptied and counts as nothing from now on, for everything holding it,
+-- and its parts go with it. Destroying something already gone does nothing.
+function V.destroy(thing)
+	if V.gone(thing) then
+		return
+	end
+	local parts = rawget(thing, "__parts")
+	local name = getmetatable(thing).__name
+	table.clear(thing)
+	setmetatable(thing, gone_kind(name))
+	if parts then
+		for _, part in parts do
+			V.destroy(part)
+		end
+	end
+	-- 0.7: its links (both ways), waiting code, timers and tweens stop here too.
+end
+
 return V

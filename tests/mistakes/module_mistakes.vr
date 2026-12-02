@@ -1,0 +1,47 @@
+module Dog {
+    method bark() { print("woof"); }
+    has { int hp: 3; }
+}
+module Cat {
+    has { int hp: 3; }
+    has { int lives: 9; }
+    int age: 2;
+    print("meow");
+}
+module Bird {
+    has {
+        int wings;
+        Dog friend;
+        method fly() { }
+        int hp = 3;
+        string name: "Tweet";
+        string name: "Pip";
+    }
+    method sing() { }
+    method sing() { }
+    method name() { }
+}
+module Fish like Shark { }
+module Eel like Mood { }
+state Mood = [Calm];
+module Loop1 like Loop2 { }
+module Loop2 like Loop1 { }
+is true? then {
+    module Inside { }
+}
+module Late {
+    event Opened();
+    update { }
+    link Paused: freeze;
+    async method go() { }
+}
+module { }
+int score: 0;
+module Scorer {
+    has { int score: 1; string label: "x"; }
+    method add(int score) { }
+    method show() { print(score); }
+    method rename(string label2) { string label: label2; }
+}
+module Open {
+end

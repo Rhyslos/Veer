@@ -1,0 +1,15 @@
+Ada: Swing!
+Merlin: Fireball! (4 mana left)
+Zed: Meteor!
+6 4 10
+4 Angry
+Calm
+Ada: Swing!
+Merlin: Fireball! (3 mana left)
+  (Merlin is a Wizard, or built on one)
+Zed: Meteor!
+  (Zed is a Wizard, or built on one)
+false true true true true
+The Boss: Crush!
+100 true true
+Merlin Ada

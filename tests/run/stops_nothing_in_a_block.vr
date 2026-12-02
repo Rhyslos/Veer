@@ -1,0 +1,9 @@
+-- A problem inside a block made on the spot names the block's own line.
+int extra: nothing;
+method int(int n) add: (int n) {
+    int doubled: n * 2;
+    return doubled + extra;
+};
+print("before");
+print(add(3));
+end

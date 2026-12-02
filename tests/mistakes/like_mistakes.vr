@@ -1,0 +1,29 @@
+state Mood = [Calm];
+state Pose = [Still];
+module Hero {
+    has {
+        int hp: 10;
+        string name: "Hero";
+        state: Mood.Calm;
+    }
+    method attack(int power: 1) { }
+    method int score() { return 1; }
+    method heal() { }
+}
+module Wizard like Hero {
+    has {
+        float hp: 6.5;
+        int attack: 3;
+        state: Pose.Still;
+    }
+    method attack(int power: 2) { }
+    method float score() { return 1.5; }
+    method heal(int amount) { }
+    method name() { }
+}
+module Ghost { }
+Hero h: new Wizard;
+Wizard w: new Hero;
+Wizard x: h;
+print(h like Ghost);
+end

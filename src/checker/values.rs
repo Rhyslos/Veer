@@ -1,8 +1,11 @@
 //! Checking values: their types, whether they might be `nothing`, and calls to methods.
 
-use super::statements::too_early;
-use super::{Checker, Found, INT_MAX};
-use crate::ast::{shown, Arg, Expr, ExprKind, TextPiece, Type};
+use std::rc::Rc;
+
+use super::modules::{block_vars, method_type};
+use super::statements::{always_returns, too_early};
+use super::{Checker, Found, Signature, INT_MAX};
+use crate::ast::{shown, Arg, BlockBody, Callee, Expr, ExprKind, MethodType, TextPiece, Type};
 
 impl Checker<'_> {
     /// Works out a value's type, pointing out mistakes inside it. `expect` is the type wanted
@@ -15,7 +18,21 @@ impl Checker<'_> {
 
     fn kind(&mut self, e: &mut Expr, expect: Option<Type>) -> (Type, bool) {
         let pos = e.pos;
+        // Values the checker made itself already know their type.
+        let known = (e.ty.clone(), e.maybe_nothing);
         match &mut e.kind {
+            ExprKind::FieldOf { .. }
+            | ExprKind::Held(_)
+            | ExprKind::ModuleName(_)
+            | ExprKind::MethodValue { .. }
+            | ExprKind::ModuleCall { .. } => known,
+            ExprKind::Me => match &self.module {
+                Some(module) => (Type::Module(module.as_str().into()), false),
+                None => (Type::Unknown, false),
+            },
+            ExprKind::New { .. } => self.new_module(e),
+            ExprKind::Like { .. } => self.like(e),
+            ExprKind::Block { .. } => self.block_value(e, expect),
             ExprKind::Int(digits) => {
                 let fits = digits.parse::<u64>().is_ok_and(|n| n <= INT_MAX);
                 if fits {
@@ -48,6 +65,7 @@ impl Checker<'_> {
                     if let TextPiece::Value(value) = piece {
                         self.expr(value, None);
                         self.not_a_range(value);
+                        self.not_shown(value);
                     }
                 }
                 (Type::Text, false)
@@ -56,6 +74,43 @@ impl Checker<'_> {
             ExprKind::Nothing => (Type::Nothing, true),
             ExprKind::Name(name) => match self.find(name) {
                 Found::Var(var) => (var.ty, var.maybe_nothing),
+                Found::Field(f) => {
+                    self.member_clash(name, pos);
+                    e.kind = ExprKind::FieldOf {
+                        of: Box::new(Expr::new(ExprKind::Me, pos)),
+                        name: f.name.clone(),
+                    };
+                    (f.ty, true)
+                }
+                Found::OwnMethod(sig) => {
+                    self.member_clash(name, pos);
+                    e.kind = ExprKind::MethodValue {
+                        of: Some(Box::new(Expr::new(ExprKind::Me, pos))),
+                        name: name.clone(),
+                    };
+                    (method_type(&sig), false)
+                }
+                Found::Method => {
+                    let sig = self.methods[name.as_str()].clone();
+                    e.kind = ExprKind::MethodValue {
+                        of: None,
+                        name: name.clone(),
+                    };
+                    (method_type(&sig), false)
+                }
+                Found::Module => {
+                    let name = name.clone();
+                    if let Some(info) = self.modules.get_mut(&name) {
+                        info.by_name.push((pos, String::new()));
+                    }
+                    e.kind = ExprKind::ModuleName(name.clone());
+                    (Type::Module(name.as_str().into()), false)
+                }
+                Found::Unknown if name == "state" => {
+                    let message = self.state_outside_module();
+                    self.mistakes.add(pos, message);
+                    (Type::Unknown, true)
+                }
                 Found::State => {
                     let example = self.first_option(name);
                     self.mistakes.add(
@@ -71,13 +126,6 @@ impl Checker<'_> {
                     self.mistakes.add(pos, too_early(name, var.pos.line));
                     (Type::Unknown, true)
                 }
-                Found::Method => {
-                    self.mistakes.add(
-                        pos,
-                        format!("`{name}` is a method: call it with brackets, as in `{name}()`."),
-                    );
-                    (Type::Unknown, true)
-                }
                 Found::Unknown => {
                     let message = self.unknown_name(name, false);
                     self.mistakes.add(pos, message);
@@ -88,7 +136,7 @@ impl Checker<'_> {
             ExprKind::StateOption { state, .. } => (Type::State(state.as_str().into()), false),
             ExprKind::Pick { .. } => self.pick(e, expect),
             ExprKind::Call { .. } => self.call(e, true),
-            ExprKind::Tool { .. } => self.tool(e),
+            ExprKind::Tool { .. } => self.tool(e, true),
             ExprKind::Unary { sign, value } => {
                 let sign = *sign;
                 self.expr(value, expect);
@@ -109,6 +157,7 @@ impl Checker<'_> {
             }
             ExprKind::Binary { .. } => self.binary(e, expect),
             ExprKind::Either { question, yes, no } => {
+                let expect = expect.clone();
                 self.expr(question, None);
                 self.wants(
                     question,
@@ -120,7 +169,7 @@ impl Checker<'_> {
                 self.not_a_range(yes);
                 self.not_a_range(no);
                 let maybe_nothing = yes.maybe_nothing || no.maybe_nothing;
-                match unify(yes, no) {
+                match self.unify(yes, no) {
                     Some(ty) => (ty, maybe_nothing),
                     None => {
                         self.mistakes.add(
@@ -227,6 +276,139 @@ impl Checker<'_> {
         }
     }
 
+    /// A method kept as a value can't be shown as text.
+    pub(super) fn not_shown(&mut self, e: &Expr) {
+        if let Type::Method(_) = e.ty {
+            let s = shown(e);
+            self.mistakes.add(
+                e.pos,
+                format!(
+                    "`{s}` is a method, which can't be shown as text. To show what it gives \
+                     back, call it: `{s}( … )`."
+                ),
+            );
+        }
+    }
+
+    /// A block made on the spot, `(int n) { … }` or `int n => …`, which goes where a method
+    /// kept as a value is wanted: its values must be the ones the method's type says.
+    fn block_value(&mut self, e: &mut Expr, expect: Option<Type>) -> (Type, bool) {
+        let pos = e.pos;
+        let ExprKind::Block { params, body } = &mut e.kind else {
+            unreachable!("block_value() is only given blocks");
+        };
+        for p in params.iter_mut() {
+            self.known_type(&mut p.ty, p.ty_pos);
+            if let Some(d) = &p.default {
+                self.mistakes.add(
+                    d.pos,
+                    format!(
+                        "A block made on the spot has no default values: it's called with every \
+                         value. Write `{} {}` without `:` and what follows it.",
+                        p.ty.word(),
+                        p.name
+                    ),
+                );
+            }
+        }
+        let wanted = match &expect {
+            Some(Type::Method(m)) => Some(m.clone()),
+            _ => None,
+        };
+        let written = MethodType {
+            params: params.iter().map(|p| p.ty.clone()).collect(),
+            names: params.iter().map(|p| p.name.clone()).collect(),
+            gives: wanted.as_ref().and_then(|m| m.gives.clone()),
+        };
+        match &wanted {
+            None if expect != Some(Type::Unknown) => {
+                self.mistakes.add(
+                    pos,
+                    "A block made on the spot goes where a method is wanted: in a variable or \
+                     value that holds one, like `method int(int n) triple: int n => n * 3;`.",
+                );
+            }
+            Some(want) if want.params != written.params => {
+                let values: Vec<String> = want
+                    .params
+                    .iter()
+                    .zip(&want.names)
+                    .map(|(t, n)| format!("{} {n}", t.word()))
+                    .collect();
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "This block is wanted as `{}`, so it takes {}: write `({}) {{ … }}`.",
+                        want.word(),
+                        if values.is_empty() {
+                            "no values"
+                        } else {
+                            "the same values"
+                        },
+                        values.join(", ")
+                    ),
+                );
+            }
+            _ => {}
+        }
+        let vars = block_vars(params);
+        let gives = written.gives.clone();
+        match body {
+            BlockBody::Value(value) => {
+                self.scopes.push(std::collections::HashMap::new());
+                for (name, var) in vars {
+                    self.make_var(&name, var);
+                }
+                let outer = self
+                    .method
+                    .replace(("this block".to_string(), gives.clone()));
+                self.expr(value, gives.clone());
+                self.method = outer;
+                self.scopes.pop();
+                self.not_a_range(value);
+                match (&wanted, &gives) {
+                    (Some(want), None) => self.mistakes.add(
+                        value.pos,
+                        format!(
+                            "A one-line block gives back a value, but `{}` gives nothing back. \
+                             Write the block in braces instead: `( … ) {{ … }}`.",
+                            want.word()
+                        ),
+                    ),
+                    (Some(_), Some(ty)) => {
+                        self.fit(ty, value, "What the block gives back");
+                    }
+                    _ => {}
+                }
+            }
+            BlockBody::Statements(block) => {
+                let outer = self
+                    .method
+                    .replace(("this block".to_string(), gives.clone()));
+                let loops = std::mem::take(&mut self.loops);
+                self.block(block, &vars);
+                self.loops = loops;
+                self.method = outer;
+                if let Some(ty) = &gives {
+                    if !always_returns(&block.statements) {
+                        self.mistakes.add(
+                            pos,
+                            format!(
+                                "This block gives back {}, but can reach its end without giving \
+                                 one: every way through it needs a `return …;`.",
+                                ty.plain()
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+        match wanted {
+            Some(want) => (Type::Method(want), false),
+            None => (Type::Method(Rc::new(written)), false),
+        }
+    }
+
     /// Points out a value that isn't of type `want`. `job` says why it's wanted.
     fn wants(&mut self, e: &Expr, want: Type, job: &str) {
         if e.ty != want && e.ty != Type::Unknown {
@@ -238,6 +420,8 @@ impl Checker<'_> {
                 ),
                 Type::Text => format!(" Compare it to make a question: `{s} == \"…\"`."),
                 Type::Nothing => " Use `true` or `false` instead.".to_string(),
+                Type::Module(_) => format!(" To ask whether it's there, write `{s} != nothing`."),
+                Type::Method(_) => format!(" Call it to use what it gives back: `{s}( … )`."),
                 _ => format!(" Compare it to make a question: `{s} > 0`."),
             };
             self.mistakes
@@ -249,10 +433,11 @@ impl Checker<'_> {
         let s = shown(e);
         let fix = match &e.ty {
             Type::Text => format!(" To read text as a number, write `{s}.int()` or `{s}.float()`."),
-            Type::Bool | Type::State(_) => {
+            Type::Bool | Type::State(_) | Type::Module(_) => {
                 format!(" To show it with text, put it in text: `\"{{{s}}}\"`.")
             }
-            _ => String::new(),
+            Type::Method(_) => format!(" Call it to use what it gives back: `{s}( … )`."),
+            _ => " Use a number there, like `1`.".to_string(),
         };
         let message = if e.ty == Type::Nothing {
             format!(
@@ -285,7 +470,7 @@ impl Checker<'_> {
                 self.expr(right, expect.or(Some(left.ty.clone())));
                 self.not_a_range(left);
                 self.not_a_range(right);
-                match unify(left, right) {
+                match self.unify(left, right) {
                     Some(ty) => (ty, right.maybe_nothing),
                     None => {
                         self.mistakes.add(
@@ -327,7 +512,7 @@ impl Checker<'_> {
                 self.not_a_range(right);
                 if left.ty != Type::Nothing
                     && right.ty != Type::Nothing
-                    && unify(left, right).is_none()
+                    && self.unify(left, right).is_none()
                 {
                     let fix = match self.example_value(&left.ty) {
                         Some(example) => format!(
@@ -335,7 +520,9 @@ impl Checker<'_> {
                             left.ty.plain(),
                             shown(left)
                         ),
-                        None => String::new(),
+                        None => format!(" Compare it with another {}.", left.ty.plain())
+                            .replace("another a ", "another ")
+                            .replace("another an ", "another "),
                     };
                     self.mistakes.add(
                         left.pos,
@@ -374,6 +561,9 @@ impl Checker<'_> {
                             Type::Text => {
                                 format!(" To compare letters, count them: `{s}.count() {sign} 3`.")
                             }
+                            Type::Module(_) => " To ask whether two modules are the very same \
+                                 one, use `==`."
+                                .to_string(),
                             _ => " To compare a yes or no, use `==`.".to_string(),
                         };
                         self.mistakes.add(
@@ -385,7 +575,8 @@ impl Checker<'_> {
                         );
                     }
                 }
-                if left.ty.is_number() && right.ty.is_number() && unify(left, right).is_none() {
+                if left.ty.is_number() && right.ty.is_number() && self.unify(left, right).is_none()
+                {
                     self.mistakes.add(left.pos, big_and_float(left, right));
                 }
                 (Type::Bool, false)
@@ -416,7 +607,7 @@ impl Checker<'_> {
                         "Numbers can't be divided by 0. Divide by another number.",
                     );
                 }
-                match unify(left, right) {
+                match self.unify(left, right) {
                     None => {
                         self.mistakes.add(left.pos, big_and_float(left, right));
                         (Type::Unknown, false)
@@ -439,6 +630,55 @@ impl Checker<'_> {
             (Type::Float, Type::Int) => {}
             (Type::BigInt, Type::Int) => to_big(e),
             (_, Type::Range) => {}
+            (Type::Module(want), Type::Module(has)) if self.is_like(has, want) => {}
+            (Type::Module(want), _) => {
+                let made = match self.modules.get(&**want) {
+                    Some(m) if m.made.is_none() => format!("`{want}` itself"),
+                    _ => format!("`new {want}`"),
+                };
+                self.mistakes.add(
+                    e.pos,
+                    format!(
+                        "{subject} is {}, but `{}` is {}. Give it a `{want}`, or a module built \
+                         on one with `like`, such as {made}.",
+                        target.plain(),
+                        shown(e),
+                        ty.plain()
+                    ),
+                );
+            }
+            (Type::Method(want), Type::Method(_)) => self.mistakes.add(
+                e.pos,
+                format!(
+                    "{subject} holds a method that's `{}`, but `{}` is `{}`. Give it a method \
+                     that takes the same types of value and gives back the same type.",
+                    want.word(),
+                    shown(e),
+                    ty.word()
+                ),
+            ),
+            (Type::Method(want), _) => self.mistakes.add(
+                e.pos,
+                format!(
+                    "{subject} holds a method that's `{}`, but `{}` is {}. Give it a method's \
+                     name, or a block made on the spot, like `{}`.",
+                    want.word(),
+                    shown(e),
+                    ty.plain(),
+                    block_example(want)
+                ),
+            ),
+            (_, Type::Method(_)) => {
+                let s = shown(e);
+                self.mistakes.add(
+                    e.pos,
+                    format!(
+                        "{subject} is {}, but `{s}` is a method. To use what it gives back, call \
+                         it: `{s}( … )`.",
+                        target.plain()
+                    ),
+                );
+            }
             (Type::Int, Type::Float) => {
                 let why = if matches!(&e.kind, ExprKind::Binary { sign: "/", .. }) {
                     " (`/` always gives a `float`)"
@@ -500,14 +740,35 @@ impl Checker<'_> {
 
     /// A statement that's only a value: it must be a method call, or it does nothing.
     pub(super) fn call_statement(&mut self, e: &mut Expr) {
-        if matches!(e.kind, ExprKind::Call { .. }) {
-            let (ty, maybe_nothing) = self.call(e, false);
-            e.ty = ty;
-            e.maybe_nothing = maybe_nothing;
-            return;
+        match e.kind {
+            ExprKind::Call { .. } => {
+                let (ty, maybe_nothing) = self.call(e, false);
+                e.ty = ty;
+                e.maybe_nothing = maybe_nothing;
+                return;
+            }
+            ExprKind::Tool { .. } => {
+                let (ty, maybe_nothing) = self.tool(e, false);
+                e.ty = ty;
+                e.maybe_nothing = maybe_nothing;
+                if matches!(e.kind, ExprKind::ModuleCall { .. }) || e.ty == Type::Unknown {
+                    return;
+                }
+            }
+            _ => self.expr(e, None),
         }
-        self.expr(e, None);
         let message = match &e.kind {
+            ExprKind::MethodValue { .. } => format!(
+                "`{}` is a method. To call it, add brackets: `{}( … );`.",
+                shown(e),
+                shown(e)
+            ),
+            ExprKind::New { module, .. } => format!(
+                "`{}` makes a `{module}`, but doesn't keep it. To keep it, make a variable: \
+                 `{module} kept: {};`.",
+                shown(e),
+                shown(e)
+            ),
             ExprKind::Tool { of, name, .. } => format!(
                 "`{}` gives back a new value, but doesn't change `{}`. To keep it, write \
                  `{}: {}.{name}();`.",
@@ -529,16 +790,64 @@ impl Checker<'_> {
     /// order, and any left out are filled in with their defaults.
     fn call(&mut self, e: &mut Expr, as_value: bool) -> (Type, bool) {
         let pos = e.pos;
+        let ExprKind::Call { name, .. } = &e.kind else {
+            unreachable!("call() is only given calls");
+        };
+        let found = self.find(name);
+        if matches!(found, Found::Field(_) | Found::OwnMethod(_)) {
+            let name = name.clone();
+            self.member_clash(&name, pos);
+        }
         let ExprKind::Call {
             name,
             args,
+            callee,
             written_order,
         } = &mut e.kind
         else {
-            unreachable!("call() is only given calls");
+            unreachable!("still a call");
         };
-        let signature = match self.find(name) {
+        let held = match &found {
+            Found::Var(v) => Some(v.ty.clone()),
+            Found::Field(f) => Some(f.ty.clone()),
+            _ => None,
+        };
+        if let Some(Type::Method(mt)) = held {
+            *callee = if matches!(found, Found::Field(_)) {
+                Callee::OwnValue
+            } else {
+                Callee::Value
+            };
+            let name = name.clone();
+            return self.value_args(pos, &name, &mt, args, as_value);
+        }
+        let signature = match found {
             Found::Method => self.methods.get(name.as_str()).cloned(),
+            Found::OwnMethod(sig) => {
+                *callee = Callee::Own;
+                Some(sig)
+            }
+            Found::Module => {
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`{name}` is a module, not a method, so it isn't called with `( )`. To \
+                         make one, write `new {name}`; to call one of its methods, name it after \
+                         a `.`: `{name}.start()`."
+                    ),
+                );
+                None
+            }
+            Found::Field(_) => {
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`{name}` is a field, not a method, so it can't be called with `( )`. To \
+                         use its value, write it without brackets: `{name}`."
+                    ),
+                );
+                None
+            }
             Found::Var(_) | Found::TooEarly(_) => {
                 self.mistakes.add(
                     pos,
@@ -572,6 +881,21 @@ impl Checker<'_> {
             }
             return (Type::Unknown, true);
         };
+        let name = name.clone();
+        self.place_args(pos, &name, &signature, args, written_order, as_value)
+    }
+
+    /// A call's values matched up with a method's: put in the method's order, with any left
+    /// out filled in with their defaults. Gives the call's type.
+    pub(super) fn place_args(
+        &mut self,
+        pos: crate::mistake::Pos,
+        name: &str,
+        signature: &Signature,
+        args: &mut Vec<Arg>,
+        written_order: &mut Vec<usize>,
+        as_value: bool,
+    ) -> (Type, bool) {
         let params = &signature.params;
         let named = args.iter().filter(|a| a.name.is_some()).count();
         let mut placed: Vec<Option<Arg>> = (0..params.len()).map(|_| None).collect();
@@ -684,15 +1008,16 @@ impl Checker<'_> {
         }
         *args = filled;
         *written_order = order;
-        match signature.gives {
+        match signature.gives.clone() {
             Some(ty) => (ty, true),
             None => {
                 if as_value {
+                    let bare = name.rsplit('.').next().unwrap_or(name);
                     self.mistakes.add(
                         pos,
                         format!(
                             "`{name}` gives nothing back, so it can't be used as a value. To have \
-                             it give one, write the type after `method`: `method int {name}( … )`, \
+                             it give one, write the type after `method`: `method int {bare}( … )`, \
                              with a `return …;` inside."
                         ),
                     );
@@ -702,17 +1027,107 @@ impl Checker<'_> {
         }
     }
 
-    /// A tool used on a value: `hp.round()`, `name.upper()`.
-    fn tool(&mut self, e: &mut Expr) -> (Type, bool) {
+    /// A call to a method kept as a value: its values in order, never named, and all of them.
+    pub(super) fn value_args(
+        &mut self,
+        pos: crate::mistake::Pos,
+        name: &str,
+        mt: &MethodType,
+        args: &mut [Arg],
+        as_value: bool,
+    ) -> (Type, bool) {
+        if let Some((arg_name, at)) = args.iter().find_map(|a| a.name.clone()) {
+            self.mistakes.add(
+                at,
+                format!(
+                    "`{name}` holds a method, which is called with its values in order, without \
+                     names: leave out `{arg_name}:`."
+                ),
+            );
+        } else if args.len() != mt.params.len() {
+            let names: Vec<&str> = mt.names.iter().map(String::as_str).collect();
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`{name}` holds a method that takes {}, but this call gives {}. Give it every \
+                     value, in order: `{name}({})`.",
+                    count(mt.params.len()),
+                    args.len(),
+                    names.join(", ")
+                ),
+            );
+        }
+        for (i, arg) in args.iter_mut().enumerate() {
+            let want = mt.params.get(i).cloned();
+            self.expr(&mut arg.value, want.clone());
+            self.not_a_range(&arg.value);
+            if let Some(want) = want {
+                let p = &mt.names[i];
+                self.fit(&want, &mut arg.value, &format!("`{p}` in {name}( … )"));
+            }
+            arg.name = None;
+        }
+        match &mt.gives {
+            Some(ty) => (ty.clone(), true),
+            None => {
+                if as_value {
+                    self.mistakes.add(
+                        pos,
+                        format!(
+                            "`{name}` holds a method that gives nothing back, so it can't be used \
+                             as a value. Call it on its own line: `{name}( … );`."
+                        ),
+                    );
+                }
+                (Type::Unknown, true)
+            }
+        }
+    }
+
+    /// A tool used on a value: `hp.round()`, `name.upper()`. When the value is a module, it's
+    /// one of the module's methods instead: `pet.bark()`.
+    fn tool(&mut self, e: &mut Expr, as_value: bool) -> (Type, bool) {
+        if let ExprKind::Tool { of, .. } = &mut e.kind {
+            self.expr(of, None);
+        }
+        if let Some(result) = self.module_call(e, as_value) {
+            return result;
+        }
         let ExprKind::Tool { of, name, args } = &mut e.kind else {
             unreachable!("tool() is only given tools");
         };
-        self.expr(of, None);
+        if let Some((arg_name, at)) = args.iter().find_map(|a| a.name.clone()) {
+            self.mistakes.add(
+                at,
+                format!("`.{name}()` doesn't take named values: leave out `{arg_name}:`."),
+            );
+            return (Type::Unknown, false);
+        }
+        let mut args: Vec<Expr> = args.iter().map(|a| a.value.clone()).collect();
+        let pos = e.pos;
+        let result = self.tool_on(of, name.as_str(), &mut args, pos);
+        if let ExprKind::Tool { args: written, .. } = &mut e.kind {
+            for (arg, checked) in written.iter_mut().zip(args) {
+                arg.value = checked;
+            }
+        }
+        result
+    }
+
+    /// A tool (`round`, `upper` …) on a value already checked.
+    fn tool_on(
+        &mut self,
+        of: &mut Expr,
+        name: &str,
+        args: &mut [Expr],
+        pos: crate::mistake::Pos,
+    ) -> (Type, bool) {
+        let e_pos = pos;
         self.not_a_range(of);
         let of_ty = of.ty.clone();
         if of_ty == Type::Nothing {
             self.mistakes.add(
-                e.pos,
+                e_pos,
                 format!(
                     "`nothing` has no tools, so `.{name}()` can't be used on it: it means no \
                      value at all. Use the tool on a value, like `\"text\".{name}()`."
@@ -721,65 +1136,64 @@ impl Checker<'_> {
             return (Type::Unknown, false);
         }
         // What the tool needs: the types it works on, its values, and what it gives back.
-        let (works_on, takes, gives, maybe_nothing): (&[Type], &[Type], Type, bool) =
-            match name.as_str() {
-                "round" | "floor" | "ceil" => (&[Type::Int, Type::Float], &[], Type::Int, false),
-                "decimals" => (&[Type::Int, Type::Float], &[Type::Int], Type::Text, false),
-                "padded" => (&[Type::Int], &[Type::Int], Type::Text, false),
-                "count" => (&[Type::Text], &[], Type::Int, false),
-                "upper" | "lower" | "trim" => (&[Type::Text], &[], Type::Text, false),
-                "contains" => (&[Type::Text], &[Type::Text], Type::Bool, false),
-                "int" => (&[Type::Text], &[], Type::Int, true),
-                "float" => (&[Type::Text], &[], Type::Float, true),
-                "split" => {
-                    self.mistakes.add(
-                        e.pos,
-                        "`.split()` gives an `Array`, and arrays aren't ready yet in this \
-                         version of Veer.",
-                    );
-                    return (Type::Unknown, false);
-                }
-                _ => {
-                    let tools = match of_ty {
-                        Type::Int => "`round`, `floor`, `ceil`, `decimals` and `padded`",
-                        Type::Float => "`round`, `floor`, `ceil` and `decimals`",
-                        Type::Text => {
-                            "`count`, `upper`, `lower`, `contains`, `split`, `trim`, `int` and \
+        let (works_on, takes, gives, maybe_nothing): (&[Type], &[Type], Type, bool) = match name {
+            "round" | "floor" | "ceil" => (&[Type::Int, Type::Float], &[], Type::Int, false),
+            "decimals" => (&[Type::Int, Type::Float], &[Type::Int], Type::Text, false),
+            "padded" => (&[Type::Int], &[Type::Int], Type::Text, false),
+            "count" => (&[Type::Text], &[], Type::Int, false),
+            "upper" | "lower" | "trim" => (&[Type::Text], &[], Type::Text, false),
+            "contains" => (&[Type::Text], &[Type::Text], Type::Bool, false),
+            "int" => (&[Type::Text], &[], Type::Int, true),
+            "float" => (&[Type::Text], &[], Type::Float, true),
+            "split" => {
+                self.mistakes.add(
+                    e_pos,
+                    "`.split()` gives an `Array`, and arrays aren't ready yet in this \
+                         version of Veer: they come in version 0.5. Leave it out for now.",
+                );
+                return (Type::Unknown, false);
+            }
+            _ => {
+                let tools = match of_ty {
+                    Type::Int => "`round`, `floor`, `ceil`, `decimals` and `padded`",
+                    Type::Float => "`round`, `floor`, `ceil` and `decimals`",
+                    Type::Text => {
+                        "`count`, `upper`, `lower`, `contains`, `split`, `trim`, `int` and \
                              `float`"
-                        }
-                        _ => "none",
-                    };
-                    let message = if of_ty == Type::Unknown {
-                        format!(
-                            "Veer has no tool called `.{name}()`. Check its spelling: text has \
-                             tools like `.upper()`, and numbers tools like `.round()`."
-                        )
-                    } else if let Type::State(state) = &of_ty {
-                        format!(
-                            "`{}` is {}, and a state's options have no tools. To show one as \
-                             text, put it in text: `\"{{{}}}\"`.",
-                            shown(of),
-                            Type::State(state.clone()).plain(),
-                            shown(of)
-                        )
-                    } else if tools == "none" {
-                        format!(
-                            "Veer has no tool called `.{name}()` for {}: it has no tools.",
-                            of_ty.plain()
-                        )
-                    } else {
-                        format!(
-                            "Veer has no tool called `.{name}()` for {}. Its tools: {tools}.",
-                            of_ty.plain()
-                        )
-                    };
-                    self.mistakes.add(e.pos, message);
-                    for arg in args.iter_mut() {
-                        self.expr(arg, None);
                     }
-                    return (Type::Unknown, false);
+                    _ => "none",
+                };
+                let message = if of_ty == Type::Unknown {
+                    format!(
+                        "Veer has no tool called `.{name}()`. Check its spelling: text has \
+                             tools like `.upper()`, and numbers tools like `.round()`."
+                    )
+                } else if let Type::State(state) = &of_ty {
+                    format!(
+                        "`{}` is {}, and a state's options have no tools. To show one as \
+                             text, put it in text: `\"{{{}}}\"`.",
+                        shown(of),
+                        Type::State(state.clone()).plain(),
+                        shown(of)
+                    )
+                } else if tools == "none" {
+                    format!(
+                        "Veer has no tool called `.{name}()` for {}: it has no tools.",
+                        of_ty.plain()
+                    )
+                } else {
+                    format!(
+                        "Veer has no tool called `.{name}()` for {}. Its tools: {tools}.",
+                        of_ty.plain()
+                    )
+                };
+                self.mistakes.add(e_pos, message);
+                for arg in args.iter_mut() {
+                    self.expr(arg, None);
                 }
-            };
+                return (Type::Unknown, false);
+            }
+        };
         if of_ty != Type::Unknown && !works_on.contains(&of_ty) {
             let on: Vec<String> = works_on.iter().map(|t| t.plain()).collect();
             let s = shown(of);
@@ -795,7 +1209,7 @@ impl Checker<'_> {
                 _ => String::new(),
             };
             self.mistakes.add(
-                e.pos,
+                e_pos,
                 format!(
                     "`.{name}()` works on {}, and `{s}` is {}.{fix}",
                     in_words(&on, "or"),
@@ -804,7 +1218,7 @@ impl Checker<'_> {
             );
         }
         if args.len() != takes.len() {
-            let example = match name.as_str() {
+            let example = match name {
                 "decimals" => "`speed.decimals(2)`",
                 "padded" => "`score.padded(3)`",
                 "contains" => "`name.contains(\"Ad\")`",
@@ -815,7 +1229,7 @@ impl Checker<'_> {
             } else {
                 format!("`.{name}()` takes one value, as in {example}.")
             };
-            self.mistakes.add(e.pos, message);
+            self.mistakes.add(e_pos, message);
         }
         for (arg, want) in args.iter_mut().zip(takes) {
             self.expr(arg, Some(want.clone()));
@@ -829,34 +1243,37 @@ impl Checker<'_> {
     }
 }
 
-/// The type two values have together, for `??`, `either` and maths, making an `int` into a
-/// `bigInt` beside one. `None` when they don't go together.
-pub(super) fn unify(a: &mut Expr, b: &mut Expr) -> Option<Type> {
-    let ty = joined(&a.ty, &b.ty)?;
-    if ty == Type::BigInt {
-        for side in [a, b] {
-            if side.ty == Type::Int {
-                to_big(side);
+impl Checker<'_> {
+    /// The type two values have together, for `??`, `either` and maths, making an `int` into a
+    /// `bigInt` beside one. `None` when they don't go together.
+    pub(super) fn unify(&self, a: &mut Expr, b: &mut Expr) -> Option<Type> {
+        let ty = self.joined(&a.ty, &b.ty)?;
+        if ty == Type::BigInt {
+            for side in [a, b] {
+                if side.ty == Type::Int {
+                    to_big(side);
+                }
             }
         }
+        Some(ty)
     }
-    Some(ty)
-}
 
-/// The type two types have together: an `int` beside a `float` is a `float`, `nothing` takes
-/// the other's type. `None` when they don't go together.
-pub(super) fn joined(a: &Type, b: &Type) -> Option<Type> {
-    match (a, b) {
-        (Type::Unknown, _) | (_, Type::Unknown) => Some(Type::Unknown),
-        (Type::Nothing, t) | (t, Type::Nothing) => Some(t.clone()),
-        (x, y) if x == y => Some(x.clone()),
-        (Type::Int, Type::Float) | (Type::Float, Type::Int) => Some(Type::Float),
-        (Type::Int, Type::BigInt) | (Type::BigInt, Type::Int) => Some(Type::BigInt),
-        _ => None,
+    /// The type two types have together: an `int` beside a `float` is a `float`, `nothing`
+    /// takes the other's type, and two modules the one the other is built on. `None` when they
+    /// don't go together.
+    pub(super) fn joined(&self, a: &Type, b: &Type) -> Option<Type> {
+        match (a, b) {
+            (Type::Unknown, _) | (_, Type::Unknown) => Some(Type::Unknown),
+            (Type::Nothing, t) | (t, Type::Nothing) => Some(t.clone()),
+            (x, y) if x == y => Some(x.clone()),
+            (Type::Int, Type::Float) | (Type::Float, Type::Int) => Some(Type::Float),
+            (Type::Int, Type::BigInt) | (Type::BigInt, Type::Int) => Some(Type::BigInt),
+            (Type::Module(x), Type::Module(y)) if self.is_like(x, y) => Some(b.clone()),
+            (Type::Module(x), Type::Module(y)) if self.is_like(y, x) => Some(a.clone()),
+            _ => None,
+        }
     }
-}
 
-impl Checker<'_> {
     /// A value of a type, written out, for examples in mistakes: `0`, `Mood.Calm`.
     pub(super) fn example_value(&self, ty: &Type) -> Option<String> {
         Some(match ty {
@@ -868,6 +1285,17 @@ impl Checker<'_> {
             _ => return None,
         })
     }
+}
+
+/// A block made on the spot of a method type, for examples: `(int n) { … }`.
+fn block_example(m: &MethodType) -> String {
+    let values: Vec<String> = m
+        .params
+        .iter()
+        .zip(&m.names)
+        .map(|(t, n)| format!("{} {n}", t.word()))
+        .collect();
+    format!("({}) {{ … }}", values.join(", "))
 }
 
 /// A short example of a value of a type, to end a mistake with: " For example: `0`."
