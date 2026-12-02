@@ -203,6 +203,7 @@ impl<'t> Parser<'t, '_> {
                     self.unclosed(open, Vec::new());
                     break;
                 }
+                Some(_) if self.at_free_semicolon() => self.at += 1,
                 Some(t) if t.is_sign("}") => {
                     self.at += 1;
                     break;

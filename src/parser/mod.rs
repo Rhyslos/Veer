@@ -135,6 +135,35 @@ impl<'t> Parser<'t, '_> {
         Some(at)
     }
 
+    /// Whether a `;` is next, straight after a `}`. That one `;` is allowed and means nothing
+    /// (decision 136), so a block can end `};` like a line that sets a value. Only the first
+    /// is free: in `};;` the second follows a `;`, and is a stray one.
+    fn at_free_semicolon(&self) -> bool {
+        self.at_sign(";")
+            && self
+                .at
+                .checked_sub(1)
+                .and_then(|i| self.tokens.get(i))
+                .is_some_and(|t| t.is_sign("}"))
+    }
+
+    /// With a `;` next, straight after the `}` of a block, and `word` after it, which carries
+    /// on the same statement (`} or {`, `} error (…) {`): the `;` would cut the statement in
+    /// two. Says so, and moves past the `;` so the rest is read as meant.
+    fn semicolon_before(&mut self, word: &str, what: &str, example: &str) {
+        if self.at_free_semicolon() && self.peek_at(1).is_some_and(|t| t.is_word(word)) {
+            let at = self.peek().map_or_else(|| self.here(), |t| t.pos);
+            self.mistakes.add(
+                at,
+                format!(
+                    "`{word}` carries on the same {what}, so no `;` goes between the `}}` and \
+                     `{word}`. Take the `;` out: {example}."
+                ),
+            );
+            self.at += 1;
+        }
+    }
+
     /// Adds a mistake and gives `None`, for `return self.fail(…)`.
     fn fail<T>(&mut self, pos: Pos, message: impl Into<String>) -> Option<T> {
         self.mistakes.add(pos, message);
@@ -182,6 +211,7 @@ impl<'t> Parser<'t, '_> {
                     );
                     self.at += 1;
                 }
+                Some(_) if self.at_free_semicolon() => self.at += 1,
                 Some(t) if t.is_word("export") => {
                     let start = self.at;
                     if let Some(statement) = self.export(&mut exports, &mut export_all) {
@@ -251,6 +281,7 @@ impl<'t> Parser<'t, '_> {
                 Some(t) if t.is_word("end") => {
                     return self.unclosed(open, statements);
                 }
+                Some(_) if self.at_free_semicolon() => self.at += 1,
                 Some(t) if t.is_sign("}") => {
                     self.at += 1;
                     return Some(Block {
@@ -308,12 +339,79 @@ impl<'t> Parser<'t, '_> {
         }
     }
 
+    /// When the statement just read sets a value that ends with a `}` (a timer, a method made
+    /// on the spot, values in braces), its `;` can look like the free one after a block, but
+    /// it's needed. Says what's being set, and shows the line with its `;`.
+    fn value_block_needs_semicolon(&self) -> Option<String> {
+        let close = self.at.checked_sub(1)?;
+        if !self.tokens.get(close)?.is_sign("}") {
+            return None;
+        }
+        // The `{` this `}` closes.
+        let mut depth = 0usize;
+        let mut open = close;
+        loop {
+            let t = &self.tokens[open];
+            if t.is_sign("}") {
+                depth += 1;
+            } else if t.is_sign("{") {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            open = open.checked_sub(1)?;
+        }
+        // The start of the line's statement: back along the line to a `;` or a brace.
+        let line = self.tokens[open].pos.line;
+        let mut start = open;
+        while start > 0 {
+            let t = &self.tokens[start - 1];
+            if t.last.line != line || t.is_sign(";") || t.is_sign("{") || t.is_sign("}") {
+                break;
+            }
+            start -= 1;
+        }
+        let tokens = &self.tokens[start..=open];
+        let colon = tokens.iter().position(|t| t.is_sign(":"));
+        let example = format!("`{} … }};`", shown_line(tokens));
+        let Some(colon) = colon else {
+            return Some(format!(
+                "A `;` is missing after this `}}`. This line gives a value, and a value ends with \
+                 `;` even after a `}}`: {example}."
+            ));
+        };
+        // What's set: the name before `:`, with any `.` parts (`hero.move`).
+        let mut first = colon.checked_sub(1)?;
+        while first >= 2 && tokens[first - 1].is_sign(".") {
+            first -= 2;
+        }
+        let name: String = tokens[first..colon].iter().map(|t| t.shown()).collect();
+        let made_on_the_spot = tokens[colon..].iter().any(|t| t.is_sign("=>"));
+        let what = match tokens.get(colon + 1) {
+            _ if made_on_the_spot => "a method made on the spot",
+            Some(t) if t.is_word("after") || t.is_word("every") => "a timer",
+            Some(t) if t.is_word("async") || t.is_sign("(") => "a method made on the spot",
+            Some(t) if t.is_sign("{") => "a data block's values",
+            _ => "a value",
+        };
+        Some(format!(
+            "`{name}` is set to {what}, so the line ends with `;` after its `}}`: {example}."
+        ))
+    }
+
     /// The `;` that ends a statement. A missing one is reported just after the statement.
     fn semicolon(&mut self) -> Option<()> {
         if self.eat_sign(";") {
             return Some(());
         }
         let after = self.after_last();
+        if let Some(message) = self.value_block_needs_semicolon() {
+            // The value was read whole: when the line ended there, carry on from the next one.
+            let line_ended = self.peek().is_none_or(|t| t.pos.line != after.line);
+            self.mistakes.add(after, message);
+            return line_ended.then_some(());
+        }
         match self.peek() {
             Some(t) if t.pos.line == after.line && !t.is_word("end") => {
                 let message = values::unexpected(t).unwrap_or_else(|| {
@@ -337,4 +435,17 @@ impl<'t> Parser<'t, '_> {
             }
         }
     }
+}
+
+/// Tokens written out again as a line, for an example in a mistake: spaces only where there
+/// were some.
+fn shown_line(tokens: &[Token]) -> String {
+    let mut line = String::new();
+    for (i, t) in tokens.iter().enumerate() {
+        if i > 0 && t.pos.column > tokens[i - 1].last.column + 1 {
+            line.push(' ');
+        }
+        line.push_str(&t.shown());
+    }
+    line
 }

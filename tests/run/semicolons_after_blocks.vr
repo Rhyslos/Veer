@@ -1,0 +1,136 @@
+-- A `;` straight after a block's closing `}` is allowed, and changes nothing (decision 136).
+-- Every kind of block below ends with `};`, and the program prints the same as without them.
+
+state Mood = [Calm, Angry];
+state Phase = [Rest, Busy];
+
+data Move {
+    float speed;
+    string clip;
+};
+
+attach Move: Phase {
+    Rest: { speed: 0, clip: "idle" };
+    Busy: { speed: 4, clip: "run" };
+};
+
+event Rang(int times);
+
+module Bell {
+    has {
+        int rings: 0;
+        state: Phase.Rest;
+    };
+
+    init {
+        print("bell made");
+    };
+
+    update Rest {
+        rings +: 0;
+    };
+
+    update Busy {
+        rings +: 1;
+    };
+
+    enter Busy {
+        print("bell busy");
+    };
+
+    exit Busy {
+        print("bell rests");
+    };
+
+    method ring() {
+        state: Phase.Busy;
+        send Rang(rings);
+    };
+
+    method rest() {
+        state: Phase.Rest;
+    };
+
+    async method later() {
+        wait 0.5;
+        print("later");
+    };
+};
+
+module Door {
+    has { int opened: 0; };
+    method open() { opened +: 1; };
+};
+
+assembly House {
+    has {
+        Door front;
+    };
+};
+
+method heard(int times) {
+    print("rang", times);
+};
+
+link Rang: heard;
+
+method int twice(int n) {
+    return n * 2;
+};
+
+Bell bell: new Bell;
+House home: new House;
+home.front.open();
+print(home.front.opened);
+
+int ticks: 0;
+Mood mood: Mood.Angry;
+
+is ticks > 1? then {
+    print("many");
+} or is ticks == 0? then {
+    print("none");
+} or {
+    print("some");
+};
+
+check mood {
+    when Calm { print("calm"); };
+    when Angry { print("angry"); };
+};
+
+loop 2 { print("loop"); };
+loop (int i: 0; i < 2; i +: 1) { print("count", i); };
+loop (Mood m in Mood) { print(m); };
+loop (ticks < 1) { ticks +: 1; };
+loop {
+    stop;
+};
+
+try {
+    assert ticks == 99, "not 99";
+} error (string message) {
+    print("caught", message);
+};
+
+test "twice doubles" {
+    assert twice(2) == 4;
+};
+
+after 0.25 {
+    print("after");
+};
+
+Timer kept: every 0.25 {
+    print("every");
+};
+
+print(twice(3), Phase.Busy.clip);
+bell.ring();
+bell.later();
+wait { is bell.rings >= 2? };
+kept.stop();
+bell.rest();
+await bell.later();
+print("done");
+end

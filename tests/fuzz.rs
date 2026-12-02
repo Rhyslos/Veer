@@ -341,6 +341,13 @@ const PIECES: &[&str] = &[
     "\"æøå\".upper()",
     "is h like Hp? then { h.hp +: 1; }",
     "destroy hp;",
+    // New in 0.10.2: a `;` after a block's `}` is free; a second, or one before `or`, isn't.
+    "};",
+    "};;",
+    "} ; or { }",
+    "wait { is x? };",
+    "after 1 { };",
+    "Timer t: every 1 { }",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -1381,4 +1388,87 @@ fn random_saves_come_back_the_same() {
             "{source}"
         );
     }
+}
+
+/// Where a line of code ends, leaving out a comment after it: the `--` outside text.
+fn code_end(line: &str) -> usize {
+    let mut in_text = false;
+    let mut chars = line.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\\' if in_text => {
+                chars.next();
+            }
+            '"' => in_text = !in_text,
+            '-' if !in_text && chars.peek().is_some_and(|(_, n)| *n == '-') => return i,
+            _ => {}
+        }
+    }
+    line.len()
+}
+
+/// Every program in `tests/run`, with a `;` put after some of its blocks' closing `}` (each
+/// line ending with `}`, picked at random), must print exactly what it printed before:
+/// that `;` is allowed and means nothing (decision 136). A `}` followed by `or`, `error` or
+/// the rest of a value on the next line is left alone, as the `;` there would cut a
+/// statement in two.
+#[test]
+fn random_semicolons_after_blocks_change_nothing() {
+    let mut random = Random(0x5e31_c010_0000_0136);
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
+    let mut files: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "vr"))
+        .collect();
+    files.sort();
+    let printed = |source: &str| {
+        // Only programs on the test clock: a quarter of a second each frame.
+        let clock = veer::run::Clock::fixed(0.25, Some(2000));
+        let mut out = Vec::new();
+        let result = veer::run::run(source, &mut out, clock);
+        (String::from_utf8(out).unwrap(), format!("{result:?}"))
+    };
+    let mut changed = 0;
+    for path in files {
+        let source = fs::read_to_string(&path).unwrap();
+        // Programs with clocks of their own, or that run in real time, are left out.
+        if source.starts_with("-- veer run") || source.contains("quit") {
+            continue;
+        }
+        let lines: Vec<&str> = source.lines().collect();
+        let mut with = String::new();
+        let mut added = 0;
+        for (n, line) in lines.iter().enumerate() {
+            let code = line[..code_end(line)].trim_end();
+            let next = lines[n + 1..]
+                .iter()
+                .map(|l| l[..code_end(l)].trim())
+                .find(|l| !l.is_empty())
+                .unwrap_or("");
+            let goes_on = ["or", "error", "]", ")", ".", ",", ";"]
+                .iter()
+                .any(|w| next.starts_with(w));
+            if code.ends_with('}') && !goes_on && random.below(2) == 0 {
+                with.push_str(code);
+                with.push(';');
+                with.push_str(&line[code.len()..]);
+                added += 1;
+            } else {
+                with.push_str(line);
+            }
+            with.push('\n');
+        }
+        if added == 0 {
+            continue;
+        }
+        changed += 1;
+        assert_eq!(
+            printed(&with),
+            printed(&source),
+            "{} with a `;` after some blocks:\n{with}",
+            path.display()
+        );
+    }
+    assert!(changed > 50, "only {changed} programs had blocks to try");
 }

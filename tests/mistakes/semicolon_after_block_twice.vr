@@ -1,0 +1,13 @@
+-- Only the one `;` straight after a block's `}` is free: a second, or one with nothing
+-- before it, is a stray `;`.
+int ticks: 0;
+loop 2 {
+    ticks +: 1;
+};;
+loop 2 {
+    ;
+    ticks +: 1;
+}
+wait { is ticks >= 3? };;
+print(ticks);;
+end

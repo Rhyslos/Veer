@@ -19,6 +19,8 @@ A statement ends with `;`. A comment starts with `--` and runs to the end of the
 int lives: 3;      -- how many tries are left
 ```
 
+A `;` after a block's closing `}` is allowed but not needed. A line that sets a value still ends with `;`, even when the value ends with `}`: `Timer t: every 0.5 { … };`.
+
 Every file ends with the word `end` on its last line:
 
 ```
