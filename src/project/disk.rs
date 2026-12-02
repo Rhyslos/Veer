@@ -109,12 +109,7 @@ impl Files for Disk {
     }
 
     fn folder(&self) -> String {
-        let folder = as_folder(&self.folder);
-        let shown = std::fs::canonicalize(folder).map_or_else(
-            |_| folder.display().to_string(),
-            |p| p.display().to_string(),
-        );
-        format!("the project folder ({shown})")
+        format!("the project folder ({})", shown_folder(&self.folder))
     }
 
     fn others(&mut self) -> Vec<String> {

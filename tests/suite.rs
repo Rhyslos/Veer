@@ -103,9 +103,17 @@ fn projects_print_their_out_files() {
             .replace(&format!("{real}{sep}"), "")
             .replace(&format!("{}{sep}", folder.display()), "")
             .replace(&real, "<project>");
-        // Folders in names are shown with `\` on Windows.
+        // Files in folders are shown with `\` between folders on Windows.
         let got = if cfg!(windows) {
-            got.replace('\\', "/")
+            let mut got = got;
+            for inner in fs::read_dir(folder).unwrap() {
+                let inner = inner.unwrap().path();
+                if inner.is_dir() {
+                    let name = inner.file_name().unwrap().to_string_lossy().into_owned();
+                    got = got.replace(&format!("{name}\\"), &format!("{name}/"));
+                }
+            }
+            got
         } else {
             got
         };
