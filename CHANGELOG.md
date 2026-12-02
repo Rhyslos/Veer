@@ -2,6 +2,16 @@
 
 What each version of Veer added, newest first.
 
+## 0.10.2: A `;` after a block
+
+The project lead's decision 136, after writing a game in 0.10.1 and tripping over it.
+
+- **A `;` straight after a block's closing `}` is allowed, and changes nothing:** `wait { is ticks >= 3? };`, `loop 3 { … };`, `} or { … };`, `check`/`when`, `try … error`, `update`, `enter`, `exit`, methods, `module`, `assembly`, `has`, `init`, `data`, `attach`, `test`, timers. 0.10.1 called it "a `;` with no statement before it".
+- **Only that one `;` is free:** `};;`, and a `;` alone at the start of a block, are still a stray `;`, with the same message as before.
+- **A `;` between `}` and `or` or `error`** (`} ; or { … }`, `} ; error (…) { … }`, `wait { … } ; or after 5;`) is a mistake saying `or` carries on the same statement, so the `;` comes out.
+- **A missing `;` after a value that ends with `}`** now says what's set: "`t` is set to a timer, so the line ends with `;` after its `}`: `Timer t: every 0.5 { … };`", and the same for methods made on the spot and data blocks' values.
+- **Tests:** a test program with a `;` after every kind of block, three files of mistakes (`};;`, a `;` before `or`, `error` and `or after`, and missing `;`s after timers, methods made on the spot and data blocks' values), and a new random test that puts a `;` after blocks in every test program and checks each prints exactly what it did before; new pieces for the random-pieces test.
+
 ## 0.10.1: Methods in arrays
 
 A fix: methods kept in an array (decision 135, the project lead's answer) now work as the rulebook's cutscene example meant them to.

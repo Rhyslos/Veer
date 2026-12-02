@@ -690,6 +690,7 @@ impl<'t> Parser<'t, '_> {
             self.question_mark()?;
             let block = self.block("`then` is followed by a block in braces: `then { … }`.")?;
             asks.push((question, block));
+            self.semicolon_before("or", "question", "`} or { … }`");
             if !self.at_word("or") {
                 break;
             }

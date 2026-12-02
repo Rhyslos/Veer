@@ -258,6 +258,7 @@ impl<'t> Parser<'t, '_> {
                 ),
             );
         }
+        self.semicolon_before("or", "`wait`", "`wait { … } or after 5;`");
         let limit = if self.at_word("or") {
             self.at += 1;
             if !self.at_word("after") {

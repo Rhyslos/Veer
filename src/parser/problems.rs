@@ -14,6 +14,7 @@ impl<'t> Parser<'t, '_> {
         let body = self.block(&format!(
             "`try` is followed by the block it watches over, in braces: {TRY_EXAMPLE}."
         ))?;
+        self.semicolon_before("error", "`try`", "`} error (string message) { … }`");
         if !self.at_word("error") {
             let at = self.here();
             // The `try` block was read whole, so what follows is the next statement.

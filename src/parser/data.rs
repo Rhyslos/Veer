@@ -34,6 +34,7 @@ impl<'t> Parser<'t, '_> {
             match self.peek() {
                 None => return self.data_unclosed(open),
                 Some(t) if t.is_word("end") => return self.data_unclosed(open),
+                Some(_) if self.at_free_semicolon() => self.at += 1,
                 Some(t) if t.is_sign("}") => {
                     self.at += 1;
                     break;
@@ -197,6 +198,7 @@ impl<'t> Parser<'t, '_> {
             match self.peek() {
                 None => return self.data_unclosed(open),
                 Some(t) if t.is_word("end") => return self.data_unclosed(open),
+                Some(_) if self.at_free_semicolon() => self.at += 1,
                 Some(t) if t.is_sign("}") => {
                     self.at += 1;
                     break t.pos;

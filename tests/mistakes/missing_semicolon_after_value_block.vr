@@ -1,0 +1,24 @@
+-- A line that sets a value still ends with `;`, even when the value ends with `}`.
+data Move {
+    float speed;
+    string clip;
+}
+state Pose = [Idle, Run];
+attach Move: Pose {
+    Idle: { speed: 0, clip: "idle" }
+    Run: { speed: 6, clip: "run" };
+}
+module Hero {
+    has {
+        Move move: { speed: 5, clip: "walk" }
+        int hp: 3;
+    }
+}
+Timer spawning: every 0.5 {
+    print("spawn");
+}
+spawning: after 2 { print("once"); }
+method int(int n) triple: (int n) { return n * 3; }
+Move sprint: { speed: 9, clip: "sprint" }
+print("done");
+end

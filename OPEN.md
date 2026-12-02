@@ -38,7 +38,7 @@ Gaps the rulebook doesn't answer, filled by the smallest, least surprising choic
 - **A whole number too big for an `int`,** written in the program, is a mistake caught before running, not a stop while running. Why: it can be seen before running, so it is. (0.1)
 - **A `-` straight before a number** makes it negative (`print(-3);`), ahead of the rest of maths in 0.2. Why: printing numbers includes negative ones. (0.1)
 - **Only spaces, blank lines and comments may follow `end`,** and `end` may share its line with the last statement (`print("a"); end`). Why: comments aren't part of the program, and the rulebook asks only that `end` is on the last line. (0.1)
-- **A `;` with no statement** (`print("a");;`) is a mistake. Why: it's almost always a slip, and nothing is lost. (0.1)
+- **A `;` with no statement** (`print("a");;`) is a mistake. Why: it's almost always a slip, and nothing is lost. (0.1) The one `;` straight after a block's `}` is now allowed (decision 136).
 - **One mistake per line:** a second mistake on the same line is left out, as it's almost always a knock-on effect of the first. A missing `end` is always shown. (0.1)
 - **Mistakes show the file and line** (`hero.vr, line 3: …`); `--json` adds the column, counted in letters from 1. Why: lines are what a person looks for; editors need the column. (0.1)
 - **A problem while running** shows `hero.vr, line 3: …`; with `strict;` (decision 129), then "The program stopped." Why: matches mistakes, and says plainly that the program didn't finish. (0.1)
@@ -195,7 +195,7 @@ Gaps the rulebook doesn't answer, filled by the smallest, least surprising choic
 - **`wait` works at the top of the file too,** where the rulebook already lets `await` work. **A timer's block and a block made on the spot can't wait** (the messages say how to wait instead). (0.7)
 - **Every call to an `async` method is a task of its own,** and `await` waits for it to end. **Awaiting a task that was stopped goes on** (it gives `nothing`); **awaiting a task that's `nothing` stops the program;** `all( … )` and `first( … )` pass over tasks that are `nothing`; waiting code waiting for its own task stops the program. **`all` and `first` only go after `await`.** (0.7)
 - **Seconds below 0** count as 0 for `wait`, `or after`, `after`, `over` and a cooldown; written out below 0, they're a mistake. **`every` needs more than 0 seconds:** written as 0 it's a mistake, worked out as 0 it stops the program. (0.7)
-- **A timer runs on the first frame at or after its time;** a frame longer than an `every` timer's seconds runs it once for each time it was due. **`left()` is 0** once a timer has run (`after`) or been stopped. **A timer on a line of its own needs no `;`,** but one is allowed, since a timer kept in a `Timer` ends with one. (0.7)
+- **A timer runs on the first frame at or after its time;** a frame longer than an `every` timer's seconds runs it once for each time it was due. **`left()` is 0** once a timer has run (`after`) or been stopped. **A timer on a line of its own needs no `;`,** but one is allowed, since a timer kept in a `Timer` ends with one. (0.7; now true of every block, decision 136)
 - **A cooldown is written as its seconds** (`Cooldown reload: 0.3;`), is shared like an array (`Cooldown b: a;` is the same one), and `left()` is 0 once it's ready. **`Task`, `Timer` and `Cooldown` can't go in a data block or a plain `Array`** (they keep time, and aren't copied); an `Array(Task)` can hold them. They show as their kind: `Task`, `Timer`, `Cooldown`. (0.7)
 - **How tweens slide:** `Ease.In`, `Out` and `InOut` are cubic; `Bounce`, `Elastic` and `Back` settle at the end (Back goes a little past first). A rotation turns the short way round (decision 124), a colour slides each of its numbers (kept from 0 to 1), and an `int` is rounded at each step, halves away from 0. A tween first moves in the next frame and arrives exactly where it's going. Sliding from `nothing` stops the program; a tween on a destroyed module's field stops quietly. **`Ease.Out` is written out after `ease`;** `Ease` isn't a value anywhere else. (0.7)
 
@@ -269,6 +269,12 @@ The project lead's answers (decisions 118 to 134), filled in where they leave so
 
 - **A `(` straight after an item (`steps[i](…)`) or a call (`pick()(…)`) calls the method it holds,** when it's on the same line; after anything else, or on the next line, it's left to be pointed out as before. Why: a `(` starting the next line is far more often a missing `;` than a call. (0.10.1)
 - **An item called this way is called like any method value:** every value, in order, never named; an `async` one runs alongside and gives its `Task`, or is waited for with `await`. (0.10.1)
+
+### Made in 0.10.2
+
+- **"Straight after" a `}` means the next thing written,** on the same line or not, with only spaces, new lines and comments between: `}` on one line and `;` on the next is still free. Why: where a `;` sits on the page never changes what a program does, and a rule about lines would be one more thing to trip on. (0.10.2)
+- **A `;` between a block's `}` and a word that carries on the same statement is a mistake:** `} ; or { … }`, `} ; error (…) { … }`, and `wait { … } ; or after 5;`. The message says `or` (or `error`) carries on the same question (`try`, `wait`) and to take the `;` out, and the rest is read as meant, so no other mistakes follow from it. Why: with the `;` there, the `or` would start a statement of its own, which can't mean anything. (0.10.2)
+- **A missing `;` after a value ending with `}` names what's set and how:** "`t` is set to a timer, so the line ends with `;` after its `}`: `Timer t: every 0.5 { … };`." The kinds named are a timer, a method made on the spot, and a data block's values (also in a module's `has` and in an `attach`); anything else is "a value". Tweens end with a number (`over 1.5`), never a `}`, so their missing `;` keeps the plain message. (0.10.2)
 
 ## Set aside, to bring back if needed
 
