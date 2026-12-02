@@ -60,7 +60,9 @@ use crate::ast::{Program, Statement};
 /// and links), `react.luau` (`update`, `enter`, `exit` and state changes), `time.luau` (timers,
 /// cooldowns, tweens and the frame loop), `problems.luau` (`try` and tests) and `saves.luau`
 /// (`Save`). It's given three values: a function that shows text, the store `Save` keeps saves
-/// in, and a function told of each problem shown while the game carries on.
+/// in, and a function told of each problem shown while the game carries on; an engine may give
+/// a fourth, `chance`, its own random numbers (`float()` and `seed(n)`), so a game plays the
+/// same every run.
 ///
 /// The program runs its top-level code when called (until that code first waits). After
 /// that, each frame of the game is `V.frame(delta)`, with `delta` the seconds since the last

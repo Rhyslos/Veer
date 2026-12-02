@@ -2,6 +2,11 @@
 
 What each version of Veer added, newest first.
 
+## 0.10.5: Random numbers from an engine
+
+- **An engine can give Veer its own random numbers,** so a game plays the same every run: the runtime takes a fourth value, `chance` (`float()` and `seed(n)`), and then `Random.int`, `Random.pick`, `Random.chance`, `Random.direction`, `shuffle()` and `Random.seed` all use it. Without it, nothing changes: Luau's own, started from the clock. The runtime then never touches the computer's clock, so it runs in an engine that takes the clock away.
+- **Tests:** `tests/engine_random.rs` runs a program the way an engine does, without the clock or Luau's random numbers.
+
 ## 0.10.4: Health check fixes
 
 Fixes for what a health check of 0.10.3 found, approved by the project lead on 2026-12-02.
