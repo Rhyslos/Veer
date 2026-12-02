@@ -48,6 +48,7 @@ bool alive: true;
 | `key` | an array's key: text, a state's option or a whole number (section 10) |
 | a data block's name | a group of plain values, copied when handed over (section 13) |
 | `Timer`, `Cooldown` | a timer that can be stopped; a wait-before-again (section 14) |
+| `Grid(int)` | values in rows and columns (section 10) |
 | `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
 | `Rotation` | how something is turned in 3D, written in degrees (section 9) |
 | `Colour` or `Color` | a colour: red, green, blue and see-through (section 9) |
@@ -346,6 +347,35 @@ loop (key k, int price in prices) {
 | `scores.first()`, `scores.last()` | the first and last item, or `nothing` when it's empty |
 | `scores.shuffle()` | a new list in a random order |
 | `scores.contains(20)` | whether that value is in it (`has` asks about keys) |
+
+**Tables** are arrays of data blocks: each item is a row, and each value in the data block a column.
+
+```
+data Item {
+    string name;
+    int amount;
+}
+
+Array(Item) bag: [
+    "sword": { name: "Sword", amount: 1 },
+    "apple": { name: "Apple", amount: 5 },
+];
+
+bag["apple"].amount -: 1;
+Array(Item) food: bag.find(Item i => i.amount > 2);
+```
+
+**Grids** hold values in rows and columns, for tile maps and boards. A grid is made with its width, its height and the value every square starts with:
+
+```
+Grid(int) tiles: Grid.filled(20, 10, 0);    -- 20 wide, 10 high, all 0
+tiles[3, 4]: 1;
+print(tiles.width(), tiles.height());
+
+loop (int x, int y, int tile in tiles) { … }
+```
+
+Reading a square outside the grid gives `nothing`.
 
 ## 11. Loops
 
@@ -858,4 +888,23 @@ await tween camera.zoom: 2 over 0.5;     -- waits until it's there
 - **Easing** is optional and shapes the slide: `Ease.Linear` (the default, even speed), `Ease.In` (starts slow), `Ease.Out` (ends slow), `Ease.InOut`, `Ease.Bounce`, `Ease.Elastic` and `Ease.Back` (overshoots a little, then settles).
 - **It runs alongside** the code around it; `await tween …` waits until the value has arrived (inside an `async` method, `enter` or `exit`).
 - **A new tween on the same value replaces the old one,** and tweens belong to where they were made, like timers.
+
+## 15. Saving and loading
+
+`Save` keeps values between plays, each under a name of your choosing:
+
+```
+data Progress {
+    int level;
+    int coins;
+}
+
+Save.write("slot1", progress);
+Progress p: Save.read("slot1");     -- nothing if there's no such save
+is Save.has("slot1")? then { … }
+Save.delete("slot1");
+```
+
+- **What can be saved:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, data blocks and arrays of them. Modules can't be saved directly, because they're living things; save the data they hold instead.
+- **Reading a save whose values don't fit** the type it's read as gives `nothing`, never half a value.
 
