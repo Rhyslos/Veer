@@ -78,7 +78,8 @@ jobs:
         shell: bash
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      ZIP: veer-${{ needs.version.outputs.version }}-${{ matrix.name }}.zip
+      # Not called ZIP: the zip program reads a variable named ZIP as its own options.
+      ARCHIVE: veer-${{ needs.version.outputs.version }}-${{ matrix.name }}.zip
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -112,18 +113,18 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path target/release/veer.exe, README.md, LICENSE -DestinationPath "dist/$env:ZIP"
+          Compress-Archive -Path target/release/veer.exe, README.md, LICENSE -DestinationPath "dist/$env:ARCHIVE"
 
       - name: Pack the zip (Linux)
         if: runner.os == 'Linux'
         run: |
           mkdir -p dist
-          zip -j "dist/$ZIP" target/release/veer README.md LICENSE
+          zip -j "dist/$ARCHIVE" target/release/veer README.md LICENSE
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: ${{ matrix.name }}
-          path: dist/${{ env.ZIP }}
+          path: dist/${{ env.ARCHIVE }}
           if-no-files-found: error
 
   # Only once both builds worked: the sums, then the release itself.
