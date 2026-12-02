@@ -2,6 +2,14 @@
 
 What each version of Veer added, newest first.
 
+## 0.9.0: Release
+
+Veer can now be downloaded, ready to run, without building it.
+
+- **A release workflow** (`.github/workflows/release.yml`), started by hand or by pushing a version tag such as `v0.9.0`, never on its own. It builds `veer.exe` for Windows and `veer` for Linux (both 64-bit, in release mode), tries each (`veer --version` must give the release's version, and a small program must run), packs each in a zip with the README and the licence (`veer-0.9.0-windows-x64.zip`, `veer-0.9.0-linux-x64.zip`), writes `SHA256SUMS`, and publishes them as the GitHub release `v0.9.0`, marked as a pre-release while the version is below 1.0. It stops with a plain message when the version given isn't the one in `Cargo.toml`, or that release is out already.
+- **RELEASING.md** says, in plain words, how a release is made.
+- **README.md** has "Getting Veer": download the zip, or let Ledger install it.
+
 ## 0.8.0: The rest
 
 Everything in the rulebook's sections 15 to 17: saving and loading, finding problems, and sharing between files. With it, the whole rulebook is built.

@@ -235,6 +235,13 @@ Gaps the rulebook doesn't answer, filled by the smallest, least surprising choic
 - **Two files can each have something of their own with the same name** (a `method helper()` in each): each file sees its own. Inside, one is known by another name (`helper__enemies`), never seen: mistakes, problems while running, the messages `try` catches and a module shown as text all show the name as written. (0.8)
 - **A problem while running names the file it happened in,** as mistakes do: `enemies.vr, line 4: …`. In `veer check --json`, each mistake's `file` is its own file: the file given as it was written, the others by their path from the project folder. (0.8)
 
+### Made in 0.9
+
+- **A release is made only by hand or by pushing a version tag** (`v0.9.0`), never on its own when code reaches `main`. It's checked against the version in `Cargo.toml` first, so `veer --version` always says what the release is called, and a release is never replaced: a new one needs a new version. Why: the project lead decides when Veer is ready to share, after trying it. (0.9)
+- **Each download is a zip:** `veer-0.9.0-windows-x64.zip` and `veer-0.9.0-linux-x64.zip`, each holding `veer` (`veer.exe` on Windows), README.md and LICENSE side by side, with no folder inside. `SHA256SUMS` lists the zips' checksums, written as `sha256sum` writes them. Why: one plain file name per computer that Ledger can find, the licence travelling with the program as MIT asks, and checksums to tell a whole download from a broken one. (0.9)
+- **A version below 1.0, or with a test label (`1.0.0-beta.1`), is marked as a pre-release** on GitHub, so GitHub's "latest release" stays empty until 1.0; Ledger looks through the list of releases rather than asking for the latest. (0.9)
+- **The Linux build is made on the oldest Linux GitHub offers (Ubuntu 22.04),** so it runs on Linux from 2022 onwards, not only the newest. Each build is tried before it's packed: `veer --version` must give the release's version, and a one-line program must run. (0.9)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.
