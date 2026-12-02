@@ -84,6 +84,7 @@ impl Checker<'_> {
                 }
                 Found::OwnMethod(sig) => {
                     self.member_clash(name, pos);
+                    self.not_kept_async(name, &sig, pos);
                     e.kind = ExprKind::MethodValue {
                         of: Some(Box::new(Expr::new(ExprKind::Me, pos))),
                         name: name.clone(),
@@ -92,6 +93,7 @@ impl Checker<'_> {
                 }
                 Found::Method => {
                     let sig = self.methods[name.as_str()].clone();
+                    self.not_kept_async(name, &sig, pos);
                     e.kind = ExprKind::MethodValue {
                         of: None,
                         name: name.clone(),
@@ -255,6 +257,10 @@ impl Checker<'_> {
                 (Type::Bool, false)
             }
             ExprKind::ToBig(inner) => (Type::BigInt, inner.maybe_nothing),
+            ExprKind::Delta => (Type::Float, false),
+            ExprKind::Await(_) => self.await_value(e, true),
+            ExprKind::Together { .. } => self.together_alone(e),
+            ExprKind::Timer { .. } => self.timer(e),
         }
     }
 
@@ -382,6 +388,7 @@ impl Checker<'_> {
         }
         let vars = block_vars(params);
         let gives = written.gives.clone();
+        let outer_place = std::mem::replace(&mut self.place, super::time::Place::Block);
         match body {
             BlockBody::Value(value) => {
                 self.scopes.push(std::collections::HashMap::new());
@@ -432,6 +439,7 @@ impl Checker<'_> {
                 }
             }
         }
+        self.place = outer_place;
         match wanted {
             Some(want) => (Type::Method(want), false),
             None => (Type::Method(Rc::new(written)), false),
@@ -708,6 +716,30 @@ impl Checker<'_> {
                     ty.word()
                 ),
             ),
+            (Type::Any, Type::Task | Type::Timer | Type::Cooldown) => self.mistakes.add(
+                e.pos,
+                format!(
+                    "A plain `Array` holds values, and `{}` is {}, which keeps time. Keep it in \
+                     an array of its own type, like `Array({}) kept: [ … ];`.",
+                    shown(e),
+                    ty.plain(),
+                    ty.word()
+                ),
+            ),
+            // `Cooldown reload: 0.3;`: a number of seconds makes a new cooldown, ready.
+            (Type::Cooldown, Type::Int | Type::Float) => {
+                if super::time::written_below_zero(e) {
+                    self.mistakes.add(
+                        e.pos,
+                        format!(
+                            "A cooldown lasts a number of seconds, and `{}` is below 0. Give it \
+                             0 or more: `Cooldown reload: 0.3;`.",
+                            shown(e)
+                        ),
+                    );
+                }
+                convert(e, Type::Cooldown)
+            }
             // A `float` keeps showing as one inside a plain `Array`.
             (Type::Any, Type::Float) => convert(e, Type::Any),
             (Type::Any, _) => {}
@@ -874,6 +906,16 @@ impl Checker<'_> {
     /// A statement that's only a value: it must be a method call, or it does nothing.
     pub(super) fn call_statement(&mut self, e: &mut Expr) {
         match e.kind {
+            ExprKind::Await(_) => {
+                let (ty, maybe_nothing) = self.await_value(e, false);
+                e.ty = ty;
+                e.maybe_nothing = maybe_nothing;
+                return;
+            }
+            ExprKind::Timer { .. } => {
+                self.expr(e, None);
+                return;
+            }
             ExprKind::Call { .. } => {
                 let (ty, maybe_nothing) = self.call(e, false);
                 e.ty = ty;
@@ -921,7 +963,7 @@ impl Checker<'_> {
 
     /// A call to a method: its values are matched up with the method's, put in the method's
     /// order, and any left out are filled in with their defaults.
-    fn call(&mut self, e: &mut Expr, as_value: bool) -> (Type, bool) {
+    pub(super) fn call(&mut self, e: &mut Expr, as_value: bool) -> (Type, bool) {
         let pos = e.pos;
         let ExprKind::Call { name, .. } = &e.kind else {
             unreachable!("call() is only given calls");
@@ -936,6 +978,7 @@ impl Checker<'_> {
             args,
             callee,
             written_order,
+            alongside,
         } = &mut e.kind
         else {
             unreachable!("still a call");
@@ -1026,7 +1069,27 @@ impl Checker<'_> {
             return (Type::Unknown, true);
         };
         let name = name.clone();
+        if signature.is_async {
+            *alongside = true;
+            self.place_args(pos, &name, &signature, args, written_order, false);
+            return (Type::Task, false);
+        }
         self.place_args(pos, &name, &signature, args, written_order, as_value)
+    }
+
+    /// An `async` method can't be kept as a value: calling it later couldn't say whether it
+    /// runs alongside or is waited for.
+    pub(super) fn not_kept_async(&mut self, name: &str, sig: &Signature, pos: crate::mistake::Pos) {
+        if sig.is_async {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`{name}` waits (it's `async`), so it can't be kept as a value. Call it \
+                     instead: `{name}( … );` runs it alongside, and `await {name}( … );` waits \
+                     for it. To keep a rule, keep a method that doesn't wait."
+                ),
+            );
+        }
     }
 
     /// A call's values matched up with a method's: put in the method's order, with any left
@@ -1230,7 +1293,12 @@ impl Checker<'_> {
 
     /// A tool used on a value: `hp.round()`, `name.upper()`. When the value is a module, it's
     /// one of the module's methods instead: `pet.bark()`.
-    fn tool(&mut self, e: &mut Expr, as_value: bool, expect: Option<Type>) -> (Type, bool) {
+    pub(super) fn tool(
+        &mut self,
+        e: &mut Expr,
+        as_value: bool,
+        expect: Option<Type>,
+    ) -> (Type, bool) {
         if let ExprKind::Tool { of, .. } = &mut e.kind {
             if let ExprKind::Library(lib) = of.kind {
                 return self.library_call(e, lib, expect);
@@ -1273,6 +1341,9 @@ impl Checker<'_> {
         let e_pos = pos;
         self.not_a_range(of);
         let of_ty = of.ty.clone();
+        if let Some(result) = self.time_tool(of, name, args, pos, as_value) {
+            return result;
+        }
         match &of_ty {
             Type::Array(item) => {
                 let item = (**item).clone();

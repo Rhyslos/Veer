@@ -538,6 +538,8 @@ function V.new(module, ...)
 		local key, value = select(i, ...)
 		thing[key] = value
 	end
+	-- Its links, its place in the frame loop, and `enter` for the option it starts in.
+	V.made(thing)
 	return thing
 end
 
@@ -647,6 +649,8 @@ function V.destroy(thing)
 	if V.gone(thing) then
 		return
 	end
+	-- Its waiting code, timers and tweens stop; its links go with what's emptied below.
+	V.unmade(thing)
 	local parts = rawget(thing, "__parts")
 	local name = getmetatable(thing).__name
 	table.clear(thing)
@@ -656,5 +660,7 @@ function V.destroy(thing)
 			V.destroy(part)
 		end
 	end
-	-- 0.7: its links (both ways), waiting code, timers and tweens stop here too.
+	-- Links to it are skipped from now on, and tidied away. If it was its own code running,
+	-- that code stops here.
+	V.check_stopped()
 end

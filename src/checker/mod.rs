@@ -7,14 +7,17 @@
 //! modules, `new`, fields and methods used with `.`, `like` and `destroy`; `arrays.rs` checks
 //! arrays and grids, their tools and loops through them; `maths.rs` checks vectors, rotations,
 //! colours, and the `Maths` and `Random` tools; `data.rs` checks data blocks, their values and
-//! `attach`.
+//! `attach`; `time.rs` checks what reacts over time: `update`, `enter` and `exit`, waiting and
+//! the `async` mark, timers and tweens; `events.rs` checks events, `send` and links.
 
 mod arrays;
 mod data;
+mod events;
 mod maths;
 mod modules;
 mod statements;
 mod states;
+mod time;
 mod values;
 
 use std::collections::{HashMap, HashSet};
@@ -38,6 +41,9 @@ pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
         modules: HashMap::new(),
         data: HashMap::new(),
         attached: HashMap::new(),
+        events: HashMap::new(),
+        place: time::Place::Top,
+        first_wait: None,
         made_at_top: HashSet::new(),
         scopes: Vec::new(),
         method: None,
@@ -49,6 +55,7 @@ pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
     checker.gather_module_names(&program.statements);
     checker.gather_data_insides(&mut program.statements);
     checker.gather_module_insides(&mut program.statements);
+    checker.gather_events(&mut program.statements);
     checker.gather_attaches(&program.statements);
     checker.gather(&mut program.statements);
     for statement in &mut program.statements {
@@ -75,6 +82,8 @@ struct Signature {
     pos: Pos,
     gives: Option<Type>,
     params: Vec<(String, Type, Option<Expr>)>,
+    /// Marked `async`: a call runs it alongside, giving a `Task`.
+    is_async: bool,
 }
 
 struct Checker<'m> {
@@ -91,6 +100,12 @@ struct Checker<'m> {
     data: HashMap<String, DataInfo>,
     /// For each state, the data blocks attached to it, and where each `attach` is.
     attached: HashMap<String, Vec<(String, Pos)>>,
+    /// Game-wide events, by name, made at the top of a file. A module's own are in its info.
+    events: HashMap<String, events::EventInfo>,
+    /// Where the code being checked runs, which decides whether it can wait.
+    place: time::Place,
+    /// In a method not marked `async`: the first line that waits, and with which word.
+    first_wait: Option<(usize, String)>,
     /// Top variables whose line has been passed, outside methods: using one before that is a
     /// mistake.
     made_at_top: HashSet<String>,
@@ -168,6 +183,7 @@ impl Checker<'_> {
                             pos: m.name_pos,
                             gives: m.gives.as_ref().map(|(ty, _)| ty.clone()),
                             params,
+                            is_async: m.is_async,
                         },
                     );
                 }
@@ -248,6 +264,7 @@ impl Checker<'_> {
             (_, Some(m), _) => Some(("a method", m.pos)),
             (_, _, Some(s)) => Some(("a state", s.pos)),
             _ if self.data.contains_key(name) => Some(("a data block", self.data[name].pos)),
+            _ if self.events.contains_key(name) => Some(("an event", self.events[name].pos)),
             _ => self.modules.get(name).map(|m| {
                 let what = if m.assembly {
                     "an assembly"
@@ -415,7 +432,11 @@ fn uses_names(e: &Expr, is_state: &dyn Fn(&str) -> bool) -> bool {
         | ExprKind::Held(_)
         | ExprKind::ModuleName(_)
         | ExprKind::MethodValue { .. }
-        | ExprKind::Block { .. } => true,
+        | ExprKind::Block { .. }
+        | ExprKind::Delta
+        | ExprKind::Await(_)
+        | ExprKind::Together { .. }
+        | ExprKind::Timer { .. } => true,
         ExprKind::Like { value, .. } => uses_names(value),
         ExprKind::StateOption { .. } => false,
         ExprKind::Field { of, .. } => match &of.kind {

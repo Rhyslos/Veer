@@ -1,0 +1,65 @@
+-- Destroying a module stops all its waiting code, timers and tweens, and its links go, both
+-- ways.
+
+event Paused();
+
+module Goblin {
+    has {
+        string name: "Grub";
+        float x: 0;
+    }
+    event Shouted();
+
+    link Paused: freeze;
+
+    method freeze() { print(name, "freezes"); }
+    method shout() { send Shouted(); }
+
+    async method march() {
+        loop {
+            wait 0.5;
+            print(name, "marches");
+        }
+    }
+
+    method arm() {
+        after 1 { print("never: the goblin is gone"); }
+    }
+}
+
+module Ear {
+    method hear() { print("ear hears a shout"); }
+}
+
+module Leader {
+    has { Goblin follower: nothing; }
+
+    async method command() {
+        await follower.march();
+        print("command ends when its follower's march stops");
+    }
+}
+
+Goblin grub: new Goblin;
+Goblin snot: new Goblin { name: "Snot" };
+Ear ear: new Ear;
+Leader leader: new Leader { follower: grub };
+link grub.Shouted: ear.hear;
+link snot.Shouted: ear.hear;
+leader.command();
+snot.march();
+grub.arm();
+tween grub.x: 10 over 5;
+send Paused();
+grub.shout();
+wait 0.75;
+destroy grub;
+print("grub destroyed:", grub == nothing);
+send Paused();
+destroy ear;
+snot.shout();
+print("snot still shouts, but no ear hears it");
+wait 1;
+destroy snot;
+print("done");
+end

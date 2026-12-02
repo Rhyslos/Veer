@@ -1,0 +1,31 @@
+Ada enter Calm
+-- Calm to Fighting
+Ada exit Calm
+Ada enter Fighting
+now Fighting
+-- Fighting to Battle.Melee
+Ada exit Fighting
+Ada enter Battle
+Ada enter Battle.Melee
+now Battle.Melee
+-- Battle.Melee to Battle.Ranged
+Ada exit Battle.Melee
+Ada enter Battle.Ranged
+now Battle.Ranged
+-- Battle.Ranged to Battle
+Ada exit Battle.Ranged
+now Battle
+-- Battle to Battle.Melee
+Ada enter Battle.Melee
+now Battle.Melee
+-- Battle.Melee to Calm
+Ada exit Battle.Melee
+Ada exit Battle
+Ada enter Calm
+now Calm
+-- Calm to Calm
+now Calm
+Door enter Calm
+Door enter Fighting, and straight back
+Door exit Fighting
+Door enter Calm

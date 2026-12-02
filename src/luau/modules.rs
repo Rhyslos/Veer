@@ -58,6 +58,7 @@ impl Writer {
             self.depth -= 1;
             self.put(has.close.line, "end;");
         }
+        let outer = std::mem::replace(&mut self.in_module, true);
         for m in &d.methods {
             let params: Vec<String> = std::iter::once("self".to_string())
                 .chain(m.params.iter().map(|p| format!("v_{}", p.name)))
@@ -66,11 +67,14 @@ impl Writer {
                 m.pos.line,
                 &format!("M.v_{} = function({})", m.name, params.join(", ")),
             );
-            self.depth += 1;
-            self.statements(&m.body.statements);
-            self.depth -= 1;
+            self.function_body(m.pos.line, m.body.close.line, &m.body.statements, true);
             self.put(m.body.close.line, "end;");
         }
+        for r in &d.reactions {
+            self.reaction(r);
+        }
+        self.module_links(&d.links);
+        self.in_module = outer;
         self.put(d.close.line, "end; P[#P + 1] = function()");
     }
 
@@ -99,6 +103,10 @@ impl Writer {
             self.held = Some("self".to_string());
             let v = self.value(value);
             self.held = None;
+            if name == "state" {
+                // `exit` and `enter` run as the state changes.
+                return format!("V.set_state(self, {v});");
+            }
             return format!("self.v_{name} = {v};");
         }
         let o = self.module_value(of, &format!(".{name} can't be given a value"));
@@ -142,9 +150,13 @@ impl Writer {
                 args,
                 written_order,
                 field,
+                alongside,
             } => {
                 let s = shown(of);
-                if *field {
+                if *alongside {
+                    let o = self.module_value(of, &format!(".{name}() can't be called on it"));
+                    self.go(o, luau_text(&format!("v_{name}")), args, written_order)
+                } else if *field {
                     let o = self.module_value(of, &format!(".{name}() can't be called on it"));
                     let message = format!(
                         "{s}.{name} is nothing, so it can't be called. Give it a method first, \
@@ -164,7 +176,12 @@ impl Writer {
 
     /// A block made on the spot, as a Luau function. A block in braces keeps each of its
     /// statements on its own line, so the text runs over as many lines as the block does.
-    fn block_value(&mut self, start: usize, params: &[Param], body: &BlockBody) -> String {
+    pub(super) fn block_value(
+        &mut self,
+        start: usize,
+        params: &[Param],
+        body: &BlockBody,
+    ) -> String {
         let names: Vec<String> = params.iter().map(|p| format!("v_{}", p.name)).collect();
         let head = format!("function({})", names.join(", "));
         let mut inner = self.inner(start);
@@ -175,7 +192,8 @@ impl Writer {
                 format!("{head} return {v} end")
             }
             BlockBody::Statements(block) => {
-                inner.statements(&block.statements);
+                inner.depth -= 1;
+                inner.function_body(start, block.close.line.max(start), &block.statements, true);
                 self.hidden = inner.hidden;
                 let close = block.close.line.max(start);
                 let mut text = "\n".repeat(start.saturating_sub(self.line));
@@ -208,10 +226,30 @@ impl Writer {
         args: &[Arg],
         written_order: &[usize],
     ) -> String {
+        self.call_with(object, method, Vec::new(), args, written_order)
+    }
+
+    /// A call as [`Writer::call_to`] writes it, with `lead` (already worked out) before the
+    /// values: `V.go(pet, "v_open", …)`.
+    pub(super) fn call_with(
+        &mut self,
+        object: Option<String>,
+        method: &str,
+        lead: Vec<String>,
+        args: &[Arg],
+        written_order: &[usize],
+    ) -> String {
         let in_order = written_order.windows(2).all(|w| w[0] < w[1]);
         let calls_inside = args.iter().any(|a| super::values::has_call(&a.value));
         if in_order || !calls_inside {
-            let values: Vec<String> = args.iter().map(|a| self.value(&a.value)).collect();
+            let values: Vec<String> = lead
+                .into_iter()
+                .chain(
+                    args.iter()
+                        .map(|a| self.value(&a.value))
+                        .collect::<Vec<_>>(),
+                )
+                .collect();
             return match object {
                 Some(o) => format!("{o}:{method}({})", values.join(", ")),
                 None => format!("{method}({})", values.join(", ")),
@@ -228,7 +266,7 @@ impl Writer {
             let v = self.value(&args[slot].value);
             out.push_str(&format!("local {} = {v}; ", names[slot]));
         }
-        let values: Vec<String> = args
+        let rest: Vec<String> = args
             .iter()
             .enumerate()
             .map(|(slot, a)| {
@@ -239,6 +277,7 @@ impl Writer {
                 }
             })
             .collect();
+        let values: Vec<String> = lead.into_iter().chain(rest).collect();
         match object {
             Some(o) => out.push_str(&format!(
                 "return {o}:{method}({}) end)()",

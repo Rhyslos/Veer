@@ -2,6 +2,21 @@
 
 What each version of Veer added, newest first.
 
+## 0.7.0: Reacting over time
+
+Everything in the rulebook's section 14: the frame loop, `update`, `enter` and `exit`, events, waiting, timers, cooldowns and tweens.
+
+- **The frame loop:** `veer run` runs the top of the file, then frame after frame, and ends when nothing is left to happen. Each frame, tweens slide, `update` blocks run, then timers and waiting code whose time has come. `delta` and `dt` are the seconds since the last frame: real time, or the same every frame with `veer run --step 0.016`; `--frames 600` stops after that many. Waiting for something nothing left can change stops the program with a plain message, rather than waiting for ever.
+- **For engines:** the same frame is the runtime's `V.frame(delta)`, and `veer::run::Game` runs a program frame by frame from Rust.
+- **`update`:** `update Calm { }` for an option, the most precise winning, and `update { }` for the rest or for a module without a state.
+- **`enter` and `exit`:** once as the state changes, `exit` first; outer options are never left or entered when moving inside them, and a new module enters the option it starts in.
+- **Events:** `event` in a module or for the whole game, `send` with values, `link` and `unlink`. Linked methods run right after the method that sent the event ends, in the order sent; links written in a module are made for every one of it; a destroyed module's links go both ways.
+- **Waiting:** `async` methods (which can give values), `wait`, `wait { … }` with `or after`, `await`, tasks (`Task`, `.stop()`), `await all(…)`, `await first(…)`, and `await` and `wait` at the top of the file. A missing `async` is a mistake naming the method and the line that waits; `update`, timers' blocks and blocks made on the spot can't wait.
+- **Work belongs to where it was made:** leaving an option stops what its `enter` and `update` started, and `destroy` stops all of a module's waiting code, timers and tweens.
+- **Timers** (`after`, `every`, `Timer` with `.stop()` and `.left()`), **cooldowns** (`Cooldown` with `.ready()`, `.start()` and `.left()`) and **tweens** (`tween … over … ease Ease.Out;`, `await tween`, for `int`s, `float`s, vectors, rotations and colours, with the seven ways to slide).
+- **Plain messages** for every new mistake, each with a way forward; the 0.4 messages saying these words come in 0.7 are gone, and only 0.8's words still say so.
+- **Tests:** test programs for each part, run with a fixed step so they repeat exactly (the order of `exit` and `enter`, events, waits, timers firing on the right frame, tasks, states and `destroy` stopping work, tweens, cooldowns), programs that stop on purpose, three files of mistakes, tests of `veer run --step` and `--frames`, of an engine moving the frames, new pieces for the random tests, and three new random tests checked against models of the frame loop in Rust: timers, moves between options, and waiting code.
+
 ## 0.6.0: Data blocks
 
 Data blocks, `attach` and tables of data, from the rulebook's sections 10 and 13.

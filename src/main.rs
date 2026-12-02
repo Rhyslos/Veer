@@ -3,12 +3,14 @@
 use std::process::ExitCode;
 
 use veer::mistake::{as_json, as_text};
-use veer::run::{report, run};
+use veer::run::{report, run, Clock};
 
 const HELP: &str = "\
 Veer, a game-first scripting language.
 
-  veer run <file.vr>            runs a program
+  veer run <file.vr>            runs a program, in real time, until nothing is left to happen
+  veer run --step 0.016 <file>  every frame takes 0.016 seconds, so runs repeat exactly
+  veer run --frames 600 <file>  stops after 600 frames at most
   veer check <file.vr>          looks for mistakes, without running
   veer check --json <file.vr>   the same, written as JSON for editors
   veer --version                shows which version of Veer this is
@@ -31,7 +33,13 @@ fn main() -> ExitCode {
             print!("{HELP}");
             ExitCode::SUCCESS
         }
-        ["run", file] => run_file(file),
+        ["run", rest @ ..] => match run_options(rest) {
+            Ok((file, clock)) => run_file(file, clock),
+            Err(message) => {
+                eprintln!("{message}\n\n{HELP}");
+                ExitCode::from(TROUBLE)
+            }
+        },
         ["check", file] => check_file(file, false),
         ["check", "--json", file] | ["check", file, "--json"] => check_file(file, true),
         _ => {
@@ -41,13 +49,60 @@ fn main() -> ExitCode {
     }
 }
 
-fn run_file(file: &str) -> ExitCode {
+/// The file and the clock from what follows `veer run`: `--step` and `--frames` may come
+/// before or after the file.
+fn run_options<'a>(args: &[&'a str]) -> Result<(&'a str, Clock), String> {
+    let mut clock = Clock::real();
+    let mut file = None;
+    let mut at = 0;
+    while at < args.len() {
+        match args[at] {
+            "--step" => {
+                let value = args.get(at + 1).copied().unwrap_or("");
+                match value.parse::<f64>() {
+                    Ok(step) if step.is_finite() && step >= 0.0 => clock.step = Some(step),
+                    _ => {
+                        return Err(format!(
+                            "`--step` takes the seconds each frame lasts, 0 or more, like \
+                             `--step 0.016`; `{value}` isn't one."
+                        ))
+                    }
+                }
+                at += 2;
+            }
+            "--frames" => {
+                let value = args.get(at + 1).copied().unwrap_or("");
+                match value.parse::<u64>() {
+                    Ok(frames) => clock.frames = Some(frames),
+                    Err(_) => {
+                        return Err(format!(
+                            "`--frames` takes the most frames to run, a whole number like \
+                             `--frames 600`; `{value}` isn't one."
+                        ))
+                    }
+                }
+                at += 2;
+            }
+            other if file.is_none() && !other.starts_with("--") => {
+                file = Some(other);
+                at += 1;
+            }
+            other => return Err(format!("Veer doesn't know `{other}` after `veer run`.")),
+        }
+    }
+    match file {
+        Some(file) => Ok((file, clock)),
+        None => Err("`veer run` needs the file to run: `veer run game.vr`.".to_string()),
+    }
+}
+
+fn run_file(file: &str, clock: Clock) -> ExitCode {
     let source = match read(file) {
         Ok(source) => source,
         Err(code) => return code,
     };
     let stdout = std::io::stdout();
-    match run(&source, &mut stdout.lock()) {
+    match run(&source, &mut stdout.lock(), clock) {
         Ok(()) => ExitCode::SUCCESS,
         Err(stop) => {
             eprint!("{}", report(file, &stop));

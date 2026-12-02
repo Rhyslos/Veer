@@ -260,7 +260,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// A value followed by any number of tools: `name.trim().upper()`.
-    fn tools(&mut self) -> Option<Expr> {
+    pub(super) fn tools(&mut self) -> Option<Expr> {
         let mut value = self.single()?;
         while self.at_sign(".") || self.at_sign("[") {
             if self.at_sign("[") {
@@ -468,6 +468,17 @@ impl<'t> Parser<'t, '_> {
                         ),
                     );
                 }
+                "delta" | "dt" => ExprKind::Delta,
+                "await" => return self.await_value(),
+                "all" | "first" => return self.together(w == "first"),
+                "after" | "every" => return self.timer(w == "every"),
+                "Ease" => {
+                    return self.fail(
+                        pos,
+                        "`Ease` says how a tween slides, after `ease`: \
+                         `tween hp: 0 over 2 ease Ease.Out;`.",
+                    );
+                }
                 "either" => {
                     return self.fail(
                         pos,
@@ -499,6 +510,7 @@ impl<'t> Parser<'t, '_> {
                                 args,
                                 written_order: Vec::new(),
                                 callee: crate::ast::Callee::Method,
+                                alongside: false,
                             },
                             pos,
                         ));

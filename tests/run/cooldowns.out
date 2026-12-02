@@ -1,0 +1,7 @@
+bang 1
+click, ready in 0.5
+click, ready in 0.25
+bang 2
+false
+true 0.0
+1.5

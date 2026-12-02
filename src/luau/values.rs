@@ -15,6 +15,9 @@ impl Writer {
         if let Some(text) = self.data_kinds(e) {
             return text;
         }
+        if let Some(text) = self.time_kinds(e) {
+            return text;
+        }
         match &e.kind {
             ExprKind::Int(digits) => {
                 if e.ty == Type::BigInt {
@@ -45,6 +48,21 @@ impl Writer {
                 args,
                 written_order,
                 callee,
+                alongside: true,
+            } => {
+                let (owner, method) = if *callee == Callee::Own {
+                    ("self".to_string(), luau_text(&format!("v_{name}")))
+                } else {
+                    ("nil".to_string(), self.name(name))
+                };
+                self.go(owner, method, args, written_order)
+            }
+            ExprKind::Call {
+                name,
+                args,
+                written_order,
+                callee,
+                ..
             } => match callee {
                 Callee::Method => {
                     let method = self.name(name);
@@ -254,6 +272,9 @@ impl Writer {
     fn tool(&mut self, e: &Expr, of: &Expr, name: &str, args: &[Arg]) -> String {
         if let ExprKind::Library(lib) = of.kind {
             return self.library_tool(e, lib, name, args);
+        }
+        if let Some(text) = self.time_tool(of, name) {
+            return text;
         }
         match of.ty {
             Type::Array(_) => return self.array_tool(of, name, args),
@@ -528,5 +549,9 @@ pub(super) fn has_call(e: &Expr) -> bool {
         | ExprKind::DataField { of: inner, .. }
         | ExprKind::Attached { of: inner, .. } => has_call(inner),
         ExprKind::DataValue(fields) => fields.iter().any(|(_, _, v)| has_call(v)),
+        // Waiting and making a timer do things, like a call.
+        ExprKind::Await(_) | ExprKind::Timer { .. } => true,
+        ExprKind::Together { tasks, .. } => tasks.iter().any(has_call),
+        ExprKind::Delta => false,
     }
 }

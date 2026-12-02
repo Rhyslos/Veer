@@ -1,0 +1,4 @@
+-- Run in real time, this takes a tenth of a second, then ends: nothing is left to happen.
+print("start");
+after 0.1 { print("later"); }
+end

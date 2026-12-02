@@ -1,0 +1,12 @@
+-- Waiting for something nothing left could ever change stops the program, rather than
+-- waiting for ever.
+
+module Door {
+    has { bool open: false; }
+}
+
+Door door: new Door;
+print("waiting for the door");
+wait { is door.open? }
+print("never");
+end

@@ -126,6 +126,28 @@ impl<'t> Parser<'t, '_> {
                  `module Dog { has { int hp: 10; } }`.",
             ),
             "check" => self.check(pos),
+            "async" => self.async_method(pos),
+            "wait" => self.wait(),
+            "await" => self.await_statement(pos),
+            "send" => self.send(),
+            "tween" => self.tween(pos, false),
+            "event" => self.event_def().map(Statement::Event),
+            "link" => self.link(false).map(Statement::Link),
+            "unlink" => self.link(true).map(Statement::Link),
+            "after" | "every" => {
+                // A timer on its own line ends with its block, so it needs no `;`; one is
+                // allowed, as a timer kept in a `Timer` ends with one.
+                let timer = self.timer(word == "every").map(Statement::Call);
+                self.eat_sign(";");
+                timer
+            }
+            "update" | "enter" | "exit" => self.fail(
+                pos,
+                format!(
+                    "`{word}` goes inside a module with a state of its own, before or after its \
+                     methods: `module Hero {{ {word} Calm {{ … }} }}`."
+                ),
+            ),
             "when" => self.fail(
                 pos,
                 "`when` goes inside a `check`, one for each option: \
@@ -446,6 +468,7 @@ impl<'t> Parser<'t, '_> {
                     "module" => "`module Dog { … }`".to_string(),
                     "assembly" => "`assembly House { … }`".to_string(),
                     "data" => "`data Move { float speed; }`".to_string(),
+                    "event" => "`event Opened();`".to_string(),
                     ty => format!("`{ty} lives: …;`"),
                 };
                 self.fail(
@@ -781,7 +804,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// `method int doubleIt(int value) { … }`
-    fn method(&mut self, pos: Pos) -> Option<Statement> {
+    pub(super) fn method(&mut self, pos: Pos) -> Option<Statement> {
         self.at += 1;
         let first = self.peek();
         let second = self
@@ -845,6 +868,7 @@ impl<'t> Parser<'t, '_> {
         ))?;
         Some(Statement::Method(Method {
             pos,
+            is_async: false,
             name,
             name_pos,
             gives,

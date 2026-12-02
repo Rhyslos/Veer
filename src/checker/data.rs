@@ -715,6 +715,13 @@ fn not_plain(data: &str, name: &str, ty: &Type) -> Option<String> {
                 "an array"
             }
         ),
+        Type::Task | Type::Timer | Type::Cooldown => format!(
+            "A data block holds plain values, and a `{}` keeps time: it's shared, not copied, \
+             and saves never hold one. Keep it in a module's field instead: \
+             `has {{ {} {name}: nothing; }}`.",
+            ty.word(),
+            ty.word()
+        ),
         _ => return None,
     })
 }

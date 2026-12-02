@@ -244,6 +244,7 @@ impl Writer {
         let v = self.value(inner);
         match (&e.ty, &inner.ty) {
             (Type::Any, Type::Float) => format!("V.boxf({v})"),
+            (Type::Cooldown, _) => format!("V.cooldown({v})"),
             (Type::Any, _) => v,
             (Type::Colour, Type::Text) => {
                 format!("V.hex({v}, {})", luau_text(&shown(inner)))

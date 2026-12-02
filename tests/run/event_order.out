@@ -1,0 +1,29 @@
+score starts
+score goes on: nothing heard yet
+score ends
+  board adds 3 from Ada = 3
+  beep for Ada
+  camera shakes 2
+  camera done
+  board pauses
+  sound goes quiet
+  board pauses
+  sound goes quiet
+---
+chain starts
+score starts
+score goes on: nothing heard yet
+score ends
+  board adds 3 from Ada = 6
+  beep for Ada
+  camera shakes 2
+  camera done
+  board pauses
+  sound goes quiet
+  board pauses
+  sound goes quiet
+chain ends: score's events were heard when score ended
+---
+  board adds 10 from the top = 16
+  beep for the top
+after the top's send

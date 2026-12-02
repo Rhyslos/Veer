@@ -13,10 +13,7 @@ module_mistakes.vr, line 24: Veer doesn't know a module called `Shark` to build 
 module_mistakes.vr, line 25: `Mood` is a state, and `like` builds on a module. Build on a module, or give `Eel` a state of its own: `state: Mood.…;` in its `has`.
 module_mistakes.vr, line 27: `Loop1` is built on itself: Loop1 is like Loop2 is like Loop1. A module can't be built on itself; take out one of these `like`s.
 module_mistakes.vr, line 30: A module is written at the top of the file, not inside a block or method: move `module Inside { … }` out to the top.
-module_mistakes.vr, line 33: `event` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-module_mistakes.vr, line 34: `update` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-module_mistakes.vr, line 35: `link` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-module_mistakes.vr, line 36: `async` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+module_mistakes.vr, line 35: Veer doesn't know an event called `Paused`. Declare it in `Late`: `event Paused();`, or at the top of the file for a game-wide one.
 module_mistakes.vr, line 38: A name is missing after `module`. Give it one, as in `module Dog { … }`.
 module_mistakes.vr, line 42: There's already a field called `score` (line 41). A name means one thing at a time, so give this one another name.
 module_mistakes.vr, line 43: Inside `Scorer`'s methods, `score` could mean its field (line 41) or a variable at the top of the file (line 39). Give one of them another name.

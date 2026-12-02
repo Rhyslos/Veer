@@ -29,6 +29,10 @@ const BUILT: &[&str] = &[
     "state", "check", "when", "module", "assembly", "has", "new", "like", "destroy",
     "Array", "key", "Grid", "Vector2", "Vector3", "Rotation", "Colour", "Color", "Maths",
     "Random", "data", "attach",
+    // 0.7: reacting over time.
+    "Timer", "Cooldown", "Task", "delta", "dt", "update", "enter", "exit", "event", "send",
+    "link", "unlink", "async", "await", "wait", "after", "every", "all", "first", "tween", "over",
+    "ease", "Ease",
 ];
 
 /// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.
@@ -42,6 +46,8 @@ pub const TOOLS: &[&str] = &[
     // Vectors and rotations.
     "length", "normalized", "distanceTo", "dot", "cross", "lerp", "moveTowards", "angleTo",
     "forward",
+    // Tasks, timers and cooldowns.
+    "stop", "left", "ready", "start",
 ];
 
 /// Whether a word has a job in Veer.
@@ -76,9 +82,6 @@ pub fn not_ready(word: &str) -> String {
 /// The version a word that isn't built yet comes in, from the plan in the brief.
 fn coming_in(word: &str) -> Option<&'static str> {
     Some(match word {
-        "Timer" | "Cooldown" | "Task" | "delta" | "dt" | "update" | "enter" | "exit" | "event"
-        | "send" | "link" | "unlink" | "async" | "await" | "wait" | "after" | "every" | "all"
-        | "first" | "tween" | "over" | "ease" | "Ease" => "0.7",
         "try" | "error" | "assert" | "test" | "export" | "import" | "from" | "Save" => "0.8",
         _ => return None,
     })

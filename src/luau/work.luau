@@ -1,0 +1,454 @@
+---------------------------------------------------------------------------------------------
+-- Waiting code (tasks), and where work belongs (scopes).
+--
+-- Code that can wait runs as a task: a Luau coroutine. The top of the file is the first task;
+-- each call to an async method starts another (`await` waits for it), and each `enter` and
+-- `exit` runs as one. A task runs straight away until it waits; the frame loop (time.luau)
+-- wakes it when its time comes.
+--
+-- Everything that keeps going (tasks, timers, tweens) belongs to where it was made: a scope.
+-- The scopes are the game itself, each module, each option a module is in, and each task.
+-- Stopping a scope stops everything in it, so leaving an option stops what was started in it,
+-- destroying a module stops all its work, and stopping a task stops what it started. A thing
+-- can be in two scopes at once: where it was made, and the module whose code made it.
+
+-- The frame loop's state, shared by this file, react.luau and time.luau.
+local W = {}
+W.now = 0 -- seconds since the game started
+W.seq = 0 -- counts up, so what's made later comes later
+W.queue = {} -- events sent, waiting to be heard
+W.ready = {} -- tasks that can go on now, since what they awaited has finished
+W.timed = {} -- a heap of { due, seq, thing, wait }: timers, and tasks waiting for time
+W.conds = {} -- waits for a question to say yes, in the order they began
+W.tweens = {} -- tweens sliding, in the order they started
+W.updaters = {} -- modules with `update` blocks, in the order they were made
+W.tasks = {} -- every task that hasn't finished, as a set
+V.delta = 0 -- `delta`: the seconds since the last frame
+
+-- Thrown to stop the code running now where it is, when it's been stopped (or its module
+-- destroyed). Caught where the piece of code started, never shown.
+local STOPPED = table.freeze({})
+W.STOPPED = STOPPED
+
+do
+	function W.next_seq(): number
+		W.seq += 1
+		return W.seq
+	end
+
+	-- The Veer line the program is on now, for messages given later.
+	function W.line(): number?
+		local level = 2
+		while true do
+			local source, line = debug.info(level, "sl")
+			if source == nil then
+				return nil
+			end
+			if source == "program" or source == "=program" then
+				return line
+			end
+			level += 1
+		end
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- Scopes
+
+	function W.scope()
+		return { kids = {}, owners = {}, stopped = false, done = false }
+	end
+
+	local game = W.scope()
+	W.game = game
+	W.here = game -- where the code running now belongs, for what it starts
+	W.current = nil -- the task running now, if any
+	W.module = nil -- the module whose code is running now, if any
+
+	-- Puts `thing` in `scope`.
+	function W.adopt(scope, thing)
+		if scope == nil or scope.kids[thing] then
+			return
+		end
+		scope.kids[thing] = true
+		table.insert(thing.owners, scope)
+		if scope.stopped then
+			W.stop(thing)
+		end
+	end
+
+	-- Takes `thing` out of every scope it's in.
+	local function release(thing)
+		for _, owner in thing.owners do
+			owner.kids[thing] = nil
+		end
+		table.clear(thing.owners)
+	end
+
+	-- A module's own scope, made the first time something belongs to it.
+	function W.module_scope(m)
+		local s = rawget(m, "__scope")
+		if s == nil then
+			s = W.scope()
+			rawset(m, "__scope", s)
+		end
+		return s
+	end
+
+	-- Stops a scope (a task, timer or tween too) and everything in it, for good.
+	function W.stop(thing)
+		if thing.stopped or thing.done then
+			return
+		end
+		thing.stopped = true
+		release(thing)
+		for kid in thing.kids do
+			W.stop(kid)
+		end
+		table.clear(thing.kids)
+		if thing.ended then
+			thing.ended(thing)
+		end
+	end
+
+	-- A task (or tween) has finished: what it started belongs to where it was made from now
+	-- on, and code waiting for it goes on.
+	function W.finish(thing, value)
+		if thing.stopped or thing.done then
+			return
+		end
+		thing.done = true
+		thing.value = value
+		release(thing)
+		local parent = thing.parent
+		for kid in thing.kids do
+			table.remove(kid.owners, table.find(kid.owners, thing) :: number)
+			if kid.parent == thing then
+				kid.parent = parent
+			end
+			W.adopt(parent, kid)
+		end
+		table.clear(thing.kids)
+		if thing.ended then
+			thing.ended(thing)
+		end
+	end
+
+	-- Stops the code running now where it is, if it's been stopped or its module destroyed.
+	function W.check()
+		local t = W.current
+		if t and t.stopped then
+			error(STOPPED, 0)
+		end
+		local m = W.module
+		if m and V.gone(m) then
+			error(STOPPED, 0)
+		end
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- Pieces: code the runtime runs to its end, which can't wait (an `update`, a timer's block,
+	-- a linked method).
+
+	function W.piece(module, scope, f, ...)
+		local here, mine = W.here, W.module
+		W.here, W.module = scope, module
+		local mark = #W.queue
+		local ok, err = pcall(f, ...)
+		W.here, W.module = here, mine
+		if not ok and err ~= STOPPED then
+			error(err, 0)
+		end
+		W.deliver(mark)
+		W.check()
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- Tasks
+
+	local Task = { __name = "Task" }
+
+	-- What happens when a task ends, finished or stopped.
+	local function task_ended(t)
+		W.tasks[t] = nil
+		t.waiting = nil
+		W.settle(t)
+	end
+
+	-- Runs a task from where it is until it waits or ends.
+	local function run(t, ...)
+		if t.stopped or t.done then
+			return
+		end
+		local task, here, mine = W.current, W.here, W.module
+		W.current, W.here, W.module = t, t, t.module
+		t.mark = #W.queue
+		t.waiting = nil
+		local ok, err = coroutine.resume(t.co, ...)
+		W.current, W.here, W.module = task, here, mine
+		if not ok then
+			if err ~= STOPPED then
+				error(err, 0)
+			end
+			-- Stopped where it was: the events it sent first are still heard.
+			W.deliver(t.mark)
+			W.stop(t)
+			return
+		end
+		if coroutine.status(t.co) == "dead" then
+			W.finish(t, err)
+		end
+	end
+	W.run = run
+
+	-- Starts `f(…)` as a task belonging to `parent` (and to `module`, if any), running it until
+	-- it first waits.
+	function W.start(parent, module, f, ...)
+		local t = setmetatable({
+			kids = {},
+			owners = {},
+			stopped = false,
+			done = false,
+			awaiters = {},
+			parent = parent,
+			module = module,
+			mark = 0,
+			ended = task_ended,
+		}, Task)
+		W.adopt(parent, t)
+		if module then
+			W.adopt(W.module_scope(module), t)
+		end
+		if t.stopped then
+			return t
+		end
+		t.co = coroutine.create(function(...)
+			local value = f(...)
+			W.deliver(t.mark)
+			return value
+		end)
+		W.tasks[t] = true
+		run(t, ...)
+		return t
+	end
+
+	-- The top of the file: the first task. Anything a program does starts here.
+	function V.begin(f)
+		W.start(game, nil, f)
+		W.drain()
+	end
+
+	-- Calling an async method without `await`: it runs alongside, and the call gives its Task.
+	-- `owner` is the module whose method it is (then `f` is the method's key), or nothing for
+	-- a method at the top of the file (then `f` is the method).
+	function V.go(owner, f, ...)
+		local t
+		if owner then
+			t = W.start(W.here, owner, function(...)
+				return owner[f](owner, ...)
+			end, ...)
+		else
+			t = W.start(W.here, nil, f, ...)
+		end
+		W.check()
+		return t
+	end
+
+	-- Starts a task in `scope` rather than where the code running now belongs.
+	function W.go_in(scope, owner, f, ...)
+		local here = W.here
+		W.here = scope
+		local ok, t = pcall(V.go, owner, f, ...)
+		W.here = here
+		if not ok then
+			error(t, 0)
+		end
+		return t
+	end
+
+	V.check_stopped = W.check
+
+	-- `opening.stop();`
+	function V.task_stop(t)
+		W.stop(t)
+		W.check()
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- Waiting
+
+	-- The task running now pauses until `w` is met.
+	function W.pause(w)
+		local t = W.current
+		if t == nil then
+			V.stop("Only code that can wait can wait here. Put the waiting in an `async` method, and call it.")
+		end
+		-- The code has finished for now: the events it sent are heard.
+		W.deliver(t.mark)
+		w.task = t
+		w.line = W.line()
+		t.waiting = w
+		coroutine.yield()
+	end
+
+	-- The frame loop's heap of things due at a time: the soonest first, and of two due
+	-- together, the one made first. Times a hair apart count as together, so adding 0.2 three
+	-- times is due with 0.6.
+	local function earlier(a, b): boolean
+		if math.abs(a[1] - b[1]) > 1e-9 then
+			return a[1] < b[1]
+		end
+		return a[2] < b[2]
+	end
+	function W.push(due: number, seq: number, thing, wait)
+		local heap = W.timed
+		local i = #heap + 1
+		heap[i] = { due, seq, thing, wait }
+		while i > 1 do
+			local up = i // 2
+			if not earlier(heap[i], heap[up]) then
+				break
+			end
+			heap[i], heap[up] = heap[up], heap[i]
+			i = up
+		end
+	end
+	function W.pop()
+		local heap = W.timed
+		local top = heap[1]
+		local n = #heap
+		heap[1] = heap[n]
+		heap[n] = nil
+		n -= 1
+		local i = 1
+		while true do
+			local l, r, m = 2 * i, 2 * i + 1, i
+			if l <= n and earlier(heap[l], heap[m]) then
+				m = l
+			end
+			if r <= n and earlier(heap[r], heap[m]) then
+				m = r
+			end
+			if m == i then
+				break
+			end
+			heap[i], heap[m] = heap[m], heap[i]
+			i = m
+		end
+		return top
+	end
+
+	-- `wait 2;`
+	function V.wait(seconds: number)
+		if seconds ~= seconds or seconds < 0 then
+			seconds = 0
+		end
+		local w = { kind = "time" }
+		W.push(W.now + seconds, W.next_seq(), W.current, w)
+		W.pause(w)
+	end
+
+	-- `wait { is hp <= 0? } or after 5;`: goes on at once when the answer is already yes.
+	-- `timeless` says the question calls nothing, so only other code can change its answer.
+	function V.wait_until(question, limit: number?, timeless: boolean, shown: string)
+		if question() then
+			return
+		end
+		local due = nil
+		if limit ~= nil then
+			due = W.now + math.max(limit, 0)
+		end
+		local w = {
+			kind = "until",
+			question = question,
+			due = due,
+			timeless = timeless and due == nil,
+			shown = shown,
+			seq = W.next_seq(),
+		}
+		table.insert(W.conds, w)
+		W.pause(w)
+	end
+
+	-- Code waiting for `thing` (a task or a tween) goes on if `thing` was the last it needed.
+	function W.settle(thing)
+		for _, w in thing.awaiters do
+			if w.task and w.task.waiting == w then
+				w.left -= 1
+				if w.left <= 0 then
+					table.insert(W.ready, w)
+				end
+			end
+		end
+		table.clear(thing.awaiters)
+	end
+
+	-- Waits for tasks (or tweens) to finish: `need` of them, or all when `need` is nothing.
+	local function await_these(things, need: number?)
+		local waiting = {}
+		for _, thing in things do
+			if thing == W.current then
+				V.stop(
+					"This code waits for its own task to finish, which can only happen once it stops waiting, so it would wait for ever. Wait for another task instead."
+				)
+			end
+			if not (thing.done or thing.stopped) then
+				table.insert(waiting, thing)
+			end
+		end
+		local left = if need then need else #waiting
+		if left <= 0 or #waiting == 0 then
+			return
+		end
+		local w = { kind = "await", left = left }
+		for _, thing in waiting do
+			table.insert(thing.awaiters, w)
+		end
+		W.pause(w)
+	end
+
+	-- `await gate.open()`, `await opening` or `await tween …`: gives what it gave back.
+	function V.await(thing)
+		await_these({ thing })
+		return thing.value
+	end
+
+	-- `await all(a, b)`: until every one has finished. A task that's nothing counts as finished.
+	function V.await_all(list)
+		local things = {}
+		for i = 1, list.n do
+			if list[i] ~= nil then
+				table.insert(things, list[i])
+			end
+		end
+		await_these(things)
+	end
+
+	-- `await first(a, b)`: until one has finished; the others keep going.
+	function V.await_first(list)
+		local things = {}
+		for i = 1, list.n do
+			if list[i] ~= nil then
+				table.insert(things, list[i])
+			end
+		end
+		for _, thing in things do
+			if thing.done or thing.stopped then
+				return
+			end
+		end
+		await_these(things, 1)
+	end
+
+	-- Lets every task that can go on now go on, in the order they became ready.
+	function W.drain()
+		local i = 1
+		while W.ready[i] do
+			local w = W.ready[i]
+			i += 1
+			if w.task.waiting == w then
+				run(w.task)
+			end
+		end
+		table.clear(W.ready)
+	end
+end

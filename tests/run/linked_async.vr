@@ -1,0 +1,27 @@
+-- A linked method that's `async` runs alongside when its event is sent.
+
+module Bell {
+    event Rung(int times);
+
+    method ring() {
+        print("ring");
+        send Rung(2);
+        print("ring done");
+    }
+}
+
+module Echo {
+    async method answer(int times) {
+        loop times {
+            wait 0.5;
+            print("echo");
+        }
+    }
+}
+
+Bell bell: new Bell;
+Echo echo: new Echo;
+link bell.Rung: echo.answer;
+bell.ring();
+print("the top goes on");
+end

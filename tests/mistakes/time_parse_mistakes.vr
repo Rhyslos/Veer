@@ -1,0 +1,26 @@
+update Calm { }
+wait;
+wait { hp > 0? }
+wait { is true }
+wait { is true? } or 5;
+link door.Opened to alarm.ring;
+link door.Opened:;
+send;
+send Opened;
+event Hit(int damage: 1);
+event Opened() { }
+tween hp 0 over 1;
+tween hp: 0 in 1;
+tween hp: 0 over 1 ease Out;
+tween hp: 0 over 1 ease Ease.out;
+after { }
+async print("a");
+int x: await;
+await tween hp: 0 over 1;
+print(Ease.Out);
+module Door {
+    unlink Paused: ring;
+    method ring() { }
+}
+x: all;
+end

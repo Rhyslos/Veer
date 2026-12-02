@@ -1,0 +1,57 @@
+event Paused();
+
+module Alarm {
+    has { int rings: 0; }
+    method ring() { rings +: 1; print("alarm rings", rings); }
+    method hit(int damage) { print("alarm hit", damage); }
+}
+
+module Door {
+    event Opened();
+    event Hit(int damage);
+    method open() {
+        print("door opens");
+        send Opened();
+        send Hit(5);
+        print("door done");
+    }
+}
+
+assembly House {
+    has {
+        Door front;
+        Door back;
+        Alarm alarm;
+    }
+    link front.Opened: alarm.ring;
+    link back.Opened: alarm.ring;
+}
+
+module Enemy {
+    has { string name: "x"; }
+    link Paused: freeze;
+    method freeze() { print(name, "freezes"); }
+}
+
+method showMenu() { print("menu"); }
+
+House home: new House;
+home.front.open();
+home.back.open();
+link home.front.Hit: home.alarm.hit;
+link home.front.Hit: home.alarm.hit;
+home.front.open();
+unlink home.front.Opened: home.alarm.ring;
+home.front.open();
+
+Enemy a: new Enemy { name: "a" };
+Enemy b: new Enemy { name: "b" };
+link Paused: showMenu;
+send Paused();
+print("sent");
+destroy a;
+destroy home.alarm;
+home.back.open();
+wait 0;
+send Paused();
+end

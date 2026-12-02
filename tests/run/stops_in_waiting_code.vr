@@ -1,0 +1,16 @@
+-- A problem in waiting code names its own line.
+
+module Gate {
+    has { int opened: nothing; }
+
+    async method open() {
+        wait 0.5;
+        print("opening");
+        opened +: 1;
+    }
+}
+
+Gate gate: new Gate;
+gate.open();
+print("called");
+end

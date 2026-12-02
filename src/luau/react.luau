@@ -1,0 +1,190 @@
+---------------------------------------------------------------------------------------------
+-- Modules reacting over time: `update`, `enter` and `exit`, a module's state changing, links
+-- written in a module, and what a module made or destroyed starts and stops.
+--
+-- A module's blocks are kept with its methods, by name: `M["update:Battle.Melee"]`,
+-- `M["update:"]` for `update { }`, `M["enter:Fighting"]` and `M["exit:Fighting"]`, so a
+-- module built on another with `like` finds the other's after its own. `M.__linking(self)`
+-- makes the links written in the module.
+--
+-- `__path` on a module is the list of options it has entered, outermost first, so `exit`
+-- runs only for options whose `enter` ran. Each option it's in has a scope (`__in`), which
+-- holds what was started in that option's code, stopped when the module leaves it.
+
+do
+	-- The options `option` is in, outermost first, ending with itself.
+	local function options(option)
+		local out = {}
+		while option ~= nil do
+			table.insert(out, 1, option)
+			option = option.outer
+		end
+		return out
+	end
+
+	-- The scope of an option the module is in.
+	local function option_scope(m, path: string)
+		local inside = rawget(m, "__in")
+		if inside == nil then
+			inside = {}
+			rawset(m, "__in", inside)
+		end
+		local s = inside[path]
+		if s == nil then
+			s = W.scope()
+			inside[path] = s
+			W.adopt(W.module_scope(m), s)
+		end
+		return s
+	end
+	W.option_scope = option_scope
+
+	-- Whether a module has any `update` blocks, its own or from the modules it's built on.
+	local function updates(module): boolean
+		local found = rawget(module, "__updates")
+		if found == nil then
+			found = false
+			local at = module
+			while at ~= nil do
+				for key in at do
+					if type(key) == "string" and string.sub(key, 1, 7) == "update:" then
+						found = true
+					end
+				end
+				at = rawget(at, "__parent")
+			end
+			rawset(module, "__updates", found)
+		end
+		return found
+	end
+
+	-- The `update` that runs for a module now, and the option it's written for: the most
+	-- precise one for its state's option, or `update { }`.
+	local NONE = {}
+	function W.update_for(m)
+		local module = getmetatable(m)
+		local option = rawget(m, "v_state")
+		local cache = rawget(module, "__found")
+		if cache == nil then
+			cache = {}
+			rawset(module, "__found", cache)
+		end
+		local found = cache[option or NONE]
+		if found == nil then
+			found = { false }
+			local at = option
+			while at ~= nil do
+				local f = module["update:" .. at.path]
+				if f then
+					found = { f, at.path }
+					break
+				end
+				at = at.outer
+			end
+			if not found[1] and module["update:"] then
+				found = { module["update:"] }
+			end
+			cache[option or NONE] = found
+		end
+		return found[1], found[2]
+	end
+
+	-- Where an `update` for `path` (or `update { }`) belongs.
+	function W.update_scope(m, path: string?)
+		if path then
+			return option_scope(m, path)
+		end
+		return W.module_scope(m)
+	end
+
+	-- Brings the options a module has entered in line with its state: `exit` for each option
+	-- it leaves, innermost first, then `enter` for each it comes into, outermost first. Each
+	-- runs alongside, as a task of its own. If one of them changes the state again, that change
+	-- takes over from here.
+	local function move(m)
+		local changes = (rawget(m, "__changes") or 0) + 1
+		rawset(m, "__changes", changes)
+		local module = getmetatable(m)
+		local entered = rawget(m, "__path")
+		if entered == nil then
+			entered = {}
+			rawset(m, "__path", entered)
+		end
+		local target = options(rawget(m, "v_state"))
+		local keep = 0
+		while entered[keep + 1] ~= nil and entered[keep + 1] == target[keep + 1] do
+			keep += 1
+		end
+		for i = #entered, keep + 1, -1 do
+			local option = entered[i]
+			entered[i] = nil
+			local inside = rawget(m, "__in")
+			local s = inside and inside[option.path]
+			if s then
+				inside[option.path] = nil
+				W.stop(s)
+			end
+			local exit = module["exit:" .. option.path]
+			if exit then
+				local outer = if i > 1 then option_scope(m, entered[i - 1].path) else W.module_scope(m)
+				W.start(outer, m, exit, m)
+			end
+			if V.gone(m) or rawget(m, "__changes") ~= changes then
+				return
+			end
+		end
+		for i = keep + 1, #target do
+			local option = target[i]
+			entered[i] = option
+			local enter = module["enter:" .. option.path]
+			if enter then
+				W.start(option_scope(m, option.path), m, enter, m)
+			end
+			if V.gone(m) or rawget(m, "__changes") ~= changes then
+				return
+			end
+		end
+	end
+
+	-- `state: Phase.Fighting;` inside one of the module's own methods.
+	function V.set_state(m, option)
+		if rawget(m, "v_state") == option then
+			return
+		end
+		rawset(m, "v_state", option)
+		move(m)
+		W.check()
+	end
+
+	-- A module has just been made, its fields set: the links written in it are made, it joins
+	-- the frame loop if it has `update` blocks, and `enter` runs for the option it starts in.
+	function V.made(m)
+		local module = getmetatable(m)
+		local function linking(at)
+			local parent = rawget(at, "__parent")
+			if parent then
+				linking(parent)
+			end
+			local f = rawget(at, "__linking")
+			if f then
+				f(m)
+			end
+		end
+		linking(module)
+		if updates(module) then
+			table.insert(W.updaters, m)
+		end
+		if rawget(m, "v_state") ~= nil then
+			move(m)
+		end
+	end
+
+	-- A module is being destroyed: all its work stops (what it started, its timers and tweens,
+	-- and what was started in its options). `exit` doesn't run: it's gone, not leaving.
+	function V.unmade(m)
+		local s = rawget(m, "__scope")
+		if s then
+			W.stop(s)
+		end
+	end
+end

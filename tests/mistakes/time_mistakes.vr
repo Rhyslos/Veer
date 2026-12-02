@@ -1,0 +1,62 @@
+state Phase = [Calm, Fighting];
+
+module Gate {
+    has {
+        int n: 0;
+        state: Phase.Calm;
+    }
+
+    method open() {
+        print("opening");
+        wait 2;
+    }
+
+    async method later() { wait 1; }
+
+    update Calm {
+        wait 1;
+    }
+
+    update Sleeping { }
+
+    enter { }
+
+    update Calm { }
+
+    method keep() {
+        method() m: later;
+    }
+
+    method bad() {
+        await later();
+    }
+
+    method rule() {
+        method int(int k) f: (int k) { wait 1; return k; };
+    }
+}
+
+module Plain {
+    update Calm { }
+}
+
+Gate g: new Gate;
+wait "a";
+wait { is 3? }
+await g.open();
+int x: await g.later();
+Task t: g.later();
+await all(1, 2);
+Task y: all(t);
+after 1 { wait 1; }
+every 0 { }
+wait -1;
+Cooldown c: -1;
+c.go();
+Timer tm: after 1 { };
+print(tm.ready());
+print(t.stop());
+print(c.ready(2));
+x: delta;
+data D { Task t; }
+end
