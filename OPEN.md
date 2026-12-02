@@ -8,6 +8,21 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 
 Designed when Veer and the engine meet: input (keys, mouse, controllers, actions), collisions and physics, scenes and levels, spawning, sound, animation, camera, particles, pausing and slow motion, tile maps, pathfinding.
 
+### Starting points from the engine builder (2026-12-02)
+
+- How a module sits on an entity: something like `this` for "my entity", and the engine's calls on it.
+- Engine events arriving through `link`.
+- The editor's names (clips, sounds, tags, levels) imported as states from an engine file, through `import`.
+- Data blocks as what crosses to and from the engine.
+
+## Notes for building the translator
+
+From the engine builder's review (2026-12-02). Not rules, but how to build the rules cheaply:
+
+- **`destroy`:** empty the module's insides and mark it gone, so a destroyed module fails when touched while living modules cost nothing extra; `== nothing` checks for both.
+- **Arrays:** arrays that only use positions become plain, fast Luau lists; an array switches to the fuller form only when it gets a chosen key. Most game arrays never do.
+- **`:` has many jobs** (setting values, keys, named values, fields, one-line checks, `link`), so error messages need care to say which one went wrong. Ledger's messages too.
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

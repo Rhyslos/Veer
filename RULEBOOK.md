@@ -475,6 +475,7 @@ module Game {
 Game.addPoint();
 ```
 
+- **A module the engine attaches to things** (made by the engine when something spawns) always counts as a template, even if the code never says `new` for it.
 - Using a template by its name (`Dog.bark();` when the program also has `new Dog`) is a mistake, pointed out before the program runs. So adding a `new Game` later points at every `Game.` use that needs changing.
 - `.` reads a field and calls a method: `pet.name`, `pet.bark()`.
 
@@ -953,6 +954,7 @@ Save.delete("slot1");
 ```
 
 - **What can be saved:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, data blocks and arrays of them. Modules can't be saved directly, because they're living things; save the data they hold instead.
+- **Saves hold values only, never what's happening:** timers, tweens, tasks and waiting code are never saved, so loading a save made in the middle of a cutscene doesn't resume the cutscene.
 - **Reading a save whose values don't fit** the type it's read as gives `nothing`, never half a value.
 
 ## 16. Finding problems
