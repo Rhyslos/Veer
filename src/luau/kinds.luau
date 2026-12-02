@@ -197,7 +197,13 @@ function V.equal(a, b): boolean
 		return a.r == b.r and a.g == b.g and a.b == b.b and a.a == b.a
 	elseif veer == "Data" then
 		for _, k in ma.keys do
-			if not V.equal(a[k], b[k]) then
+			local x, y = a[k], b[k]
+			-- Arrays and grids inside data blocks are copies, so they're compared item by item.
+			if V.is_held(x) and V.is_held(y) then
+				if not V.same_held(x, y) then
+					return false
+				end
+			elseif not V.equal(x, y) then
 				return false
 			end
 		end

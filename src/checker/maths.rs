@@ -15,7 +15,7 @@ fn library_holds(lib: &str) -> &'static str {
             "`sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `moveTowards`, `wrap`, \
              `sin`, `cos`, `atan2` and `pi`"
         }
-        "Random" => "`int`, `float`, `chance`, `pick` and `direction`",
+        "Random" => "`int`, `float`, `chance`, `pick`, `direction` and `seed`",
         "Vector3" => "the directions `up`, `forward` and `right`",
         "Rotation" => "`lookAt`",
         "Grid" => "`filled`",
@@ -325,6 +325,7 @@ impl Checker<'_> {
         e: &mut Expr,
         lib: &'static str,
         expect: Option<Type>,
+        as_value: bool,
     ) -> (Type, bool) {
         let pos = e.pos;
         let ExprKind::Tool { name, args, .. } = &mut e.kind else {
@@ -342,7 +343,11 @@ impl Checker<'_> {
             return (Type::Unknown, false);
         }
         let mut values: Vec<Expr> = args.iter().map(|a| a.value.clone()).collect();
-        let result = self.library_tool(lib, &name, &mut values, pos, expect);
+        let result = if (lib, name.as_str()) == ("Random", "seed") {
+            self.random_seed(&mut values, pos, as_value)
+        } else {
+            self.library_tool(lib, &name, &mut values, pos, expect)
+        };
         for (arg, checked) in args.iter_mut().zip(values) {
             *arg = Arg {
                 name: None,
@@ -350,6 +355,20 @@ impl Checker<'_> {
             };
         }
         result
+    }
+
+    /// `Random.seed(42);`: random numbers repeat from there on. It gives nothing back.
+    fn random_seed(&mut self, args: &mut [Expr], pos: Pos, as_value: bool) -> (Type, bool) {
+        let example = "`Random.seed(42);`".to_string();
+        self.tool_values("Random.seed", "I", &Type::Vector3, args, pos, &example);
+        if as_value {
+            self.mistakes.add(
+                pos,
+                "`Random.seed( … )` gives nothing back, so it can't be used as a value: write it \
+                 on a line of its own, like `Random.seed(42);`.",
+            );
+        }
+        (Type::Unknown, false)
     }
 
     fn library_tool(
@@ -565,6 +584,7 @@ fn library_example(lib: &str, name: &str) -> String {
         ("Random", "chance") => "Random.chance(0.25)",
         ("Random", "pick") => "Random.pick(loot)",
         ("Random", "direction") => "Random.direction()",
+        ("Random", "seed") => "Random.seed(42)",
         ("Rotation", "lookAt") => "Rotation.lookAt(at, target)",
         ("Grid", "filled") => "Grid.filled(20, 10, 0)",
         _ => return format!("`{lib}.{name}( … )`"),

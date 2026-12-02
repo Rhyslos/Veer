@@ -20,6 +20,11 @@ pub struct Program {
     /// For a program joined from several files: the variables each file (by its number)
     /// imports from others. Filled in when the files are joined.
     pub imported_vars: std::collections::HashMap<usize, Vec<String>>,
+    /// Whether `strict;` may be written: the program starts from `main.vr`. Set before checking.
+    pub strict_allowed: bool,
+    /// Whether the first file starts with `strict;`: any problem while running stops the whole
+    /// program. Set by the checker.
+    pub strict: bool,
 }
 
 /// `import Goblin, Mood from "enemies";` or `import all from "tools/paths";`.
@@ -154,6 +159,10 @@ pub enum Statement {
     },
     /// `test "a hero can't go below 0 hp" { … }`: runs only with `veer test`.
     Test(TestDef),
+    /// `quit;`: ends the program.
+    Quit(Pos),
+    /// `strict;` at the top of `main.vr`: any problem while running stops the whole program.
+    Strict(Pos),
 }
 
 /// `try { … } error (string message) { … }`
@@ -343,6 +352,8 @@ pub struct ModuleDef {
     pub events: Vec<EventDef>,
     /// Links written in it, made for every one of it as soon as it exists.
     pub links: Vec<LinkDef>,
+    /// `init { … }`: runs once when one is made, right after its fields are set.
+    pub init: Option<(Pos, Block)>,
     /// Where its `}` is.
     pub close: Pos,
     /// Filled in by the checker: never made with `new` (or as a part), so it's one ready-made
@@ -410,6 +421,8 @@ pub struct When {
     /// The option's path from its state, as written: `["ActiveGame", "Combat"]`.
     pub path: Vec<String>,
     pub path_pos: Pos,
+    /// More options after a `,`: `when Calm, Busy { … }`, each with where it's written.
+    pub also: Vec<(Vec<String>, Pos)>,
     pub body: Block,
     /// Filled in by the checker: every option this `when` runs for (its own, and those inside
     /// it with no `when` of their own), as paths: `"ActiveGame.Combat"`.
@@ -424,6 +437,7 @@ impl When {
             pos,
             path: Vec::new(),
             path_pos: pos,
+            also: Vec::new(),
             body: Block {
                 statements: Vec::new(),
                 close: pos,
@@ -461,6 +475,7 @@ impl Statement {
             Statement::Try(t) => t.pos,
             Statement::Assert { pos, .. } => *pos,
             Statement::Test(t) => t.pos,
+            Statement::Quit(pos) | Statement::Strict(pos) => *pos,
         }
     }
 }
@@ -773,6 +788,8 @@ pub enum BlockBody {
 pub struct Branch {
     pub path: Vec<String>,
     pub pos: Pos,
+    /// More options after a `,`: `Calm, Busy: "fine"`, each with where it's written.
+    pub also: Vec<(Vec<String>, Pos)>,
     pub value: Expr,
     /// Filled in by the checker, as for [`When::covers`].
     pub covers: Vec<String>,
@@ -787,6 +804,9 @@ pub enum TextPiece {
 /// The type of a method kept as a value: `method int(int n)`.
 #[derive(Clone, Debug, Eq)]
 pub struct MethodType {
+    /// `async method()`: a method that waits, so calling it runs it alongside, or waits for it
+    /// with `await`.
+    pub is_async: bool,
     pub params: Vec<Type>,
     /// The values' names, as written: only there to explain the type, so two method types with
     /// different names are still the same type.
@@ -796,7 +816,7 @@ pub struct MethodType {
 
 impl PartialEq for MethodType {
     fn eq(&self, other: &MethodType) -> bool {
-        self.params == other.params && self.gives == other.gives
+        self.is_async == other.is_async && self.params == other.params && self.gives == other.gives
     }
 }
 
@@ -809,9 +829,10 @@ impl MethodType {
             .zip(&self.names)
             .map(|(t, n)| format!("{} {n}", t.word()))
             .collect();
+        let a = if self.is_async { "async " } else { "" };
         match &self.gives {
-            Some(ty) => format!("method {}({})", ty.word(), params.join(", ")),
-            None => format!("method({})", params.join(", ")),
+            Some(ty) => format!("{a}method {}({})", ty.word(), params.join(", ")),
+            None => format!("{a}method({})", params.join(", ")),
         }
     }
 }
@@ -1061,5 +1082,21 @@ pub fn shown(e: &Expr) -> String {
             let word = if *every { "every" } else { "after" };
             format!("{word} {} {{ … }}", shown(seconds))
         }
+    }
+}
+
+/// Whether a value is an array or grid kept inside a data block (`bag.items`, or an array
+/// inside one, `bag.rows[0]`), or attached to a state's options. Such an array is never changed
+/// in place, since the data block's copies share it: it's copied as it's taken out to be kept,
+/// and before it's changed.
+pub fn owned_by_data(e: &Expr) -> bool {
+    if !matches!(e.ty, Type::Array(_) | Type::Grid(_)) {
+        return false;
+    }
+    match &e.kind {
+        ExprKind::DataField { .. } | ExprKind::Attached { .. } => true,
+        ExprKind::Index { of, .. } => owned_by_data(of),
+        ExprKind::Brackets(inner) => owned_by_data(inner),
+        _ => false,
     }
 }

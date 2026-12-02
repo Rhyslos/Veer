@@ -1,0 +1,16 @@
+data Move { float speed; }
+state Pose = [Idle];
+attach Move: Pose {
+    Idle: { speed: 1 };
+}
+lock Vector3 fixed: [0, 0, 0];
+method go() {
+    Vector3 here: [0, 0, 0];
+    tween here.y: 1 over 1;
+    Move m: { speed: 1 };
+    tween m.speed: 2 over 1;
+}
+tween fixed.x: 1 over 1;
+tween Pose.Idle.speed: 3 over 1;
+tween Random.float(): 1 over 1;
+end

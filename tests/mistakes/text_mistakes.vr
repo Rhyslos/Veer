@@ -1,6 +1,6 @@
 print("not closed);
 print("{name has hp");
-print("a\nb");
+print("a\tb");
 print('single');
 print("a } b");
 print("a {} b");

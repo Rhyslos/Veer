@@ -1,0 +1,10 @@
+-- Text and letters: every letter changes case, and text sorts alphabetically, ignoring
+-- capitals, with æ, ø and å after z.
+print("blåbærsyltetøy".upper(), "ÆØÅ Éclair".lower(), "Straße".upper());
+Array(string) words: ["zebra", "Ål", "øl", "apple", "Æble", "Bo", "ada", "éclair", "Ada", "10", "2"];
+print(words.sort());
+print(words.min(), words.max());
+print("b" < "a", "a" < "B", "z" < "æ", "æ" < "ø", "ø" < "å", "ada" <= "Ada", "abc" >= "abd");
+Array(string) ranked: words.sortBy(string a, string b => a > b);
+print(ranked);
+end

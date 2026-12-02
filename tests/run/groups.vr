@@ -1,0 +1,35 @@
+-- An option with options inside it is a group: something is always in one of its inner
+-- options, so a group isn't a value of its own.
+state GameState = [MainMenu, ActiveGame [Exploration, Combat [Duel, Brawl]], Paused];
+
+-- A loop goes through the options a value can be in, not the groups.
+loop (GameState s in GameState) {
+    print(s, s in GameState.ActiveGame, s in GameState.ActiveGame.Combat);
+}
+
+-- `check` needs no `when` for a group, only for what's inside it.
+GameState now: GameState.ActiveGame.Combat.Duel;
+check now {
+    when MainMenu, Paused { print("not playing"); }
+    when ActiveGame.Exploration { print("exploring"); }
+    when ActiveGame.Combat { print("fighting:", now); }
+}
+
+-- Coming into an inner option from outside comes into its groups first.
+module Player {
+    has { state: GameState.MainMenu; }
+    enter ActiveGame { print("enter ActiveGame"); }
+    enter ActiveGame.Combat { print("enter Combat"); }
+    enter ActiveGame.Combat.Brawl { print("enter Brawl"); }
+    exit ActiveGame { print("exit ActiveGame"); }
+    method go(GameState to) { state: to; }
+}
+Player p: new Player;
+p.go(GameState.ActiveGame.Combat.Brawl);
+p.go(GameState.Paused);
+
+-- A save of an option holds one a value can be in.
+Save.write("now", now);
+GameState back: Save.read("now");
+print(back);
+end

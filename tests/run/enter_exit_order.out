@@ -12,10 +12,8 @@ now Battle.Melee
 Ada exit Battle.Melee
 Ada enter Battle.Ranged
 now Battle.Ranged
--- Battle.Ranged to Battle
+-- Battle.Ranged to Battle.Melee
 Ada exit Battle.Ranged
-now Battle
--- Battle to Battle.Melee
 Ada enter Battle.Melee
 now Battle.Melee
 -- Battle.Melee to Calm

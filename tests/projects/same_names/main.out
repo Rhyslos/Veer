@@ -2,6 +2,4 @@ main's helper, count 10
 other's helper, count 20
 Helper Helper
 caught: count is nothing, so 1 can't be added to it. Give count a value first, or ask before using it: `is count != nothing? then { … }`.
-(didn't run to its end)
 other.vr, line 18: count is nothing, so it can't be multiplied by 2. Give count a value first, or ask before using it: `is count != nothing? then { … }`.
-The program stopped.

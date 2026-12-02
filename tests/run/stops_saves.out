@@ -2,7 +2,7 @@ false
 true
 { level: 3, coins: 2.5, score: 123456789012345678901234567890, won: false, gun: Rifle.Scoped, at: [1.0, -2.0, 3.25], facing: [0.0, 90.0, 0.0], tint: [1.0, 0.5, 0.0, 1.0], favourite: Pistol, spot: { at: [4.0, 5.0], label: "a "quoted" é" }, note: nothing }
 true
-[Pistol: 12, Rifle: 3] 12
+[Pistol: 12, Rifle.Plain: 3] 12
 ["Ada", nothing, "Bo"] 3
 [{ at: [1.0, 1.0], label: "away" }]
 [[0, 0, 0], [0, 7, 0]] 3
@@ -12,6 +12,4 @@ nothing nothing nothing
 10
 true
 false
-(didn't run to its end)
 stops_saves.vr, line 80: A save's name is at most 64 letters a to z, digits, `_` and `-`, so it works as a file's name on every computer, and "no spaces" isn't. Use a name like "slot1".
-The program stopped.

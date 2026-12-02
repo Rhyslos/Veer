@@ -55,6 +55,7 @@ impl<'t> Parser<'t, '_> {
         let mut reactions: Vec<Reaction> = Vec::new();
         let mut events: Vec<EventDef> = Vec::new();
         let mut links: Vec<LinkDef> = Vec::new();
+        let mut init: Option<(Pos, crate::ast::Block)> = None;
         let close = loop {
             match self.peek() {
                 None => break self.module_unclosed(open),
@@ -115,6 +116,28 @@ impl<'t> Parser<'t, '_> {
                     };
                     if read.is_none() {
                         self.skip_after(start);
+                    }
+                }
+                Some(t) if t.is_word("init") => {
+                    let at = t.pos;
+                    let start = self.at;
+                    self.at += 1;
+                    match self.block("`init`'s code goes in braces: `init { … }`.") {
+                        Some(body) => {
+                            if let Some((first, _)) = &init {
+                                self.mistakes.add(
+                                    at,
+                                    format!(
+                                        "`{name}` already has an `init` (line {}). Put all of it \
+                                         in that one.",
+                                        first.line
+                                    ),
+                                );
+                            } else {
+                                init = Some((at, body));
+                            }
+                        }
+                        None => self.skip_after(start),
                     }
                 }
                 Some(t) if t.is_word("unlink") => {
@@ -214,6 +237,7 @@ impl<'t> Parser<'t, '_> {
             reactions,
             events,
             links,
+            init,
             close,
             one_of_a_kind: false,
         }))

@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use veer::mistake::{as_json_in, as_text_in};
+use veer::mistake::{as_text_in, hints_as_text, with_hints_as_json};
 use veer::project::{project_folder, translate, Built, Disk};
-use veer::run::{report_in, run_tests, run_translated, Clock, Saves, Stop, TestResult};
+use veer::run::{report_in, run_tests, run_translated, shown_line, Clock, Saves, Stop, TestResult};
 
 const HELP: &str = "\
 Veer, a game-first scripting language.
@@ -143,8 +143,18 @@ fn run_file(file: &str, clock: Clock) -> ExitCode {
     };
     let stdout = std::io::stdout();
     let saves = Saves::Folder(folder.join("saves"));
-    match run_translated(&program, &mut stdout.lock(), clock, &saves) {
-        Ok(()) => ExitCode::SUCCESS,
+    // Without `strict;`, problems are shown as they happen while the game carries on; the run
+    // still ends with 1 when there were any, so scripts and editors know.
+    let mut problems = 0usize;
+    let mut show = |stop: Stop| {
+        use std::io::Write as _;
+        let _ = std::io::stdout().flush();
+        eprint!("{}", shown_line(&built.names, &stop));
+        problems += 1;
+    };
+    match run_translated(&program, &mut stdout.lock(), &mut show, clock, &saves) {
+        Ok(()) if problems == 0 => ExitCode::SUCCESS,
+        Ok(()) => ExitCode::from(MISTAKES),
         Err(stop) => {
             eprint!("{}", report_in(&built.names, &stop));
             ExitCode::from(MISTAKES)
@@ -158,12 +168,15 @@ fn check_file(file: &str, json: bool) -> ExitCode {
         Err(code) => return code,
     };
     let mistakes = built.result.err().unwrap_or_default();
+    let hints = &built.hints;
     if json {
-        print!("{}", as_json_in(&built.names, &mistakes));
+        print!("{}", with_hints_as_json(&built.names, &mistakes, hints));
     } else if mistakes.is_empty() {
+        print!("{}", hints_as_text(&built.names, hints));
         println!("No mistakes found in {file}.");
     } else {
         print!("{}", as_text_in(&built.names, &mistakes));
+        print!("{}", hints_as_text(&built.names, hints));
         let s = if mistakes.len() == 1 { "" } else { "s" };
         println!("{} mistake{s} found.", mistakes.len());
     }

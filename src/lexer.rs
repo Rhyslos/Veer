@@ -175,13 +175,20 @@ impl Lexer<'_> {
                     None | Some('\n') | Some('\r') => {
                         self.bump();
                     }
+                    // `\n` is a new line.
+                    Some('n') => {
+                        self.bump();
+                        self.bump();
+                        text.push('\n');
+                    }
                     Some(c) => {
                         if c.is_alphanumeric() {
                             self.mistakes.add(
                                 here,
                                 format!(
                                     "`\\{c}` isn't part of Veer. A backslash takes the sign \
-                                     after it as it is, as in `\\{{` or `\\\"`."
+                                     after it as it is, as in `\\{{` or `\\\"`, and `\\n` \
+                                     starts a new line."
                                 ),
                             );
                         }
@@ -367,8 +374,15 @@ mod tests {
     }
 
     #[test]
-    fn backslash_before_a_letter_is_a_mistake() {
-        let (_, m) = kinds(r#""a\nb""#);
+    fn backslash_n_is_a_new_line() {
+        let (k, m) = kinds(r#""a\nb""#);
+        assert!(m.is_empty());
+        assert_eq!(k, vec![Kind::Text("a\nb".into())]);
+    }
+
+    #[test]
+    fn backslash_before_another_letter_is_a_mistake() {
+        let (_, m) = kinds(r#""a\tb""#);
         assert_eq!(m.len(), 1);
         assert_eq!(m[0].pos, Pos::new(1, 3));
     }

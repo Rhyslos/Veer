@@ -30,6 +30,11 @@ V.delta = 0 -- `delta`: the seconds since the last frame
 local STOPPED = table.freeze({})
 W.STOPPED = STOPPED
 
+-- Thrown by `quit;`: the program ends, from wherever it is. Caught only by the frame loop.
+local QUIT = table.freeze({})
+W.QUIT = QUIT
+W.quit = false
+
 do
 	function W.next_seq(): number
 		W.seq += 1
@@ -146,6 +151,111 @@ do
 	end
 
 	-------------------------------------------------------------------------------------------
+	-- Problems, without `strict;`: a problem stops only the piece of code it happened in (a
+	-- method, an `update` for that frame, a timer's block, a linked method, a task), the
+	-- message is shown once for each line, and the game carries on. Inside a `try` (counted for
+	-- each coroutine), a problem goes on to the `try`, as it always does.
+
+	W.trying = setmetatable({}, { __mode = "k" })
+
+	-- The code running now: its coroutine, or the frame loop's own code outside any.
+	local OUTSIDE = {}
+	local function running()
+		return coroutine.running() or OUTSIDE
+	end
+
+	local function trying(): boolean
+		return (W.trying[running()] or 0) > 0
+	end
+
+	function V.try_in()
+		local co = running()
+		W.trying[co] = (W.trying[co] or 0) + 1
+	end
+
+	function V.try_out()
+		local co = running()
+		W.trying[co] = (W.trying[co] or 1) - 1
+	end
+
+	local function overflow(err): boolean
+		return type(err) == "string" and string.find(err, "stack overflow", 1, true) ~= nil
+	end
+
+	-- Whether a problem goes on past a piece of code rather than stopping only it.
+	function W.passes(err): boolean
+		return err == STOPPED or err == QUIT or V.strict or trying()
+	end
+
+	-- Shows a problem while the game carries on, once for each line it happens on.
+	local shown = {}
+	function V.report(err)
+		local text = if type(err) == "string" then err else tostring(err)
+		text = string.match(text, "^(.-)\nstack traceback:") or text
+		if overflow(text) then
+			local at = string.match(text, "^(program%d*:%d+: )") or ""
+			text = at
+				.. "A method kept calling itself and never stopped, so the program ran out of room. Make sure a question in it leads to a `return` without calling itself again."
+		end
+		local where = string.match(text, "^(program%d*:%d+):") or text
+		if shown[where] then
+			return
+		end
+		shown[where] = true
+		if problem then
+			problem(text)
+		else
+			write(text .. "\n")
+		end
+	end
+
+	-- A method that can't wait, guarded: a problem inside it stops it (it gives back nothing)
+	-- and is shown, unless it goes on past it (`strict;`, a `try`, code being stopped, or
+	-- `quit;`).
+	-- Guarding costs a level of Luau's own calls, which it has far fewer of than calls between
+	-- methods: past this many guarded methods inside each other, a method deeper in is part of
+	-- the one that called it.
+	local MOST_GUARDED = 100
+	local guarded = 0
+	function V.guard(f)
+		return function(...)
+			if guarded >= MOST_GUARDED then
+				return f(...)
+			end
+			guarded += 1
+			local ok, value = pcall(f, ...)
+			guarded -= 1
+			if ok then
+				return value
+			end
+			-- Running out of room goes on out to the outermost guarded method, so it's shown
+			-- once, and only that method stops.
+			if W.passes(value) or (overflow(value) and guarded > 0) then
+				error(value, 0)
+			end
+			V.report(value)
+			return nil
+		end
+	end
+
+	-- Each file's top of the file, in a program of several files.
+	function V.top(f)
+		local ok, err = pcall(f)
+		if not ok then
+			if W.passes(err) then
+				error(err, 0)
+			end
+			V.report(err)
+		end
+	end
+
+	-- `quit;`
+	function V.quit()
+		W.quit = true
+		error(QUIT, 0)
+	end
+
+	-------------------------------------------------------------------------------------------
 	-- Pieces: code the runtime runs to its end, which can't wait (an `update`, a timer's block,
 	-- a linked method).
 
@@ -156,7 +266,10 @@ do
 		local ok, err = pcall(f, ...)
 		W.here, W.module = here, mine
 		if not ok and err ~= STOPPED then
-			error(err, 0)
+			if W.passes(err) then
+				error(err, 0)
+			end
+			V.report(err)
 		end
 		W.deliver(mark)
 		W.check()
@@ -186,13 +299,30 @@ do
 		local ok, err = coroutine.resume(t.co, ...)
 		W.current, W.here, W.module = task, here, mine
 		if not ok then
+			if err == QUIT then
+				error(err, 0)
+			end
 			if err ~= STOPPED then
-				if #t.awaiters == 0 then
+				local awaited_in_try = false
+				for _, w in t.awaiters do
+					if w.task and (W.trying[w.task.co] or 0) > 0 then
+						awaited_in_try = true
+					end
+				end
+				if #t.awaiters == 0 and (V.strict or (t.starting and t.in_try)) then
+					-- Started from a `try`, before it first waited: the `try` catches it.
 					error(err, 0)
 				end
-				-- Code is waiting for this task with `await`: the problem goes to it, where a
-				-- `try` can catch it, rather than stopping the game here.
-				t.failed = err
+				if #t.awaiters > 0 and (V.strict or awaited_in_try) then
+					-- Code is waiting for this task with `await`: the problem goes to it, where
+					-- a `try` can catch it, rather than stopping the game here.
+					t.failed = err
+					W.deliver(t.mark)
+					W.finish(t, nil)
+					return
+				end
+				-- Without `strict;`: only this task stops, and code awaiting it gets nothing.
+				V.report(err)
 				W.deliver(t.mark)
 				W.finish(t, nil)
 				return
@@ -234,15 +364,28 @@ do
 			W.deliver(t.mark)
 			return value
 		end)
+		-- Started inside a `try`: problems inside it go on to the task, so code awaiting it
+		-- can catch them.
+		if trying() then
+			t.in_try = true
+			W.trying[t.co] = 1
+		end
 		W.tasks[t] = true
+		t.starting = true
 		run(t, ...)
+		t.starting = false
 		return t
 	end
 
 	-- The top of the file: the first task. Anything a program does starts here.
 	function V.begin(f)
-		W.start(game, nil, f)
-		W.drain()
+		local ok, err = pcall(function()
+			W.start(game, nil, f)
+			W.drain()
+		end)
+		if not ok and err ~= QUIT then
+			error(err, 0)
+		end
 	end
 
 	-- Calling an async method without `await`: it runs alongside, and the call gives its Task.
@@ -259,6 +402,15 @@ do
 		end
 		W.check()
 		return t
+	end
+
+	-- Calling an `async` method kept as a value: it runs alongside, as `V.go` does.
+	function V.go_value(f, ...)
+		local b = V.bound[f]
+		if b then
+			return V.go(b[1], b[2], ...)
+		end
+		return V.go(nil, f, ...)
 	end
 
 	-- Starts a task in `scope` rather than where the code running now belongs.

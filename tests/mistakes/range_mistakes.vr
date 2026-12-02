@@ -1,0 +1,4 @@
+loop (int i in 1..10 by -1) { print(i); }
+loop (int i in 10..1 by 2) { print(i); }
+loop (int i in -1..-5 by 1) { print(i); }
+end

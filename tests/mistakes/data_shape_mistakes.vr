@@ -1,6 +1,6 @@
 module Dog { has { int hp: 1; } }
 data Bad {
-    Array(int) list;
+    Array list;
     Dog pet;
     method int(int n) rule;
     float speed: 1;
@@ -14,7 +14,7 @@ data Move { int n; }
 method go() {
     data Inner { int n; }
 }
-data Stuff { Grid(int) tiles; Feeling f; }
+data Stuff { Grid(Dog) tiles; Feeling f; }
 module Box {
     data Inside { int n; }
 }

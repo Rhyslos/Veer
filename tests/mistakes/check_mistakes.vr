@@ -25,7 +25,7 @@ check mood {
     when Sleepy { print("a"); }
 }
 check mood {
-    when Calm, Busy { print("a"); }
+    when Calm, Calm { print("a"); }
 }
 check mood {
     when Calm { print("a"); }

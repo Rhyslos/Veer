@@ -243,12 +243,12 @@ impl<'t> Parser<'t, '_> {
         let (path, path_pos) = self.option_path(
             "`when` names one of the state's options, then its block: `when Calm { … }`.",
         )?;
-        if let Some(t) = self.peek().filter(|t| t.is_sign(",")) {
-            return self.fail(
-                t.pos,
-                "A `when` names one option. Give each option its own `when`: \
-                 `when Calm { … }` and `when Busy { … }`.",
-            );
+        let mut also = Vec::new();
+        while self.eat_sign(",") {
+            also.push(self.option_path(
+                "After a `,`, a `when` names another of the state's options: \
+                 `when Calm, Busy { … }`.",
+            )?);
         }
         let shown = path.join(".");
         let body = self.block(&format!(
@@ -258,6 +258,7 @@ impl<'t> Parser<'t, '_> {
             pos,
             path,
             path_pos,
+            also,
             body,
             covers: Vec::new(),
         })
@@ -290,6 +291,13 @@ impl<'t> Parser<'t, '_> {
                 "A one-line check names each option, then `:` and its value: \
                  `mood is? Calm: \"relaxed\" | Angry: \"furious\"`.",
             )?;
+            let mut also = Vec::new();
+            while self.eat_sign(",") {
+                also.push(self.option_path(
+                    "After a `,`, a one-line check names another option: \
+                     `mood is? Calm, Busy: \"fine\" | Angry: \"furious\"`.",
+                )?);
+            }
             match self.peek() {
                 Some(t) if t.is_sign(":") => self.at += 1,
                 _ => {
@@ -327,6 +335,7 @@ impl<'t> Parser<'t, '_> {
             branches.push(Branch {
                 path,
                 pos: at,
+                also,
                 value,
                 covers: Vec::new(),
             });

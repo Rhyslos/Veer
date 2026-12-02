@@ -1,4 +1,2 @@
 6.5
-(didn't run to its end)
 stops_attached_nothing.vr, line 16: pose is nothing, so it has no speed: only an option has attached values. Give pose a value first, or ask before using it: `is pose != nothing? then { … }`.
-The program stopped.

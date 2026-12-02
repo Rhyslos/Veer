@@ -1,0 +1,60 @@
+-- Without `strict;`, a problem stops only the piece of code it happened in, the message is
+-- shown once for each line, and the game carries on.
+int nothingHere: nothing;
+
+method int risky(int n) {
+    print("risky", n);
+    return nothingHere + n;           -- a problem: this method stops, giving back nothing
+}
+
+int got: risky(1);
+print("got", got);
+risky(2);                             -- the same line again: not shown again
+
+-- `try` still catches problems as before, even in the methods it calls.
+try {
+    risky(3);
+    print("never");
+} error (string message) {
+    print("caught:", message);
+}
+
+-- Each frame's `update` is a piece: only that frame's run of it stops.
+module Counter {
+    has { int n: 0; int broken: nothing; }
+    update {
+        n +: 1;
+        is n == 2? then { print(broken + 1); }
+        print("frame", n);
+        is n == 3? then { destroy Counter; }
+    }
+}
+
+-- A timer's block and a linked method are pieces too.
+event Ping();
+method heard() {
+    print("heard");
+    print(nothingHere * 2);
+    print("never");
+}
+link Ping: heard;
+after 0.5 {
+    send Ping();
+    print("timer goes on");
+}
+
+-- So is waiting code: the task stops, and code awaiting it gets nothing.
+async method int slow() {
+    wait 0.25;
+    return nothingHere - 1;
+}
+async method waiter() {
+    int n: await slow();
+    print("awaited", n);
+}
+waiter();
+
+-- A problem at the top of the file stops the rest of the top of the file only.
+print(nothingHere / 2);
+print("never at the top");
+end

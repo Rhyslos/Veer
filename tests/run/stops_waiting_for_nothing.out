@@ -1,4 +1,2 @@
 before
-(didn't run to its end)
 stops_waiting_for_nothing.vr, line 10: opening is nothing, so there's nothing to wait for. Ask first: `is opening != nothing? then { await opening; }`.
-The program stopped.

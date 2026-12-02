@@ -14,13 +14,14 @@ now: GameState.ActiveGame.Combat;
 print("Now: {now}");
 print("Mood: " + Mood.Angry);
 
--- == asks for exactly that option; in for that option or any inside it.
-print(now == GameState.ActiveGame);
+-- == asks for exactly that option; in for that option or any inside it. ActiveGame has
+-- options inside it, so it's a group: never a value of its own, only asked about with `in`.
+print(now == GameState.ActiveGame.Exploration);
 print(now in GameState.ActiveGame);
 print(now == GameState.ActiveGame.Combat);
 print(now != GameState.MainMenu);
-print(GameState.ActiveGame in GameState.ActiveGame);
-print(GameState.ActiveGame in GameState.ActiveGame.Combat);
+print(GameState.ActiveGame.Combat in GameState.ActiveGame);
+print(GameState.ActiveGame.Combat in GameState.ActiveGame.Combat);
 print(GameState.MainMenu in GameState.ActiveGame);
 print(not now in GameState.MainMenu);
 

@@ -1,0 +1,16 @@
+-- `nothing` joined into text is empty; `print` on its own still shows `nothing`.
+string name: nothing;
+int hp: nothing;
+print("Hi " + name + "!");
+print("hp: {hp}|");
+print(name, hp);
+string shout: name;
+shout +: "!";
+print(shout);
+-- Inside an array or a data block, a missing item still shows as `nothing`.
+data Spot { string label; int n; }
+Spot s: { label: nothing, n: 1 };
+Array(string) names: ["Ada", nothing];
+print("{s} and {names}");
+print(s, names);
+end

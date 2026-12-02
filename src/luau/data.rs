@@ -53,7 +53,7 @@ impl Writer {
         let t = self.hidden("t");
         self.put(a.pos.line, &format!("end; do local {t} = {{}};"));
         self.depth += 1;
-        for entry in &a.entries {
+        for entry in a.entries.iter().filter(|e| !e.covers.is_empty()) {
             self.line = entry.pos.line;
             let value = self.value(&entry.value);
             let d = self.hidden("d");
@@ -80,14 +80,30 @@ impl Writer {
                 };
                 let values: Vec<String> = fields
                     .iter()
-                    .map(|(name, _, value)| format!("v_{name} = {}", self.value(value)))
+                    .map(|(name, _, value)| {
+                        let v = self.value(value);
+                        // An array or grid going in is a copy of its own.
+                        let fresh = matches!(value.kind, ExprKind::List(_) | ExprKind::Nothing);
+                        if matches!(value.ty, Type::Array(_) | Type::Grid(_)) && !fresh {
+                            format!("v_{name} = V.copy_held({v})")
+                        } else {
+                            format!("v_{name} = {v}")
+                        }
+                    })
                     .collect();
                 format!("setmetatable({{{}}}, D.{data})", values.join(", "))
             }
             ExprKind::DataField { of, name } => {
+                let copy = !std::mem::take(&mut self.no_copy)
+                    && matches!(e.ty, Type::Array(_) | Type::Grid(_));
                 let message = format!("{} is nothing, so its {name} can't be read.", shown(of));
                 let v = self.checked(of, &message);
-                format!("{v}.v_{name}")
+                // An array or grid taken out of a data block is a copy, unless it's only read.
+                if copy {
+                    format!("V.copy_held({v}.v_{name})")
+                } else {
+                    format!("{v}.v_{name}")
+                }
             }
             ExprKind::Attached {
                 of,
@@ -99,9 +115,15 @@ impl Writer {
                     "{} is nothing, so it has no {name}: only an option has attached values.",
                     shown(of)
                 );
+                let copy = !std::mem::take(&mut self.no_copy)
+                    && matches!(e.ty, Type::Array(_) | Type::Grid(_));
                 let o = self.checked(of, &message);
                 let key = luau_text(&format!("{state}:{data}"));
-                format!("A[{key}][{o}.path].v_{name}")
+                if copy {
+                    format!("V.copy_held(A[{key}][{o}.path].v_{name})")
+                } else {
+                    format!("A[{key}][{o}.path].v_{name}")
+                }
             }
             _ => return None,
         })
@@ -111,20 +133,36 @@ impl Writer {
     /// `hero.move.at.y +: 1;`: a value inside data blocks (and a vector) is changed by giving
     /// each holder, from the inside out, a new one with that value changed, down to the
     /// variable, field or array item that holds the outermost. Each holder is read once, and
-    /// checked not to be nothing.
+    /// checked not to be nothing. An array or grid kept in a data block (`bag.rows[0][1]: 5;`)
+    /// is changed the same way: a copy with the item changed (`V.changed`).
     pub(super) fn set_path(&mut self, target: &Expr, value: &Expr) -> String {
-        // The steps from the outermost holder in: each value's name, whether it's a vector's
-        // part, and the holder it's read from.
-        let mut steps: Vec<(&str, bool, &Expr)> = Vec::new();
+        self.set_path_with(target, &mut |w: &mut Writer, _| w.value(value))
+    }
+
+    /// The same, with the new innermost value written by `new_value`, given how to read the
+    /// value it replaces. While it's written, `self.held` reads the holder of a data block's
+    /// value or a vector's part (for `+:`), or the item itself for an array's item.
+    pub(super) fn set_path_with(
+        &mut self,
+        target: &Expr,
+        new_value: &mut dyn FnMut(&mut Writer, &str) -> String,
+    ) -> String {
+        // The steps from the outermost holder in: what each changes, and the holder it's read
+        // from.
+        let mut steps: Vec<(Step, &Expr)> = Vec::new();
         let mut at = target;
         loop {
             match &at.kind {
                 ExprKind::Part { of, name } => {
-                    steps.push((name, true, of));
+                    steps.push((Step::Part(name.clone()), of));
                     at = of;
                 }
                 ExprKind::DataField { of, name } => {
-                    steps.push((name, false, of));
+                    steps.push((Step::Value(name.clone()), of));
+                    at = of;
+                }
+                ExprKind::Index { of, keys } if crate::ast::owned_by_data(of) => {
+                    steps.push((Step::Item(keys), of));
                     at = of;
                 }
                 _ => break,
@@ -134,22 +172,26 @@ impl Writer {
         let mut text = String::from("do ");
         let (read, write) = self.place(at, &mut text);
         let mut holders: Vec<String> = Vec::new();
-        for (i, (name, part, holder)) in steps.iter().enumerate() {
+        let mut keys: Vec<Vec<String>> = Vec::new();
+        for (i, (step, holder)) in steps.iter().enumerate() {
             let h = shown(holder);
-            let message = if *part {
-                format!(
+            let message = match step {
+                Step::Part(name) => format!(
                     "{h} is nothing, so its {name} can't be changed. Give it a vector first, like \
                      `{h}: [0, 0, 0];`."
-                )
-            } else {
-                format!(
+                ),
+                Step::Value(name) => format!(
                     "{h} is nothing, so its {name} can't be changed. Give it a value first, or \
                      ask before changing it: `is {h} != nothing? then {{ … }}`."
-                )
+                ),
+                Step::Item(_) => format!(
+                    "{h} is nothing, so its items can't be given a value. Give it a value \
+                     first, or ask before changing it: `is {h} != nothing? then {{ … }}`."
+                ),
             };
             let from = match holders.last() {
                 None => read.clone(),
-                Some(outer) => format!("{outer}.v_{}", steps[i - 1].0),
+                Some(outer) => step_read(&steps[i - 1].0, outer, &keys[i - 1]),
             };
             let held = self.hidden("h");
             let _ = write!(
@@ -157,16 +199,46 @@ impl Writer {
                 "local {held} = V.n({from}, {}); ",
                 luau_text(&message)
             );
+            let ks = match step {
+                Step::Item(k) => {
+                    let ks = self.keys(holder, k);
+                    let names: Vec<String> = ks.iter().map(|_| self.hidden("k")).collect();
+                    let _ = write!(text, "local {} = {}; ", names.join(", "), ks.join(", "));
+                    names
+                }
+                _ => Vec::new(),
+            };
             holders.push(held);
+            keys.push(ks);
         }
-        self.held = holders.last().cloned();
-        let mut new = self.value(value);
+        let old = match (steps.last(), holders.last()) {
+            (Some((step, _)), Some(held)) => step_read(step, held, keys.last().unwrap()),
+            _ => read.clone(),
+        };
+        self.held = match steps.last() {
+            Some((Step::Item(_), _)) => Some(old.clone()),
+            _ => holders.last().cloned(),
+        };
+        let mut new = new_value(self, &old);
         self.held = None;
-        for ((name, part, _), held) in steps.iter().zip(&holders).rev() {
-            new = if *part {
-                format!("V.with({held}, \"{name}\", {new})")
-            } else {
-                format!("V.dwith({held}, \"v_{name}\", {new})")
+        // An array or grid going into a data block is a copy of its own.
+        if steps
+            .last()
+            .is_some_and(|(s, _)| matches!(s, Step::Value(_)))
+            && matches!(target.ty, Type::Array(_) | Type::Grid(_))
+        {
+            new = format!("V.copy_held({new})");
+        }
+        for (((step, holder), held), ks) in steps.iter().zip(&holders).zip(&keys).rev() {
+            new = match step {
+                Step::Part(name) => format!("V.with({held}, \"{name}\", {new})"),
+                Step::Value(name) => format!("V.dwith({held}, \"v_{name}\", {new})"),
+                Step::Item(_) if matches!(holder.ty, Type::Grid(_)) => format!(
+                    "V.changed({held}, V.grid_set, {}, {new}, {})",
+                    ks.join(", "),
+                    luau_text(&shown(holder))
+                ),
+                Step::Item(_) => format!("V.changed({held}, V.set, {}, {new})", ks[0]),
             };
         }
         let _ = write!(text, "{} end;", write(new));
@@ -228,5 +300,23 @@ impl Writer {
             }
             _ => unreachable!("the checker lets only places through"),
         }
+    }
+}
+
+/// One step into a value being changed: a vector's part, a data block's value, or an item of
+/// an array or grid kept in a data block.
+enum Step<'e> {
+    Part(String),
+    Value(String),
+    Item(&'e [Expr]),
+}
+
+/// How a step reads what it changes from `held`, with its keys already in locals.
+fn step_read(step: &Step, held: &str, keys: &[String]) -> String {
+    match step {
+        Step::Part(name) => format!("{held}.{name}"),
+        Step::Value(name) => format!("{held}.v_{name}"),
+        Step::Item(_) if keys.len() == 2 => format!("V.grid_get({held}, {}, {})", keys[0], keys[1]),
+        Step::Item(_) => format!("V.get({held}, {})", keys[0]),
     }
 }

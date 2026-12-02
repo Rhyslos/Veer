@@ -1,3 +1,1 @@
-(didn't run to its end)
 stops_nothing_as_a_question.vr, line 2: poisoned is nothing, not true or false. Give poisoned a value first, or ask before using it: `is poisoned != nothing? then { … }`.
-The program stopped.

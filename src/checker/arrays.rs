@@ -286,6 +286,11 @@ impl Checker<'_> {
     ) {
         self.expr(target, None);
         let s = shown(target);
+        if let ExprKind::Index { of, .. } = &target.kind {
+            if let Some(problem) = self.data_array_problem(of) {
+                self.mistakes.add(pos, problem);
+            }
+        }
         if let Some(sign) = short {
             let held = Expr {
                 kind: ExprKind::Held(s.clone()),
@@ -387,6 +392,9 @@ impl Checker<'_> {
                     "add" => self.item_value(&item, &mut args[0], name),
                     "remove" => self.key_value(&mut args[0]),
                     _ => {}
+                }
+                if let Some(problem) = self.data_array_problem(of) {
+                    self.mistakes.add(pos, problem);
                 }
                 if as_value {
                     self.mistakes.add(
@@ -525,6 +533,7 @@ impl Checker<'_> {
             vec![item.clone(); values]
         };
         let want = Type::Method(Rc::new(MethodType {
+            is_async: false,
             params,
             names,
             gives: Some(Type::Bool),

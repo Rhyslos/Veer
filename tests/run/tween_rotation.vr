@@ -1,0 +1,6 @@
+-- A rotation tween turns the short way round.
+Rotation r: [0, 170, 0];
+tween r: [0, -170, 0] over 1;
+every 0.25 { print(r); }
+after 1.1 { quit; }
+end

@@ -108,13 +108,29 @@ check mood {
 }
 ```
 
+**One `when` can name several options,** split by `,`, when they do the same:
+
+```
+check mood {
+    when Calm, Busy {
+        print("fine");
+    }
+    when Angry {
+        print("watch out");
+    }
+}
+```
+
+**A group** (an option with options inside it, section 8) needs no `when` of its own: something is always in one of the options inside it. A `when` for a group covers the options inside it that have no `when` of their own.
+
 **A one-line check** gives back one value for each option, named, split by `|`:
 
 ```
 string text: mood is? Calm: "relaxed" | Busy: "busy" | Angry: "furious";
+string short: mood is? Calm, Busy: "fine" | Angry: "furious";
 ```
 
-Like `check`, it must cover every option, and an option covers the options inside it. For values that are always the same per option, attaching a data block to the state says it once instead (section 13).
+Like `check`, it must cover every option, and a group covers the options inside it. For values that are always the same per option, attaching a data block to the state says it once instead (section 13).
 
 ## 8. States
 
@@ -132,6 +148,8 @@ state GameState = [
 GameState now: GameState.MainMenu;
 now: GameState.ActiveGame.Combat;
 ```
+
+**An option with options inside it is a group.** Something is always in one of a group's inner options, never in the group itself, so `GameState.ActiveGame` on its own isn't a value: a variable holds `GameState.ActiveGame.Exploration` or `GameState.ActiveGame.Combat`. A group is still named to ask about everything inside it: `now in GameState.ActiveGame` (section 9), `update ActiveGame`, `enter ActiveGame` and `exit ActiveGame` (section 14), and a `when` (section 7).
 
 ## 9. Maths, comparing and text
 
@@ -222,15 +240,20 @@ Colour sky: "#87ceeb";
 | `Random.chance(0.25)` | `true` one time in four |
 | `Random.pick(loot)` | one item from an `Array` |
 | `Random.direction()` | a direction, length 1 |
+| `Random.seed(42);` | makes the random numbers from here on repeat, the same every run |
 
 **Comparing:** `==` (the same), `!=` (not the same), `<`, `>`, `<=`, `>=`.
 
 For a state's options, `==` asks for exactly that option, and `in` for that option or any option inside it:
 
 ```
-is now == GameState.ActiveGame? then { … }   -- exactly ActiveGame
-is now in GameState.ActiveGame? then { … }   -- ActiveGame, or Exploration or Combat inside it
+is now == GameState.MainMenu? then { … }     -- exactly MainMenu
+is now in GameState.ActiveGame? then { … }   -- Exploration or Combat, inside ActiveGame
 ```
+
+A group is never a value, so `now == GameState.ActiveGame` is a mistake, and the message says to use `in`.
+
+**Text compares alphabetically** with `<`, `>`, `<=` and `>=`: capitals don't count, and æ, ø and å come after z, as in Norwegian. `"apple" < "Banana"` is `true`.
 
 For modules, `==` asks whether it's the very same one; for data blocks, whether every value is the same.
 
@@ -259,6 +282,8 @@ string line: "hp: " + 12;          -- "hp: 12"
 string done: "alive: " + true;     -- "alive: true"
 ```
 
+**`nothing` joined into text is empty:** `"Hi " + name` is `"Hi "` when `name` is `nothing`, and so is `"Hi {name}"`. `print(name)` on its own still shows `nothing` (section 12).
+
 **Values in text:** a value in `{ }` inside text is put into it:
 
 ```
@@ -273,6 +298,8 @@ Joining goes left to right, so `1 + 2 + " lives"` is `"3 lives"`, while `"lives:
 **How values look as text:** a `float` always shows its point, so `3.0` shows as `"3.0"` and is never mistaken for an `int`. Long ones show as many digits as needed, up to 15: `1 / 3` shows as `"0.333333333333333"`. For what players see, `decimals` sets it exactly.
 
 **A plain brace in text** is written `\{` and `\}`: `"Use \{ and \} for braces"`. A backslash before any sign means "take this sign as it is".
+
+**`\n` in text is a new line:** `print("one\ntwo");` shows two lines.
 
 **Short ways to change a value:** `+:` adds to a value, and `-:` takes away from it.
 
@@ -290,6 +317,9 @@ loop (int i in 10..0 by -2) { … }       -- 10, 8, 6, 4, 2, 0
 is hp in 1..5? then { print("Low"); }
 ```
 
+- **Written with plain numbers, a range counts whichever way it's written:** `10..1` counts down, 10, 9 … 1. A `by` going the other way (`10..1 by 2`) is a mistake.
+- **Worked out, a range counts up unless it says `by -1`:** `0..count - 1` is empty when `count` is 0, which is usually what's wanted. A range from a worked-out start to a plain end (`hp..0`) gets a hint, since it may be meant to count down: write `by -1` to count down, or `by 1` to say it counts up.
+
 **A one-line choice:** `either` picks one of two values with a question:
 
 ```
@@ -303,7 +333,7 @@ After `+` or another sign, `either` goes in brackets: `"You feel " + (either hp 
 | Tool | Gives |
 | --- | --- |
 | `name.count()` | how many letters |
-| `name.upper()`, `name.lower()` | in capitals, in small letters |
+| `name.upper()`, `name.lower()` | in capitals, in small letters, for every letter: `"blåbær".upper()` is `"BLÅBÆR"` |
 | `name.contains("Ad")` | whether that text is in it |
 | `line.split(",")` | the pieces between the commas, as an `Array(string)` |
 | `name.trim()` | without spaces at either end |
@@ -371,7 +401,7 @@ loop (key k, int price in prices) {
 | `enemies.first(Enemy e => e.hp < 5)` | the first item the rule says yes to, or `nothing` |
 | `enemies.any(Enemy e => e.hp < 5)`, `.all(…)` | whether any, or every, item gets a yes |
 | `enemies.count(Enemy e => e.hp < 5)` | how many get a yes (`count()` with no rule counts them all) |
-| `scores.sort()` | a new list from smallest to largest, or A to Z |
+| `scores.sort()` | a new list from smallest to largest, or alphabetically: capitals don't count, and æ, ø, å come after z |
 | `enemies.sortBy(Enemy a, Enemy b => a.hp < b.hp)` | a new list, `a` before `b` whenever the rule says yes |
 | `scores.sum()`, `scores.min()`, `scores.max()` | added up; the smallest; the largest |
 | `scores.first()`, `scores.last()` | the first and last item, or `nothing` when it's empty |
@@ -415,7 +445,7 @@ Reading a square outside the grid gives `nothing`.
 loop { … }                                  -- forever, until stop
 loop 3 { … }                                -- three times
 loop (hp > 0) { … }                         -- while the question says yes
-loop (Mood m in Mood) { … }                 -- each option of a state
+loop (Mood m in Mood) { … }                 -- each option of a state (not groups)
 loop (int i: 0; i < 10; i +: 1) { … }      -- counting
 ```
 
@@ -431,6 +461,8 @@ loop (int i: 0; i < 10; i +: 1) { … }      -- counting
 print("Hello");
 print(lives);
 ```
+
+`print(lives)` shows `nothing` when there's no value, though `nothing` joined into text is empty (section 9).
 
 `return` gives a method's value back and ends the method. A plain `return;` leaves a method that gives nothing back.
 
@@ -480,6 +512,28 @@ Game.addPoint();
 - **A module the engine attaches to things** (made by the engine when something spawns) always counts as a template, even if the code never says `new` for it.
 - Using a template by its name (`Dog.bark();` when the program also has `new Dog`) is a mistake, pointed out before the program runs. So adding a `new Game` later points at every `Game.` use that needs changing.
 - `.` reads a field and calls a method: `pet.name`, `pet.bark()`.
+
+### Setup when a module is made
+
+A field's starting value can be worked out: a new module, a method's answer, a random number. They're worked out in order, each time a module is made, so a field can use the fields above it. Then `init { }` runs, once:
+
+```
+module Hero {
+    has {
+        Sword weapon: new Sword;      -- each hero gets a sword of its own
+        int hp: Random.int(8, 12);
+        int most: hp;
+    }
+
+    init {
+        print("A hero with " + hp + " hp");
+    }
+}
+```
+
+- **Values given with `new`** (`new Hero { hp: 5 }`) take the place of the field's own starting value, which then isn't worked out.
+- **`init` can't wait,** and a module built on another with `like` gets its `init`, unless it has one of its own, which replaces it, as methods do.
+- A one-of-a-kind module is made before the first line of the file runs, so its starting values can't use the file's variables yet.
 
 ### A module's own state
 
@@ -534,7 +588,7 @@ module Wizard like Hero {
 - A Wizard has everything a Hero has: its fields, its state and its methods.
 - A method with the same name replaces the Hero's: a Wizard's `attack()` casts a fireball.
 - A Wizard fits anywhere a Hero is asked for: `Hero h: new Wizard;`.
-- **Asking what something really is:** `is hero like Wizard? then { … }` says yes when `hero` is a Wizard, or built on one.
+- **Asking what something really is:** `is hero like Wizard? then { … }` says yes when `hero` is a Wizard, or built on one. **In the `then` block, `hero` counts as a Wizard,** as long as the block doesn't give it another value, so a Wizard's own fields and methods can be used: `hero.cast();`.
 - **Each module decides for itself** whether it's a template or one-of-a-kind (section 13, by whether it's made with `new`). Building on a module doesn't change that: `module Boss like Enemy` can be one-of-a-kind even when Enemy is a template.
 
 ### Default and named values
@@ -578,6 +632,14 @@ method int(int n) triple: (int n) { return n * 3; };
 Array(Enemy) weak: enemies.find((Enemy e) { return e.hp < 5; });
 ```
 
+**`async` methods can be kept as values too,** with `async` in front of the type. Called, one runs alongside and gives its `Task`; with `await`, the caller waits for it:
+
+```
+async method() step: openGate;
+Array(async method()) steps: [openGate, wave, closeGate];
+await step();
+```
+
 **A one-line block** gives back a single value with `=>`, with no brackets or braces of its own: its values, `=>`, then what it gives back.
 
 ```
@@ -604,8 +666,8 @@ is bestLap == nothing? then {
 }
 ```
 
-- **Using `nothing` stops the program while it runs:** maths with it, comparing it with `<` or `>`, reading a field of it or calling a method on it. The message names the variable and the line: "lives is nothing, so 1 can't be taken from it".
-- **`print` and text show the word `nothing`,** so it's easy to spot while looking for a problem.
+- **Using `nothing` is a problem while the program runs:** maths with it, comparing it with `<` or `>`, reading a field of it or calling a method on it. The message names the variable and the line: "lives is nothing, so 1 can't be taken from it", and the piece of code it happened in stops (section 16).
+- **`print` shows the word `nothing`,** so it's easy to spot while looking for a problem, and so do arrays and data blocks shown as text, for their missing items. Joined into text, `nothing` is empty: `"Hi " + name` is `"Hi "`.
 - Ask first with `is x == nothing?` or `is x != nothing?`. No mark is needed on a variable that might hold `nothing`.
 
 Everything callable is a method: inside a module, or on its own. The type it gives back comes first, and is left out when nothing comes back. Its values are typed.
@@ -654,6 +716,7 @@ home.front.open();          -- the alarm rings
 destroy goblin;
 ```
 
+- **`exit` runs first** for the option it's in, the inner option first, then the outer ones, while it's still whole. Its waiting code stops as it goes.
 - **Everything it owns goes with it:** an assembly's parts, its links (in both directions) and its waiting code.
 - **Every variable and field that held it holds `nothing` afterwards,** so nothing can use a module that's gone by mistake: `is goblin == nothing?` says yes.
 
@@ -683,8 +746,18 @@ event Moved(Move how);
 print(sprint.speed);        -- 9.0
 ```
 
-- **It holds plain values:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, `nothing`, and other data blocks. Not modules, and not methods.
-- **It's copied when handed over,** like a number: to a variable, a field, a method, an event, a save, another file or the engine. Changing a copy never changes the original. To share one set of values between several places, use a module instead: modules are shared, data is copied.
+- **It holds plain values:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, `nothing`, other data blocks, and arrays and grids of them. Not modules, and not methods.
+- **It's copied when handed over,** like a number: to a variable, a field, a method, an event, a save, another file or the engine. The arrays and grids it holds are copied along with it. Changing a copy never changes the original. To share one set of values between several places, use a module instead: modules are shared, data is copied.
+
+```
+data Bag {
+    Array(string) items;
+}
+
+Bag mine: { items: ["sword"] };
+Bag yours: mine;
+yours.items.add("apple");      -- mine still holds only the sword
+```
 
 **Attaching data to a state** gives each of its options its own values, while the state itself stays a plain list:
 
@@ -701,8 +774,8 @@ sprite.play(pose.clip);     -- the current option's clip
 float s: Pose.Run.speed;    -- 6.5
 ```
 
-- **Every option gets a value,** as every `check` covers every option: one left out is a mistake that names it.
-- **Options inside options** take their outer option's values unless they're given their own.
+- **Every option gets a value,** as every `check` covers every option: one left out is a mistake that names it. A group (section 8) needs no values of its own.
+- **Options inside options** take any value they don't give themselves from their outer option, so an inner option can change just one: `Run.Fast: { speed: 10 };` keeps `Run`'s clip.
 - **A state can have several data blocks attached** (`Move`, `Sound`…). Two attached blocks with a value of the same name is a mistake, so `pose.speed` always means one thing.
 - **Attached values are fixed:** `Pose.Run.speed: 3;` is a mistake. They're the same for everything in that option, so a change would reach every character at once; a change for one character lives on that character instead (`has { float slow: 1; }`).
 
@@ -760,6 +833,7 @@ module Hero {
 - **In order:** going from Calm to Fighting, `exit Calm` runs first, then `enter Fighting`, and from the next frame `update Fighting`.
 - **Options inside options:** going from `Battle.Melee` to `Battle.Ranged` runs `exit Battle.Melee` and `enter Battle.Ranged`, but not `exit Battle` or `enter Battle`: the module never left Battle. Going from Calm to `Battle.Melee` runs `enter Battle`, then `enter Battle.Melee`.
 - An option with no `enter` or `exit` runs nothing when the state changes.
+- **`destroy`** runs `exit` for the option the module is in, the inner option first (section 13).
 
 ### Events: event, send, link and unlink
 
@@ -934,10 +1008,22 @@ tween hp: 0 over 2 ease Ease.Out;
 await tween camera.zoom: 2 over 0.5;     -- waits until it's there
 ```
 
-- **Works on** `int`, `float`, vectors, rotations and colours. An `int` is rounded at each step.
+- **Works on** `int`, `float`, vectors, rotations and colours. An `int` is rounded at each step, and **a rotation turns the short way round.**
+- **Slides anything that can be set with `:`:** a variable at the top of the file, a module's field, an array's item, a vector's part, a data block's value, or one inside those: `tween hero.at.y: 2 over 1;`, `tween scores[0]: 100 over 1;`. Not a variable made inside a block, which is gone when its block ends while the tween goes on.
 - **Easing** is optional and shapes the slide: `Ease.Linear` (the default, even speed), `Ease.In` (starts slow), `Ease.Out` (ends slow), `Ease.InOut`, `Ease.Bounce`, `Ease.Elastic` and `Ease.Back` (overshoots a little, then settles).
 - **It runs alongside** the code around it; `await tween …` waits until the value has arrived (inside an `async` method, `enter` or `exit`).
 - **A new tween on the same value replaces the old one,** and tweens belong to where they were made, like timers.
+
+### Ending the program: quit
+
+`quit;` ends the program, from wherever it is: `veer run` ends, and in the engine, the game closes.
+
+```
+method leave() {
+    Save.write("slot1", progress);
+    quit;
+}
+```
 
 ## 15. Saving and loading
 
@@ -963,9 +1049,19 @@ Save.delete("slot1");
 
 ### When something goes wrong
 
-A mistake Veer can see before running, like a misspelt name or a `check` missing an option, stops the program from starting, with a message for each. A mistake that only shows while running, like using `nothing` or reading the wrong type out of a plain `Array`, stops the program with a message naming the file, the line and what went wrong.
+A mistake Veer can see before running, like a misspelt name or a `check` missing an option, stops the program from starting, with a message for each. A problem that only shows while running, like using `nothing` or reading the wrong type out of a plain `Array`, shows a message naming the file, the line and what went wrong, and **stops only the piece of code it happened in:** the method, the linked method, that frame's `update`, the timer's block or the waiting code. The message is shown once for each line, and the game carries on.
 
-`try` catches such a mistake, so the rest of the game can carry on:
+**`strict;` at the top of `main.vr`** makes any problem stop the whole program, and say why:
+
+```
+strict;
+import Hero from "hero";
+…
+```
+
+It goes on the very first line of `main.vr`, the file a game starts from, and counts for every file. `veer test` always stops a test at its first problem, so a problem fails the test either way.
+
+`try` catches such a problem, with or without `strict;`, so the rest of the code around it carries on:
 
 ```
 try {
@@ -980,7 +1076,7 @@ If anything in the `try` block goes wrong, the rest of it is skipped and the `er
 
 ### assert
 
-`assert` says something must be true at that point. If it isn't, the program stops with the line, or with your own message:
+`assert` says something must be true at that point. If it isn't, that's a problem, shown with the line, or with your own message, like any problem (above):
 
 ```
 assert hp >= 0;

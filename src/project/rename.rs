@@ -81,6 +81,7 @@ impl<'a> Renamer<'a> {
                     self.ty(g);
                 }
                 *m = Rc::new(MethodType {
+                    is_async: m.is_async,
                     params,
                     names: m.names.clone(),
                     gives,
@@ -155,7 +156,8 @@ impl<'a> Renamer<'a> {
                 }
                 self.block(body);
             }
-            Statement::Stop(_) | Statement::Skip(_) => {}
+            Statement::Stop(_) | Statement::Skip(_) | Statement::Quit(_) | Statement::Strict(_) => {
+            }
             Statement::Return { value, .. } => {
                 if let Some(v) = value {
                     self.expr(v);

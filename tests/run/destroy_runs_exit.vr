@@ -1,0 +1,30 @@
+-- `destroy` runs `exit` for the option the module is in, inner option first, then outer.
+state Phase = [Calm, Battle [Melee, Ranged]];
+
+module Door {
+    has { state: Phase.Calm; }
+    exit Calm { print("the door closes"); }
+}
+
+assembly Fort {
+    has {
+        Door gate;
+        string name: "Fort";
+        state: Phase.Battle.Melee;
+    }
+    exit Battle.Melee {
+        print(name, "leaves Melee");
+        state: Phase.Calm;              -- going away, so this changes nothing
+        wait 1;
+        print("never: its waiting code stops as it goes");
+    }
+    exit Battle {
+        print(name, "leaves Battle");
+    }
+}
+
+Fort f: new Fort;
+destroy f;
+print(f, f == nothing);
+destroy f;                              -- already gone: nothing happens
+end

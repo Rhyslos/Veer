@@ -3,7 +3,7 @@ string name: "Ada";
 bool alive: true;
 print(name - 1);
 print(alive + 1);
-print(name < "b");
+print(name < 3);
 print(hp == name);
 print(nothing + 1);
 print(nothing < 1);

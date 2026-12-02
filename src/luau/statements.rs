@@ -15,7 +15,16 @@ impl Writer {
         );
         self.put(m.pos.line, &head);
         self.function_body(m.pos.line, m.body.close.line, &m.body.statements, true);
-        self.put(m.body.close.line, "end; P[#P + 1] = function()");
+        let name = self.name(&m.name);
+        let guard = if self.guard && !m.is_async {
+            format!(" {name} = V.guard({name});")
+        } else {
+            String::new()
+        };
+        self.put(
+            m.body.close.line,
+            &format!("end;{guard} P[#P + 1] = function()"),
+        );
     }
 
     /// A state at the top of the file: made between the pieces of top-level code, like a
@@ -69,6 +78,9 @@ impl Writer {
             .iter()
             .map(|p| format!("{c} == {state}[{}]", luau_text(p)))
             .collect();
+        if asks.is_empty() {
+            return "false".to_string();
+        }
         asks.join(" or ")
     }
 
@@ -177,7 +189,8 @@ impl Writer {
                 self.put(line, &text);
             }
             // Events are only declared: what's sent and linked is written where it happens.
-            Statement::Event(_) => {}
+            Statement::Event(_) | Statement::Strict(_) => {}
+            Statement::Quit(pos) => self.put(pos.line, "V.quit();"),
             // Methods, states, modules and `attach` are only at the top of a file, written by
             // `method`, `state`, `module` and `attach`; data blocks' shapes at the very start.
             Statement::Method(_)
@@ -204,7 +217,15 @@ impl Writer {
             Statement::Set { name, value, .. } => {
                 format!("{} = {};", self.name(name), self.value(value))
             }
-            Statement::Call(call) => format!("{};", self.value(call)),
+            Statement::Call(call) => {
+                // Changing an array kept in a data block is a whole statement of its own.
+                let v = self.value(call);
+                if v.starts_with("do ") && v.ends_with(" end;") {
+                    v
+                } else {
+                    format!("{v};")
+                }
+            }
             // A field changed inside its module's method: `loop (…; …; hp -: 1)`.
             Statement::SetField { target, value, .. } => self.set_field(target, value),
             _ => unreachable!("change() is only given changes"),

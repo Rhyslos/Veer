@@ -1,3 +1,1 @@
-(didn't run to its end)
 stops_tween_from_nothing.vr, line 4: zoom is nothing, so it can't slide from it. Give it a value first, like `zoom: …;`, or set it straight to where it's going.
-The program stopped.

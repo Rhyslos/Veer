@@ -467,6 +467,8 @@ pub fn join(loaded: Loaded, mistakes: &mut Mistakes) -> Joined {
             exports: Vec::new(),
             export_all: None,
             imported_vars,
+            strict_allowed: false,
+            strict: false,
         },
         end_lines,
         order,

@@ -334,7 +334,7 @@ impl Checker<'_> {
             .filter(|(n, _)| !seen.contains(n))
             .map(|(n, _)| n.clone())
             .collect();
-        if !missing.is_empty() {
+        if !missing.is_empty() && !self.partial_data {
             let quoted: Vec<String> = missing.iter().map(|m| format!("`{m}`")).collect();
             let adds: Vec<String> = missing.iter().map(|m| format!("`{m}: …`")).collect();
             self.mistakes.add(
@@ -472,15 +472,16 @@ impl Checker<'_> {
         }
         let state = self.states.contains_key(&a.state).then(|| a.state.clone());
         let data = self.data.contains_key(&a.data).then(|| a.data.clone());
+        let mut paths: Option<Vec<String>> = None;
         if let Some(state) = &state {
-            let mut paths: Vec<String> = Vec::new();
+            let mut found: Vec<String> = Vec::new();
             let mut ok = true;
             for entry in a.entries.iter() {
                 let Some(path) = self.path_in(state, &entry.path, entry.pos, "`attach`") else {
                     ok = false;
                     continue;
                 };
-                if paths.contains(&path) {
+                if found.contains(&path) {
                     self.mistakes.add(
                         entry.pos,
                         format!(
@@ -491,10 +492,10 @@ impl Checker<'_> {
                     ok = false;
                     continue;
                 }
-                paths.push(path);
+                found.push(path);
             }
             if ok {
-                let (covers, missing) = coverage(&self.states[state].paths, &paths);
+                let (covers, missing) = coverage(&self.states[state].paths, &found);
                 for (entry, covers) in a.entries.iter_mut().zip(covers) {
                     entry.covers = covers;
                 }
@@ -516,12 +517,19 @@ impl Checker<'_> {
                             listed(&adds, "and")
                         ),
                     );
+                } else {
+                    paths = Some(found);
                 }
             }
         }
         let want = data
             .as_ref()
             .map_or(Type::Unknown, |d| Type::Data(Rc::from(d.as_str())));
+        // An inner option can give only some values, taking the rest from its outer options,
+        // so each entry is checked on its own first; what each option ends up with is checked
+        // below.
+        let partial = std::mem::replace(&mut self.partial_data, true);
+        let mut checked = true;
         for entry in a.entries.iter_mut() {
             let value = &mut entry.value;
             if self.uses_names(value) {
@@ -535,6 +543,7 @@ impl Checker<'_> {
                             .replace('…', "1"))
                     ),
                 );
+                checked = false;
                 continue;
             }
             self.expr(value, Some(want.clone()));
@@ -545,9 +554,87 @@ impl Checker<'_> {
                     "Attached values are made before anything runs, so one can't read another \
                      attached value: write the value out in full, like `6.5`.",
                 );
+                checked = false;
                 continue;
             }
             self.fit(&want, value, "An option's values");
+        }
+        self.partial_data = partial;
+        if let (Some(paths), Some(data), true) = (paths, data, checked) {
+            self.fill_attached(a, &paths, &data);
+        }
+    }
+
+    /// Gives each option's values in an `attach` the values it takes from its outer options,
+    /// most precise first, and points out an option left without some of them.
+    fn fill_attached(&mut self, a: &mut AttachDef, paths: &[String], data: &str) {
+        let names = self.value_names(data);
+        let given: Vec<Vec<(String, Pos, Expr)>> = a
+            .entries
+            .iter()
+            .map(|e| match &e.value.kind {
+                ExprKind::DataValue(fields) => fields.clone(),
+                _ => Vec::new(),
+            })
+            .collect();
+        // Each entry's outer entries, nearest first.
+        let outers = |path: &str| -> Vec<usize> {
+            let mut out = Vec::new();
+            let mut at = path;
+            while let Some(dot) = at.rfind('.') {
+                at = &at[..dot];
+                if let Some(k) = paths.iter().position(|p| p == at) {
+                    out.push(k);
+                }
+            }
+            out
+        };
+        for (i, entry) in a.entries.iter_mut().enumerate() {
+            if entry.covers.is_empty() {
+                continue;
+            }
+            let mut fields = given[i].clone();
+            let mut from: Vec<String> = Vec::new();
+            for k in outers(&paths[i]) {
+                for field in &given[k] {
+                    if !fields.iter().any(|(n, _, _)| *n == field.0) {
+                        fields.push(field.clone());
+                        if !from.contains(&paths[k]) {
+                            from.push(paths[k].clone());
+                        }
+                    }
+                }
+            }
+            let missing: Vec<String> = names
+                .iter()
+                .filter(|n| !fields.iter().any(|(f, _, _)| f == *n))
+                .cloned()
+                .collect();
+            if !missing.is_empty() {
+                let quoted: Vec<String> = missing.iter().map(|m| format!("`{m}`")).collect();
+                let adds: Vec<String> = missing.iter().map(|m| format!("`{m}: …`")).collect();
+                let taken = if from.is_empty() {
+                    String::new()
+                } else {
+                    format!(" It takes the others from {}.", listed(&from, "and"))
+                };
+                self.mistakes.add(
+                    entry.pos,
+                    format!(
+                        "`{}` is left without {} of `{data}`.{taken} Every option needs every \
+                         value: add {} to its values, or to an option it's inside.",
+                        paths[i],
+                        in_words(&quoted, "and"),
+                        in_words(&adds, "and")
+                    ),
+                );
+                continue;
+            }
+            // In the shape's order, as values written in full are shown.
+            fields.sort_by_key(|(n, _, _)| names.iter().position(|m| m == n));
+            if let ExprKind::DataValue(written) = &mut entry.value.kind {
+                *written = fields;
+            }
         }
     }
 
@@ -674,6 +761,22 @@ impl Checker<'_> {
         }
     }
 
+    /// Why an array or grid kept in a data block can't be changed here (`make().items.add(1);`,
+    /// a locked data block, one attached to a state's options), or `None` when it can, or
+    /// when it isn't kept in a data block at all.
+    pub(super) fn data_array_problem(&self, array: &Expr) -> Option<String> {
+        match &array.kind {
+            ExprKind::DataField { of, name } => {
+                self.holder_problem(of, &shown(array), name, "a data block", "an array")
+            }
+            ExprKind::Attached { .. } => Some(self.fixed(array)),
+            ExprKind::Index { of, .. } if crate::ast::owned_by_data(of) => {
+                self.data_array_problem(of)
+            }
+            _ => None,
+        }
+    }
+
     /// When a value attached to a state's options is being changed (`Pose.Run.speed: 3;`):
     /// the mistake saying it's fixed.
     pub(super) fn fixed(&self, attached: &Expr) -> String {
@@ -704,17 +807,13 @@ fn not_plain(data: &str, name: &str, ty: &Type) -> Option<String> {
              `{data}` a module, with a field for it: `has {{ {} {name}: nothing; }}`.",
             ty.word()
         ),
-        Type::Array(_) | Type::Grid(_) => format!(
-            "A data block can't hold {}: arrays and grids are shared, and data blocks are \
-             copied, so a copy would still share it. Keep the array beside the data block, in a \
-             variable or a module's field, or make an array of data blocks: \
-             `Array({data}) list: [ … ];`.",
-            if matches!(ty, Type::Grid(_)) {
-                "a grid"
-            } else {
-                "an array"
-            }
+        // Arrays and grids are copied along with the data block, so they must hold plain
+        // values too.
+        Type::Array(item) if **item == Type::Any => format!(
+            "A plain `Array` could hold anything, even modules, which a data block can't copy. \
+             Give it the type of its items: `Array(int) {name};`."
         ),
+        Type::Array(item) | Type::Grid(item) => return not_plain(data, name, item),
         Type::Task | Type::Timer | Type::Cooldown => format!(
             "A data block holds plain values, and a `{}` keeps time: it's shared, not copied, \
              and saves never hold one. Keep it in a module's field instead: \

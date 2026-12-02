@@ -11,10 +11,19 @@ down 0
 by four 1
 by four 5
 by four 9
+down by one 3
+down by one 2
+down by one 1
+below 0 -1
+below 0 -2
+below 0 -3
+counted down 3
+counted down 2
+counted down 1
 just 5
 worked out 2
 worked out 5
 Low
 false true true false
 true false true false
-true false
+true true

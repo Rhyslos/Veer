@@ -1,0 +1,15 @@
+-- `quit;` ends the program, from wherever it is.
+module Ticker {
+    has { int n: 0; }
+    update {
+        n +: 1;
+        print("tick", n);
+        is n == 3? then {
+            quit;
+            print("never");
+        }
+    }
+}
+Ticker t: new Ticker;
+every 0.5 { print("timer"); }
+end

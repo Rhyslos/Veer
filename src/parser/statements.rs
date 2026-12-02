@@ -77,6 +77,15 @@ impl<'t> Parser<'t, '_> {
             w if Type::from_word(w).is_some() => self.declare(pos, false).map(Statement::Declare),
             "is" => self.question(pos),
             "loop" => self.repeat(pos),
+            "quit" | "strict" => {
+                self.at += 1;
+                self.semicolon()?;
+                Some(if word == "quit" {
+                    Statement::Quit(pos)
+                } else {
+                    Statement::Strict(pos)
+                })
+            }
             "stop" | "skip" => {
                 self.at += 1;
                 self.semicolon()?;
@@ -124,6 +133,11 @@ impl<'t> Parser<'t, '_> {
                 pos,
                 "`has` goes inside a module, before its methods: \
                  `module Dog { has { int hp: 10; } }`.",
+            ),
+            "init" => self.fail(
+                pos,
+                "`init` goes inside a module, and runs once when one is made: \
+                 `module Dog { has { int hp: 10; } init { print(\"made\"); } }`.",
             ),
             "check" => self.check(pos),
             "try" => self.try_statement(pos),
@@ -291,6 +305,18 @@ impl<'t> Parser<'t, '_> {
         if w == "method" {
             return self.method_type().map(|ty| (ty, pos));
         }
+        // `async method()`: a method that waits, kept as a value.
+        if w == "async" && self.peek_at(1).is_some_and(|t| t.is_word("method")) {
+            self.at += 1;
+            return self.method_type().map(|ty| match ty {
+                Type::Method(m) => {
+                    let mut m = (*m).clone();
+                    m.is_async = true;
+                    (Type::Method(Rc::new(m)), pos)
+                }
+                other => (other, pos),
+            });
+        }
         let message = if is_later_word(w) {
             not_ready(w)
         } else if let Some(right) = capitals_of_veer_word(w) {
@@ -410,6 +436,7 @@ impl<'t> Parser<'t, '_> {
             }
         }
         Some(Type::Method(Rc::new(MethodType {
+            is_async: false,
             params,
             names,
             gives,
@@ -555,7 +582,7 @@ impl<'t> Parser<'t, '_> {
         })
     }
 
-    fn declare(&mut self, pos: Pos, lock: bool) -> Option<Declare> {
+    pub(super) fn declare(&mut self, pos: Pos, lock: bool) -> Option<Declare> {
         let declare = self.declaration(pos, lock)?;
         self.semicolon()?;
         Some(declare)

@@ -84,7 +84,6 @@ impl Checker<'_> {
                 }
                 Found::OwnMethod(sig) => {
                     self.member_clash(name, pos);
-                    self.not_kept_async(name, &sig, pos);
                     e.kind = ExprKind::MethodValue {
                         of: Some(Box::new(Expr::new(ExprKind::Me, pos))),
                         name: name.clone(),
@@ -93,7 +92,6 @@ impl Checker<'_> {
                 }
                 Found::Method => {
                     let sig = self.methods[name.as_str()].clone();
-                    self.not_kept_async(name, &sig, pos);
                     e.kind = ExprKind::MethodValue {
                         of: None,
                         name: name.clone(),
@@ -296,7 +294,71 @@ impl Checker<'_> {
                     "A range's step can't be 0: it would never get anywhere. Step by another \
                      number, like `by 1` or `by -1`.",
                 );
+                return;
             }
+        }
+        self.range_direction(e);
+    }
+
+    /// Which way a range counts. Written with plain numbers (`10..1`, `-3..3 by 2`), it counts
+    /// whichever way it's written, so `10..1` counts down by 1, and a `by` going the other way
+    /// is a mistake. Worked out, it counts up unless it says `by -1`; a range from a worked-out
+    /// start to a plain end (`hp..0`) gets a hint, since it may be meant to count down.
+    fn range_direction(&mut self, e: &mut Expr) {
+        let pos = e.pos;
+        let ExprKind::Range { from, to, by } = &mut e.kind else {
+            return;
+        };
+        let (a, b) = (plain_number(from), plain_number(to));
+        let step = by.as_deref().map(plain_number);
+        match (a, b, step) {
+            (Some(a), Some(b), None) if a > b => {
+                // Counts down by 1, as written.
+                let one = Expr {
+                    ty: Type::Int,
+                    ..Expr::new(ExprKind::Int("1".to_string()), to.pos)
+                };
+                *by = Some(Box::new(Expr {
+                    ty: Type::Int,
+                    ..Expr::new(
+                        ExprKind::Unary {
+                            sign: "-",
+                            value: Box::new(one),
+                        },
+                        to.pos,
+                    )
+                }));
+            }
+            (Some(a), Some(b), Some(Some(step))) if (a < b && step < 0) || (a > b && step > 0) => {
+                let range = format!("{}..{}", shown(from), shown(to));
+                let (way, sign, fixed) = if a < b {
+                    ("up", "above", step.abs())
+                } else {
+                    ("down", "below", -step.abs())
+                };
+                self.mistakes.add(
+                    by.as_ref().map_or(pos, |b| b.pos),
+                    format!(
+                        "`{range}` counts {way}, so its step is {sign} 0: \
+                         `{range} by {fixed}`. Or write its ends the other way round to count \
+                         the other way."
+                    ),
+                );
+            }
+            (None, Some(_), None) => {
+                let range = format!("{}..{}", shown(from), shown(to));
+                self.mistakes.hint(
+                    pos,
+                    format!(
+                        "`{range}` is worked out, so it counts up, and is empty whenever `{}` is \
+                         above {}. To count down, write `{range} by -1`; to count up and not see \
+                         this again, write `{range} by 1`.",
+                        shown(from),
+                        shown(to)
+                    ),
+                );
+            }
+            _ => {}
         }
     }
 
@@ -351,10 +413,23 @@ impl Checker<'_> {
             _ => None,
         };
         let written = MethodType {
+            is_async: false,
             params: params.iter().map(|p| p.ty.clone()).collect(),
             names: params.iter().map(|p| p.name.clone()).collect(),
             gives: wanted.as_ref().and_then(|m| m.gives.clone()),
         };
+        if wanted.as_ref().is_some_and(|w| w.is_async) {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "An `{}` is wanted here, and a block made on the spot can't wait. Write an \
+                     `async method` at the top of the file and use its name here: \
+                     `async method step() {{ wait 1; }}`, then `step`.",
+                    wanted.as_ref().map(|w| w.word()).unwrap_or_default()
+                ),
+            );
+            return (Type::Unknown, false);
+        }
         match &wanted {
             None if expect != Some(Type::Unknown) => {
                 self.mistakes.add(
@@ -561,6 +636,7 @@ impl Checker<'_> {
                 (Type::Bool, false)
             }
             "==" | "!=" => {
+                self.group_compared(sign, left, right);
                 self.expr(left, None);
                 let right_expect = match &left.ty {
                     Type::BigInt
@@ -605,7 +681,32 @@ impl Checker<'_> {
                 self.expr(left, None);
                 let right_expect = (left.ty == Type::BigInt).then_some(Type::BigInt);
                 self.expr(right, right_expect);
+                // Text compares alphabetically.
+                let text = |t: &Type| matches!(t, Type::Text | Type::Unknown);
+                if text(&left.ty)
+                    && text(&right.ty)
+                    && (left.ty == Type::Text || right.ty == Type::Text)
+                {
+                    return (Type::Bool, false);
+                }
                 for side in [&**left, &**right] {
+                    if side.ty == Type::Text && (right.ty.is_number() || left.ty.is_number()) {
+                        let (s, o) = if std::ptr::eq(side, &**left) {
+                            (shown(left), shown(right))
+                        } else {
+                            (shown(right), shown(left))
+                        };
+                        self.mistakes.add(
+                            side.pos,
+                            format!(
+                                "`{s}` is text and `{o}` is a number, so `{sign}` can't compare \
+                                 them. To compare how many letters it has, write \
+                                 `{s}.count() {sign} {o}`; to read the text as a number, \
+                                 `{s}.int()`."
+                            ),
+                        );
+                        continue;
+                    }
                     if side.ty == Type::Nothing {
                         self.mistakes.add(
                             side.pos,
@@ -622,9 +723,10 @@ impl Checker<'_> {
                                  inside it: `{s} in {}`.",
                                 self.first_option(state)
                             ),
-                            Type::Text => {
-                                format!(" To compare letters, count them: `{s}.count() {sign} 3`.")
-                            }
+                            Type::Text => format!(
+                                " Text compares only with text, alphabetically: \
+                                 `{s} {sign} \"m\"`."
+                            ),
                             Type::Module(_) => " To ask whether two modules are the very same \
                                  one, use `==`."
                                 .to_string(),
@@ -643,7 +745,8 @@ impl Checker<'_> {
                         self.mistakes.add(
                             side.pos,
                             format!(
-                                "`{sign}` compares numbers, and `{s}` is {}.{fix}",
+                                "`{sign}` compares numbers, or text alphabetically, and `{s}` is \
+                                 {}.{fix}",
                                 side.ty.plain()
                             ),
                         );
@@ -811,6 +914,30 @@ impl Checker<'_> {
                         ty.plain()
                     ),
                 );
+            }
+            (Type::Method(want), Type::Method(got))
+                if want.is_async != got.is_async
+                    && want.params == got.params
+                    && want.gives == got.gives =>
+            {
+                let message = if got.is_async {
+                    format!(
+                        "`{}` waits (it's `async`), and {subject} holds a method that doesn't. \
+                         Keep it in an `{}` instead, so calling it can run it alongside or wait \
+                         for it with `await`.",
+                        shown(e),
+                        got.word()
+                    )
+                } else {
+                    format!(
+                        "{subject} holds an `async` method, one that can wait, and `{}` doesn't \
+                         wait. Mark that method `async` (`async method …`), or keep it in a \
+                         `{}`.",
+                        shown(e),
+                        got.word()
+                    )
+                };
+                self.mistakes.add(e.pos, message);
             }
             (Type::Method(want), Type::Method(_)) => self.mistakes.add(
                 e.pos,
@@ -1056,6 +1183,12 @@ impl Checker<'_> {
                 Callee::Value
             };
             let name = name.clone();
+            if mt.is_async {
+                // Runs alongside, giving its `Task`, or is waited for with `await`.
+                *alongside = true;
+                self.value_args(pos, &name, &mt, args, false);
+                return (Type::Task, false);
+            }
             return self.value_args(pos, &name, &mt, args, as_value);
         }
         let signature = match found {
@@ -1160,21 +1293,6 @@ impl Checker<'_> {
             return (Type::Task, false);
         }
         self.place_args(pos, &name, &signature, args, written_order, as_value)
-    }
-
-    /// An `async` method can't be kept as a value: calling it later couldn't say whether it
-    /// runs alongside or is waited for.
-    pub(super) fn not_kept_async(&mut self, name: &str, sig: &Signature, pos: crate::mistake::Pos) {
-        if sig.is_async {
-            self.mistakes.add(
-                pos,
-                format!(
-                    "`{name}` waits (it's `async`), so it can't be kept as a value. Call it \
-                     instead: `{name}( … );` runs it alongside, and `await {name}( … );` waits \
-                     for it. To keep a rule, keep a method that doesn't wait."
-                ),
-            );
-        }
     }
 
     /// A call's values matched up with a method's: put in the method's order, with any left
@@ -1389,7 +1507,7 @@ impl Checker<'_> {
                 return self.save_call(e, as_value, expect);
             }
             if let ExprKind::Library(lib) = of.kind {
-                return self.library_call(e, lib, expect);
+                return self.library_call(e, lib, expect, as_value);
             }
             self.expr(of, None);
         }
@@ -1757,5 +1875,18 @@ pub(super) fn in_words(items: &[String], last: &str) -> String {
         [] => String::new(),
         [one] => one.clone(),
         [rest @ .., final_one] => format!("{} {last} {final_one}", rest.join(", ")),
+    }
+}
+
+/// A whole number written out, with a minus in front if any: `3`, `-2`. Anything worked out
+/// gives `None`.
+fn plain_number(e: &Expr) -> Option<i64> {
+    match &e.kind {
+        ExprKind::Int(digits) => digits.parse().ok(),
+        ExprKind::Unary { sign: "-", value } => match &value.kind {
+            ExprKind::Int(digits) => digits.parse::<i64>().ok().map(|n| -n),
+            _ => None,
+        },
+        _ => None,
     }
 }

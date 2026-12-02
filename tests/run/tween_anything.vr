@@ -1,0 +1,32 @@
+-- Tweens slide anything that can be set with `:`, except a variable inside a block.
+data Move { float speed; Vector3 at; }
+module Hero {
+    has { Move move: { speed: 1, at: [0, 0, 0] }; }
+}
+Hero h: new Hero;
+Array(int) scores: [0, 10];
+Grid(float) heat: Grid.filled(2, 1, 0.0);
+Vector3 spot: [0, 0, 0];
+Move m: { speed: 0, at: [0, 0, 0] };
+
+tween h.move.at.y: 4 over 1;            -- a value inside a field
+tween scores[1]: 20 over 1;             -- an array's item
+tween heat[1, 0]: 1 over 1;             -- a grid's square
+tween spot.x: 2 over 1;                 -- a vector's part
+await tween m.speed: 3 over 1;          -- a data block's value
+print(h.move.at, scores, heat, spot, m);
+
+-- A new tween on the same value replaces the old one.
+tween h.move.speed: 5 over 1;
+tween h.move.speed: 3 over 0.5;
+wait 1;
+print(h.move.speed);
+
+-- An array's items are shared, so one made inside a method can slide too.
+method slideIt() {
+    Array(float) local: [0.0];
+    tween local[0]: 1 over 0.5;
+    after 1 { print("slid", local); }
+}
+slideIt();
+end

@@ -5,7 +5,7 @@
 -- and line it happened on. Code being stopped (its module destroyed, its option left) isn't
 -- a problem, so it isn't caught: it goes on stopping.
 function V.caught(err): string
-	if err == W.STOPPED then
+	if err == W.STOPPED or err == W.QUIT then
 		error(err, 0)
 	end
 	local text = if type(err) == "string" then err else tostring(err)
@@ -44,13 +44,19 @@ end
 -- until it ends or first waits. `V.test_done()` says when it has finished.
 function V.start_test(i: number)
 	local test = V.tests[i]
-	V.test_task = W.start(W.game, nil, test.f)
-	W.drain()
+	local ok, err = pcall(function()
+		V.test_task = W.start(W.game, nil, test.f)
+		W.drain()
+	end)
+	-- `quit;` ends the test's copy of the program; the test has finished.
+	if not ok and err ~= W.QUIT then
+		error(err, 0)
+	end
 end
 
 function V.test_done(): boolean
 	local t = V.test_task
-	return t == nil or t.done or t.stopped
+	return W.quit or t == nil or t.done or t.stopped
 end
 
 function V.test_count(): number

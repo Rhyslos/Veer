@@ -37,7 +37,7 @@ attach Gap: Door {
     Open: { width: wide.round() };
     Opened: { width: 2 };
 }
-Pose.Run.speed: 3;
+Pose.Run.Fast.speed: 3;
 Pose pose: Pose.Idle;
 pose.clip: "x";
 pose.speed +: 1;

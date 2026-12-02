@@ -1,0 +1,10 @@
+-- One `when` can name several options, and so can a one-line check.
+state Mood = [Calm, Busy, Angry, Sleepy];
+loop (Mood m in Mood) {
+    check m {
+        when Calm, Sleepy { print(m, "is quiet"); }
+        when Busy, Angry { print(m, "is loud"); }
+    }
+    print(m is? Calm, Busy: 1 | Angry: 2 | Sleepy: 3);
+}
+end

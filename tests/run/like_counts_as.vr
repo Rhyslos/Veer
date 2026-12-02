@@ -1,0 +1,30 @@
+-- After `is hero like Wizard?`, `hero` counts as a Wizard in the block.
+module Hero {
+    has { int hp: 10; }
+    method attack() { print("swing"); }
+}
+module Wizard like Hero {
+    has { int mana: 5; }
+    method cast() { print("cast, mana", mana); }
+}
+
+Hero hero: new Wizard;
+is hero like Wizard? then {
+    hero.cast();
+    print(hero.mana);
+    Wizard w: hero;
+    w.attack();
+} or {
+    print("not a wizard");
+}
+
+method look(Hero h) {
+    is (h like Wizard)? then {
+        h.cast();
+    } or {
+        h.attack();
+    }
+}
+look(new Hero);
+look(new Wizard);
+end

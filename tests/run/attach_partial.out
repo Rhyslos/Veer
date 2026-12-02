@@ -1,0 +1,6 @@
+Idle 0.0 idle
+Run.Fast 10.0 run
+Run.Slow 6.0 run
+Swim.Crawl 2.0 swim
+Swim.Float 0.5 float
+run swim

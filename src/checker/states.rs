@@ -43,14 +43,20 @@ fn within(path: &str, outer: &str) -> bool {
     path == outer || (path.starts_with(outer) && path[outer.len()..].starts_with('.'))
 }
 
-/// For each `when` (or one-line check option), given as paths, every option it runs for:
-/// its own, and those inside it with no `when` of their own (the most precise `when` wins).
-/// Also the options no `when` covers: only the outermost of them, since a `when` for that
-/// one covers the rest.
+/// Whether `path` is a group: an option with options inside it. A group is never a value of its
+/// own: a variable is always in one of its inner options.
+pub(super) fn is_group(all: &[String], path: &str) -> bool {
+    all.iter().any(|p| p.len() > path.len() && within(p, path))
+}
+
+/// For each `when` (or one-line check option), given as paths, every option it runs for: the
+/// options a value can be in (not groups), its own or inside it, with no more precise `when` of
+/// their own. Also the options no `when` covers: named by the outermost option all of whose
+/// insides are missing, since one `when` for that covers the rest.
 pub(super) fn coverage(all: &[String], whens: &[String]) -> (Vec<Vec<String>>, Vec<String>) {
     let mut covers = vec![Vec::new(); whens.len()];
-    let mut missing: Vec<String> = Vec::new();
-    for path in all {
+    let mut uncovered: Vec<&String> = Vec::new();
+    for path in all.iter().filter(|p| !is_group(all, p)) {
         let best = whens
             .iter()
             .enumerate()
@@ -58,11 +64,18 @@ pub(super) fn coverage(all: &[String], whens: &[String]) -> (Vec<Vec<String>>, V
             .max_by_key(|(_, w)| w.len());
         match best {
             Some((i, _)) => covers[i].push(path.clone()),
-            None => {
-                if !missing.iter().any(|m| within(path, m)) {
-                    missing.push(path.clone());
-                }
-            }
+            None => uncovered.push(path),
+        }
+    }
+    let mut missing: Vec<String> = Vec::new();
+    for path in all {
+        if missing.iter().any(|m| within(path, m)) {
+            continue;
+        }
+        let mut leaves = all.iter().filter(|p| within(p, path) && !is_group(all, p));
+        if leaves.all(|leaf| uncovered.contains(&leaf)) && uncovered.iter().any(|u| within(u, path))
+        {
+            missing.push(path.clone());
         }
     }
     (covers, missing)
@@ -229,6 +242,11 @@ impl Checker<'_> {
         if let Some((state, path)) = self.option_parts(of, &name) {
             if let Some(info) = self.states.get(&state) {
                 let joined = path.join(".");
+                if info.has(&joined) && is_group(&info.paths, &joined) && !self.group_ok {
+                    let message = self.group_not_a_value(&state, &joined);
+                    self.mistakes.add(e.pos, message);
+                    return (Type::Unknown, false);
+                }
                 if info.has(&joined) {
                     e.kind = ExprKind::StateOption {
                         state: state.clone(),
@@ -307,6 +325,58 @@ impl Checker<'_> {
         };
         self.mistakes.add(name_pos, message);
         (Type::Unknown, false)
+    }
+
+    /// The mistake for a group (an option with options inside it) used as a value.
+    fn group_not_a_value(&self, state: &str, path: &str) -> String {
+        let inner: Vec<String> = self.states[state]
+            .inside(path)
+            .iter()
+            .map(|o| format!("{state}.{path}.{o}"))
+            .collect();
+        format!(
+            "`{state}.{path}` has options inside it, so it's a group, never a value of its own: \
+             something is always in one of the options inside it. Pick one of those: {}. To ask \
+             whether a value is anywhere in the group, use `in`: `is now in {state}.{path}?`.",
+            listed(&inner, "or")
+        )
+    }
+
+    /// `a == b` or `a != b` where one side is a group written out: the mistake, suggesting
+    /// `in`. Gives whether there was one.
+    pub(super) fn group_compared(&mut self, sign: &str, left: &Expr, right: &Expr) -> bool {
+        for (group, other) in [(right, left), (left, right)] {
+            let ExprKind::Field { of, name, .. } = &group.kind else {
+                continue;
+            };
+            let Some((state, path)) = self.option_parts(of, name) else {
+                continue;
+            };
+            let joined = path.join(".");
+            let Some(info) = self.states.get(&state) else {
+                continue;
+            };
+            if !info.has(&joined) || !is_group(&info.paths, &joined) {
+                continue;
+            }
+            let (g, o) = (format!("{state}.{joined}"), shown(other));
+            let fix = if sign == "==" {
+                format!("`{o} in {g}`")
+            } else {
+                format!("`not ({o} in {g})`")
+            };
+            self.mistakes.add(
+                group.pos,
+                format!(
+                    "`{g}` has options inside it, so it's a group: nothing is ever exactly \
+                     `{g}`, only one of the options inside it, and `{sign}` would always say \
+                     {}. To ask whether `{o}` is anywhere in the group, write {fix}.",
+                    if sign == "==" { "no" } else { "yes" }
+                ),
+            );
+            return true;
+        }
+        false
     }
 
     /// When `of.name` starts with a state's name: the state, and the option's path after it.
@@ -428,53 +498,140 @@ impl Checker<'_> {
         self.not_a_range(subject);
         let state = self.state_of(subject, "`check`", pos);
         if let Some(state) = state {
-            let mut paths = Vec::new();
-            let mut at: Vec<(String, Pos)> = Vec::new();
-            let mut ok = true;
-            for when in whens.iter() {
-                let Some(path) = self.path_in(&state, &when.path, when.path_pos, "`check`") else {
-                    ok = false;
-                    continue;
-                };
-                if let Some((_, first)) = at.iter().find(|(p, _)| *p == path) {
-                    self.mistakes.add(
-                        when.pos,
-                        format!(
-                            "This `check` already has a `when {path}` (line {}). Put their code \
-                             together in one `when`.",
-                            first.line
-                        ),
-                    );
-                    ok = false;
-                    continue;
-                }
-                at.push((path.clone(), when.pos));
-                paths.push(path);
-            }
-            if ok {
-                let (covers, missing) = coverage(&self.states[&state].paths, &paths);
+            let lists: Vec<Vec<(Vec<String>, Pos)>> = whens
+                .iter()
+                .map(|w| {
+                    let mut list = vec![(w.path.clone(), w.path_pos)];
+                    list.extend(w.also.iter().cloned());
+                    list
+                })
+                .collect();
+            if let Some(covers) = self.cover_all(&state, &lists, pos, "`check`") {
                 for (when, covers) in whens.iter_mut().zip(covers) {
                     when.covers = covers;
-                }
-                if !missing.is_empty() {
-                    let adds: Vec<String> = missing
-                        .iter()
-                        .map(|m| format!("when {m} {{ … }}"))
-                        .collect();
-                    let message = format!(
-                        "This `check` has no `when` for {} of `{state}`. Every option needs one: \
-                         add {}.{}",
-                        options_word(&missing),
-                        listed(&adds, "and"),
-                        self.inner_note(&state, &missing)
-                    );
-                    self.mistakes.add(pos, message);
                 }
             }
         }
         for when in whens.iter_mut() {
             self.block(&mut when.body, &[]);
         }
+    }
+
+    /// The options named by each `when` (or each value of a one-line check), each list as
+    /// written: every option of `state` must be covered, and none named twice. Gives what each
+    /// covers, or `None` after a mistake.
+    fn cover_all(
+        &mut self,
+        state: &str,
+        lists: &[Vec<(Vec<String>, Pos)>],
+        pos: Pos,
+        place: &str,
+    ) -> Option<Vec<Vec<String>>> {
+        let check = place == "`check`";
+        let mut paths: Vec<String> = Vec::new();
+        let mut owner: Vec<usize> = Vec::new();
+        let mut at: Vec<Pos> = Vec::new();
+        let mut ok = true;
+        for (i, list) in lists.iter().enumerate() {
+            for (path, path_pos) in list {
+                let Some(path) = self.path_in(state, path, *path_pos, place) else {
+                    ok = false;
+                    continue;
+                };
+                if let Some(k) = paths.iter().position(|p| *p == path) {
+                    let message = if owner[k] == i {
+                        format!("`{path}` is named twice here. Name each option once.")
+                    } else if check {
+                        format!(
+                            "This `check` already has a `when` for `{path}` (line {}). Put their \
+                             code together in one `when`.",
+                            at[k].line
+                        )
+                    } else {
+                        format!(
+                            "This one-line check names `{path}` twice. Give each option one value."
+                        )
+                    };
+                    self.mistakes.add(*path_pos, message);
+                    ok = false;
+                    continue;
+                }
+                if let Some(k) = (0..paths.len()).find(|&k| {
+                    owner[k] == i && (within(&path, &paths[k]) || within(&paths[k], &path))
+                }) {
+                    let (outer, inner) = if within(&path, &paths[k]) {
+                        (paths[k].clone(), path.clone())
+                    } else {
+                        (path.clone(), paths[k].clone())
+                    };
+                    self.mistakes.add(
+                        *path_pos,
+                        format!(
+                            "`{inner}` is inside `{outer}`, which is named here already and \
+                             covers it. Leave out `{inner}`."
+                        ),
+                    );
+                    ok = false;
+                    continue;
+                }
+                paths.push(path);
+                owner.push(i);
+                at.push(*path_pos);
+            }
+        }
+        if !ok {
+            return None;
+        }
+        let (covers, missing) = coverage(&self.states[state].paths, &paths);
+        let mut out = vec![Vec::new(); lists.len()];
+        for (k, list) in covers.into_iter().enumerate() {
+            out[owner[k]].extend(list);
+        }
+        // A `when` for a group whose every inner option has its own never runs.
+        for (i, covered) in out.iter().enumerate() {
+            if !covered.is_empty() {
+                continue;
+            }
+            let Some(k) = owner.iter().position(|&o| o == i) else {
+                continue;
+            };
+            let what = if check { "`when`" } else { "value" };
+            self.mistakes.add(
+                at[k],
+                format!(
+                    "This {what} for `{}` never runs: every option inside it has a {what} of its \
+                     own, more precise. Take it out, or take out one of theirs to let this one \
+                     cover it.",
+                    paths[k]
+                ),
+            );
+        }
+        if !missing.is_empty() {
+            let message = if check {
+                let adds: Vec<String> = missing
+                    .iter()
+                    .map(|m| format!("when {m} {{ … }}"))
+                    .collect();
+                format!(
+                    "This `check` has no `when` for {} of `{state}`. Every option needs one: \
+                     add {}.{}",
+                    options_word(&missing),
+                    listed(&adds, "and"),
+                    self.inner_note(state, &missing)
+                )
+            } else {
+                let adds: Vec<String> = missing.iter().map(|m| format!("| {m}: …")).collect();
+                format!(
+                    "This one-line check has no value for {} of `{state}`. Every option needs \
+                     one: add {}.{}",
+                    options_word(&missing),
+                    listed(&adds, "and"),
+                    self.inner_note(state, &missing).replace("`when`", "value")
+                )
+            };
+            self.mistakes.add(pos, message);
+        }
+        Some(out)
     }
 
     /// A note for a missing option that has options inside it: its `when` covers them too.
@@ -587,48 +744,26 @@ impl Checker<'_> {
     }
 
     fn pick_options(&mut self, state: &str, branches: &mut [Branch], pos: Pos) {
-        let mut paths: Vec<String> = Vec::new();
-        let mut ok = true;
-        for b in branches.iter() {
-            let Some(path) = self.path_in(state, &b.path, b.pos, "one-line check") else {
-                ok = false;
-                continue;
-            };
-            if paths.contains(&path) {
-                self.mistakes.add(
-                    b.pos,
-                    format!(
-                        "This one-line check names `{path}` twice. Give each option one value."
-                    ),
-                );
-                ok = false;
-                continue;
+        let lists: Vec<Vec<(Vec<String>, Pos)>> = branches
+            .iter()
+            .map(|b| {
+                let mut list = vec![(b.path.clone(), b.pos)];
+                list.extend(b.also.iter().cloned());
+                list
+            })
+            .collect();
+        if let Some(covers) = self.cover_all(state, &lists, pos, "one-line check") {
+            for (b, covers) in branches.iter_mut().zip(covers) {
+                b.covers = covers;
             }
-            paths.push(path);
-        }
-        if !ok {
-            return;
-        }
-        let (covers, missing) = coverage(&self.states[state].paths, &paths);
-        for (b, covers) in branches.iter_mut().zip(covers) {
-            b.covers = covers;
-        }
-        if !missing.is_empty() {
-            let adds: Vec<String> = missing.iter().map(|m| format!("| {m}: …")).collect();
-            let message = format!(
-                "This one-line check has no value for {} of `{state}`. Every option needs one: \
-                 add {}.{}",
-                options_word(&missing),
-                listed(&adds, "and"),
-                self.inner_note(state, &missing).replace("`when`", "value")
-            );
-            self.mistakes.add(pos, message);
         }
     }
 
     /// `value in option`: the option, or any option inside it.
     pub(super) fn inside(&mut self, value: &mut Expr, outer: &mut Expr) {
+        let was = std::mem::replace(&mut self.group_ok, true);
         self.expr(outer, None);
+        self.group_ok = was;
         match (&value.ty, &outer.ty) {
             (_, Type::Unknown) | (Type::Unknown, _) => {}
             (Type::State(a), Type::State(b)) if a == b => {}
@@ -802,8 +937,10 @@ mod tests {
         ]);
         let whens = paths(&["Game", "Game.Fight", "MainMenu"]);
         let (covers, missing) = coverage(&all, &whens);
-        assert_eq!(covers[0], paths(&["Game", "Game.Explore"]));
-        assert_eq!(covers[1], paths(&["Game.Fight", "Game.Fight.Boss"]));
+        // Groups (`Game`, `Game.Fight`) are never values, so only the options inside them are
+        // covered.
+        assert_eq!(covers[0], paths(&["Game.Explore"]));
+        assert_eq!(covers[1], paths(&["Game.Fight.Boss"]));
         assert_eq!(covers[2], paths(&["MainMenu"]));
         assert!(missing.is_empty());
     }
@@ -814,7 +951,9 @@ mod tests {
         let (_, missing) = coverage(&all, &paths(&["A"]));
         assert_eq!(missing, paths(&["B"]));
         let (_, missing) = coverage(&all, &paths(&["A", "B.C"]));
-        assert_eq!(missing, paths(&["B"]));
+        assert_eq!(missing, paths(&["B.D"]));
+        let (_, missing) = coverage(&all, &paths(&["A", "B.C", "B.D"]));
+        assert!(missing.is_empty());
     }
 
     #[test]
