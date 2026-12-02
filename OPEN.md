@@ -12,7 +12,6 @@ For example whether `3.0` joins as `"3"` or `"3.0"`, and how many digits `1 / 3`
 
 Veer counts as ready for making games when writing one is comfortable, not just possible. These groups are to be designed, in this order:
 
-4. **Finding problems:** errors and `try`, `assert`, watching values live, built-in tests.
 5. **States doing more:** values on options are done, as attached data blocks (decision 85). Still to decide: Lust's allowed moves (`Locked -> Shut`) and starting in a state (`new Hero in Phase.Fighting`).
 
 Things for the engine rather than the language (input, collisions, scenes, sound, animation, camera, particles, pausing, tile maps, pathfinding) are designed when Veer and the engine meet.

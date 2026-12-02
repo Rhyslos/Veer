@@ -908,3 +908,43 @@ Save.delete("slot1");
 - **What can be saved:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, data blocks and arrays of them. Modules can't be saved directly, because they're living things; save the data they hold instead.
 - **Reading a save whose values don't fit** the type it's read as gives `nothing`, never half a value.
 
+## 16. Finding problems
+
+### When something goes wrong
+
+A mistake Veer can see before running, like a misspelt name or a `check` missing an option, stops the program from starting, with a message for each. A mistake that only shows while running, like using `nothing` or reading the wrong type out of a plain `Array`, stops the program with a message naming the file, the line and what went wrong.
+
+`try` catches such a mistake, so the rest of the game can carry on:
+
+```
+try {
+    Progress p: loadOldSave();
+    p.level +: 1;
+} error (string message) {
+    print("Couldn't load: " + message);
+}
+```
+
+If anything in the `try` block goes wrong, the rest of it is skipped and the `error` block runs, with the message.
+
+### assert
+
+`assert` says something must be true at that point. If it isn't, the program stops with the line, or with your own message:
+
+```
+assert hp >= 0;
+assert lives <= maxLives, "more lives than the maximum";
+```
+
+### Tests
+
+A `test` is a small check of your own code, with a name saying what it shows. Tests don't run in the game; they run with `veer test`, which lists each one as passed or failed:
+
+```
+test "a hero can't go below 0 hp" {
+    Hero h: new Hero;
+    h.hit(99);
+    assert h.hp == 0;
+}
+```
+
