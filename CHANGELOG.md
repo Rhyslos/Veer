@@ -2,6 +2,21 @@
 
 What each version of Veer added, newest first.
 
+## 0.3.0: States
+
+States, from the rulebook's sections 7 and 8, and everything about them that doesn't need modules.
+
+- **States:** `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`, with options inside options. A state can be used anywhere in its file, even above its line.
+- **States as types:** variables (`GameState now: GameState.MainMenu;`), methods' values, their defaults and what they give back. Any of them can hold `nothing`.
+- **`check` and `when`,** covering every option: one left out stops the program from running, with a message naming it and the `when` to add. The most precise `when` wins, whatever order they're written in.
+- **The one-line check:** `mood is? Calm: "relaxed" | Busy: "busy" | Angry: "furious"`, covering every option too.
+- **`==` and `in`:** `==` is exactly that option; `in` is that option or any inside it.
+- **Loops through a state's options:** `loop (Mood m in Mood) { … }`, in the order written.
+- **Options as text:** `print(now)` and `"{now}"` show the option's path from its state, like `ActiveGame.Combat`.
+- **Every mistake now says how to put it right** (decision 117), including the older ones and the problems that stop a running program.
+- **Plain messages** for what comes later: a module's own state (`state: …`), `attach` and values on options, `update`, `enter` and `exit`.
+- **Tests:** test programs for each part, programs that stop on purpose (a `check` on `nothing`), and a random test that makes states with options inside options and checks every option goes to the most precise `when`.
+
 ## 0.2.0: The basics
 
 The basics of the language, from the rulebook's sections 2 to 6, 9, 11, 12 and part of 13.

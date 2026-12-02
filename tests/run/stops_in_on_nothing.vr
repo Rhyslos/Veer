@@ -1,0 +1,5 @@
+state GameState = [MainMenu, ActiveGame [Combat]];
+GameState now: nothing;
+print(now == GameState.MainMenu);
+print(now in GameState.ActiveGame);
+end

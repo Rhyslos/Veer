@@ -1,0 +1,15 @@
+state Mood = [Calm, Busy, Angry];
+state GameState = [MainMenu, ActiveGame [Exploration, Combat]];
+Mood mood: Mood.Calm;
+GameState now: GameState.MainMenu;
+loop (int m in Mood) { print(m); }
+loop (Mood m in Mood.Calm) { print(m); }
+loop (GameState m in Mood) { print(m); }
+loop (Mood m in Mood) { m: Mood.Calm; }
+loop (Mood m in "abc") { print(m); }
+print(mood in GameState.ActiveGame);
+print(3 in GameState.ActiveGame);
+print(now in "ActiveGame");
+print(nothing in GameState.ActiveGame);
+print(mood == GameState.MainMenu);
+end

@@ -121,6 +121,20 @@ const PIECES: &[&str] = &[
     "|",
     "if",
     "while",
+    // New in 0.3.
+    "check",
+    "when",
+    "Mood",
+    "Mood.Calm",
+    "Mood.Angry.Red",
+    "is?",
+    "Calm:",
+    "state Mood = [Calm, Angry [Red]];",
+    "Mood m: Mood.Calm;",
+    "check m { when Calm { } when Angry { } }",
+    "m is? Calm: 1 | Angry: 2",
+    "m in Mood.Angry",
+    "loop (Mood k in Mood) { }",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -242,6 +256,12 @@ fn random_value(random: &mut Random, depth: usize) -> String {
         "h(1)",
         "\"{i}\"",
         "99999999999999999999",
+        "Mood.Calm",
+        "Mood.Angry.Red",
+        "m",
+        "Mood",
+        "(m is? Calm: 1 | Angry: 2)",
+        "(m is? Calm: \"a\" | Angry: nothing)",
     ];
     const SIGNS: &[&str] = &[
         "+", "-", "*", "/", "%", "==", "!=", "<", ">=", "&&", "||", "??", "..",
@@ -256,7 +276,10 @@ fn random_value(random: &mut Random, depth: usize) -> String {
         1 => format!("not {a}"),
         2 => format!("({a})"),
         3 => format!("either {a}? {b} or {a}"),
-        4 => format!("{a} in {b}..{a}"),
+        4 => match random.below(2) {
+            0 => format!("{a} in {b}..{a}"),
+            _ => format!("{a} in {b}"),
+        },
         5 => {
             const TOOLS: &[&str] = &[
                 "round()",
@@ -278,11 +301,14 @@ fn random_values_never_crash() {
     for _ in 0..3000 {
         let mut source = String::from(
             "int i: 3; float f: 1.5; string s: \"x\"; bool b: true; bigInt big: 5;\n\
+             state Mood = [Calm, Angry [Red]]; Mood m: Mood.Angry.Red;\n\
              method int g() { return 2; }\nmethod float h(float x) { return x; }\n",
         );
         for _ in 0..1 + random.below(3) {
             let value = random_value(&mut random, 3);
-            let statement = match random.below(6) {
+            let statement = match random.below(8) {
+                6 => format!("m: {value};"),
+                7 => format!("check {value} {{ when Calm {{ print(1); }} when Angry {{ }} }}"),
                 0 => format!("int r: {value};"),
                 1 => format!("is {value}? then {{ print(1); }}"),
                 2 => format!("string t: \"{{{value}}}\";"),
@@ -296,4 +322,70 @@ fn random_values_never_crash() {
         source.push_str("end\n");
         check_never_panics(&source);
     }
+}
+
+/// Random states, each option checked with a `check` and a one-line check that name some of
+/// its options: every option must go to the most precise one that covers it.
+#[test]
+fn random_states_pick_the_most_precise_when() {
+    let mut random = Random(0x57a7_e5e5_0000_0003);
+    for _ in 0..150 {
+        let mut paths = Vec::new();
+        let options = random_options(&mut random, "", 0, &mut paths);
+        // Every top option has a `when`, so all are covered; inner ones sometimes do.
+        let whens: Vec<&String> = paths
+            .iter()
+            .filter(|p| !p.contains('.') || random.below(2) == 0)
+            .collect();
+        let mut source = format!("state S = [{options}];\nloop (S s in S) {{\n    check s {{\n");
+        for w in &whens {
+            source.push_str(&format!("        when {w} {{ print(\"{w}\"); }}\n"));
+        }
+        let picks: Vec<String> = whens.iter().map(|w| format!("{w}: \"{w}\"")).collect();
+        source.push_str(&format!(
+            "    }}\n    print(s is? {});\n}}\nend\n",
+            picks.join(" | ")
+        ));
+        let mut expected = String::new();
+        for p in &paths {
+            let best = whens
+                .iter()
+                .filter(|w| p == **w || p.starts_with(&format!("{w}.")))
+                .max_by_key(|w| w.len())
+                .unwrap();
+            expected.push_str(&format!("{best}\n{best}\n"));
+        }
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Options for a random state, as written between its `[ ]`, adding each one's path to
+/// `paths` in the order written.
+fn random_options(
+    random: &mut Random,
+    outer: &str,
+    depth: usize,
+    paths: &mut Vec<String>,
+) -> String {
+    let mut written = Vec::new();
+    for i in 0..1 + random.below(3) {
+        let name = format!("O{depth}x{i}");
+        let path = if outer.is_empty() {
+            name.clone()
+        } else {
+            format!("{outer}.{name}")
+        };
+        paths.push(path.clone());
+        if depth < 3 && random.below(2) == 0 {
+            let inner = random_options(random, &path, depth + 1, paths);
+            written.push(format!("{name} [{inner}]"));
+        } else {
+            written.push(name);
+        }
+    }
+    written.join(", ")
 }

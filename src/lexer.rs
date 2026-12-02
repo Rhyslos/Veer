@@ -298,7 +298,7 @@ fn unknown_sign(c: char) -> String {
         c if !c.is_ascii() => {
             format!("`{c}` isn't part of Veer here. Letters like it can go in text and comments.")
         }
-        c => format!("`{c}` isn't part of Veer."),
+        c => format!("`{c}` isn't part of Veer. Take it out; comments start with `--`."),
     }
 }
 

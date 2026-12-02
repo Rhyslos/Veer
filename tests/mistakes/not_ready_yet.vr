@@ -1,15 +1,20 @@
 Array(int) scores: [1, 2];
-state Mood = [Calm, Angry];
+update Calm { print("a"); }
 module Dog {
     has { int hp: 3; }
 }
 print(Maths.pi);
 int x: [1, 2];
 loop (int s in scores) { print(s); }
-check mood { when Calm { print("a"); } }
+attach Move: Mood { }
 async method go() { wait 1; }
 method int(int n) triple: int n => n * 3;
 print("a,b".split(","));
 Vector3 at: [0, 1, 5];
 print(new Dog);
+state Phase = [Calm, Fighting];
+Phase phase: Phase.Calm;
+print(phase.speed);
+print(Phase.Calm.speed);
+enter Fighting { print("b"); }
 end

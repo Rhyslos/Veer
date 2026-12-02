@@ -73,7 +73,8 @@ fn problem(error: mlua::Error) -> Stop {
     let text = text.split("\nstack traceback:").next().unwrap_or_default();
     let (line, message) = split_line(text);
     let message = if message.contains("stack overflow") {
-        "A method kept calling itself and never stopped, so the program ran out of room."
+        "A method kept calling itself and never stopped, so the program ran out of room. Make \
+         sure a question in it leads to a `return` without calling itself again."
     } else {
         message
     };

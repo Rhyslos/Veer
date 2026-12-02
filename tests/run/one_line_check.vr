@@ -1,0 +1,54 @@
+state Mood = [Calm, Busy, Angry];
+state GameState = [MainMenu, ActiveGame [Exploration, Combat]];
+
+Mood mood: Mood.Busy;
+string text: mood is? Calm: "relaxed" | Busy: "busy" | Angry: "furious";
+print(text);
+
+-- An option covers the options inside it, unless they have their own value.
+GameState now: GameState.ActiveGame.Exploration;
+print(now is? MainMenu: 0 | ActiveGame: 1 | ActiveGame.Combat: 2);
+now: GameState.ActiveGame.Combat;
+print(now is? ActiveGame.Combat: 2 | MainMenu: 0 | ActiveGame: 1);
+
+-- After a sign, it goes in brackets.
+print("You feel " + (mood is? Calm: "fine" | Busy: "rushed" | Angry: "cross"));
+print("Speed: {mood is? Calm: 1 | Busy: 2.5 | Angry: 4}");
+
+-- Values can be worked out, use either, or be nothing.
+int hp: 3;
+float speed: mood is? Calm: 1 | Busy: hp * 2 | Angry: 9.5;
+print(speed);
+string line: mood is? Calm: "ok" | Busy: either hp > 2? "fine" or "tired" | Angry: "grr";
+print(line);
+string maybe: mood is? Calm: "here" | Busy: nothing | Angry: "there";
+print(maybe);
+bigInt big: mood is? Calm: 1 | Busy: 99999999999999999999 | Angry: 3;
+print(big);
+
+-- A one-line check can split over lines.
+int danger: now is?
+    MainMenu: 0
+    | ActiveGame: 5;
+print(danger);
+
+-- The value it checks is worked out once.
+int asked: 0;
+method Mood ask() {
+    asked +: 1;
+    return Mood.Angry;
+}
+print(ask() is? Calm: "a" | Busy: "b" | Angry: "c");
+print("asked {asked} time");
+
+-- In a question, and as a method's value.
+is (mood is? Calm: true | Busy: false | Angry: false)? then {
+    print("calm");
+} or {
+    print("not calm");
+}
+method string say(Mood m) {
+    return m is? Calm: "hm" | Busy: "hurry" | Angry: "ARGH";
+}
+print(say(Mood.Calm), say(Mood.Angry));
+end

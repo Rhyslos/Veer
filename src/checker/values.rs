@@ -34,8 +34,11 @@ impl Checker<'_> {
             }
             ExprKind::Float(f) => {
                 if f.is_infinite() {
-                    self.mistakes
-                        .add(pos, "This number is too big for a `float`.");
+                    self.mistakes.add(
+                        pos,
+                        "This number is too big for a `float`, which holds numbers with up to \
+                         308 digits before the point. Write a smaller number.",
+                    );
                 }
                 (Type::Float, false)
             }
@@ -53,6 +56,17 @@ impl Checker<'_> {
             ExprKind::Nothing => (Type::Nothing, true),
             ExprKind::Name(name) => match self.find(name) {
                 Found::Var(var) => (var.ty, var.maybe_nothing),
+                Found::State => {
+                    let example = self.first_option(name);
+                    self.mistakes.add(
+                        pos,
+                        format!(
+                            "`{name}` is a state, not one of its options. Name the option after \
+                             a `.`: `{example}`."
+                        ),
+                    );
+                    (Type::Unknown, true)
+                }
                 Found::TooEarly(var) => {
                     self.mistakes.add(pos, too_early(name, var.pos.line));
                     (Type::Unknown, true)
@@ -70,6 +84,9 @@ impl Checker<'_> {
                     (Type::Unknown, true)
                 }
             },
+            ExprKind::Field { .. } => self.field(e),
+            ExprKind::StateOption { state, .. } => (Type::State(state.as_str().into()), false),
+            ExprKind::Pick { .. } => self.pick(e, expect),
             ExprKind::Call { .. } => self.call(e, true),
             ExprKind::Tool { .. } => self.tool(e),
             ExprKind::Unary { sign, value } => {
@@ -83,12 +100,12 @@ impl Checker<'_> {
                         self.not_maths("-", value);
                         return (Type::Unknown, false);
                     }
-                    (value.ty, false)
+                    (value.ty.clone(), false)
                 }
             }
             ExprKind::Brackets(inner) => {
                 self.expr(inner, expect);
-                (inner.ty, inner.maybe_nothing)
+                (inner.ty.clone(), inner.maybe_nothing)
             }
             ExprKind::Binary { .. } => self.binary(e, expect),
             ExprKind::Either { question, yes, no } => {
@@ -98,8 +115,8 @@ impl Checker<'_> {
                     Type::Bool,
                     "`either` asks a question with a yes or no",
                 );
-                self.expr(yes, expect);
-                self.expr(no, expect.or(Some(yes.ty)));
+                self.expr(yes, expect.clone());
+                self.expr(no, expect.or(Some(yes.ty.clone())));
                 self.not_a_range(yes);
                 self.not_a_range(no);
                 let maybe_nothing = yes.maybe_nothing || no.maybe_nothing;
@@ -110,7 +127,7 @@ impl Checker<'_> {
                             no.pos,
                             format!(
                                 "`either` picks one of two values of the same type, but `{}` is \
-                                 {} and `{}` is {}.",
+                                 {} and `{}` is {}. Give both the same type.",
                                 shown(yes),
                                 yes.ty.plain(),
                                 shown(no),
@@ -130,14 +147,10 @@ impl Checker<'_> {
                 if matches!(range.kind, ExprKind::Range { .. }) {
                     self.range(range);
                 } else {
-                    self.mistakes.add(
-                        range.pos,
-                        "This version of Veer can ask `in` about a range, like `1..5`. Asking \
-                         about a state's options or an array isn't ready yet.",
-                    );
+                    self.inside(value, range);
                     return (Type::Bool, false);
                 }
-                match value.ty {
+                match &value.ty {
                     Type::Int | Type::Unknown => {}
                     Type::Float => {
                         let v = shown(value);
@@ -153,7 +166,8 @@ impl Checker<'_> {
                         self.mistakes.add(
                             value.pos,
                             format!(
-                                "A range holds whole numbers, and `{}` is {}.",
+                                "A range holds whole numbers, and `{}` is {}. Ask about an \
+                                 `int` instead, as in `hp in 1..5`.",
                                 shown(value),
                                 other.plain()
                             ),
@@ -174,13 +188,19 @@ impl Checker<'_> {
         };
         for part in [Some(from), Some(to), by.as_mut()].into_iter().flatten() {
             self.expr(part, None);
-            if !matches!(part.ty, Type::Int | Type::Unknown) {
+            self.not_a_range(part);
+            if !matches!(part.ty, Type::Int | Type::Unknown | Type::Range) {
                 self.mistakes.add(
                     part.pos,
                     format!(
-                        "A range counts with whole numbers (`int`s), but `{}` is {}.",
+                        "A range counts with whole numbers (`int`s), but `{}` is {}.{}",
                         shown(part),
-                        part.ty.plain()
+                        part.ty.plain(),
+                        if part.ty == Type::Float {
+                            format!(" Round it first: `{}.round()`.", shown(part))
+                        } else {
+                            " Use an `int` there, like `0..9`.".to_string()
+                        }
                     ),
                 );
             }
@@ -189,7 +209,8 @@ impl Checker<'_> {
             if is_zero(by) {
                 self.mistakes.add(
                     by.pos,
-                    "A range's step can't be 0: it would never get anywhere.",
+                    "A range's step can't be 0: it would never get anywhere. Step by another \
+                     number, like `by 1` or `by -1`.",
                 );
             }
         }
@@ -209,26 +230,43 @@ impl Checker<'_> {
     /// Points out a value that isn't of type `want`. `job` says why it's wanted.
     fn wants(&mut self, e: &Expr, want: Type, job: &str) {
         if e.ty != want && e.ty != Type::Unknown {
-            self.mistakes.add(
-                e.pos,
-                format!("{job}, but `{}` is {}.", shown(e), e.ty.plain()),
-            );
+            let s = shown(e);
+            let fix = match &e.ty {
+                Type::State(state) => format!(
+                    " Compare it to make a question: `{s} == {}`.",
+                    self.first_option(state)
+                ),
+                Type::Text => format!(" Compare it to make a question: `{s} == \"…\"`."),
+                Type::Nothing => " Use `true` or `false` instead.".to_string(),
+                _ => format!(" Compare it to make a question: `{s} > 0`."),
+            };
+            self.mistakes
+                .add(e.pos, format!("{job}, but `{s}` is {}.{fix}", e.ty.plain()));
         }
     }
 
     fn not_maths(&mut self, sign: &str, e: &Expr) {
+        let s = shown(e);
+        let fix = match &e.ty {
+            Type::Text => format!(" To read text as a number, write `{s}.int()` or `{s}.float()`."),
+            Type::Bool | Type::State(_) => {
+                format!(" To show it with text, put it in text: `\"{{{s}}}\"`.")
+            }
+            _ => String::new(),
+        };
         let message = if e.ty == Type::Nothing {
-            format!("`nothing` can't be used with `{sign}`: it means no value at all.")
+            format!(
+                "`nothing` can't be used with `{sign}`: it means no value at all. Use a number \
+                 instead, like `0`."
+            )
         } else if sign == "+" {
             format!(
-                "`+` adds numbers or joins text, and `{}` is {}.",
-                shown(e),
+                "`+` adds numbers or joins text, and `{s}` is {}.{fix}",
                 e.ty.plain()
             )
         } else {
             format!(
-                "`{sign}` works on numbers, and `{}` is {}.",
-                shown(e),
+                "`{sign}` works on numbers, and `{s}` is {}.{fix}",
                 e.ty.plain()
             )
         };
@@ -240,11 +278,11 @@ impl Checker<'_> {
             unreachable!("binary() is only given two values joined by a sign");
         };
         let sign = *sign;
-        let number_expect = expect.filter(|t| *t == Type::BigInt);
+        let number_expect = expect.clone().filter(|t| *t == Type::BigInt);
         match sign {
             "??" => {
-                self.expr(left, expect);
-                self.expr(right, expect.or(Some(left.ty)));
+                self.expr(left, expect.clone());
+                self.expr(right, expect.or(Some(left.ty.clone())));
                 self.not_a_range(left);
                 self.not_a_range(right);
                 match unify(left, right) {
@@ -254,11 +292,19 @@ impl Checker<'_> {
                             right.pos,
                             format!(
                                 "`??` gives a fallback of the same type, but `{}` is {} and `{}` \
-                                 is {}.",
+                                 is {}.{}",
                                 shown(left),
                                 left.ty.plain(),
                                 shown(right),
-                                right.ty.plain()
+                                right.ty.plain(),
+                                match self.example_value(&left.ty) {
+                                    Some(example) => format!(
+                                        " Give a fallback that's {}, like `{} ?? {example}`.",
+                                        left.ty.plain(),
+                                        shown(left)
+                                    ),
+                                    None => " Give a fallback of the same type.".to_string(),
+                                }
                             ),
                         );
                         (Type::Unknown, true)
@@ -283,10 +329,18 @@ impl Checker<'_> {
                     && right.ty != Type::Nothing
                     && unify(left, right).is_none()
                 {
+                    let fix = match self.example_value(&left.ty) {
+                        Some(example) => format!(
+                            " Compare it with {}, like `{} {sign} {example}`.",
+                            left.ty.plain(),
+                            shown(left)
+                        ),
+                        None => String::new(),
+                    };
                     self.mistakes.add(
                         left.pos,
                         format!(
-                            "`{}` is {} and `{}` is {}, so they can never be the same.",
+                            "`{}` is {} and `{}` is {}, so they can never be the same.{fix}",
                             shown(left),
                             left.ty.plain(),
                             shown(right),
@@ -304,14 +358,28 @@ impl Checker<'_> {
                     if side.ty == Type::Nothing {
                         self.mistakes.add(
                             side.pos,
-                            format!("`nothing` can't be compared with `{sign}`: it means no value at all."),
+                            format!(
+                                "`nothing` can't be compared with `{sign}`: it means no value at \
+                                 all. To ask whether a value is there, write `x != nothing`."
+                            ),
                         );
                     } else if !side.ty.is_number() && side.ty != Type::Unknown {
+                        let s = shown(side);
+                        let fix = match &side.ty {
+                            Type::State(state) => format!(
+                                " For options, `==` asks for exactly one, and `in` for one or any \
+                                 inside it: `{s} in {}`.",
+                                self.first_option(state)
+                            ),
+                            Type::Text => {
+                                format!(" To compare letters, count them: `{s}.count() {sign} 3`.")
+                            }
+                            _ => " To compare a yes or no, use `==`.".to_string(),
+                        };
                         self.mistakes.add(
                             side.pos,
                             format!(
-                                "`{sign}` compares numbers, and `{}` is {}.",
-                                shown(side),
+                                "`{sign}` compares numbers, and `{s}` is {}.{fix}",
                                 side.ty.plain()
                             ),
                         );
@@ -323,7 +391,7 @@ impl Checker<'_> {
                 (Type::Bool, false)
             }
             _ => {
-                self.expr(left, number_expect);
+                self.expr(left, number_expect.clone());
                 let right_expect =
                     number_expect.or((left.ty == Type::BigInt).then_some(Type::BigInt));
                 self.expr(right, right_expect);
@@ -343,8 +411,10 @@ impl Checker<'_> {
                     return (Type::Unknown, false);
                 }
                 if (sign == "/" || sign == "%") && is_zero(right) {
-                    self.mistakes
-                        .add(right.pos, "Numbers can't be divided by 0.");
+                    self.mistakes.add(
+                        right.pos,
+                        "Numbers can't be divided by 0. Divide by another number.",
+                    );
                 }
                 match unify(left, right) {
                     None => {
@@ -360,12 +430,12 @@ impl Checker<'_> {
 
     /// Whether a value fits where a value of type `target` goes, pointing it out if not. An
     /// `int` fits where a `float` or a `bigInt` goes, and is made into one.
-    pub(super) fn fit(&mut self, target: Type, e: &mut Expr, subject: &str) {
-        let ty = e.ty;
-        if ty == target || ty == Type::Unknown || target == Type::Unknown || ty == Type::Nothing {
+    pub(super) fn fit(&mut self, target: &Type, e: &mut Expr, subject: &str) {
+        let ty = e.ty.clone();
+        if ty == *target || ty == Type::Unknown || *target == Type::Unknown || ty == Type::Nothing {
             return;
         }
-        match (target, ty) {
+        match (target, &ty) {
             (Type::Float, Type::Int) => {}
             (Type::BigInt, Type::Int) => to_big(e),
             (_, Type::Range) => {}
@@ -388,7 +458,7 @@ impl Checker<'_> {
                 e.pos,
                 format!(
                     "{subject} is an `int`, but `{}` is a `bigInt`, which can hold more than an \
-                     `int` can.",
+                     `int` can. Use a `bigInt` there instead.",
                     shown(e)
                 ),
             ),
@@ -402,13 +472,27 @@ impl Checker<'_> {
                     shown(e)
                 ),
             ),
+            (Type::State(state), _) => {
+                let example = self.first_option(state);
+                self.mistakes.add(
+                    e.pos,
+                    format!(
+                        "{subject} is {}, but `{}` is {}. Give it one of `{state}`'s options, \
+                         written with the state's name in front: `{example}`.",
+                        target.plain(),
+                        shown(e),
+                        ty.plain()
+                    ),
+                );
+            }
             _ => self.mistakes.add(
                 e.pos,
                 format!(
-                    "{subject} is {}, but `{}` is {}.",
+                    "{subject} is {}, but `{}` is {}.{}",
                     target.plain(),
                     shown(e),
-                    ty.plain()
+                    ty.plain(),
+                    example_of(target)
                 ),
             ),
         }
@@ -459,7 +543,19 @@ impl Checker<'_> {
                 self.mistakes.add(
                     pos,
                     format!(
-                        "`{name}` is a variable, not a method, so it can't be called with `( )`."
+                        "`{name}` is a variable, not a method, so it can't be called with `( )`. \
+                         To use its value, write it without brackets: `{name}`."
+                    ),
+                );
+                None
+            }
+            Found::State => {
+                let example = self.first_option(name);
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`{name}` is a state, not a method, so it can't be called with `( )`. \
+                         Its options are written after a `.`: `{example}`."
                     ),
                 );
                 None
@@ -486,7 +582,13 @@ impl Checker<'_> {
             self.mistakes.add(
                 pos,
                 format!(
-                    "A call names all of its values or none of them: `{name}( … )` names some."
+                    "A call names all of its values or none of them: `{name}( … )` names some. \
+                     Name every one, as in `{name}({})`, or none.",
+                    params
+                        .iter()
+                        .map(|(p, _, _)| format!("{p}: …"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ),
             );
             ok = false;
@@ -494,9 +596,19 @@ impl Checker<'_> {
             self.mistakes.add(
                 pos,
                 format!(
-                    "`{name}` takes {}, but this call gives {}.",
+                    "`{name}` takes {}, but this call gives {}. Give it {}: `{name}({})`.",
                     count(params.len()),
-                    written.len()
+                    written.len(),
+                    if params.is_empty() {
+                        "none"
+                    } else {
+                        "only those"
+                    },
+                    params
+                        .iter()
+                        .map(|(p, _, _)| p.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 ),
             );
             ok = false;
@@ -522,8 +634,13 @@ impl Checker<'_> {
                             ok = false;
                         }
                         Some(s) if placed[s].is_some() => {
-                            self.mistakes
-                                .add(*at, format!("`{arg_name}` is named twice in this call."));
+                            self.mistakes.add(
+                                *at,
+                                format!(
+                                    "`{arg_name}` is named twice in this call. Name each value \
+                                     once."
+                                ),
+                            );
                             ok = false;
                         }
                         _ => {}
@@ -531,11 +648,11 @@ impl Checker<'_> {
                     slot
                 }
             };
-            let expect = slot.and_then(|s| params.get(s)).map(|(_, t, _)| *t);
+            let expect = slot.and_then(|s| params.get(s)).map(|(_, t, _)| t.clone());
             self.expr(&mut arg.value, expect);
             self.not_a_range(&arg.value);
             if let Some((p, ty, _)) = slot.and_then(|s| params.get(s)) {
-                self.fit(*ty, &mut arg.value, &format!("`{p}` in {name}( … )"));
+                self.fit(ty, &mut arg.value, &format!("`{p}` in {name}( … )"));
             }
             if let Some(s) = slot.filter(|s| *s < placed.len() && placed[*s].is_none()) {
                 order.push(s);
@@ -555,7 +672,10 @@ impl Checker<'_> {
                     if ok {
                         self.mistakes.add(
                             pos,
-                            format!("`{name}` needs a value for `{p}`, which has no default."),
+                            format!(
+                                "`{name}` needs a value for `{p}`, which has no default. Give \
+                                 it one in the call: `{name}({p}: …)`."
+                            ),
                         );
                     }
                     ok = false;
@@ -570,7 +690,11 @@ impl Checker<'_> {
                 if as_value {
                     self.mistakes.add(
                         pos,
-                        format!("`{name}` gives nothing back, so it can't be used as a value."),
+                        format!(
+                            "`{name}` gives nothing back, so it can't be used as a value. To have \
+                             it give one, write the type after `method`: `method int {name}( … )`, \
+                             with a `return …;` inside."
+                        ),
                     );
                 }
                 (Type::Unknown, true)
@@ -585,11 +709,14 @@ impl Checker<'_> {
         };
         self.expr(of, None);
         self.not_a_range(of);
-        let of_ty = of.ty;
+        let of_ty = of.ty.clone();
         if of_ty == Type::Nothing {
             self.mistakes.add(
                 e.pos,
-                format!("`nothing` has no tools, so `.{name}()` can't be used on it: it means no value at all."),
+                format!(
+                    "`nothing` has no tools, so `.{name}()` can't be used on it: it means no \
+                     value at all. Use the tool on a value, like `\"text\".{name}()`."
+                ),
             );
             return (Type::Unknown, false);
         }
@@ -623,7 +750,23 @@ impl Checker<'_> {
                         _ => "none",
                     };
                     let message = if of_ty == Type::Unknown {
-                        format!("Veer has no tool called `.{name}()`.")
+                        format!(
+                            "Veer has no tool called `.{name}()`. Check its spelling: text has \
+                             tools like `.upper()`, and numbers tools like `.round()`."
+                        )
+                    } else if let Type::State(state) = &of_ty {
+                        format!(
+                            "`{}` is {}, and a state's options have no tools. To show one as \
+                             text, put it in text: `\"{{{}}}\"`.",
+                            shown(of),
+                            Type::State(state.clone()).plain(),
+                            shown(of)
+                        )
+                    } else if tools == "none" {
+                        format!(
+                            "Veer has no tool called `.{name}()` for {}: it has no tools.",
+                            of_ty.plain()
+                        )
                     } else {
                         format!(
                             "Veer has no tool called `.{name}()` for {}. Its tools: {tools}.",
@@ -639,12 +782,23 @@ impl Checker<'_> {
             };
         if of_ty != Type::Unknown && !works_on.contains(&of_ty) {
             let on: Vec<String> = works_on.iter().map(|t| t.plain()).collect();
+            let s = shown(of);
+            let brackets = if takes.is_empty() { "()" } else { "( … )" };
+            let fix = match &of_ty {
+                Type::Text => format!(" Read it as a number first: `{s}.int().{name}{brackets}`."),
+                Type::State(_) | Type::Bool | Type::Int | Type::Float | Type::BigInt
+                    if works_on.contains(&Type::Text) =>
+                {
+                    format!(" Put it in text first: `\"{{{s}}}\".{name}{brackets}`.")
+                }
+                Type::Float => format!(" Round it first: `{s}.round().{name}{brackets}`."),
+                _ => String::new(),
+            };
             self.mistakes.add(
                 e.pos,
                 format!(
-                    "`.{name}()` works on {}, and `{}` is {}.",
+                    "`.{name}()` works on {}, and `{s}` is {}.{fix}",
                     in_words(&on, "or"),
-                    shown(of),
                     of_ty.plain()
                 ),
             );
@@ -664,9 +818,9 @@ impl Checker<'_> {
             self.mistakes.add(e.pos, message);
         }
         for (arg, want) in args.iter_mut().zip(takes) {
-            self.expr(arg, Some(*want));
+            self.expr(arg, Some(want.clone()));
             self.not_a_range(arg);
-            self.fit(*want, arg, &format!("The value in `.{name}()`"));
+            self.fit(want, arg, &format!("The value in `.{name}()`"));
         }
         for arg in args.iter_mut().skip(takes.len()) {
             self.expr(arg, None);
@@ -677,27 +831,61 @@ impl Checker<'_> {
 
 /// The type two values have together, for `??`, `either` and maths, making an `int` into a
 /// `bigInt` beside one. `None` when they don't go together.
-fn unify(a: &mut Expr, b: &mut Expr) -> Option<Type> {
-    match (a.ty, b.ty) {
+pub(super) fn unify(a: &mut Expr, b: &mut Expr) -> Option<Type> {
+    let ty = joined(&a.ty, &b.ty)?;
+    if ty == Type::BigInt {
+        for side in [a, b] {
+            if side.ty == Type::Int {
+                to_big(side);
+            }
+        }
+    }
+    Some(ty)
+}
+
+/// The type two types have together: an `int` beside a `float` is a `float`, `nothing` takes
+/// the other's type. `None` when they don't go together.
+pub(super) fn joined(a: &Type, b: &Type) -> Option<Type> {
+    match (a, b) {
         (Type::Unknown, _) | (_, Type::Unknown) => Some(Type::Unknown),
-        (Type::Nothing, t) | (t, Type::Nothing) => Some(t),
-        (x, y) if x == y => Some(x),
+        (Type::Nothing, t) | (t, Type::Nothing) => Some(t.clone()),
+        (x, y) if x == y => Some(x.clone()),
         (Type::Int, Type::Float) | (Type::Float, Type::Int) => Some(Type::Float),
-        (Type::Int, Type::BigInt) => {
-            to_big(a);
-            Some(Type::BigInt)
-        }
-        (Type::BigInt, Type::Int) => {
-            to_big(b);
-            Some(Type::BigInt)
-        }
+        (Type::Int, Type::BigInt) | (Type::BigInt, Type::Int) => Some(Type::BigInt),
         _ => None,
     }
 }
 
+impl Checker<'_> {
+    /// A value of a type, written out, for examples in mistakes: `0`, `Mood.Calm`.
+    pub(super) fn example_value(&self, ty: &Type) -> Option<String> {
+        Some(match ty {
+            Type::Int | Type::BigInt => "0".to_string(),
+            Type::Float => "0.5".to_string(),
+            Type::Bool => "true".to_string(),
+            Type::Text => "\"…\"".to_string(),
+            Type::State(state) => self.first_option(state),
+            _ => return None,
+        })
+    }
+}
+
+/// A short example of a value of a type, to end a mistake with: " For example: `0`."
+fn example_of(ty: &Type) -> String {
+    let example = match ty {
+        Type::Int => "3",
+        Type::BigInt => "3",
+        Type::Float => "1.5",
+        Type::Bool => "true",
+        _ => return String::new(),
+    };
+    format!(" Give it {} instead, like `{example}`.", ty.plain())
+}
+
 fn big_and_float(a: &Expr, b: &Expr) -> String {
     format!(
-        "A `bigInt` and a `float` can't be mixed: `{}` is {} and `{}` is {}.",
+        "A `bigInt` and a `float` can't be mixed: `{}` is {} and `{}` is {}. Round the `float` \
+         first, with `.round()`.",
         shown(a),
         a.ty.plain(),
         shown(b),
@@ -706,7 +894,7 @@ fn big_and_float(a: &Expr, b: &Expr) -> String {
 }
 
 /// Makes an `int` value into a `bigInt` one.
-fn to_big(e: &mut Expr) {
+pub(super) fn to_big(e: &mut Expr) {
     let pos = e.pos;
     let maybe_nothing = e.maybe_nothing;
     let inner = std::mem::replace(e, Expr::new(ExprKind::Nothing, pos));

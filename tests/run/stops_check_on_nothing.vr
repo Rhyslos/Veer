@@ -1,0 +1,8 @@
+state Mood = [Calm, Angry];
+Mood mood: nothing;
+print("before");
+check mood {
+    when Calm { print("calm"); }
+    when Angry { print("angry"); }
+}
+end

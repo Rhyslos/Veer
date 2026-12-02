@@ -26,10 +26,17 @@ pub const VEER_WORDS: &[&str] = &[
 const BUILT: &[&str] = &[
     "int", "bigInt", "float", "bool", "string", "true", "false", "nothing", "print", "end", "lock",
     "is", "then", "or", "not", "loop", "stop", "skip", "return", "in", "by", "either", "method",
+    "state", "check", "when",
 ];
 
 /// The types a variable can have in this version.
 pub const BUILT_TYPES: &[&str] = &["int", "bigInt", "float", "bool", "string"];
+
+/// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.
+pub const TOOLS: &[&str] = &[
+    "round", "floor", "ceil", "decimals", "padded", "count", "upper", "lower", "contains", "split",
+    "trim", "int", "float",
+];
 
 /// Whether a word has a job in Veer.
 pub fn is_veer_word(word: &str) -> bool {

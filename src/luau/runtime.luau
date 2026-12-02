@@ -85,7 +85,7 @@ end
 
 function V.step(by: number): number
 	if by == 0 then
-		stop("A range's step can't be 0: it would never get anywhere.")
+		stop("A range's step can't be 0: it would never get anywhere. Step by another number, like `by 1` or `by -1`.")
 	end
 	return by
 end
@@ -193,7 +193,11 @@ end
 
 function V.decimals(x: number, places: number): string
 	if places < 0 or places > 99 then
-		stop("decimals takes a number of decimals from 0 to 99, not " .. V.int_text(places) .. ".")
+		stop(
+			"decimals takes a number of decimals from 0 to 99, not "
+				.. V.int_text(places)
+				.. ". Give it one in that range, like `.decimals(2)`."
+		)
 	end
 	local s = string.format("%." .. places .. "f", x)
 	if string.match(s, "^%-[0.]+$") then
@@ -447,6 +451,44 @@ function V.big_same(a, b): boolean
 		return a == b
 	end
 	return V.big_compare(a, b) == 0
+end
+
+---------------------------------------------------------------------------------------------
+-- States
+
+-- A state, from its options' paths in the order written ("ActiveGame", "ActiveGame.Combat").
+-- Each option is a table of its own, so `==` is the very same option, and it knows the option
+-- it's inside. The state holds each option twice: by its path, to find it, and in order (1, 2,
+-- 3…), for loops.
+function V.state(name: string, paths: { string })
+	local state = {}
+	for i, path in paths do
+		local dot = string.find(path, "%.[^%.]*$")
+		local outer = if dot then state[string.sub(path, 1, dot - 1)] else nil
+		local option = table.freeze({ state = name, path = path, outer = outer })
+		state[i] = option
+		state[path] = option
+	end
+	return table.freeze(state)
+end
+
+-- Whether `option` is `outer`, or inside it.
+function V.inside(option, outer): boolean
+	while option ~= nil do
+		if option == outer then
+			return true
+		end
+		option = option.outer
+	end
+	return false
+end
+
+-- An option as text: its path from the state, as a `when` names it ("ActiveGame.Combat").
+function V.option_text(option): string
+	if option == nil then
+		return "nothing"
+	end
+	return option.path
 end
 
 return V

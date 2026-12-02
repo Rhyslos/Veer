@@ -31,7 +31,11 @@ impl<'t> Parser<'t, '_> {
             Kind::Sign(";") => {
                 self.at += 1;
                 self.resynced = true;
-                self.fail(pos, "There's a `;` with no statement before it.")
+                self.fail(
+                    pos,
+                    "There's a `;` with no statement before it. Take it out: one `;` ends each \
+                     statement.",
+                )
             }
             Kind::Sign("{") => self.fail(
                 pos,
@@ -46,7 +50,13 @@ impl<'t> Parser<'t, '_> {
                 pos,
                 "A statement can't start with a number. To show it, write print(…);",
             ),
-            Kind::Sign(s) => self.fail(pos, format!("A statement can't start with `{s}`.")),
+            Kind::Sign(s) => self.fail(
+                pos,
+                format!(
+                    "A statement can't start with `{s}`. Take it out, or look for what's missing \
+                     before it, such as a `(` or `{{`."
+                ),
+            ),
         }
     }
 
@@ -83,6 +93,13 @@ impl<'t> Parser<'t, '_> {
                 Some(Statement::Return { pos, value })
             }
             "method" => self.method(pos),
+            "state" => self.state(pos),
+            "check" => self.check(pos),
+            "when" => self.fail(
+                pos,
+                "`when` goes inside a `check`, one for each option: \
+                 `check mood { when Calm { … } when Angry { … } }`.",
+            ),
             "or" => self.fail(
                 pos,
                 "`or` goes straight after the `}` of a question: `} or is … ? then { … }`, \
@@ -116,15 +133,13 @@ impl<'t> Parser<'t, '_> {
                         };
                         self.fail(next.unwrap().pos, message)
                     }
-                    Some(Kind::Word(_)) => {
-                        let message = match other_languages_word(w) {
-                            Some(hint) => hint.to_string(),
-                            None => format!(
-                                "Veer doesn't know the type `{w}`. The types so far are `int`, \
-                                 `bigInt`, `float`, `bool` and `string`."
-                            ),
-                        };
-                        self.fail(pos, message)
+                    Some(Kind::Word(second)) if !is_veer_word(second) => {
+                        if let Some(hint) = other_languages_word(w) {
+                            return self.fail(pos, hint);
+                        }
+                        // A type the checker will look for, such as a state's name:
+                        // `Mood mood: Mood.Calm;`.
+                        self.declare(pos, false).map(Statement::Declare)
                     }
                     _ => {
                         if let Some(hint) = other_languages_word(w) {
@@ -192,16 +207,15 @@ impl<'t> Parser<'t, '_> {
         } else if is_veer_word(w) {
             missing.to_string()
         } else {
-            format!(
-                "Veer doesn't know the type `{w}`. The types so far are `int`, `bigInt`, \
-                 `float`, `bool` and `string`."
-            )
+            // Any other name may be a state's: the checker looks for it.
+            self.at += 1;
+            return Some((Type::State(w.as_str().into()), pos));
         };
         self.fail(pos, message)
     }
 
     /// A new name, next: `lives`. `what` names what's being made, for mistakes.
-    fn new_name(&mut self, after: &str) -> Option<(String, Pos)> {
+    pub(super) fn new_name(&mut self, after: &str) -> Option<(String, Pos)> {
         match self.peek() {
             Some(Token {
                 kind: Kind::Word(w),
@@ -211,7 +225,11 @@ impl<'t> Parser<'t, '_> {
                 if is_veer_word(w) {
                     return self.fail(
                         *pos,
-                        format!("`{w}` is one of Veer's own words, so it can't be used as a name."),
+                        format!(
+                            "`{w}` is one of Veer's own words, so it can't be used as a name. \
+                             Give it another name, like `my{}`.",
+                            capitalised(w)
+                        ),
                     );
                 }
                 self.at += 1;
@@ -219,7 +237,15 @@ impl<'t> Parser<'t, '_> {
             }
             _ => {
                 let at = self.here();
-                self.fail(at, format!("A name is missing after `{after}`."))
+                let example = match after {
+                    "method" => "`method greet() { … }`".to_string(),
+                    "state" => "`state Mood = [Calm, Angry];`".to_string(),
+                    ty => format!("`{ty} lives: …;`"),
+                };
+                self.fail(
+                    at,
+                    format!("A name is missing after `{after}`. Give it one, as in {example}."),
+                )
             }
         }
     }
@@ -234,12 +260,12 @@ impl<'t> Parser<'t, '_> {
                  variable can only be locked where it's made.",
             );
         }
-        let (ty, _) = self.type_word(if lock {
+        let (ty, ty_pos) = self.type_word(if lock {
             "`lock` goes in front of a variable's type: `lock int maxLives: 3;`."
         } else {
-            "A type is missing here."
+            "A type is missing here, as in `int lives: 3;`."
         })?;
-        let (name, name_pos) = self.new_name(ty.word())?;
+        let (name, name_pos) = self.new_name(&ty.word())?;
         match self.peek() {
             Some(t) if t.is_sign(":") => self.at += 1,
             Some(t) if t.is_sign("=") => {
@@ -278,6 +304,7 @@ impl<'t> Parser<'t, '_> {
             pos,
             lock,
             ty,
+            ty_pos,
             name,
             name_pos,
             value,
@@ -437,24 +464,20 @@ impl<'t> Parser<'t, '_> {
                     "Loops through arrays and grids aren't ready yet in this version of Veer.",
                 );
             }
-            (Some(w), true, Some(t)) if t.is_word("in") => {
-                if Type::from_word(w).is_none() {
-                    return self.fail(
-                        self.peek()?.pos,
-                        "Loops through arrays and the options of a state aren't ready yet in \
-                         this version of Veer.",
-                    );
-                }
-                let (ty, ty_pos) = self.type_word("")?;
-                let (name, name_pos) = self.new_name(ty.word())?;
+            (Some(_), true, Some(t)) if t.is_word("in") => {
+                let (ty, ty_pos) = self.type_word(
+                    "A loop's variable starts with its type: `loop (int i in 0..9)` or \
+                     `loop (Mood m in Mood)`.",
+                )?;
+                let (name, name_pos) = self.new_name(&ty.word())?;
                 self.at += 1;
-                let range = self.expr()?;
-                LoopKind::Range {
+                let over = self.expr()?;
+                LoopKind::In {
                     ty,
                     ty_pos,
                     name,
                     name_pos,
-                    range,
+                    over,
                 }
             }
             (Some(w), true, Some(t)) if t.is_sign(":") && Type::from_word(w).is_some() => {
@@ -521,7 +544,7 @@ impl<'t> Parser<'t, '_> {
                     kind: Kind::Word(_),
                     ..
                 }),
-            ) => Some(self.type_word("A type is missing here.")?.0),
+            ) => Some(self.type_word("A type is missing here, as in `method int total() { … }`.")?),
             _ => None,
         };
         let (name, name_pos) = self.new_name("method")?;
@@ -587,9 +610,9 @@ impl<'t> Parser<'t, '_> {
                 );
             }
         }
-        let (ty, _) =
+        let (ty, ty_pos) =
             self.type_word("Each of a method's values needs its type and name: `int damage`.")?;
-        let (name, pos) = self.new_name(ty.word())?;
+        let (name, pos) = self.new_name(&ty.word())?;
         let default = if self.eat_sign(":") {
             Some(self.expr()?)
         } else {
@@ -597,9 +620,19 @@ impl<'t> Parser<'t, '_> {
         };
         Some(Param {
             ty,
+            ty_pos,
             name,
             pos,
             default,
         })
+    }
+}
+
+/// A word with a capital first letter: `loop` → `Loop`, for example names like `myLoop`.
+fn capitalised(word: &str) -> String {
+    let mut letters = word.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
     }
 }

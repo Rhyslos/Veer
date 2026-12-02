@@ -1,7 +1,7 @@
 //! Writing statements, blocks and methods as Luau.
 
-use super::Writer;
-use crate::ast::{shown, Block, Declare, LoopKind, Method, Statement};
+use super::{luau_text, Writer};
+use crate::ast::{shown, Block, Declare, Expr, LoopKind, Method, StateDef, Statement, When};
 
 impl Writer {
     /// A method at the top of the file: it ends the piece of top-level code before it, and
@@ -18,6 +18,60 @@ impl Writer {
         self.statements(&m.body.statements);
         self.depth -= 1;
         self.put(m.body.close.line, "end; P[#P + 1] = function()");
+    }
+
+    /// A state at the top of the file: made between the pieces of top-level code, like a
+    /// method, so it's ready before any of them runs.
+    pub(super) fn state(&mut self, d: &StateDef) {
+        let mut paths = Vec::new();
+        option_paths("", &d.options, &mut paths);
+        let paths: Vec<String> = paths.iter().map(|p| luau_text(p)).collect();
+        let text = format!(
+            "end; {} = V.state({}, {{{}}}); P[#P + 1] = function()",
+            self.name(&d.name),
+            luau_text(&d.name),
+            paths.join(", ")
+        );
+        self.put(d.pos.line, &text);
+    }
+
+    /// `check`: the value is worked out once, then each `when` asks for the options it covers.
+    fn check(&mut self, line: usize, subject: &Expr, whens: &[When]) {
+        let s = shown(subject);
+        let message = format!(
+            "{s} is nothing, so `check` has no option to go to. Give it an option first, or ask \
+             before the check: `is {s} != nothing? then {{ … }}`."
+        );
+        let value = self.checked(subject, &message);
+        let c = self.hidden("c");
+        self.put(line, &format!("do local {c} = {value};"));
+        let state = match &subject.ty {
+            crate::ast::Type::State(state) => state.to_string(),
+            _ => unreachable!("the checker lets only states' options through"),
+        };
+        let mut close = line;
+        for (i, when) in whens.iter().enumerate() {
+            let word = if i == 0 { "if" } else { "elseif" };
+            let asks = self.is_one_of(&c, &state, &when.covers);
+            self.put(when.pos.line, &format!("{word} {asks} then"));
+            self.block(&when.body);
+            close = when.body.close.line;
+        }
+        if !whens.is_empty() {
+            self.put(close, "end;");
+        }
+        // The check's own `}` is on the line after the last `when`'s, or the same one.
+        self.put(close, "end;");
+    }
+
+    /// Whether the value in `c` is one of the options `paths` of `state`.
+    pub(super) fn is_one_of(&self, c: &str, state: &str, paths: &[String]) -> String {
+        let state = self.name(state);
+        let asks: Vec<String> = paths
+            .iter()
+            .map(|p| format!("{c} == {state}[{}]", luau_text(p)))
+            .collect();
+        asks.join(" or ")
     }
 
     fn statements(&mut self, statements: &[Statement]) {
@@ -66,6 +120,7 @@ impl Writer {
                 self.put(close, "end;");
             }
             Statement::Loop { kind, body, .. } => self.repeat(line, kind, body),
+            Statement::Check { subject, whens, .. } => self.check(line, subject, whens),
             Statement::Stop(_) => self.put(line, "do break end;"),
             Statement::Skip(_) => self.put(line, "do continue end;"),
             Statement::Return { value, .. } => {
@@ -75,8 +130,9 @@ impl Writer {
                 };
                 self.put(line, &text);
             }
-            // Methods are only at the top of a file, written by `method` above.
-            Statement::Method(_) => {}
+            // Methods and states are only at the top of a file, written by `method` and
+            // `state` above.
+            Statement::Method(_) | Statement::State(_) => {}
         }
     }
 
@@ -148,13 +204,32 @@ impl Writer {
                 self.depth -= 1;
                 self.put(close, "end; end;");
             }
-            LoopKind::Range { name, range, .. } => {
-                let (from, to, by) = self.range_parts(range);
-                let by = by.map_or(String::new(), |b| format!(", {b}"));
-                self.put(line, &format!("for v_{name} = {from}, {to}{by} do"));
+            LoopKind::In { name, over, .. } => {
+                if let crate::ast::ExprKind::Name(state) = &over.kind {
+                    // A state's options, in the order written.
+                    let state = self.name(state);
+                    self.put(line, &format!("for _, v_{name} in ipairs({state}) do"));
+                } else {
+                    let (from, to, by) = self.range_parts(over);
+                    let by = by.map_or(String::new(), |b| format!(", {b}"));
+                    self.put(line, &format!("for v_{name} = {from}, {to}{by} do"));
+                }
                 self.block(body);
                 self.put(close, "end;");
             }
         }
+    }
+}
+
+/// Every option's path, in the order written, each outer option before those inside it.
+fn option_paths(outer: &str, options: &[crate::ast::OptionDef], out: &mut Vec<String>) {
+    for option in options {
+        let path = if outer.is_empty() {
+            option.name.clone()
+        } else {
+            format!("{outer}.{}", option.name)
+        };
+        out.push(path.clone());
+        option_paths(&path, &option.inner, out);
     }
 }

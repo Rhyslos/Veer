@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use super::{Checker, Found, Var};
-use crate::ast::{Block, Declare, ExprKind, LoopKind, Method, Statement, Type};
+use crate::ast::{Block, Declare, LoopKind, Method, Statement, Type};
 
 impl Checker<'_> {
     /// Whether the statement being checked is at the top of the file, outside every block.
@@ -35,7 +35,21 @@ impl Checker<'_> {
                     Found::Method => {
                         self.mistakes.add(
                             *pos,
-                            format!("`{name}` is a method, so it can't be given a value."),
+                            format!(
+                                "`{name}` is a method, so it can't be given a value. To keep a \
+                                 value, make a variable with another name: `int total: 0;`."
+                            ),
+                        );
+                        None
+                    }
+                    Found::State => {
+                        let example = self.first_option(name);
+                        self.mistakes.add(
+                            *pos,
+                            format!(
+                                "`{name}` is a state, so it can't be given a value. To keep one \
+                                 of its options, make a variable: `{name} now: {example};`."
+                            ),
                         );
                         None
                     }
@@ -45,20 +59,26 @@ impl Checker<'_> {
                         None
                     }
                 };
-                let expect = var.as_ref().map(|v| v.ty);
+                let expect = var.as_ref().map(|v| v.ty.clone());
                 self.expr(value, expect);
                 let Some(var) = var else { return };
                 if var.lock {
                     self.mistakes.add(
                         *pos,
-                        format!("`{name}` is locked: it keeps the value it starts with."),
+                        format!(
+                            "`{name}` is locked: it keeps the value it starts with. To change \
+                             it, take `lock` off where it's made (line {}).",
+                            var.pos.line
+                        ),
                     );
                 } else if var.counter {
                     self.mistakes.add(
                         *pos,
                         format!(
-                            "`{name}` counts through the loop's range, so it can't be changed \
-                             inside the loop."
+                            "`{name}` is set by the loop each round, so it can't be changed \
+                             inside the loop. To work with a changed value, make a new \
+                             variable from it: `{} next: {name};`.",
+                            var.ty.word()
                         ),
                     );
                 } else if short.is_some() && value.ty == Type::Float && var.ty == Type::Int {
@@ -70,7 +90,7 @@ impl Checker<'_> {
                         ),
                     );
                 } else {
-                    self.fit(var.ty, value, &format!("`{name}`"));
+                    self.fit(&var.ty, value, &format!("`{name}`"));
                 }
             }
             Statement::Call(e) => self.call_statement(e),
@@ -86,13 +106,31 @@ impl Checker<'_> {
                 }
             }
             Statement::Loop { kind, body, .. } => self.repeat(kind, body),
+            Statement::Check {
+                pos,
+                subject,
+                whens,
+            } => self.check_statement(*pos, subject, whens),
+            Statement::State(d) => {
+                if !self.at_top() {
+                    self.mistakes.add(
+                        d.pos,
+                        format!(
+                            "A state is made at the top of the file, not inside a block or \
+                             method: move `state {} = [ … ];` out to the top.",
+                            d.name
+                        ),
+                    );
+                }
+            }
             Statement::Stop(pos) => self.in_a_loop("stop", *pos),
             Statement::Skip(pos) => self.in_a_loop("skip", *pos),
             Statement::Return { pos, value } => {
                 let Some((name, gives)) = self.method.clone() else {
                     self.mistakes.add(
                         *pos,
-                        "`return` is only used inside a method, to give back its value and end it.",
+                        "`return` is only used inside a method, to give back its value and end \
+                         it. To stop a loop, write `stop;`.",
                     );
                     if let Some(value) = value {
                         self.expr(value, None);
@@ -121,9 +159,9 @@ impl Checker<'_> {
                         );
                     }
                     (Some(ty), Some(value)) => {
-                        self.expr(value, Some(ty));
+                        self.expr(value, Some(ty.clone()));
                         self.not_a_range(value);
-                        self.fit(ty, value, &format!("What `{name}` gives back"));
+                        self.fit(&ty, value, &format!("What `{name}` gives back"));
                     }
                     (None, None) => {}
                 }
@@ -134,15 +172,26 @@ impl Checker<'_> {
 
     fn in_a_loop(&mut self, word: &str, pos: crate::mistake::Pos) {
         if self.loops == 0 {
-            self.mistakes
-                .add(pos, format!("`{word}` only works inside a loop."));
+            let fix = if word == "stop" && self.method.is_some() {
+                " To leave a method, write `return;`."
+            } else {
+                ""
+            };
+            self.mistakes.add(
+                pos,
+                format!("`{word}` only works inside a loop, like `loop 3 {{ … {word}; … }}`.{fix}"),
+            );
         }
     }
 
     fn declare(&mut self, d: &mut Declare, counter_loop: bool) {
-        self.expr(&mut d.value, Some(d.ty));
+        if !self.at_top() || counter_loop {
+            // Top variables had their types looked at when they were gathered.
+            self.known_type(&mut d.ty, d.ty_pos);
+        }
+        self.expr(&mut d.value, Some(d.ty.clone()));
         self.not_a_range(&d.value);
-        self.fit(d.ty, &mut d.value, &format!("`{}`", d.name));
+        self.fit(&d.ty, &mut d.value, &format!("`{}`", d.name));
         if self.at_top() && !counter_loop {
             // Gathered already; from here on, it can be used.
             self.made_at_top.insert(d.name.clone());
@@ -152,7 +201,7 @@ impl Checker<'_> {
         self.make_var(
             &d.name,
             Var {
-                ty: d.ty,
+                ty: d.ty.clone(),
                 pos: d.name_pos,
                 lock: d.lock,
                 maybe_nothing,
@@ -167,10 +216,21 @@ impl Checker<'_> {
         self.not_a_range(question);
         if !matches!(question.ty, Type::Bool | Type::Unknown) {
             let shown = crate::ast::shown(question);
+            let fix = match &question.ty {
+                Type::State(state) => {
+                    let example = self.first_option(state);
+                    format!(" To ask about its option, compare it: `{shown} == {example}`.")
+                }
+                Type::Int | Type::Float | Type::BigInt => {
+                    format!(" Compare it to make a question: `{shown} > 0`.")
+                }
+                Type::Text => format!(" Compare it to make a question: `{shown} == \"…\"`."),
+                _ => String::new(),
+            };
             self.mistakes.add(
                 question.pos,
                 format!(
-                    "A question needs a yes or no (`true` or `false`), but `{shown}` is {}.",
+                    "A question needs a yes or no (`true` or `false`), but `{shown}` is {}.{fix}",
                     question.ty.plain()
                 ),
             );
@@ -178,7 +238,7 @@ impl Checker<'_> {
     }
 
     /// A block's statements, in a new scope holding `vars` (a loop's counter, say).
-    fn block(&mut self, block: &mut Block, vars: &[(String, Var)]) {
+    pub(super) fn block(&mut self, block: &mut Block, vars: &[(String, Var)]) {
         self.scopes.push(HashMap::new());
         for (name, var) in vars {
             self.make_var(name, var.clone());
@@ -207,8 +267,13 @@ impl Checker<'_> {
                         )
                     } else {
                         format!(
-                            "`loop` repeats a whole number of times, but `{shown}` is {}.",
-                            times.ty.plain()
+                            "`loop` repeats a whole number of times, but `{shown}` is {}.{}",
+                            times.ty.plain(),
+                            if times.ty == Type::Float {
+                                format!(" Round it first: `loop ({shown}).round() {{ … }}`.")
+                            } else {
+                                " Give it an `int`, like `loop 3 { … }`.".to_string()
+                            }
                         )
                     };
                     self.mistakes.add(times.pos, message);
@@ -240,35 +305,19 @@ impl Checker<'_> {
                 self.question(keep_going);
                 self.statement(change);
             }
-            LoopKind::Range {
+            LoopKind::In {
                 ty,
                 ty_pos,
                 name,
                 name_pos,
-                range,
+                over,
             } => {
-                if *ty != Type::Int {
-                    self.mistakes.add(
-                        *ty_pos,
-                        format!(
-                            "A range counts with whole numbers, so its counter is an `int`: \
-                             `loop (int {name} in …)`."
-                        ),
-                    );
-                }
-                if matches!(range.kind, ExprKind::Range { .. }) {
-                    self.range(range);
-                } else {
-                    self.mistakes.add(
-                        range.pos,
-                        "This version of Veer can loop through a range, like `0..9`. Loops \
-                         through arrays and the options of a state aren't ready yet.",
-                    );
-                }
+                self.known_type(ty, *ty_pos);
+                let holds = self.loop_over(ty, *ty_pos, name, over);
                 vars.push((
                     name.clone(),
                     Var {
-                        ty: Type::Int,
+                        ty: holds,
                         pos: *name_pos,
                         lock: false,
                         maybe_nothing: false,
@@ -289,7 +338,11 @@ impl Checker<'_> {
         if !self.at_top() {
             self.mistakes.add(
                 m.pos,
-                "A method is written at the top of the file, not inside a block or another method.",
+                format!(
+                    "A method is written at the top of the file, not inside a block or another \
+                     method: move `method {}( … ) {{ … }}` out to the top.",
+                    m.name
+                ),
             );
             return;
         }
@@ -301,7 +354,7 @@ impl Checker<'_> {
                 (
                     p.name.clone(),
                     Var {
-                        ty: p.ty,
+                        ty: p.ty.clone(),
                         pos: p.pos,
                         lock: false,
                         maybe_nothing: true,
@@ -310,12 +363,12 @@ impl Checker<'_> {
                 )
             })
             .collect();
-        self.method = Some((m.name.clone(), m.gives));
+        self.method = Some((m.name.clone(), m.gives.as_ref().map(|(ty, _)| ty.clone())));
         let loops = std::mem::take(&mut self.loops);
         self.block(&mut m.body, &params);
         self.loops = loops;
         self.method = None;
-        if let Some(ty) = m.gives {
+        if let Some((ty, _)) = &m.gives {
             if !always_returns(&m.body.statements) {
                 self.mistakes.add(
                     m.pos,
@@ -349,6 +402,10 @@ fn always_returns(statements: &[Statement]) -> bool {
             body,
             ..
         } => !stops(&body.statements),
+        // A `check` covers every option, so one of its `when`s always runs.
+        Statement::Check { whens, .. } => {
+            !whens.is_empty() && whens.iter().all(|w| always_returns(&w.body.statements))
+        }
         _ => false,
     })
 }
@@ -363,13 +420,14 @@ fn stops(statements: &[Statement]) -> bool {
             asks.iter().any(|(_, b)| stops(&b.statements))
                 || otherwise.as_ref().is_some_and(|b| stops(&b.statements))
         }
+        Statement::Check { whens, .. } => whens.iter().any(|w| stops(&w.body.statements)),
         _ => false,
     })
 }
 
 pub(super) fn too_early(name: &str, line: usize) -> String {
     format!(
-        "`{name}` is used here before it's made, on line {line}. Make it above the line that \
-         uses it."
+        "`{name}` is used here before it's made, on line {line}. Move the line that makes it \
+         above the line that uses it."
     )
 }

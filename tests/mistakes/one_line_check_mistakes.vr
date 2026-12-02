@@ -1,0 +1,17 @@
+state Mood = [Calm, Busy, Angry];
+state GameState = [MainMenu, ActiveGame [Exploration, Combat]];
+Mood mood: Mood.Calm;
+GameState now: GameState.MainMenu;
+string a: mood is? Calm: "a" | Busy: "b";
+int b: now is? MainMenu: 0 | ActiveGame.Combat: 1;
+string c: mood is? Calm: "a" | Busy: 2 | Angry: "c";
+string d: "I feel " + mood is? Calm: "a" | Busy: "b" | Angry: "c";
+string e: mood is? Calm "a" | Busy: "b" | Angry: "c";
+string f: mood is? Calm: "a" | Calm: "b" | Busy: "b" | Angry: "c";
+string g: mood is Calm;
+string h: 3 is? Calm: "a";
+string i: mood is? Mood.Calm: "a" | Busy: "b" | Angry: "c";
+int j: mood is? Calm: 1 | Busy: 2 | Angry: 3.5;
+string k: mood is? Calm: now is? MainMenu: "x" | ActiveGame: "y" | Busy: "b" | Angry: "c";
+string l: mood is? Calm: "a" || Busy: "b";
+end

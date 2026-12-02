@@ -6,48 +6,66 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.2)
+## What works today (version 0.3)
 
-Version 0.2 brings the basics of the language: everything a small program needs before states and modules arrive.
+Version 0.3 brings states, Veer's central idea, on top of the basics from 0.2.
 
 ```
--- hero.vr
-int lives: 3;
-lock int maxLives: 3;
-string name: "Ada";
+-- game.vr
+state GameState = [
+    MainMenu,
+    ActiveGame [
+        Exploration,
+        Combat
+    ]
+];
+state Mood = [Calm, Busy, Angry];
 
-method heal(int amount: 1) {
-    lives +: amount;
-    is lives > maxLives? then {
-        lives: maxLives;
-    }
+GameState now: GameState.ActiveGame.Combat;
+Mood mood: Mood.Busy;
+
+check now {
+    when MainMenu { print("In the menu"); }
+    when ActiveGame { print("Exploring"); }
+    when ActiveGame.Combat { print("Fighting!"); }
 }
 
-loop (int round in 1..3) {
-    is lives == 1? then {
-        print("{name}: last try!");
-    } or {
-        print("{name} has {lives} lives");
-    }
-    lives -: 1;
+string feeling: mood is? Calm: "relaxed" | Busy: "busy" | Angry: "furious";
+print("Feeling {feeling}");
+
+is now in GameState.ActiveGame? then {
+    print("Playing");
 }
-heal(amount: 2);
-print("Healed to " + lives);
+loop (Mood m in Mood) {
+    print(m);
+}
 end
 ```
 
+**States (new in 0.3):**
+
+- **`state Mood = [Calm, Busy, Angry];`** makes a state, and options can hold options of their own: `ActiveGame [Exploration, Combat]`. A state can be used anywhere in its file, even above the line it's written on.
+- **A state is a type:** `GameState now: GameState.MainMenu;`, then `now: GameState.ActiveGame.Combat;`. Methods take and give back options too: `method Mood calmer(Mood m) { … }`.
+- **`check` and `when`** go through a state's options. Every option must be covered, or the program doesn't run, and the message names what's missing. A `when` for an option covers the options inside it too, unless they have their own `when`: the most precise one wins.
+- **The one-line check** gives a value for each option: `mood is? Calm: "relaxed" | Busy: "busy" | Angry: "furious"`.
+- **`==` asks for exactly that option, and `in` for that option or any inside it:** during `ActiveGame.Combat`, `now == GameState.ActiveGame` says no and `now in GameState.ActiveGame` says yes.
+- **`loop (Mood m in Mood)`** goes through every option, in the order written.
+- **Printed, an option shows its path from the state:** `Calm`, `ActiveGame.Combat`.
+
+**The basics (from 0.2):**
+
 - **Statements end with `;`,** `--` starts a comment, and **every file ends with `end`** on its last line.
-- **Variables** with a type, a name and a value, set with `:`: `int`, `bigInt` (whole numbers of any size), `float`, `bool` and `string`. A variable keeps its type, and `lock` keeps its value. Any variable can hold `nothing`.
+- **Variables** with a type, a name and a value, set with `:`: `int`, `bigInt` (whole numbers of any size), `float`, `bool`, `string`, and states. A variable keeps its type, and `lock` keeps its value. Any variable can hold `nothing`.
 - **Questions:** `is … ? then { }`, with more answers after `or is … ? then { }` and a last `or { }`.
 - **Maths and comparing:** `+ - * / %` (`/` always gives a `float`), `== != < > <= >=`, `&&`, `||` and `not`, rounding with `.round()`, `.floor()` and `.ceil()`, and `+:` and `-:`.
 - **Text:** joining with `+`, values in text (`"{name} has {hp} hp"`), `\{` and `\}` for plain braces, and the text tools: `count`, `upper`, `lower`, `contains`, `trim`, `int`, `float`, `decimals` and `padded`.
 - **`??`** for a fallback when a value is `nothing`, **`either … ? … or …`** to pick one of two values, and **ranges** (`1..6`, `10..0 by -2`) in loops and after `in`.
-- **Loops:** forever, a number of times, while a question says yes, counting, and through a range, with `stop` and `skip`.
+- **Loops:** forever, a number of times, while a question says yes, counting, through a range, and through a state's options, with `stop` and `skip`.
 - **Methods on their own:** typed values, the type they give back, `return`, default values (`int damage: 1`), and named values in calls (`spawn(x: 3, y: 5)`).
 - **`print( … )`** shows any value; a `float` always shows its point (`3.0`), and `nothing` shows as `nothing`.
-- **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0) stop the program with the line and a plain message, like `lives is nothing, so 1 can't be taken from it.`
+- **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words, and each says how to put it right. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0, a `check` on `nothing`) stop the program with the line, a plain message and a way forward: "lives is nothing, so 1 can't be taken from it", then how to ask about it first.
 
-States, modules, arrays, vectors and the rest of the rulebook come in the next versions, one milestone at a time. Using them now gives a plain message saying they aren't ready yet in this version.
+Modules (with a module's own state), arrays, vectors, data blocks (and `attach`), `update`, `enter`, `exit` and the rest of the rulebook come in the next versions, one milestone at a time. Using them now gives a plain message saying they aren't ready yet in this version.
 
 ## Using it
 

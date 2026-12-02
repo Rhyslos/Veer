@@ -1,20 +1,15 @@
 //! Values: numbers, text, names, calls, tools, and the signs between them.
 //!
-//! From the loosest to the tightest: `either`, `??`, `||`, `&&`, `not`, comparing and `in`,
-//! ranges (`..` and `by`), `+` and `-`, `*` `/` and `%`, a `-` in front, and then tools after
-//! a `.` (`hp.round()`).
+//! From the loosest to the tightest: `either` and the one-line check (`mood is? …`, read in
+//! `states.rs`), `??`, `||`, `&&`, `not`, comparing and `in`, ranges (`..` and `by`), `+` and
+//! `-`, `*` `/` and `%`, a `-` in front, and then tools and fields after a `.` (`hp.round()`,
+//! `Mood.Calm`).
 
 use super::Parser;
 use crate::ast::{Arg, Expr, ExprKind, TextPiece};
 use crate::mistake::Pos;
 use crate::token::{Kind, Piece, Token};
 use crate::words::{is_later_word, is_veer_word, not_ready};
-
-/// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.
-pub const TOOLS: &[&str] = &[
-    "round", "floor", "ceil", "decimals", "padded", "count", "upper", "lower", "contains", "split",
-    "trim", "int", "float",
-];
 
 /// What to say about a token that doesn't fit where it is, when there's something more
 /// useful to say than the general mistake.
@@ -29,9 +24,9 @@ pub fn unexpected(t: &Token) -> Option<String> {
         Kind::Sign("=>") => {
             "One-line blocks with `=>` aren't ready yet in this version of Veer.".to_string()
         }
-        Kind::Sign("|") => {
-            "One-line checks with `|` aren't ready yet in this version of Veer.".to_string()
-        }
+        Kind::Sign("|") => "`|` splits the options of a one-line check, as in \
+             `mood is? Calm: 1 | Angry: 2`. To join two questions, write `||`."
+            .to_string(),
         Kind::Word(w) if is_later_word(w) => not_ready(w),
         _ => return None,
     })
@@ -42,15 +37,31 @@ fn arrays_not_ready() -> String {
 }
 
 impl<'t> Parser<'t, '_> {
-    /// A whole value. `either` can only start one: after a sign it needs brackets.
+    /// A whole value. `either` can only start one, and a one-line check (`mood is? …`) can only
+    /// follow one: after a sign, each needs brackets.
     pub(super) fn expr(&mut self) -> Option<Expr> {
         if self.at_word("either") {
             return self.either();
         }
-        self.fallback()
+        let value = self.fallback()?;
+        if self.at_word("is") {
+            if self.peek_at(1).is_some_and(|t| t.is_sign("?")) {
+                return self.pick(value);
+            }
+            let is = self.peek()?;
+            if is.pos.line == self.after_last().line {
+                return self.fail(
+                    is.pos,
+                    "A question starts with `is`: `is mood == Mood.Calm? then { … }`. A one-line \
+                     check is written with `is?` after the value: \
+                     `mood is? Calm: \"relaxed\" | Angry: \"furious\"`.",
+                );
+            }
+        }
+        Some(value)
     }
 
-    fn either(&mut self) -> Option<Expr> {
+    pub(super) fn either(&mut self) -> Option<Expr> {
         let pos = self.next()?.pos;
         let question = self.fallback()?;
         if !self.eat_sign("?") {
@@ -104,7 +115,7 @@ impl<'t> Parser<'t, '_> {
         Some(left)
     }
 
-    fn fallback(&mut self) -> Option<Expr> {
+    pub(super) fn fallback(&mut self) -> Option<Expr> {
         self.joined(&["??"], Self::either_side)
     }
 
@@ -241,15 +252,17 @@ impl<'t> Parser<'t, '_> {
             let pos = *pos;
             self.at += 1;
             if !self.at_sign("(") {
-                let message = if TOOLS.contains(&name.as_str()) {
-                    format!("`{name}` is a tool, used with brackets: `.{name}()`.")
-                } else {
-                    format!(
-                        "Reading `.{name}` from a value comes with modules and vectors, which \
-                         aren't ready yet in this version of Veer."
-                    )
-                };
-                return self.fail(pos, message);
+                // `GameState.ActiveGame`, or a field: the checker works out which.
+                let start = value.pos;
+                value = Expr::new(
+                    ExprKind::Field {
+                        of: Box::new(value),
+                        name: name.clone(),
+                        name_pos: pos,
+                    },
+                    start,
+                );
+                continue;
             }
             let args = self.arguments(name)?;
             let mut values = Vec::new();
@@ -366,7 +379,7 @@ impl<'t> Parser<'t, '_> {
             }
             Kind::Sign(s) => {
                 let message =
-                    unexpected(token).unwrap_or_else(|| format!("A value can't start with `{s}`."));
+                    unexpected(token).unwrap_or_else(|| format!("A value can't start with `{s}`. Write a value here, like `1`, `\"text\"` or a name."));
                 return self.fail(pos, message);
             }
         };
@@ -376,8 +389,13 @@ impl<'t> Parser<'t, '_> {
 
     fn value_missing(&self) -> String {
         match self.at.checked_sub(1).and_then(|i| self.tokens.get(i)) {
-            Some(t) => format!("A value is missing after `{}`.", t.shown()),
-            None => "A value is missing here.".to_string(),
+            Some(t) => format!(
+                "A value is missing after `{}`. Write one there, like `1`, `\"text\"` or a name.",
+                t.shown()
+            ),
+            None => {
+                "A value is missing here. Write one, like `1`, `\"text\"` or a name.".to_string()
+            }
         }
     }
 
@@ -401,7 +419,9 @@ impl<'t> Parser<'t, '_> {
                     let value = inner.expr()?;
                     if let Some(t) = inner.peek() {
                         let message = unexpected(t).unwrap_or_else(|| {
-                            "Only one value goes between `{` and `}` in text.".to_string()
+                            "Only one value goes between `{` and `}` in text. Give each value its own \
+                             braces: `\"{a} and {b}\"`."
+                                .to_string()
                         });
                         let _ = open;
                         return self.fail(t.pos, message);
@@ -452,7 +472,11 @@ impl<'t> Parser<'t, '_> {
                     self.at += 1;
                     if self.at_sign(")") {
                         self.at += 1;
-                        return self.fail(t.pos, "There's a `,` with nothing after it.");
+                        return self.fail(
+                            t.pos,
+                            "There's a `,` with nothing after it. Take it out, or write the \
+                             value that's missing after it.",
+                        );
                     }
                 }
                 Some(t) if t.is_sign(")") => {

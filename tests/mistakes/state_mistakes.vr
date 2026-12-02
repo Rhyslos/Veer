@@ -1,0 +1,17 @@
+state Mood: [Calm, Angry];
+state Mood2 [Calm, Angry];
+state Empty = [];
+state Pair = [Calm Angry];
+state Twice = [Calm, Busy, Calm];
+state Inner = [Game [], Menu];
+state Words = [Calm, loop];
+int Taken: 1;
+state Taken = [A, B];
+is true? then {
+    state Hidden = [A, B];
+}
+state = [A];
+state Lost = Calm, Angry;
+state Open = [Calm, Angry;
+state Deep = [A [B, B], C];
+end

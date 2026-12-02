@@ -2,9 +2,11 @@
 //! what and where, skips to the end of that statement, and carries on, so every mistake in a
 //! file is found in one go.
 //!
-//! `statements.rs` reads statements and blocks; `values.rs` reads values (`hp + 1`, `"a"`).
+//! `statements.rs` reads statements and blocks; `values.rs` reads values (`hp + 1`, `"a"`);
+//! `states.rs` reads states, `check` and the one-line check.
 
 mod statements;
+mod states;
 mod values;
 
 use crate::ast::{Block, Program};
@@ -113,8 +115,11 @@ impl<'t> Parser<'t, '_> {
                     };
                 }
                 Some(t) if t.is_sign("}") => {
-                    self.mistakes
-                        .add(t.pos, "This `}` has no `{` before it that it closes.");
+                    self.mistakes.add(
+                        t.pos,
+                        "This `}` has no `{` before it that it closes. Take it out, or add \
+                             the `{` it belongs to.",
+                    );
                     self.at += 1;
                 }
                 Some(_) => {
