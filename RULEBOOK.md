@@ -586,3 +586,29 @@ module Enemy {
 }
 ```
 
+### Waiting: wait and start
+
+`wait` lets one piece of code pause while the rest of the game carries on:
+
+```
+module Gate {
+    method openForAWhile() {
+        print("Gate opens");
+        wait 2;                  -- only this method pauses, for 2 seconds
+        print("Gate closes");
+    }
+}
+```
+
+**Waiting until something is true** asks a question inside braces, and goes on as soon as the answer is yes:
+
+```
+wait { is hp <= 0? }
+wait { is door.state == DoorState.Open? }
+```
+
+- **Calling a method that waits waits too:** `gate.openForAWhile();` goes on only once the gate has closed, so code happens in the order it's written.
+- **`start` runs it alongside instead:** `start gate.openForAWhile();` goes straight on, while the gate opens and closes by itself.
+- **States stop waiting code.** Code started in `enter Fighting`, and anything it starts, stops waiting for good when the module leaves Fighting. When a module is gone, all its waiting code stops.
+- **`update` can't wait.** It runs every frame, so a `wait` there would pile up a new paused copy each frame; it's a mistake, and the message says to wait in a method, or in `enter`, instead. `wait` works in methods, `enter`, `exit` and linked methods.
+

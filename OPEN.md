@@ -33,7 +33,7 @@ With values in text, `{` starts a value. How to write a plain `{` inside text: r
 `update` is in the rulebook (section 14). Still to design, in this order:
 
 - **Events, the rest:** what happens to links when a module ends.
-- **Waiting:** letting time pass inside a piece of code, or waiting until something is true.
+- **Waiting, the rest:** naming started work so it can be stopped by hand (Lust had `start gate = …;` and `cancel gate;`), and a time limit on `wait { … }` (Lust had `or after 5`).
 - **Assemblies,** which tie in with events.
 
 ### 11. Sharing between files
