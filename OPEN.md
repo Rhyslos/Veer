@@ -15,47 +15,9 @@ Designed when Veer and the engine meet: input (keys, mouse, controllers, actions
 - The editor's names (clips, sounds, tags, levels) imported as states from an engine file, through `import`.
 - Data blocks as what crosses to and from the engine.
 
-### The first meeting: questions waiting for the project lead (2026-12-02)
+### The first meeting (answered 2026-12-02)
 
-The engine (Veer Game Engine, step 24) runs Veer once these are answered. They're only what the engine's test slime needs: walking, leaning and jumping. Everything else in the list above waits for a game to ask for it. Each has a recommendation; nothing here is a rule yet.
-
-**The engine's word, decided there by the project lead (2026-12-02):** everything in a game is an **entity**, whether made in a level or saved to its own file and placed as linked copies. The engine keeps the word "module" for Veer code only. Question 1 uses that word.
-
-1. **How a module knows its entity.** A module put on an entity in the editor reaches it through a field the engine fills, `entity`: `entity.position`. *Recommended,* because it reads plainly and isn't a word from another language (`this` is a mistake in Veer, decision 137). *Alternatives:* `owner`, or `me`.
-2. **The entity's parts are fields, set with `:`** like any other: `entity.position: [0, 2];`, `entity.position +: step;`, `entity.turn`, `entity.size`, `entity.mirrored`. *Recommended,* because it's how Veer already changes a value, with nothing new to learn. *Alternative:* methods, `entity.move(step)`.
-3. **Input asks by the game's own action names,** given as a state the editor writes: `import Action from "game";` then `Input.held(Action.Jump)`, `Input.pressed(Action.Jump)`, `Input.released(Action.Jump)` and `Input.axis(Action.Move)` (a `Vector2`). *Recommended,* because a misspelt action is then a mistake before the game runs, not a key that silently does nothing. *Alternative:* names as text, `Input.held("Jump")`, simpler but caught only by testing.
-4. **In the engine, `update` runs once a tick,** 60 times a second whatever the screen draws, so `delta` is always 1/60. *Recommended,* because the same inputs then always give the same game, which co-op over a network needs. *Alternative:* once a frame, with `delta` changing.
-5. **Turning is written in degrees** in Veer (as the rulebook's rotations are), and the engine turns it into its own measure underneath. *Recommended:* one way of writing turns everywhere. *Alternative:* the engine's own measure (radians).
-
-Not a question, just how it's built: Veer's own random numbers (`Random.pick` and the rest) come from the engine's seeded numbers when it runs in the engine, so a game plays the same every run. (Built in 0.10.5.)
-
-With the recommendations, the slime's walk would read about like this:
-
-```
-import Action from "game";
-
-module Walker {
-    has {
-        float walk: 4;
-        float jump: 7;
-        float fall: 28;
-        float height: 0;
-        float rising: 0;
-    }
-
-    update {
-        Vector2 move: Input.axis(Action.Move);
-        entity.position +: move * walk * delta;
-        is move.x != 0? then {
-            entity.mirrored: move.x < 0;
-        }
-        is Input.pressed(Action.Jump) and height == 0? then {
-            rising: jump;
-        }
-        ...
-    }
-}
-```
+Answered by the project lead: decisions 139 to 143, in the rulebook's section 18. The engine's word for things is **entity**; it keeps "module" for Veer code. Veer's random numbers come from the engine's seeded ones in the engine (built in 0.10.5).
 
 ## Notes for building the translator
 

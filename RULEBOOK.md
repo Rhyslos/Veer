@@ -822,7 +822,7 @@ module Hero {
 }
 ```
 
-- **`delta`** is the time since the last frame, in seconds, so movement and timers run at the same speed however fast the game draws. `dt` is the same thing, for short.
+- **`delta`** is the time since the last frame (in the engine, the last tick: section 18), in seconds, so movement and timers run at the same speed however fast the game draws. `dt` is the same thing, for short.
 - **`update { }` without an option** runs every frame for a module without a state of its own. In a module with a state, it covers every option no other `update` covers.
 - **Options inside options:** `update Battle` also runs during `Battle.Melee` and `Battle.Ranged`, unless one of them has its own `update` (written with its path: `update Battle.Melee { }`). The most precise one wins.
 - An option with no `update` covering it runs nothing every frame.
@@ -1136,4 +1136,49 @@ end
 - **The same `import` brings in libraries from outside the project.**
 - Importing a name the file already has, or the same name from two files, is a mistake, as is importing something that isn't exported: the message says which file to add `export` to.
 - **An exported variable is shared:** every file that imports it sees, and can change, the same value.
+
+## 18. In the engine
+
+How Veer code meets Veer Game Engine. Only what a game's first character needs so far: more comes as games ask for it.
+
+### A module's entity
+
+Everything in a game is an **entity** (a slime, a tree, a house). A module put on an entity reaches it through `entity`, a field the engine fills:
+
+```
+module Walker {
+    update {
+        entity.position +: [1, 0] * delta;
+    }
+}
+```
+
+- **The entity's parts are fields, changed with `:`** like any other value: `entity.position` (a `Vector2`), `entity.turn` (degrees, anticlockwise), `entity.size` (1 as made) and `entity.mirrored` (`true` or `false`). A child's are relative to its parent.
+- **Turns are in degrees,** as every rotation in Veer is; the engine keeps its own measure underneath.
+
+### Input
+
+Input is read by the game's own action names, made in the editor and brought in with `import Action from "game";`:
+
+```
+import Action from "game";
+
+module Gun {
+    update {
+        is Input.isHeld(Action.Fire)? then {
+            shoot();                       -- full auto: every tick it's held
+        }
+    }
+}
+```
+
+- **`Input.isPressed(action)`** is `true` on the one tick the action starts: a jump, a single shot.
+- **`Input.isHeld(action)`** is `true` on every tick it's down: charging, running, full-auto fire.
+- **`Input.isReleased(action)`** is `true` on the one tick it's let go: letting a charged jump go.
+- **`Input.axis(action)`** is a `Vector2`, each part from -1 to 1: a stick, or keys for moving.
+- A misspelt action is a mistake before the game runs, since `Action` holds only the game's own actions.
+
+### Ticks
+
+In the engine, the game moves in **ticks**: `update`, timers and waiting code run once a tick, not once a drawn frame, so a game plays the same however fast the screen draws. **A game has 60 ticks a second unless its settings say otherwise,** for a particular feel. `delta` is always one tick's length.
 
