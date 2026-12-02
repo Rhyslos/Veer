@@ -1,0 +1,26 @@
+[package]
+name = "veer"
+version = "0.1.0"
+edition = "2021"
+description = "Veer, a game-first scripting language: its translator into Luau, and the veer command"
+repository = "https://github.com/Rhyslos/veer"
+license = "MIT"
+readme = "README.md"
+
+# The translator on its own (veer = { …, default-features = false }) needs nothing but Rust's own
+# library, so an engine can turn Veer into Luau and run it with its own Luau. The `run` feature
+# adds Luau itself (through mlua), which `veer run` and the tests need.
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "veer"
+path = "src/main.rs"
+required-features = ["run"]
+
+[features]
+default = ["run"]
+run = ["dep:mlua"]
+
+[dependencies]
+mlua = { version = "0.10", features = ["luau", "vendored"], optional = true }

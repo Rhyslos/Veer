@@ -1,0 +1,8 @@
+print("Use \{ and \} for braces");
+print("She said \"hi\"");
+print("A backslash: \\");
+print("Héllo, wörld! 🎮");
+print("  spaces kept  ");
+print("-- not a comment");
+print("");
+end

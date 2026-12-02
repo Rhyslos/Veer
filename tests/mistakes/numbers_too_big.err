@@ -1,0 +1,5 @@
+numbers_too_big.vr, line 1: This whole number is too big for an `int`, which holds whole numbers up to 9,007,199,254,740,991, and down to minus that.
+numbers_too_big.vr, line 2: This whole number is too big for an `int`, which holds whole numbers up to 9,007,199,254,740,991, and down to minus that.
+numbers_too_big.vr, line 3: This whole number is too big for an `int`, which holds whole numbers up to 9,007,199,254,740,991, and down to minus that.
+numbers_too_big.vr, line 4: This number is too big for a `float`.
+Nothing was run.

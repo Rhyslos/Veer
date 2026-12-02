@@ -1,0 +1,96 @@
+//! Veer's own test programs: every `tests/run/*.vr` must print exactly its `.out`, and every
+//! `tests/mistakes/*.vr` must stop with exactly the mistakes in its `.err`.
+//!
+//! `VEER_BLESS=1 cargo test --test suite` writes the `.out` and `.err` files from what Veer does
+//! now, for new tests. Read every one it writes before keeping it.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use veer::run::{report, run};
+
+#[test]
+fn run_programs_print_their_out_files() {
+    check_folder("run", "out", |name, source| {
+        let mut printed = Vec::new();
+        match run(source, &mut printed) {
+            Ok(()) => String::from_utf8(printed).expect("Veer prints text"),
+            Err(stop) => format!("(didn't run to its end)\n{}", report(name, &stop)),
+        }
+    });
+}
+
+#[test]
+fn mistake_programs_stop_with_their_err_files() {
+    check_folder("mistakes", "err", |name, source| {
+        let mut printed = Vec::new();
+        match run(source, &mut printed) {
+            Ok(()) => "(ran without a mistake)\n".to_string(),
+            Err(stop) => report(name, &stop),
+        }
+    });
+}
+
+/// Runs `test` on every `.vr` file in `tests/<folder>` and compares what it gives with the
+/// file beside it ending in `.<expected>`. Every difference is listed before failing.
+fn check_folder(folder: &str, expected: &str, test: impl Fn(&str, &str) -> String) {
+    let bless = std::env::var_os("VEER_BLESS").is_some();
+    let mut failures = Vec::new();
+    let files = vr_files(
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join(folder),
+    );
+    assert!(!files.is_empty(), "tests/{folder} has no .vr files");
+    for file in &files {
+        let name = file.file_name().unwrap().to_string_lossy().into_owned();
+        let source = fs::read_to_string(file).unwrap();
+        let got = test(&name, &source);
+        let expected_file = file.with_extension(expected);
+        if bless {
+            fs::write(&expected_file, &got).unwrap();
+            continue;
+        }
+        match fs::read_to_string(&expected_file) {
+            // A checkout that turned line endings into Windows ones still compares the same.
+            Ok(want) if want.replace("\r\n", "\n") == got => {}
+            Ok(want) => failures.push(format!(
+                "tests/{folder}/{name}\n--- expected ---\n{want}--- got ---\n{got}"
+            )),
+            Err(_) => failures.push(format!(
+                "tests/{folder}/{name} has no .{expected} file beside it. It gives:\n{got}"
+            )),
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {} failed:\n\n{}",
+        failures.len(),
+        files.len(),
+        failures.join("\n")
+    );
+}
+
+fn vr_files(folder: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|e| e == "vr"))
+        .collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn windows_line_endings_run_the_same() {
+    let mut printed = Vec::new();
+    run("print(\"a\");\r\nprint(1.5);\r\nend\r\n", &mut printed).unwrap();
+    assert_eq!(printed, b"a\n1.5\n");
+}
+
+#[test]
+fn windows_line_endings_give_the_same_lines_and_columns() {
+    let mistakes = veer::check("print(\"a\");\r\nprint(1)\r\nend\r\n");
+    assert_eq!(mistakes.len(), 1);
+    assert_eq!(mistakes[0].pos, veer::Pos::new(2, 9));
+}

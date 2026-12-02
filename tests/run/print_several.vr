@@ -1,0 +1,5 @@
+print("hp:", 12, "speed:", 1.5);
+print();
+print("", "");
+print("a",1,2.0);
+end

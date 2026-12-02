@@ -1,0 +1,11 @@
+-- A comment on its own line.
+
+print("one");    -- a comment after a statement
+print("two"); print("three");
+    print(
+        "four",
+        4
+    );
+--print("not run");
+end -- a comment after end
+-- and after that

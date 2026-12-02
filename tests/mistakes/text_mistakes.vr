@@ -1,0 +1,5 @@
+print("not closed);
+print("{name} has hp");
+print("a\nb");
+print('single');
+end

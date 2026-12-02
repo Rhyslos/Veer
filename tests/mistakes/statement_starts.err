@@ -1,0 +1,4 @@
+statement_starts.vr, line 1: A statement can't start with text. To show it, write print("…");
+statement_starts.vr, line 2: A statement can't start with a number. To show it, write print(…);
+statement_starts.vr, line 3: A statement can't start with `)`.
+Nothing was run.

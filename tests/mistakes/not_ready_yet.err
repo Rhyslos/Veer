@@ -1,0 +1,7 @@
+not_ready_yet.vr, line 1: `int` isn't ready yet: this version of Veer can only print( … ) so far.
+not_ready_yet.vr, line 2: `+` isn't ready yet: this version of Veer can only print text and numbers.
+not_ready_yet.vr, line 3: `true` can't be printed yet: this version of Veer can only print text and numbers.
+not_ready_yet.vr, line 4: Veer doesn't know `lives`: this version of Veer can only print text and numbers.
+not_ready_yet.vr, line 5: `-` isn't ready yet: this version of Veer can only print text and numbers.
+not_ready_yet.vr, line 6: `loop` isn't ready yet: this version of Veer can only print( … ) so far.
+Nothing was run.
