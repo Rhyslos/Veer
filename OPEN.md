@@ -19,6 +19,8 @@ Designed when Veer and the engine meet: input (keys, mouse, controllers, actions
 
 The engine (Veer Game Engine, step 24) runs Veer once these are answered. They're only what the engine's test slime needs: walking, leaning and jumping. Everything else in the list above waits for a game to ask for it. Each has a recommendation; nothing here is a rule yet.
 
+**The engine's word, decided there by the project lead (2026-12-02):** everything in a game is an **entity**, whether made in a level or saved to its own file and placed as linked copies. The engine keeps the word "module" for Veer code only. Question 1 uses that word.
+
 1. **How a module knows its entity.** A module put on an entity in the editor reaches it through a field the engine fills, `entity`: `entity.position`. *Recommended,* because it reads plainly and isn't a word from another language (`this` is a mistake in Veer, decision 137). *Alternatives:* `owner`, or `me`.
 2. **The entity's parts are fields, set with `:`** like any other: `entity.position: [0, 2];`, `entity.position +: step;`, `entity.turn`, `entity.size`, `entity.mirrored`. *Recommended,* because it's how Veer already changes a value, with nothing new to learn. *Alternative:* methods, `entity.move(step)`.
 3. **Input asks by the game's own action names,** given as a state the editor writes: `import Action from "game";` then `Input.held(Action.Jump)`, `Input.pressed(Action.Jump)`, `Input.released(Action.Jump)` and `Input.axis(Action.Move)` (a `Vector2`). *Recommended,* because a misspelt action is then a mistake before the game runs, not a key that silently does nothing. *Alternative:* names as text, `Input.held("Jump")`, simpler but caught only by testing.
