@@ -1,0 +1,7 @@
+int lives: 3;
+print(1 + 2);
+print(true);
+print(lives);
+print(-"a");
+loop 3 { print("hi"); }
+end

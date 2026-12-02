@@ -1,0 +1,4 @@
+prnt("Hello");
+Print("Hello");
+print(Hello);
+END

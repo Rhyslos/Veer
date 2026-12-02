@@ -1,0 +1,6 @@
+unknown_names.vr, line 1: Veer doesn't know `prnt`: this version of Veer can only print( … ) so far.
+unknown_names.vr, line 2: Veer doesn't know `Print`. Capitals matter in names: write `print`.
+unknown_names.vr, line 3: Veer doesn't know `Hello`: this version of Veer can only print text and numbers.
+unknown_names.vr, line 4: Veer doesn't know `END`. Capitals matter in names: write `end`.
+unknown_names.vr, line 4: The file doesn't end with `end`. Every file ends with the word `end` on its last line.
+Nothing was run.

@@ -1,0 +1,5 @@
+text_mistakes.vr, line 1: This text isn't closed: it needs a `"` at its end, on the same line.
+text_mistakes.vr, line 2: Values in text, like `{name}`, aren't ready yet in this version of Veer. For a plain brace, write `\{` or `\}`.
+text_mistakes.vr, line 3: `\n` isn't part of Veer. A backslash takes the sign after it as it is, as in `\{` or `\"`.
+text_mistakes.vr, line 4: Text goes in double quotes: "like this".
+Nothing was run.

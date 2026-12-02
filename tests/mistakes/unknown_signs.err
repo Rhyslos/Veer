@@ -1,0 +1,4 @@
+unknown_signs.vr, line 1: `@` isn't part of Veer.
+unknown_signs.vr, line 2: `#` isn't part of Veer.
+unknown_signs.vr, line 3: `é` isn't part of Veer here. Letters like it can go in text and comments.
+Nothing was run.
