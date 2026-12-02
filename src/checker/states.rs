@@ -3,10 +3,11 @@
 //! options.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use super::values::to_big;
 use super::{Checker, Found};
-use crate::ast::{shown, Branch, Expr, ExprKind, OptionDef, Statement, Type, When};
+use crate::ast::{shown, Branch, Expr, ExprKind, LoopVar, OptionDef, Statement, Type, When};
 use crate::mistake::Pos;
 
 /// A state, as the checker knows it.
@@ -156,6 +157,10 @@ impl Checker<'_> {
             }
             return;
         }
+        if let Type::Array(item) | Type::Grid(item) = ty {
+            self.known_type(Rc::make_mut(item), pos);
+            return;
+        }
         let Type::Named(name) = ty else { return };
         if self.states.contains_key(&**name) {
             *ty = Type::State(name.clone());
@@ -167,8 +172,8 @@ impl Checker<'_> {
         }
         let message = match self.found_as_other(name) {
             Some(what) => format!(
-                "`{name}` is {what}, not a type. A type is `int`, `bigInt`, `float`, `bool`, \
-                 `string`, or a state's or module's name."
+                "`{name}` is {what}, not a type. A type is one of Veer's own (`int`, `float`, \
+                 `string`, `Array(int)` and the rest), or a state's or module's name."
             ),
             None => {
                 let close = self
@@ -182,10 +187,10 @@ impl Checker<'_> {
                          mean `{known}`?"
                     ),
                     None => format!(
-                        "Veer doesn't know the type `{name}`. The types so far are `int`, \
-                         `bigInt`, `float`, `bool`, `string`, states and modules. To make \
-                         `{name}` a state, write `state {name} = [ … ];` with its options in the \
-                         brackets, or a module: `module {name} {{ … }}`."
+                        "Veer doesn't know the type `{name}`. A type is one of Veer's own \
+                         (`int`, `float`, `string`, `Array(int)` and the rest), a state or a \
+                         module. To make `{name}` a state, write `state {name} = [ … ];` with \
+                         its options in the brackets, or a module: `module {name} {{ … }}`."
                     ),
                 }
             }
@@ -211,6 +216,9 @@ impl Checker<'_> {
             unreachable!("field() is only given fields");
         };
         let (name, name_pos) = (name.clone(), *name_pos);
+        if let ExprKind::Library(lib) = of.kind {
+            return self.library_value(e, lib, &name, name_pos);
+        }
         if let Some((state, path)) = self.option_parts(of, &name) {
             if let Some(info) = self.states.get(&state) {
                 let joined = path.join(".");
@@ -228,6 +236,9 @@ impl Checker<'_> {
         }
         self.expr(of, None);
         if let Some(result) = self.module_field(e, &name, name_pos) {
+            return result;
+        }
+        if let Some(result) = self.vector_part(e, &name, name_pos) {
             return result;
         }
         let ExprKind::Field { of, .. } = &mut e.kind else {
@@ -258,11 +269,19 @@ impl Checker<'_> {
                 shown(of),
                 shown(of)
             )
+        } else if let Type::Array(_) | Type::Grid(_) = of.ty {
+            format!(
+                "`{}` is {}, which has no `.{name}` to read. Its items are read with `[ ]`, like \
+                 `{}[0]`, and its tools with brackets, like `{}.count()`.",
+                shown(of),
+                of.ty.plain(),
+                shown(of),
+                shown(of)
+            )
         } else {
             format!(
                 "`{}` is {}, which has no `.{name}` to read. Fields are read from modules, like \
-                 `pet.{name}`. Vectors and data blocks have them too, and come in versions 0.5 and \
-                 0.6.",
+                 `pet.{name}`, and parts from vectors, like `at.x`.",
                 shown(of),
                 of.ty.plain()
             )
@@ -628,28 +647,61 @@ impl Checker<'_> {
             _ => {
                 self.mistakes.add(
                     outer.pos,
-                    format!(
-                        "`in` asks about a range (`hp in 1..5`) or a state's option \
-                         (`now in GameState.ActiveGame`), but `{}` is {}. Asking about an \
-                         array comes in version 0.5.",
-                        shown(outer),
-                        outer.ty.plain()
-                    ),
+                    match &outer.ty {
+                        Type::Array(_) => format!(
+                            "`in` asks about a range (`hp in 1..5`) or a state's option \
+                             (`now in GameState.ActiveGame`). To ask whether an array holds a \
+                             value, write `{}.contains({})`; for a key, `{}.has({})`.",
+                            shown(outer),
+                            shown(value),
+                            shown(outer),
+                            shown(value)
+                        ),
+                        _ => format!(
+                            "`in` asks about a range (`hp in 1..5`) or a state's option \
+                             (`now in GameState.ActiveGame`), but `{}` is {}. {}",
+                            shown(outer),
+                            outer.ty.plain(),
+                            match &value.ty {
+                                Type::State(state) => format!(
+                                    "To ask about an option, write `{} in {}`.",
+                                    shown(value),
+                                    self.first_option(state)
+                                ),
+                                _ => format!(
+                                    "To ask whether they're the same, write `{} == {}`.",
+                                    shown(value),
+                                    shown(outer)
+                                ),
+                            }
+                        ),
+                    },
                 );
             }
         }
     }
 
-    /// What a `loop (… in over)` goes through: a range, or a state's options. Gives the type
-    /// its variable holds.
-    pub(super) fn loop_over(
-        &mut self,
-        ty: &Type,
-        ty_pos: Pos,
-        name: &str,
-        over: &mut Expr,
-    ) -> Type {
+    /// What a `loop (… in over)` goes through: a range, a state's options, an array or a
+    /// grid. Gives the type of each of its variables, and whether it might be `nothing`.
+    pub(super) fn loop_over(&mut self, vars: &mut [LoopVar], over: &mut Expr) -> Vec<(Type, bool)> {
+        let single = |checker: &mut Self, vars: &[LoopVar], example: &str| {
+            if vars.len() > 1 {
+                checker.mistakes.add(
+                    vars[1].ty_pos,
+                    format!("This loop has one variable: `{example}`."),
+                );
+            }
+        };
+        let name = vars[0].name.clone();
+        let (ty, ty_pos) = (vars[0].ty.clone(), vars[0].ty_pos);
+        let count = vars.len();
+        let rest = |t: Type| {
+            let mut out = vec![(t, false)];
+            out.extend((1..count).map(|_| (Type::Unknown, false)));
+            out
+        };
         if matches!(over.kind, ExprKind::Range { .. }) {
+            single(self, vars, &format!("loop (int {name} in {})", shown(over)));
             self.range(over);
             if !matches!(ty, Type::Int | Type::Unknown) {
                 self.mistakes.add(
@@ -660,13 +712,14 @@ impl Checker<'_> {
                     ),
                 );
             }
-            return Type::Int;
+            return rest(Type::Int);
         }
         if let ExprKind::Name(state) = &over.kind {
             if matches!(self.find(state), Found::State) {
                 let state_ty = Type::State(state.as_str().into());
                 over.ty = state_ty.clone();
-                if !matches!(ty, Type::Unknown) && *ty != state_ty {
+                single(self, vars, &format!("loop ({state} {name} in {state})"));
+                if !matches!(ty, Type::Unknown) && ty != state_ty {
                     self.mistakes.add(
                         ty_pos,
                         format!(
@@ -675,10 +728,13 @@ impl Checker<'_> {
                         ),
                     );
                 }
-                return state_ty;
+                return rest(state_ty);
             }
         }
         self.expr(over, None);
+        if let Some(types) = self.loop_items(vars, over) {
+            return types;
+        }
         let s = shown(over);
         let message = match &over.ty {
             Type::Unknown => None,
@@ -687,16 +743,16 @@ impl Checker<'_> {
                  state's name: `loop ({state} {name} in {state})`."
             )),
             _ => Some(format!(
-                "A loop with `in` goes through a range (`loop (int i in 0..9)`) or a state's \
-                 options (`loop (Mood m in Mood)`), but `{s}` is {}. Loops through arrays \
-                 come in version 0.5.",
+                "A loop with `in` goes through a range (`loop (int i in 0..9)`), a state's \
+                 options (`loop (Mood m in Mood)`), an array (`loop (int s in scores)`) or a \
+                 grid, but `{s}` is {}.",
                 over.ty.plain()
             )),
         };
         if let Some(message) = message {
             self.mistakes.add(over.pos, message);
         }
-        Type::Unknown
+        rest(Type::Unknown)
     }
 }
 

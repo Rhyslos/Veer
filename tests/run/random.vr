@@ -1,0 +1,24 @@
+-- Random numbers change every run, so this checks what they can be.
+bool ok: true;
+loop 200 {
+    int d: Random.int(1, 6);
+    float f: Random.float();
+    is d < 1 || d > 6 || f < 0 || f >= 1? then {
+        ok: false;
+    }
+    Vector3 dir: Random.direction();
+    is Maths.abs(dir.length() - 1) > 0.000001? then {
+        ok: false;
+    }
+}
+print(ok);
+print(Random.chance(0), Random.chance(1), Random.int(4, 4));
+
+Array(string) loot: ["sword", "shield", "apple"];
+string got: Random.pick(loot);
+print(loot.contains(got));
+Array(string) none: [];
+print(Random.pick(none));
+Array(int) numbers: [5, 3, 1, 4, 2];
+print(numbers.shuffle().count(), numbers.shuffle().sort());
+end

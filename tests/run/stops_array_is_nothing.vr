@@ -1,0 +1,4 @@
+Array(int) scores: nothing;
+print(scores);
+scores.add(1);
+end

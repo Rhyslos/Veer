@@ -35,6 +35,12 @@ impl Checker<'_> {
                 short,
             } => self.set_field(*pos, target, value, *short),
             Statement::Destroy { value, .. } => self.destroy(value),
+            Statement::SetIndex {
+                pos,
+                target,
+                value,
+                short,
+            } => self.set_index(*pos, target, value, *short),
             Statement::Declare(d) => self.declare(d, false),
             Statement::Set {
                 pos,
@@ -271,6 +277,9 @@ impl Checker<'_> {
         short: Option<&'static str>,
     ) {
         self.expr(target, None);
+        if let ExprKind::Part { .. } = target.kind {
+            return self.set_part(pos, target, value, short);
+        }
         let ExprKind::FieldOf { of, name } = &target.kind else {
             let s = shown(target);
             let message = match &target.kind {
@@ -443,6 +452,10 @@ impl Checker<'_> {
                 Type::Module(_) => {
                     format!(" To ask whether it's there, write `{shown} != nothing`.")
                 }
+                Type::Any => format!(" Take it out into a `bool` first: `bool yes: {shown};`."),
+                Type::Array(_) => {
+                    format!(" To ask whether it has items, write `{shown}.count() > 0`.")
+                }
                 _ => " Ask a question that gives `true` or `false`, like `hp > 0`.".to_string(),
             };
             self.mistakes.add(
@@ -523,25 +536,23 @@ impl Checker<'_> {
                 self.question(keep_going);
                 self.statement(change);
             }
-            LoopKind::In {
-                ty,
-                ty_pos,
-                name,
-                name_pos,
-                over,
-            } => {
-                self.known_type(ty, *ty_pos);
-                let holds = self.loop_over(ty, *ty_pos, name, over);
-                vars.push((
-                    name.clone(),
-                    Var {
-                        ty: holds,
-                        pos: *name_pos,
-                        lock: false,
-                        maybe_nothing: false,
-                        counter: true,
-                    },
-                ));
+            LoopKind::In { vars: own, over } => {
+                for v in own.iter_mut() {
+                    self.known_type(&mut v.ty, v.ty_pos);
+                }
+                let types = self.loop_over(own, over);
+                for (v, (ty, maybe_nothing)) in own.iter().zip(types) {
+                    vars.push((
+                        v.name.clone(),
+                        Var {
+                            ty,
+                            pos: v.name_pos,
+                            lock: false,
+                            maybe_nothing,
+                            counter: true,
+                        },
+                    ));
+                }
             }
         }
         self.loops += 1;

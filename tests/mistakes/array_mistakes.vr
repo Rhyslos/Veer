@@ -1,0 +1,42 @@
+state Mood = [Calm, Angry];
+Array(int) scores: [10, "twenty", 30];
+Array(int) prices: ["sword": 10, 5];
+Array(int) twice: ["a": 1, "a": 2];
+Array(string) names: ["Ada"];
+print([]);
+print(scores[1.5]);
+print(scores[true]);
+print(scores[1, 2]);
+scores.add("forty");
+int added: scores.add(1);
+scores.sort();
+print(scores.find(string s => s == "a"));
+print(scores.find(int s => s + 1));
+print(scores.flip());
+print(scores.get(0));
+print(names.sum());
+Array stuff: [1, "a"];
+print(stuff.sort());
+print(stuff[0] + 1);
+Array(float) floats: scores;
+Array plain: scores;
+int count: scores;
+print(scores.count);
+print(5[0]);
+loop (string s in scores) { print(s); }
+loop (int k, int s in scores) { print(s); }
+loop (key k, int s, int t in scores) { print(s); }
+print(scores in scores);
+is scores? then { print(1); }
+Array(int) gap: [1 2];
+Array(int) eq: ["a" = 1];
+Array() bad: [];
+Array(method int(int n)) rules: [int n => n * 2];
+Array mixed: [rules[0]];
+print(scores.count(int s => s > 1, 2));
+print(stuff[0].upper());
+Array(int) maybe: [nothing, 1];
+print(maybe[nothing]);
+Random.int(1, 6);
+scores.first();
+end

@@ -1,0 +1,3 @@
+float red: 1.5;
+Colour c: [red, 0, 0];
+end

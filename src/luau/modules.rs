@@ -89,6 +89,9 @@ impl Writer {
 
     /// `pet.name: "Bo";`: the module is worked out once, then its field is set.
     pub(super) fn set_field(&mut self, target: &Expr, value: &Expr) -> String {
+        if let ExprKind::Part { .. } = target.kind {
+            return self.set_part(target, value);
+        }
         let ExprKind::FieldOf { of, name } = &target.kind else {
             unreachable!("the checker lets only fields through");
         };

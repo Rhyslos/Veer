@@ -1,0 +1,22 @@
+-- Grids hold values in rows and columns.
+Grid(int) tiles: Grid.filled(4, 3, 0);
+tiles[3, 2]: 1;
+tiles[0, 1] +: 5;
+print(tiles.width(), tiles.height());
+print(tiles);
+print(tiles[3, 2], tiles[4, 0], tiles[-1, 0], tiles[0, 3]);   -- outside gives nothing
+
+loop (int x, int y, int tile in tiles) {
+    is tile != 0? then {
+        print("{x}, {y}: {tile}");
+    }
+}
+
+Grid(string) board: Grid.filled(2, 2, ".");
+board[1, 0]: "X";
+print(board);
+Grid(float) heights: Grid.filled(2, 1, 0.5);
+print(heights);
+Grid(bool) empty: Grid.filled(0, 0, false);
+print(empty, empty.width());
+end

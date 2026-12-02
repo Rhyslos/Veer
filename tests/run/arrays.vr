@@ -1,0 +1,53 @@
+-- The rulebook's arrays, section 10.
+state Gun = [Pistol, Rifle];
+
+Array stuff: [10, "sword", true];
+Array(int) scores: [10, 20, 30];                    -- keys 0, 1 and 2
+Array(int) prices: ["sword": 10, "apple": 2];      -- keys chosen by name
+Array(int) ammo: [Gun.Pistol: 12, Gun.Rifle: 30];  -- keys can be state options
+Array(int) levels: [1: 100, 50: 900];              -- or whole numbers, gaps allowed
+
+print(scores[0]);           -- 10
+print(prices["sword"]);     -- 10
+ammo[Gun.Pistol] -: 1;
+prices["shield"]: 25;       -- a new key adds an item
+print(stuff, scores, prices, ammo, levels);
+
+-- Keys never change by themselves.
+Array(int) three: [10, 20, 30];
+three.remove(1);
+print(three);               -- [0: 10, 2: 30]
+print(three[1], three[2]);
+
+-- Working with an array.
+scores.add(40);
+print(scores);
+scores.remove(1);
+print(scores.count());      -- 3
+print(scores.has(2), scores.has(1));
+print(prices["pear"], prices.get("pear", 0), prices.get("apple", 0));
+loop (key k, int price in prices) {
+    print("{k} costs {price}");
+}
+loop (int s in scores) {
+    print(s);
+}
+scores.clear();
+print(scores, scores.count());
+
+-- Mixed keys in one array, in the order added.
+Array(string) mixed: [];
+mixed["name"]: "Ada";
+mixed[Gun.Rifle]: "rifle";
+mixed[7]: "seven";
+mixed.add("next");
+print(mixed);
+loop (key k, string v in mixed) {
+    print(k, v);
+}
+
+-- Arrays inside arrays, and in text.
+Array(Array(int)) rows: [[1, 2], [3]];
+rows[1].add(4);
+print(rows, rows[1][1], "rows: {rows}");
+end

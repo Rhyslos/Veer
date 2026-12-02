@@ -1,0 +1,4 @@
+float x: -4;
+print(Maths.sqrt(4));
+print(Maths.sqrt(x));
+end

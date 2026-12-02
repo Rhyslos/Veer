@@ -1,0 +1,42 @@
+-- The array tools. Tools that give a list give a new one, with positions from 0.
+Array(int) scores: [30, 10, 20];
+scores.remove(0);
+scores.add(50);
+print(scores);
+print(scores.find(int s => s > 15));
+print(scores.first(int s => s > 15), scores.first(int s => s > 99));
+print(scores.any(int s => s > 40), scores.all(int s => s > 15));
+print(scores.count(int s => s > 15), scores.count());
+print(scores.sort(), scores.sortBy(int a, int b => a > b));
+print(scores.sum(), scores.min(), scores.max());
+print(scores.first(), scores.last());
+print(scores.contains(20), scores.contains(30));
+print(scores.shuffle().sort());
+print(scores);                  -- the original keeps its keys and order
+
+-- Text sorts A to Z.
+Array(string) names: ["Cy", "Ada", "Bo"];
+print(names.sort(), names.min());
+
+-- Floats keep their point, and add up as floats.
+Array(float) speeds: [1.5, 2, 0.5];
+print(speeds, speeds.sum(), speeds.max());
+
+-- bigInts add up too.
+Array(bigInt) big: [9007199254740991, 9007199254740991];
+print(big.sum());
+
+-- On an empty array.
+Array(int) none: [];
+print(none.sum(), none.min(), none.first(), none.last(), none.sort(), none.all(int s => s > 0));
+
+-- A rule kept in a variable, and a block in braces.
+method bool(int s) isBig: int s => s >= 50;
+print(scores.find(isBig), scores.count((int s) {
+    return s < 50;
+}));
+
+-- sortBy keeps items the rule doesn't put first in their order.
+Array(string) words: ["bb", "a", "cc", "d"];
+print(words.sortBy(string a, string b => a.count() < b.count()));
+end

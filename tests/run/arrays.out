@@ -1,0 +1,22 @@
+10
+10
+[10, "sword", true] [10, 20, 30] ["sword": 10, "apple": 2, "shield": 25] [Pistol: 11, Rifle: 30] [1: 100, 50: 900]
+[0: 10, 2: 30]
+nothing 30
+[10, 20, 30, 40]
+3
+true false
+nothing 0 2
+sword costs 10
+apple costs 2
+shield costs 25
+10
+30
+40
+[] 0
+["name": "Ada", Rifle: "rifle", 7: "seven", 8: "next"]
+name Ada
+Rifle rifle
+7 seven
+8 next
+[[1, 2], [3, 4]] 4 rows: [[1, 2], [3, 4]]

@@ -1,0 +1,44 @@
+-- Vectors: two or three numbers together.
+Vector3 at: [0, 1, 5];
+Vector3 heading: [0, 0, 1];
+Vector2 aim: [1, 0];
+float step: 0.5;
+
+at +: heading * 20 * step;      -- move 20 a second along heading
+print(at.y, at);                -- parts are floats
+at.y: 0;
+at.x +: 2;
+print(at, aim, aim.x);
+
+print(at + [1, 1, 1], at - heading, 2 * heading, heading / 4, -heading);
+print(at == [2, 0, 15], at != heading, aim == [1, 0]);
+
+-- The vector tools.
+Vector3 a: [3, 0, 4];
+Vector3 b: [0, 0, 0];
+print(a.length(), a.normalized(), a.distanceTo(b), b.normalized());
+print(a.dot([1, 0, 0]), Vector3.right.cross(Vector3.up), a.lerp(b, 0.5));
+print(b.moveTowards(a, 1), b.moveTowards(a, 99), Vector3.forward.angleTo(Vector3.right));
+print(Vector3.up, Vector3.forward, Vector3.right);
+Vector2 flat: [3, 4];
+print(flat.length(), flat.angleTo([0, 1]), "aim: {aim}");
+
+-- Vectors are values, like numbers: a copy changes on its own.
+Vector3 copy: a;
+copy.x: 100;
+print(a.x, copy.x);
+
+-- In arrays and modules.
+module Ship {
+    has { Vector3 place: [0, 0, 0]; }
+    method move() { place.z +: 1; }
+}
+Ship ship: new Ship;
+ship.move();
+ship.place.x: 5;
+print(ship.place);
+Array(Vector3) path: [[0, 0, 0], [1, 0, 0]];
+path[1].y: 7;
+path.add(Vector3.up);
+print(path);
+end

@@ -1,0 +1,3 @@
+int low: 6;
+print(Random.int(low, 1));
+end

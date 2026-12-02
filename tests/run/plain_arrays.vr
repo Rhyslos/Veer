@@ -1,0 +1,43 @@
+-- A plain Array holds values of any type, checked as they're taken out.
+state Mood = [Calm, Angry];
+module Dog {
+    has { string name: "Rex"; }
+}
+Array stuff: [10, "sword", true, 1.5, Mood.Angry, nothing];
+stuff.add(new Dog);
+stuff.add([1, 2]);
+print(stuff, stuff.count());
+
+int n: stuff[0];
+string s: stuff[1];
+bool b: stuff[2];
+float f: stuff[3];
+float g: stuff[0];          -- an int fits where a float goes
+Mood m: stuff[4];
+int missing: stuff[5];      -- nothing fits anywhere
+Dog d: stuff[6];
+Array(int) inner: stuff[7];
+print(n, s, b, f, g, m, missing, d.name, inner);
+
+-- Values from a plain Array can be printed, compared and joined as they are.
+print(stuff[3], stuff[1] == "sword", stuff[0] == 10, stuff[3] == 1.5, "first: " + stuff[0]);
+print(stuff[9] ?? "none", stuff.contains(1.5), stuff.contains("sword"), stuff.contains(nothing));
+
+-- Loops and rules say the type they take.
+Array numbers: [3, 1, 2];
+loop (int x in numbers) {
+    print(x * 2);
+}
+print(numbers.find(int x => x > 1), numbers.count(int x => x > 1));
+
+-- Keys from a plain Array.
+Array keys: ["apple", 2];
+Array(int) prices: ["apple": 5, 2: 7];
+loop (key k, int p in prices) {
+    print(k, p, keys.contains(k));
+}
+key firstKey: keys[0];
+print(prices[firstKey], prices[keys[1]]);
+string name: firstKey;
+print(name.upper());
+end

@@ -1,0 +1,9 @@
+-- `.split()` gives the pieces between the commas, as an Array(string).
+string line: "sword,shield,,apple";
+Array(string) items: line.split(",");
+print(items, items.count(), items[2] == "");
+print("a b c".split(" "), "abc".split(""), "no commas".split(","), "".split(","));
+loop (string item in "x;y".split(";")) {
+    print(item.upper());
+}
+end

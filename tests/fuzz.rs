@@ -162,6 +162,43 @@ const PIECES: &[&str] = &[
     "method int(int n) f: int n => n * 2;",
     "f(2)",
     "method(int n)",
+    // New in 0.5.
+    "Array",
+    "Array(int)",
+    "key",
+    "Grid",
+    "Vector3",
+    "Rotation",
+    "Colour",
+    "Maths",
+    "Random",
+    "[1, 2]",
+    "[\"a\": 1]",
+    "[]",
+    "Array(int) a: [1, 2];",
+    "Array stuff: [1, \"x\", 2.5];",
+    "a[0]",
+    "a[\"k\"]: 3;",
+    "a.add(3);",
+    "a.remove(0);",
+    "a.find(int n => n > 1)",
+    "a.sortBy(int x, int y => x < y)",
+    "stuff[1]",
+    "loop (key k, int n in a) { print(k, n); }",
+    "loop (int n in stuff) { }",
+    "Grid(int) g: Grid.filled(2, 2, 0);",
+    "g[1, 1]",
+    "g[0, 0]: 4;",
+    "Vector3 v: [0, 1, 2];",
+    "v.x",
+    "v.y: 3;",
+    "v +: Vector3.up;",
+    "Rotation r: [0, 90, 0];",
+    "r.forward()",
+    "Colour c: \"#ffffff\";",
+    "Maths.sqrt(4)",
+    "Random.int(1, 6)",
+    "\"a,b\".split(\",\")",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -299,6 +336,34 @@ fn random_value(random: &mut Random, depth: usize) -> String {
         "rule(2)",
         "rule",
         "d.state",
+        "a[0]",
+        "a[\"x\"]",
+        "a.count()",
+        "a.sum()",
+        "a.first()",
+        "a.find(int n => n > 1)",
+        "a.contains(2)",
+        "[1, 2]",
+        "[\"k\": 1]",
+        "stuff[0]",
+        "stuff[1]",
+        "stuff.count()",
+        "k",
+        "g[1, 0]",
+        "g.width()",
+        "v",
+        "v.y",
+        "v.length()",
+        "v * 2",
+        "Vector3.up",
+        "Maths.sqrt(f)",
+        "Maths.pow(i, 2)",
+        "Maths.clamp(i, 0, 5)",
+        "Random.float()",
+        "Random.pick(a)",
+        "rot.forward()",
+        "col",
+        "s.split(\",\")",
     ];
     const SIGNS: &[&str] = &[
         "+", "-", "*", "/", "%", "==", "!=", "<", ">=", "&&", "||", "??", "..",
@@ -343,11 +408,20 @@ fn random_values_never_crash() {
              module Dog { has { int hp: 3; state: Mood.Calm; } method int age() { return hp; } \
              method calm() { state: Mood.Calm; } }\n\
              module Pup like Dog { }\nmodule Game { has { int score: 1; } }\n\
-             Dog d: new Pup; method int(int n) rule: int n => n + 1;\n",
+             Dog d: new Pup; method int(int n) rule: int n => n + 1;\n\
+             Array(int) a: [1, 2, 3]; Array stuff: [1, \"x\", 2.5, nothing]; key k: \"x\";\n\
+             Grid(int) g: Grid.filled(2, 2, 1); Vector3 v: [1, 2, 3]; Rotation rot: [0, 90, 0];\n\
+             Colour col: [1, 0.5, 0];\n",
         );
         for _ in 0..1 + random.below(3) {
             let value = random_value(&mut random, 3);
-            let statement = match random.below(11) {
+            let statement = match random.below(17) {
+                11 => format!("a.add({value});"),
+                12 => format!("a[{value}]: 1;"),
+                13 => format!("stuff[0]: {value};"),
+                14 => format!("v: {value};"),
+                15 => format!("v.x +: {value};"),
+                16 => format!("g[1, 1]: {value};"),
                 8 => format!("d.hp: {value};"),
                 9 => "destroy d;".to_string(),
                 10 => format!("Game.score +: {value};"),

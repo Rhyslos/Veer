@@ -6,7 +6,7 @@
 //! `Mood.Calm`).
 
 use super::Parser;
-use crate::ast::{Arg, BlockBody, Expr, ExprKind, Param, TextPiece, Type};
+use crate::ast::{Arg, BlockBody, Expr, ExprKind, ListItem, Param, TextPiece};
 use crate::mistake::Pos;
 use crate::token::{Kind, Piece, Token};
 use crate::words::{is_later_word, is_veer_word, not_ready};
@@ -20,7 +20,6 @@ pub fn unexpected(t: &Token) -> Option<String> {
              state's options."
                 .to_string()
         }
-        Kind::Sign("[") => arrays_not_ready(),
         Kind::Sign("=>") => "A one-line block names its values before `=>`, each with its \
              type, then gives back one value: `int n => n * 3`."
             .to_string(),
@@ -32,11 +31,10 @@ pub fn unexpected(t: &Token) -> Option<String> {
     })
 }
 
-fn arrays_not_ready() -> String {
-    "Arrays and vectors, written with `[ ]`, aren't ready yet in this version of Veer: they \
-     come in version 0.5. Leave them out for now."
-        .to_string()
-}
+/// Veer's ready-made tool boxes, used with a `.` after them: `Maths.sqrt(16)`.
+pub const LIBRARIES: &[&str] = &[
+    "Maths", "Random", "Vector2", "Vector3", "Rotation", "Grid", "Colour", "Color",
+];
 
 impl<'t> Parser<'t, '_> {
     /// A whole value. `either` can only start one, and a one-line check (`mood is? …`) can only
@@ -264,7 +262,11 @@ impl<'t> Parser<'t, '_> {
     /// A value followed by any number of tools: `name.trim().upper()`.
     fn tools(&mut self) -> Option<Expr> {
         let mut value = self.single()?;
-        while self.at_sign(".") {
+        while self.at_sign(".") || self.at_sign("[") {
+            if self.at_sign("[") {
+                value = self.index(value)?;
+                continue;
+            }
             self.at += 1;
             let Some(Token {
                 kind: Kind::Word(name),
@@ -309,6 +311,101 @@ impl<'t> Parser<'t, '_> {
         Some(value)
     }
 
+    /// `scores[0]` or `tiles[3, 4]`, with the `[` next.
+    fn index(&mut self, of: Expr) -> Option<Expr> {
+        let open = self.next()?.pos;
+        if self.at_sign("]") {
+            return self.fail(
+                open,
+                format!(
+                    "Write the key between `[` and `]`: `{}[0]`.",
+                    crate::ast::shown(&of)
+                ),
+            );
+        }
+        let mut keys = Vec::new();
+        loop {
+            keys.push(self.expr()?);
+            if self.eat_sign(",") {
+                continue;
+            }
+            if self.eat_sign("]") {
+                break;
+            }
+            let at = self.here();
+            return self.fail(
+                at,
+                format!(
+                    "The `[` on line {} isn't closed: write the key, then `]`, as in \
+                     `scores[0]`.",
+                    open.line
+                ),
+            );
+        }
+        let pos = of.pos;
+        Some(Expr::new(
+            ExprKind::Index {
+                of: Box::new(of),
+                keys,
+            },
+            pos,
+        ))
+    }
+
+    /// `[10, 20, 30]` or `["sword": 10, "apple": 2]`, with the `[` next. The last item may have
+    /// a `,` after it.
+    fn list(&mut self) -> Option<Expr> {
+        let open = self.next()?.pos;
+        let mut items = Vec::new();
+        loop {
+            if self.eat_sign("]") {
+                break;
+            }
+            if self.peek().is_none() || self.at_sign(";") || self.at_word("end") {
+                return self.fail(
+                    open,
+                    format!(
+                        "The `[` on line {} isn't closed: it needs a `]` after the last item.",
+                        open.line
+                    ),
+                );
+            }
+            let first = self.expr()?;
+            let item = if self.eat_sign(":") {
+                let value = self.expr()?;
+                ListItem {
+                    key: Some(first),
+                    value,
+                }
+            } else {
+                ListItem {
+                    key: None,
+                    value: first,
+                }
+            };
+            items.push(item);
+            if self.eat_sign(",") {
+                continue;
+            }
+            if self.eat_sign("]") {
+                break;
+            }
+            let at = self.here();
+            let message = match self.peek() {
+                Some(t) if t.is_sign("=") => {
+                    "A key is given its item with `:`, not `=`: `[\"sword\": 10]`.".to_string()
+                }
+                Some(t) if t.is_sign(";") || t.is_word("end") => format!(
+                    "The `[` on line {} isn't closed: it needs a `]` after the last item.",
+                    open.line
+                ),
+                _ => "Put a `,` between the items in `[ … ]`, and close it with `]`.".to_string(),
+            };
+            return self.fail(at, message);
+        }
+        Some(Expr::new(ExprKind::List(items), open))
+    }
+
     /// One value on its own: a number, text, a name, a call, or a value in brackets.
     fn single(&mut self) -> Option<Expr> {
         let Some(token) = self.peek() else {
@@ -332,6 +429,45 @@ impl<'t> Parser<'t, '_> {
                 "true" => ExprKind::Bool(true),
                 "false" => ExprKind::Bool(false),
                 "nothing" => ExprKind::Nothing,
+                w if LIBRARIES.contains(&w) => {
+                    let lib = LIBRARIES
+                        .iter()
+                        .copied()
+                        .find(|l| *l == w)
+                        .unwrap_or("Maths");
+                    if self.peek_at(1).is_some_and(|t| t.is_sign(".")) {
+                        self.at += 1;
+                        return Some(Expr::new(ExprKind::Library(lib), pos));
+                    }
+                    let message = match lib {
+                        "Maths" => "`Maths` holds the maths tools, used after a `.`: \
+                                    `Maths.sqrt(16)`."
+                            .to_string(),
+                        "Random" => "`Random` holds the tools for random numbers, used after a \
+                                     `.`: `Random.int(1, 6)`."
+                            .to_string(),
+                        "Grid" => "`Grid` is a type. A grid is made with `Grid.filled(width, \
+                                   height, start)`: `Grid(int) tiles: Grid.filled(20, 10, 0);`."
+                            .to_string(),
+                        ty => format!(
+                            "`{ty}` is a type. Make a variable with it, like `{ty} at: [0, 1, 5];`."
+                        ),
+                    };
+                    return self.fail(pos, message);
+                }
+                w @ ("Array" | "key") => {
+                    return self.fail(
+                        pos,
+                        format!(
+                            "`{w}` is a type. Make a variable with it, like {}.",
+                            if w == "Array" {
+                                "`Array(int) scores: [10, 20];`"
+                            } else {
+                                "`key k: \"sword\";`"
+                            }
+                        ),
+                    );
+                }
                 "either" => {
                     return self.fail(
                         pos,
@@ -370,6 +506,7 @@ impl<'t> Parser<'t, '_> {
                     return Some(Expr::new(ExprKind::Name(name.to_string()), pos));
                 }
             },
+            Kind::Sign("[") => return self.list(),
             Kind::Sign("(") if self.block_ahead() => return self.block_value(),
             Kind::Sign("(") => {
                 let open = pos;
@@ -423,10 +560,9 @@ impl<'t> Parser<'t, '_> {
                 .peek_at(2)
                 .is_some_and(|t| t.is_sign("{") || t.is_sign("=>")),
             Some(Kind::Word(w)) if w == "method" => true,
-            Some(Kind::Word(w)) if Type::from_word(w).is_some() || !is_veer_word(w) => {
-                matches!(self.peek_at(2), Some(Token { kind: Kind::Word(n), .. }) if !is_veer_word(n))
-            }
-            _ => false,
+            _ => self.type_end(1).is_some_and(|j| {
+                matches!(self.peek_at(j), Some(Token { kind: Kind::Word(n), .. }) if !is_veer_word(n))
+            }),
         }
     }
 
@@ -482,16 +618,17 @@ impl<'t> Parser<'t, '_> {
     fn one_liner_ahead(&self) -> bool {
         let mut i = 0;
         loop {
-            let ty = matches!(self.peek_at(i), Some(Token { kind: Kind::Word(w), .. })
-                if Type::from_word(w).is_some() || !is_veer_word(w));
-            let name = matches!(self.peek_at(i + 1), Some(Token { kind: Kind::Word(w), .. })
+            let Some(j) = self.type_end(i) else {
+                return false;
+            };
+            let name = matches!(self.peek_at(j), Some(Token { kind: Kind::Word(w), .. })
                 if !is_veer_word(w));
-            if !ty || !name {
+            if !name {
                 return false;
             }
-            match self.peek_at(i + 2) {
+            match self.peek_at(j + 1) {
                 Some(t) if t.is_sign("=>") => return true,
-                Some(t) if t.is_sign(",") => i += 3,
+                Some(t) if t.is_sign(",") => i = j + 2,
                 _ => return false,
             }
         }

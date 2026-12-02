@@ -86,6 +86,17 @@ pub enum Statement {
         pos: Pos,
         value: Expr,
     },
+    /// `prices["shield"]: 25;`, `ammo[Gun.Pistol] -: 1;` or `tiles[3, 4]: 1;`: an item of an
+    /// array or a grid given a value.
+    SetIndex {
+        pos: Pos,
+        /// An [`ExprKind::Index`].
+        target: Expr,
+        /// The value. For `+:` and `-:` it's written out in full, with the item on its left as
+        /// an [`ExprKind::Held`], so the array and key are only worked out once.
+        value: Expr,
+        short: Option<&'static str>,
+    },
 }
 
 /// A module (or an assembly) as written.
@@ -207,6 +218,7 @@ impl Statement {
             Statement::State(d) => d.pos,
             Statement::Check { pos, .. }
             | Statement::SetField { pos, .. }
+            | Statement::SetIndex { pos, .. }
             | Statement::Destroy { pos, .. } => *pos,
             Statement::Module(m) => m.pos,
         }
@@ -238,16 +250,23 @@ pub enum LoopKind {
         keep_going: Expr,
         change: Box<Statement>,
     },
-    /// `loop (int i in 0..9 by 2) { }`, over an [`ExprKind::Range`], or
+    /// `loop (int i in 0..9 by 2) { }`, over an [`ExprKind::Range`];
     /// `loop (Mood m in Mood) { }`, over a state's options (then `over` is the state's name,
-    /// given the state's type by the checker).
-    In {
-        ty: Type,
-        ty_pos: Pos,
-        name: String,
-        name_pos: Pos,
-        over: Expr,
-    },
+    /// given the state's type by the checker); `loop (key k, int v in prices) { }` over an
+    /// array; or `loop (int x, int y, int tile in tiles) { }` over a grid.
+    In { vars: Vec<LoopVar>, over: Expr },
+}
+
+/// One of a loop's own variables: `int s` in `loop (int s in scores)`.
+#[derive(Clone)]
+pub struct LoopVar {
+    pub ty: Type,
+    pub ty_pos: Pos,
+    pub name: String,
+    pub name_pos: Pos,
+    /// Filled in by the checker for a loop over a plain `Array`: the item is checked to be of
+    /// the variable's type as it's taken out.
+    pub checked: bool,
 }
 
 #[derive(Clone)]
@@ -353,8 +372,9 @@ pub enum ExprKind {
     /// The module whose method is running. Never written in Veer: the checker puts it in for
     /// a field or method named on its own inside a module's method.
     Me,
-    /// The module already worked out by a `pet.hp +: 1;`, so it isn't worked out twice. Holds
-    /// how it was written, for messages.
+    /// A value already worked out by the statement around it, so it isn't worked out twice:
+    /// the module in `pet.hp +: 1;`, the item in `scores[0] +: 1;`, or the vector in
+    /// `at.y +: 1;`. Holds how it was written, for messages.
     Held(String),
     /// A one-of-a-kind module used by its name: `Game`. Made by the checker.
     ModuleName(String),
@@ -427,6 +447,38 @@ pub enum ExprKind {
         subject: Box<Expr>,
         branches: Vec<Branch>,
     },
+    /// `[10, 20, 30]` or `["sword": 10, "apple": 2]`: an array, or a vector, rotation or
+    /// colour, as the type it goes into says.
+    List(Vec<ListItem>),
+    /// `scores[0]`, `prices["sword"]` or `tiles[3, 4]`.
+    Index {
+        of: Box<Expr>,
+        keys: Vec<Expr>,
+    },
+    /// One of Veer's ready-made tool boxes, before its `.`: `Maths`, `Random`, `Vector3`,
+    /// `Rotation`, `Grid`.
+    Library(&'static str),
+    /// A ready-made value from a tool box: `Maths.pi`, `Vector3.up`. Made by the checker.
+    LibValue {
+        lib: &'static str,
+        name: String,
+    },
+    /// A value changed to the type this value has (its `ty`): a `float` going into a plain
+    /// `Array` (kept so it still shows as a `float`), or a value taken out of a plain `Array`
+    /// into a typed place, checked while running. Made by the checker.
+    Convert(Box<Expr>),
+    /// A part of a vector: `at.y`. Made by the checker.
+    Part {
+        of: Box<Expr>,
+        name: String,
+    },
+}
+
+/// One item of an array as written: `10`, or `"sword": 10` with its key.
+#[derive(Clone)]
+pub struct ListItem {
+    pub key: Option<Expr>,
+    pub value: Expr,
 }
 
 /// What a block made on the spot does.
@@ -508,6 +560,18 @@ pub enum Type {
     Module(Rc<str>),
     /// A method kept as a value.
     Method(Rc<MethodType>),
+    /// An array of items of this type; [`Type::Any`] for a plain `Array`.
+    Array(Rc<Type>),
+    /// A grid of squares of this type.
+    Grid(Rc<Type>),
+    /// A value from a plain `Array`, which could be of any type until it's taken out.
+    Any,
+    /// An array's key: text, a state's option or a whole number.
+    Key,
+    Vector2,
+    Vector3,
+    Rotation,
+    Colour,
 }
 
 impl Type {
@@ -519,8 +583,29 @@ impl Type {
             "float" => Type::Float,
             "bool" => Type::Bool,
             "string" => Type::Text,
+            "Array" => Type::Array(Rc::new(Type::Any)),
+            "Grid" => Type::Grid(Rc::new(Type::Unknown)),
+            "key" => Type::Key,
+            "Vector2" => Type::Vector2,
+            "Vector3" => Type::Vector3,
+            "Rotation" => Type::Rotation,
+            "Colour" | "Color" => Type::Colour,
             _ => return None,
         })
+    }
+
+    /// The type of an array's or grid's items, as the runtime names it: `int`, `Dog`, or
+    /// `any` for a plain `Array`.
+    pub fn tag(&self) -> String {
+        match self {
+            Type::Any => "any".to_string(),
+            other => other.word(),
+        }
+    }
+
+    /// Whether it's a `Vector2` or a `Vector3`.
+    pub fn is_vector(&self) -> bool {
+        matches!(self, Type::Vector2 | Type::Vector3)
     }
 
     /// The type as written in Veer, for mistakes: `int`, `string`, `Mood`.
@@ -528,6 +613,9 @@ impl Type {
         match self {
             Type::State(name) | Type::Named(name) | Type::Module(name) => name.to_string(),
             Type::Method(m) => m.word(),
+            Type::Array(of) if **of == Type::Any => "Array".to_string(),
+            Type::Array(of) => format!("Array({})", of.word()),
+            Type::Grid(of) => format!("Grid({})", of.word()),
             other => other.builtin_word().to_string(),
         }
     }
@@ -538,6 +626,14 @@ impl Type {
             Type::Named(_) => "name",
             Type::Module(_) => "module",
             Type::Method(_) => "method",
+            Type::Array(_) => "Array",
+            Type::Grid(_) => "Grid",
+            Type::Any => "value",
+            Type::Key => "key",
+            Type::Vector2 => "Vector2",
+            Type::Vector3 => "Vector3",
+            Type::Rotation => "Rotation",
+            Type::Colour => "Colour",
             Type::Unknown => "value",
             Type::Int => "int",
             Type::BigInt => "bigInt",
@@ -559,6 +655,8 @@ impl Type {
             Type::Range => "a range".to_string(),
             Type::State(name) | Type::Named(name) | Type::Module(name) => format!("a `{name}`"),
             Type::Method(m) => format!("a method (`{}`)", m.word()),
+            Type::Any => "a value from a plain `Array`, which could be of any type".to_string(),
+            Type::Array(_) => format!("an `{}`", self.word()),
             other => format!("a `{}`", other.word()),
         }
     }
@@ -639,5 +737,15 @@ pub fn shown(e: &Expr) -> String {
         },
         ExprKind::Like { value, module, .. } => format!("{} like {module}", shown(value)),
         ExprKind::Block { .. } => "the block".to_string(),
+        ExprKind::List(items) if items.is_empty() => "[]".to_string(),
+        ExprKind::List(_) => "[…]".to_string(),
+        ExprKind::Index { of, keys } => {
+            let keys: Vec<String> = keys.iter().map(shown).collect();
+            format!("{}[{}]", shown(of), keys.join(", "))
+        }
+        ExprKind::Library(name) => name.to_string(),
+        ExprKind::LibValue { lib, name } => format!("{lib}.{name}"),
+        ExprKind::Convert(inner) => shown(inner),
+        ExprKind::Part { of, name } => format!("{}.{name}", shown(of)),
     }
 }

@@ -1,0 +1,21 @@
+Array(int) scores: [1, 2;
+print(scores[]);
+print(scores[0);
+Array(int scores2: [1];
+Grid tiles: Grid.filled(1, 1, 0);
+loop (key k int v in scores) { print(v); }
+loop (key k, in scores) { print(k); }
+print(Array);
+print(key);
+Array(int) gap: [1, , 2];
+Array stuff: [1];
+Grid(int) g: Grid.filled(1, 1, stuff[0]);
+method Vector3 place() { return [0, 0, 0]; }
+place().y: 1;
+print([1, 2][0], [1, 2].count(), ["a": 1]["a"]);
+Array(Array(int)) rows: [[1], ["x"]];
+method Array(int) evens(Array(int) numbers) {
+    return numbers.find(int n => n % 2 == 0);
+}
+print(evens([1, 2, 3, 4]), evens(rows));
+end

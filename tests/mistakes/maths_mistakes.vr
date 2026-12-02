@@ -1,0 +1,56 @@
+Vector3 at: [0, 1];
+Vector2 aim: [1, 0, 0];
+Vector3 v: ["a", 0, 0];
+Vector3 keyed: ["x": 1, "y": 2, "z": 3];
+Colour red: [2, 0, 0];
+Colour bad: "red";
+Rotation r: [0, 90, 0];
+print(at.w);
+print(r.y);
+print(red.r);
+print(at + aim);
+print(at * at);
+print(at + 1);
+print(2 - at);
+print(at.length(1));
+print(aim.cross(aim));
+print(at.size());
+print(at < at);
+print(at.x());
+print(Maths.sqrt("16"));
+print(Maths.pie);
+print(Maths.sqrt);
+print(Maths.tan(1));
+print(Random.int(1.5, 6));
+print(Random.pick(3));
+print(Random.float(1));
+print(Maths.pow(2, 3, 4));
+print(Vector3.left);
+print(Vector2.up);
+Grid(int) tiles: Grid.filled(2, 2, "x");
+Grid(int) more: Grid.filled(2.5, 2, 0);
+print(tiles[1]);
+print(tiles.size());
+print(tiles.count);
+loop (int t in tiles) { print(t); }
+Grid nogrid: Grid.filled(1, 1, 0);
+print(Maths);
+print(Random(1));
+lock Vector3 still: [0, 0, 0];
+still.x: 1;
+print(r.forward(1));
+loop (Vector3 p in [at]) { p.x: 1; }
+print(Maths.sqrt(16).x);
+print(r.spin());
+print(red.blend());
+Vector3 m: at % 2;
+Vector3 n: at / 0;
+print(Grid.filled(1, 1, nothing));
+print(Maths.min(at, 1));
+Vector3 copy: Vector3;
+print(Vector3.up.cross(Vector2.up));
+method roll(int sides: Random.int(1, 6)) { print(sides); }
+module Die {
+    has { float size: Maths.sqrt(4); Vector3 up: Vector3.up; }
+}
+end

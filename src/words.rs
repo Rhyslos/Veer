@@ -27,15 +27,21 @@ const BUILT: &[&str] = &[
     "int", "bigInt", "float", "bool", "string", "true", "false", "nothing", "print", "end", "lock",
     "is", "then", "or", "not", "loop", "stop", "skip", "return", "in", "by", "either", "method",
     "state", "check", "when", "module", "assembly", "has", "new", "like", "destroy",
+    "Array", "key", "Grid", "Vector2", "Vector3", "Rotation", "Colour", "Color", "Maths",
+    "Random",
 ];
 
-/// The types a variable can have in this version.
-pub const BUILT_TYPES: &[&str] = &["int", "bigInt", "float", "bool", "string"];
-
 /// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.
+#[rustfmt::skip]
 pub const TOOLS: &[&str] = &[
     "round", "floor", "ceil", "decimals", "padded", "count", "upper", "lower", "contains", "split",
     "trim", "int", "float",
+    // Arrays and grids.
+    "add", "remove", "has", "get", "clear", "find", "first", "any", "all", "sort", "sortBy", "sum",
+    "min", "max", "last", "shuffle", "width", "height",
+    // Vectors and rotations.
+    "length", "normalized", "distanceTo", "dot", "cross", "lerp", "moveTowards", "angleTo",
+    "forward",
 ];
 
 /// Whether a word has a job in Veer.
@@ -70,8 +76,6 @@ pub fn not_ready(word: &str) -> String {
 /// The version a word that isn't built yet comes in, from the plan in the brief.
 fn coming_in(word: &str) -> Option<&'static str> {
     Some(match word {
-        "Array" | "key" | "Grid" | "Vector2" | "Vector3" | "Rotation" | "Colour" | "Color"
-        | "Maths" | "Random" => "0.5",
         "data" | "attach" => "0.6",
         "Timer" | "Cooldown" | "Task" | "delta" | "dt" | "update" | "enter" | "exit" | "event"
         | "send" | "link" | "unlink" | "async" | "await" | "wait" | "after" | "every" | "all"

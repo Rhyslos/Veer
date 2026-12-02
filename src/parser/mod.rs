@@ -84,6 +84,40 @@ impl<'t> Parser<'t, '_> {
         }
     }
 
+    /// With a type starting `ahead` tokens on: how many tokens ahead it ends. A type is a word
+    /// (`int`, `Dog`), with its items' type in brackets for `Array(int)` and `Grid(int)`.
+    fn type_end(&self, ahead: usize) -> Option<usize> {
+        let word = match self.peek_at(ahead).map(|t| &t.kind) {
+            Some(crate::token::Kind::Word(w)) => w,
+            _ => return None,
+        };
+        let is_type =
+            crate::ast::Type::from_word(word).is_some() || (!crate::words::is_veer_word(word));
+        if !is_type {
+            return None;
+        }
+        let mut at = ahead + 1;
+        if (word == "Array" || word == "Grid") && self.peek_at(at).is_some_and(|t| t.is_sign("(")) {
+            let mut depth = 0usize;
+            loop {
+                match self.peek_at(at) {
+                    Some(t) if t.is_sign("(") => depth += 1,
+                    Some(t) if t.is_sign(")") => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some(at + 1);
+                        }
+                    }
+                    Some(t) if t.is_sign(";") || t.is_sign("{") => return None,
+                    None => return None,
+                    _ => {}
+                }
+                at += 1;
+            }
+        }
+        Some(at)
+    }
+
     /// Adds a mistake and gives `None`, for `return self.fail(…)`.
     fn fail<T>(&mut self, pos: Pos, message: impl Into<String>) -> Option<T> {
         self.mistakes.add(pos, message);
