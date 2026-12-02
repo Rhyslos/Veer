@@ -6,56 +6,68 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.6)
+## What works today (version 0.7)
 
-Version 0.6 brings data blocks: named groups of plain values, like a move's speed and animation, that are copied wherever they're handed, so changing one copy never changes another. Arrays of them are tables, and attaching one to a state gives each of its options its own values. They build on the arrays and game maths from 0.5, the modules from 0.4, the states from 0.3 and the basics from 0.2.
+Version 0.7 brings reacting over time: `update` blocks that run every frame, `enter` and `exit` as a module's state changes, events with `send` and `link`, waiting code (`async`, `wait`, `await` and tasks), timers, cooldowns and tweens. A program now runs its top of the file, then frame after frame, until nothing is left to happen. It builds on the data blocks from 0.6, the arrays and game maths from 0.5, the modules from 0.4, the states from 0.3 and the basics from 0.2.
 
 ```
 -- game.vr
-state Pose = [Idle, Run [Fast], Fighting];
-
-data Move {
-    float speed;
-    string clip;
-}
-
-attach Move: Pose {
-    Idle:     { speed: 0,   clip: "idle" };
-    Run:      { speed: 6.5, clip: "run" };
-    Run.Fast: { speed: 10,  clip: "sprint" };
-    Fighting: { speed: 4,   clip: "fight" };
-}
+state Phase = [Calm, Fighting];
+event Paused();
 
 module Hero {
     has {
-        Move move: { speed: 5, clip: "walk" };
-        state: Pose.Idle;
+        float stamina: 5;
+        Cooldown swing: 0.5;
+        state: Phase.Calm;
     }
+    event Tired();
+
+    enter Fighting {
+        print("Draws sword");
+        wait 1;                       -- only this code pauses
+        print("Ready");
+    }
+
+    update Fighting {
+        stamina -: 2 * delta;         -- every frame while Fighting
+        is stamina <= 0? then {
+            send Tired();
+            state: Phase.Calm;
+        }
+    }
+
+    exit Fighting { print("Sheathes sword"); }
+
+    method fight() { state: Phase.Fighting; }
 }
 
-Move sprint: { speed: 9, clip: "sprint" };
-Move copy: sprint;
-copy.speed: 1;                       -- sprint keeps its 9
-print(sprint, copy.speed);           -- { speed: 9.0, clip: "sprint" } 1.0
-
-Pose pose: Pose.Run.Fast;
-print(pose.clip, Pose.Run.speed);    -- sprint 6.5
-
-data Item {
-    string name;
-    int amount;
+module Crowd {
+    method groan() { print("The crowd groans"); }
 }
 
-Array(Item) bag: [
-    "sword": { name: "Sword", amount: 1 },
-    "apple": { name: "Apple", amount: 5 },
-];
-bag["apple"].amount -: 1;
-print(bag.find(Item i => i.amount > 2));   -- [{ name: "Apple", amount: 4 }]
+Hero hero: new Hero;
+Crowd crowd: new Crowd;
+link hero.Tired: crowd.groan;         -- runs crowd.groan() whenever hero sends Tired
+hero.fight();
+after 4 { print("Four seconds later"); }
 end
 ```
 
-**Data blocks (new in 0.6):**
+**Reacting over time (new in 0.7):**
+
+- **The frame loop:** `veer run` runs the top of the file, then frame after frame, and ends when nothing is left to happen: no `update` that runs, no timer, tween or waiting code. A game whose `update` always runs goes on until it's closed. `delta` (or `dt`) is the seconds since the last frame: real time, about 60 frames a second, unless `--step` gives every frame the same length.
+- **`update Calm { }`** runs every frame for a module in that option, the most precise one winning (`update Battle` covers `Battle.Melee` unless it has its own); `update { }` covers the rest, or runs every frame in a module without a state.
+- **`enter Fighting { }` and `exit Fighting { }`** run once as the state changes: `exit` of the old option first, then `enter` of the new, outer options entered before inner ones, and never for an option the module stays in. A new module enters the option it starts in.
+- **Events:** `event Opened();` in a module (or `event Paused();` at the top of the file, for the whole game), `send Opened();`, values (`event Hit(int damage);`), and `link door.Opened: alarm.ring;` / `unlink …`. Linked methods run right after the method that sent the event ends, in the order the events were sent. A `link` written in a module is made for every one of it. A destroyed module's links go with it, both ways.
+- **Waiting:** `async method`, `wait 2;`, `wait { is hp <= 0? }`, `or after 5`, `await gate.open();`, calling an `async` method without `await` to run it alongside and get its `Task` (`.stop()`, `await task`), `await all(…)` and `await first(…)`, and `await` at the top of the file. `enter` and `exit` can wait without a mark; `update` can't wait.
+- **States and `destroy` stop work:** what's started in an option's `enter` or `update` (waiting code, timers, tweens, and what they start) stops for good when the module leaves that option, and everything a module started stops when it's destroyed.
+- **Timers:** `after 2 { … }` and `every 0.5 { … }`, kept in a `Timer` to `.stop()` or ask `.left()`.
+- **Cooldowns:** `Cooldown reload: 0.3;` with `ready()`, `start()` and `left()`, ready to begin with.
+- **Tweens:** `tween hp: 0 over 2 ease Ease.Out;` and `await tween …`, for `int`s (rounded each step), `float`s, vectors, rotations and colours, with `Ease.Linear`, `In`, `Out`, `InOut`, `Bounce`, `Elastic` and `Back`. A new tween on the same value replaces the old one.
+- **Waiting for something nothing can change** (`wait { is door.open? }` when nothing is left running that could open it) stops the program with a plain message, instead of waiting for ever.
+
+**Data blocks (from 0.6):**
 
 - **A shape, written once:** `data Move { float speed; string clip; }`. A data block holds plain values: numbers, text, `true`/`false`, keys, vectors, rotations, colours, state options, `nothing`, and other data blocks. Not modules, methods, arrays or grids.
 - **Values written in braces take their shape from where they go:** `Move sprint: { speed: 9, clip: "sprint" };`, in a variable, a field's starting value, a method's value, an array or `==`. Every value is given (`clip: nothing` for none yet).
@@ -101,16 +113,20 @@ end
 - **`print( … )`** shows any value; a `float` always shows its point (`3.0`), and `nothing` shows as `nothing`.
 - **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words, and each says how to put it right. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0, a `check` on `nothing`) stop the program with the line, a plain message and a way forward: "lives is nothing, so 1 can't be taken from it", then how to ask about it first.
 
-Reacting over time with `update`, `enter`, `exit`, events, `link` and `async` (0.7), and saving, `try`, tests and sharing between files (0.8) come in the next versions, one milestone at a time. Using them now gives a plain message saying which version they come in.
+Saving, `try`, tests and sharing between files come in 0.8, the next version. Using them now gives a plain message saying which version they come in.
 
 ## Using it
 
 ```
-veer run hello.vr            runs a program
-veer check hello.vr          looks for mistakes, without running
-veer check --json hello.vr   the same, written as JSON for editors such as Ledger
-veer --version               shows which version of Veer this is
+veer run hello.vr                runs a program, in real time, until nothing is left to happen
+veer run --step 0.016 hello.vr   every frame lasts exactly 0.016 seconds, so a run repeats exactly
+veer run --frames 600 hello.vr   stops after 600 frames at most
+veer check hello.vr              looks for mistakes, without running
+veer check --json hello.vr       the same, written as JSON for editors such as Ledger
+veer --version                   shows which version of Veer this is
 ```
+
+`--step` and `--frames` can be used together, before or after the file. With `--step`, frames don't wait for real time: a run of ten game minutes takes a moment, and gives the same result every time, which is what tests want.
 
 `veer check --json` writes a list, one entry per mistake, with `file`, `line`, `column` (both counted from 1, the column in letters) and `message`. With no mistakes it writes `[]`.
 
@@ -127,7 +143,7 @@ cargo test                   runs every test
 
 The tests are described in [tests/README.md](tests/README.md), and how the code fits together in [src/README.md](src/README.md).
 
-**For engines:** the translator is also a Rust library. Without its default `run` feature (`veer = { …, default-features = false }`) it needs nothing but Rust's own library: `veer::translate` turns a program into Luau, which the engine runs with its own Luau after `veer::luau::RUNTIME`.
+**For engines:** the translator is also a Rust library. Without its default `run` feature (`veer = { …, default-features = false }`) it needs nothing but Rust's own library: `veer::translate` turns a program into Luau, which the engine runs with its own Luau after `veer::luau::RUNTIME`. Running the program runs its top of the file; then the engine calls the runtime's `V.frame(delta)` once for every frame it draws, the same step `veer run` takes, and `V.status()` says whether anything is left to happen. With the `run` feature, `veer::run::Game` does this from Rust: `Game::start`, then `game.frame(delta)` each frame.
 
 ## What's here
 

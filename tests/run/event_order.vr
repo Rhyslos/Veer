@@ -1,0 +1,75 @@
+-- Linked methods run right after the code that sent the event has finished, in the order the
+-- events were sent, each event to its methods in the order they were linked.
+
+event Paused();
+event Scored(int points, string who);
+
+module Board {
+    has { int total: 0; }
+
+    method add(int points, string who) {
+        total +: points;
+        print("  board adds", points, "from", who, "=", total);
+    }
+
+    method pause() {
+        print("  board pauses");
+    }
+}
+
+module Sound {
+    method beep(int points, string who) {
+        print("  beep for", who);
+    }
+
+    method quiet() {
+        print("  sound goes quiet");
+    }
+}
+
+module Player {
+    has { string name: "Ada"; }
+    event Jumped(int height);
+
+    method score() {
+        print("score starts");
+        send Scored(3, name);
+        print("score goes on: nothing heard yet");
+        send Jumped(2);
+        send Paused();
+        print("score ends");
+    }
+
+    method chain() {
+        print("chain starts");
+        score();
+        print("chain ends: score's events were heard when score ended");
+    }
+}
+
+module Camera {
+    method shake(int height) {
+        print("  camera shakes", height);
+        -- An event sent by a linked method is heard when that method ends.
+        send Paused();
+        print("  camera done");
+    }
+}
+
+Board board: new Board;
+Sound sound: new Sound;
+Player player: new Player;
+Camera camera: new Camera;
+link Scored: board.add;
+link Scored: sound.beep;
+link Paused: board.pause;
+link Paused: sound.quiet;
+link player.Jumped: camera.shake;
+player.score();
+print("---");
+player.chain();
+print("---");
+-- At the top of the file, an event is heard right after its line.
+send Scored(10, "the top");
+print("after the top's send");
+end

@@ -8,13 +8,32 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use veer::run::{report, run};
+use veer::run::{report, run, Clock};
+
+/// How a test program's clock runs: a quarter of a second each frame, at most 2000 frames,
+/// unless its first line says otherwise, as `veer run` would be told:
+/// `-- veer run --step 0.1 --frames 30`.
+fn clock_for(source: &str) -> Clock {
+    let mut clock = Clock::fixed(0.25, Some(2000));
+    let first = source.lines().next().unwrap_or_default();
+    if let Some(options) = first.strip_prefix("-- veer run") {
+        let words: Vec<&str> = options.split_whitespace().collect();
+        for pair in words.chunks(2) {
+            match pair {
+                ["--step", step] => clock.step = Some(step.parse().expect("a step in seconds")),
+                ["--frames", n] => clock.frames = Some(n.parse().expect("a number of frames")),
+                _ => panic!("a test's first line has `-- veer run` with options it can't read"),
+            }
+        }
+    }
+    clock
+}
 
 #[test]
 fn run_programs_print_their_out_files() {
     check_folder("run", "out", |name, source| {
         let mut printed = Vec::new();
-        let result = run(source, &mut printed);
+        let result = run(source, &mut printed, clock_for(source));
         let printed = String::from_utf8(printed).expect("Veer prints text");
         match result {
             Ok(()) => printed,
@@ -28,7 +47,7 @@ fn run_programs_print_their_out_files() {
 fn mistake_programs_stop_with_their_err_files() {
     check_folder("mistakes", "err", |name, source| {
         let mut printed = Vec::new();
-        match run(source, &mut printed) {
+        match run(source, &mut printed, clock_for(source)) {
             Ok(()) => "(ran without a mistake)\n".to_string(),
             Err(stop) => report(name, &stop),
         }
@@ -88,7 +107,12 @@ fn vr_files(folder: &Path) -> Vec<PathBuf> {
 #[test]
 fn windows_line_endings_run_the_same() {
     let mut printed = Vec::new();
-    run("print(\"a\");\r\nprint(1.5);\r\nend\r\n", &mut printed).unwrap();
+    run(
+        "print(\"a\");\r\nprint(1.5);\r\nend\r\n",
+        &mut printed,
+        Clock::real(),
+    )
+    .unwrap();
     assert_eq!(printed, b"a\n1.5\n");
 }
 

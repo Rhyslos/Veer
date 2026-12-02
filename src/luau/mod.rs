@@ -27,7 +27,10 @@
 //! Every name from the Veer program gets `v_` in front, so none can clash with Luau's own
 //! words or the runtime's `V`. `statements.rs` writes statements; `values.rs` writes values;
 //! `modules.rs` writes modules and what's done with them; `data.rs` writes data blocks and
-//! `attach`.
+//! `attach`; `time.rs` writes what reacts over time.
+//!
+//! The pieces of top-level code run inside `V.begin(…)`, as the game's first task, so the top
+//! of the file can wait: `end; V.ready(C); V.begin(function() for _, p in P do p() end end)`.
 //!
 //! Data blocks' shapes are made at the very start (`local D = {}; D.Move = V.shape(…);`), and
 //! each `attach` between the pieces, like a state, into `A`.
@@ -37,6 +40,7 @@ mod data;
 mod maths;
 mod modules;
 mod statements;
+mod time;
 mod values;
 
 use std::collections::HashSet;
@@ -47,10 +51,18 @@ use crate::ast::{Program, Statement};
 /// The helpers a translated program needs, as Luau. Run it first, giving it a function that
 /// shows text; it gives back the helpers, which the program takes as its one value.
 ///
-/// It's kept in five files, joined into one: `runtime.luau` (nothing, numbers, text, states
+/// It's kept in nine files, joined into one: `runtime.luau` (nothing, numbers, text, states
 /// and modules), `arrays.luau` (arrays and grids), `maths.luau` (vectors, rotations, colours,
-/// `Maths` and `Random`), `data.luau` (data blocks) and `kinds.luau` (showing, comparing and
-/// checking values of any type).
+/// `Maths` and `Random`), `data.luau` (data blocks), `kinds.luau` (showing, comparing and
+/// checking values of any type), `work.luau` (waiting code, and where work belongs),
+/// `events.luau` (events and links),
+/// `react.luau` (`update`, `enter`, `exit` and state changes) and `time.luau` (timers,
+/// cooldowns, tweens and the frame loop).
+///
+/// The program runs its top-level code when called (until that code first waits). After
+/// that, each frame of the game is `V.frame(delta)`, with `delta` the seconds since the last
+/// one, and `V.status()` says whether anything is left to happen: `"busy"`, `"done"`, or
+/// `"stuck"` with a message. `veer run` does this; an engine calls `V.frame` once a frame.
 pub const RUNTIME: &str = concat!(
     include_str!("runtime.luau"),
     "\n",
@@ -61,6 +73,14 @@ pub const RUNTIME: &str = concat!(
     include_str!("data.luau"),
     "\n",
     include_str!("kinds.luau"),
+    "\n",
+    include_str!("work.luau"),
+    "\n",
+    include_str!("events.luau"),
+    "\n",
+    include_str!("react.luau"),
+    "\n",
+    include_str!("time.luau"),
     "\nreturn V\n"
 );
 
@@ -97,6 +117,9 @@ pub fn write(program: &Program) -> String {
         depth: 0,
         held: None,
         line: 1,
+        marked: false,
+        in_module: false,
+        in_function: false,
     };
     let mut start = String::from("local V = ...;");
     if !modules.is_empty() {
@@ -140,11 +163,12 @@ pub fn write(program: &Program) -> String {
     let mut last = String::from("end;");
     if !modules.is_empty() {
         last.push_str(" V.ready(C);");
-        for d in modules.iter().filter(|d| d.one_of_a_kind) {
-            let _ = write!(last, " {} = V.new(C.{});", writer.name(&d.name), d.name);
-        }
     }
-    last.push_str(" for _, p in P do p() end");
+    last.push_str(" V.begin(function()");
+    for d in modules.iter().filter(|d| d.one_of_a_kind) {
+        let _ = write!(last, " {} = V.new(C.{});", writer.name(&d.name), d.name);
+    }
+    last.push_str(" for _, p in P do p() end end)");
     writer.put(program.end_line, &last);
     let mut out = writer.lines.join("\n");
     out.push('\n');
@@ -166,6 +190,14 @@ struct Writer {
     /// The line the statement being written starts on, so a block made on the spot inside it
     /// can put each of its own statements on its own line.
     line: usize,
+    /// Whether the function being written sends events, so it noted where its own start
+    /// (`_m`) and has them heard before each `return`.
+    marked: bool,
+    /// Whether the code being written is a module's, where `self` is that module.
+    in_module: bool,
+    /// Whether the code being written is inside a function (a method, `update`, a timer's
+    /// block…) rather than at the top of the file.
+    in_function: bool,
 }
 
 impl Writer {
@@ -198,6 +230,9 @@ impl Writer {
             depth: self.depth + 1,
             held: None,
             line,
+            marked: false,
+            in_module: self.in_module,
+            in_function: true,
         }
     }
 
@@ -246,7 +281,10 @@ mod tests {
         let lines: Vec<&str> = luau.lines().collect();
         assert!(lines[0].starts_with("local V = ...;"));
         assert_eq!(lines[2], "V.print(V.int_text(1)); V.print(\"a\");");
-        assert_eq!(lines[3], "end; for _, p in P do p() end");
+        assert_eq!(
+            lines[3],
+            "end; V.begin(function() for _, p in P do p() end end)"
+        );
     }
 
     #[test]
@@ -255,7 +293,7 @@ mod tests {
         assert_eq!(
             luau,
             "local V = ...; local P = {}; P[#P + 1] = function() V.print(V.float_text(1.5)); \
-             end; for _, p in P do p() end\n"
+             end; V.begin(function() for _, p in P do p() end end)\n"
         );
     }
 
@@ -319,7 +357,8 @@ mod tests {
         assert_eq!(lines[5], "v_d = V.new(C.Dog);");
         assert_eq!(
             lines[6],
-            "end; V.ready(C); v_Game = V.new(C.Game); for _, p in P do p() end"
+            "end; V.ready(C); V.begin(function() v_Game = V.new(C.Game); for _, p in P do p() end \
+             end)"
         );
     }
 

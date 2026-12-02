@@ -1,0 +1,34 @@
+-- A cooldown: "can go again in 0.5 seconds". A new one starts out ready.
+
+module Gun {
+    has {
+        Cooldown reload: 0.5;
+        int shots: 0;
+    }
+
+    method fire() {
+        is reload.ready()? then {
+            shots +: 1;
+            print("bang", shots);
+            reload.start();
+        } or {
+            print("click, ready in", reload.left());
+        }
+    }
+}
+
+Gun gun: new Gun;
+gun.fire();
+gun.fire();
+wait 0.25;
+gun.fire();
+wait 0.25;
+gun.fire();
+print(gun.reload.ready());
+wait 1;
+print(gun.reload.ready(), gun.reload.left());
+Cooldown slow: 2;
+slow.start();
+wait 0.5;
+print(slow.left());
+end

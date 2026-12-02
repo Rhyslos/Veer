@@ -1,0 +1,56 @@
+-- Code started in `enter Fighting`, and anything it starts (waiting code, timers, tweens),
+-- stops for good when the module leaves Fighting. Code started elsewhere keeps going.
+
+state Phase = [Calm, Fighting];
+
+module Hero {
+    has {
+        float rage: 0;
+        state: Phase.Calm;
+    }
+
+    enter Fighting {
+        print("Draws sword");
+        every 0.5 { print("swing"); }
+        tween rage: 10 over 5;
+        growl();
+        wait 0.25;
+        print("ready");
+        wait 10;
+        print("never: Hero left Fighting first");
+    }
+
+    async method growl() {
+        loop {
+            wait 0.5;
+            print("grr");
+        }
+    }
+
+    -- A timer made in `update Fighting` belongs to Fighting too.
+    update Fighting {
+        is rage > 0 && rage < 1? then {
+            after 3 { print("never: made in update Fighting"); }
+        }
+    }
+
+    exit Fighting {
+        print("Sheathes sword, rage", rage);
+    }
+
+    method fight() { state: Phase.Fighting; }
+    method calm() { state: Phase.Calm; }
+
+    async method patrol() {
+        wait 2;
+        print("patrol goes on, whatever the state");
+    }
+}
+
+Hero hero: new Hero;
+hero.patrol();
+hero.fight();
+wait 1.25;
+hero.calm();
+print("calm, rage stays at", hero.rage);
+end

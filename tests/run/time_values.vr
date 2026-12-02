@@ -1,0 +1,42 @@
+-- Tasks, timers and cooldowns are values: kept in variables, fields and arrays, shown by
+-- their kind, and the same one wherever they're held.
+
+async method later() { wait 0.5; }
+
+Task t: later();
+Task same: t;
+Array(Task) tasks: [t, later()];
+print(t, tasks, t == nothing, t == same);
+same.stop();
+await all(tasks[0], tasks[1]);
+print("both over: one stopped, one finished");
+Timer tm: after 1 { };
+Cooldown c: 1;
+print(tm, c);
+tm.stop();
+Task none: nothing;
+print(none == nothing);
+
+-- A module destroyed while its own `update` runs stops right there.
+module Boss {
+    has { Hero target: nothing; }
+    method kill() { destroy target; }
+}
+
+module Hero {
+    has {
+        int hp: 3;
+        Boss enemy: nothing;
+    }
+
+    update {
+        print("hero update", hp);
+        enemy.kill();
+        print("never: the hero is gone");
+    }
+}
+
+Boss boss: new Boss;
+Hero hero: new Hero { enemy: boss };
+boss.target: hero;
+end

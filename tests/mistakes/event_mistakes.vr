@@ -1,0 +1,40 @@
+event Paused();
+event Scored(int points);
+event Paused();
+
+module Door {
+    has { int n: 0; }
+    event Opened();
+    event n();
+    event Scored();
+
+    method open() {
+        send Opened();
+        send Closed();
+    }
+}
+
+module Alarm {
+    method ring() { }
+    method score(string s) { }
+}
+
+Door door: new Door;
+Alarm alarm: new Alarm;
+link door.Closed: alarm.ring;
+link Scored: alarm.score;
+link Paused: alarm.nope;
+link door.Opened: alarm.ring();
+link door.Opened: nope;
+link Missing: alarm.ring;
+link 3: alarm.ring;
+link door.n: alarm.ring;
+method int(int n) rule: int n => n;
+link door.Opened: rule;
+send Opened();
+send Scored("a");
+send Paused(1);
+method later() {
+    event Inside();
+}
+end

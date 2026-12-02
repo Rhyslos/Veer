@@ -1,0 +1,58 @@
+-- `exit` and `enter` run once as a module's state changes: `exit` of the old option first, then
+-- `enter` of the new. Moving between options inside one option doesn't leave or enter it.
+
+state Phase = [Calm, Fighting, Battle [Melee, Ranged]];
+
+module Hero {
+    has {
+        string name: "Ada";
+        state: Phase.Calm;
+    }
+
+    enter Calm { print(name, "enter Calm"); }
+    exit Calm { print(name, "exit Calm"); }
+    enter Fighting { print(name, "enter Fighting"); }
+    exit Fighting { print(name, "exit Fighting"); }
+    enter Battle { print(name, "enter Battle"); }
+    exit Battle { print(name, "exit Battle"); }
+    enter Battle.Melee { print(name, "enter Battle.Melee"); }
+    exit Battle.Melee { print(name, "exit Battle.Melee"); }
+    enter Battle.Ranged { print(name, "enter Battle.Ranged"); }
+    exit Battle.Ranged { print(name, "exit Battle.Ranged"); }
+
+    method go(Phase to) {
+        print("--", state, "to", to);
+        state: to;
+        print("now", state);
+    }
+}
+
+-- A module that changes its state again as it enters an option.
+module Door {
+    has { state: Phase.Calm; }
+
+    enter Fighting {
+        print("Door enter Fighting, and straight back");
+        state: Phase.Calm;
+    }
+    exit Fighting { print("Door exit Fighting"); }
+    enter Calm { print("Door enter Calm"); }
+
+    method go(Phase to) {
+        state: to;
+    }
+}
+
+-- A new module comes into the option it starts in.
+Hero hero: new Hero;
+hero.go(Phase.Fighting);
+hero.go(Phase.Battle.Melee);
+hero.go(Phase.Battle.Ranged);
+hero.go(Phase.Battle);
+hero.go(Phase.Battle.Melee);
+hero.go(Phase.Calm);
+-- The same option again changes nothing.
+hero.go(Phase.Calm);
+Door door: new Door;
+door.go(Phase.Fighting);
+end

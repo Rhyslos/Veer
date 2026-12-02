@@ -1,0 +1,6 @@
+-- `every` worked out to 0 seconds stops the program: it would run without end.
+
+float gap: 0.5;
+gap -: 0.5;
+every gap { print("never"); }
+end

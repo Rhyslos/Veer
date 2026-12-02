@@ -1,0 +1,12 @@
+first spawn in 1.0
+0.0 top done
+0.5 after 0
+0.5 quick
+0.5 quick
+1.0 quick
+1.0 spawn 1
+1.5 late is stopped with 8.5 left
+0.0
+2.0 spawn 2
+2.0 after 2
+3.0 spawn 3

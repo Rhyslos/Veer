@@ -1,7 +1,9 @@
 //! Modules: `module Dog { has { … } method bark() { … } }`, assemblies, and `destroy`.
 
 use super::Parser;
-use crate::ast::{FieldDef, Has, Method, ModuleDef, Statement};
+use crate::ast::{
+    EventDef, FieldDef, Has, LinkDef, Method, ModuleDef, Reaction, ReactionKind, Statement,
+};
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
 use crate::words::is_veer_word;
@@ -50,6 +52,9 @@ impl<'t> Parser<'t, '_> {
         self.at += 1;
         let mut has: Option<Has> = None;
         let mut methods: Vec<Method> = Vec::new();
+        let mut reactions: Vec<Reaction> = Vec::new();
+        let mut events: Vec<EventDef> = Vec::new();
+        let mut links: Vec<LinkDef> = Vec::new();
         let close = loop {
             match self.peek() {
                 None => break self.module_unclosed(open),
@@ -84,6 +89,44 @@ impl<'t> Parser<'t, '_> {
                         } else {
                             has = Some(found);
                         }
+                    } else {
+                        self.skip_after(start);
+                    }
+                }
+                Some(t)
+                    if t.is_word("update")
+                        || t.is_word("enter")
+                        || t.is_word("exit")
+                        || t.is_word("event")
+                        || t.is_word("link") =>
+                {
+                    let start = self.at;
+                    let read = if t.is_word("event") {
+                        self.event_def().map(|e| events.push(e))
+                    } else if t.is_word("link") {
+                        self.link(false).map(|l| links.push(l))
+                    } else {
+                        let kind = match () {
+                            _ if t.is_word("update") => ReactionKind::Update,
+                            _ if t.is_word("enter") => ReactionKind::Enter,
+                            _ => ReactionKind::Exit,
+                        };
+                        self.reaction(kind).map(|r| reactions.push(r))
+                    };
+                    if read.is_none() {
+                        self.skip_after(start);
+                    }
+                }
+                Some(t) if t.is_word("unlink") => {
+                    let at = t.pos;
+                    let start = self.at;
+                    if self.link(true).is_some() {
+                        self.mistakes.add(
+                            at,
+                            "A link written in a module is made for every one of it, so there's \
+                             nothing to unlink there. To cut a link, write `unlink` inside one \
+                             of its methods: `method quiet() { unlink … : …; }`.",
+                        );
                     } else {
                         self.skip_after(start);
                     }
@@ -168,6 +211,9 @@ impl<'t> Parser<'t, '_> {
             like,
             has,
             methods,
+            reactions,
+            events,
+            links,
             close,
             one_of_a_kind: false,
         }))

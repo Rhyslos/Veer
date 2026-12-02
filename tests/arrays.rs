@@ -7,6 +7,12 @@
 //! form, and checked against a small model of the rules written here in Rust. The random
 //! numbers come from a fixed seed, so a failure happens again on every run.
 
+/// Frames of a quarter of a second, and never more than a few hundred, so every run ends.
+const CLOCK: veer::run::Clock = veer::run::Clock {
+    step: Some(0.25),
+    frames: Some(400),
+};
+
 /// A small, repeatable random number maker (xorshift).
 struct Random(u64);
 
@@ -125,7 +131,7 @@ fn random_key(random: &mut Random) -> Key {
 
 fn run(source: &str) -> String {
     let mut out = Vec::new();
-    if let Err(stop) = veer::run::run(source, &mut out) {
+    if let Err(stop) = veer::run::run(source, &mut out, CLOCK) {
         panic!("{source}\n{stop:?}");
     }
     String::from_utf8(out).unwrap()

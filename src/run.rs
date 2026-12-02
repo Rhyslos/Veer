@@ -1,8 +1,13 @@
 //! Running a program: translate it, then run the Luau with Luau itself (through mlua).
+//!
+//! A program runs its top of the file first, then frame after frame (the game's clock) while
+//! anything is left to happen: an `update` that runs, a timer, a tween, or waiting code. A
+//! [`Clock`] says how long each frame is, and how many there may be at most.
 
 use std::io::Write;
+use std::time::{Duration, Instant};
 
-use mlua::{Lua, Table};
+use mlua::{Function, Lua, Table};
 
 use crate::luau::RUNTIME;
 use crate::mistake::{as_text, Mistake};
@@ -19,14 +24,45 @@ pub enum Stop {
     },
 }
 
+/// How the game's clock runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clock {
+    /// Each frame's `delta` in seconds, the same every frame, so a run can be repeated exactly
+    /// (`veer run --step 0.016`); or `None` for real time, at about 60 frames a second.
+    pub step: Option<f64>,
+    /// The most frames to run; `None` runs until nothing is left to happen.
+    pub frames: Option<u64>,
+}
+
+impl Clock {
+    /// Real time, until nothing is left to happen: what `veer run` does on its own.
+    pub fn real() -> Clock {
+        Clock {
+            step: None,
+            frames: None,
+        }
+    }
+
+    /// The same `delta` every frame, for repeatable runs and tests, with at most `frames`.
+    pub fn fixed(step: f64, frames: Option<u64>) -> Clock {
+        Clock {
+            step: Some(step),
+            frames,
+        }
+    }
+}
+
+/// Real time aims for this many frames a second.
+const FRAMES_A_SECOND: f64 = 60.0;
+
 /// Runs a program, sending what it prints to `out`.
-pub fn run(source: &str, out: &mut dyn Write) -> Result<(), Stop> {
+pub fn run(source: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Stop> {
     let luau = crate::translate(source).map_err(Stop::Mistakes)?;
-    run_luau(&luau, out)
+    run_luau(&luau, out, clock)
 }
 
 /// Runs a program already translated to Luau.
-pub fn run_luau(luau: &str, out: &mut dyn Write) -> Result<(), Stop> {
+pub fn run_luau(luau: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Stop> {
     let lua = Lua::new();
     let result = lua.scope(|scope| {
         let write = scope.create_function_mut(|_, text: mlua::String| {
@@ -34,14 +70,111 @@ pub fn run_luau(luau: &str, out: &mut dyn Write) -> Result<(), Stop> {
                 .map_err(mlua::Error::external)
         })?;
         let helpers: Table = lua.load(RUNTIME).set_name("=runtime").call(write)?;
-        lua.load(luau).set_name("=program").call::<()>(helpers)
+        lua.load(luau).set_name("=program").call::<()>(&helpers)?;
+        frames(&helpers, clock)
     });
     let flushed = out.flush();
-    result.map_err(problem)?;
+    result.map_err(problem)??;
     flushed.map_err(|e| Stop::Problem {
         line: None,
         message: format!("What the program printed couldn't be shown: {e}."),
     })
+}
+
+/// Runs frame after frame until nothing is left to happen, or `clock.frames` have run. Gives
+/// `Err` inside `Ok` when waiting code is stuck for good.
+fn frames(helpers: &Table, clock: Clock) -> mlua::Result<Result<(), Stop>> {
+    let frame: Function = helpers.get("frame")?;
+    let status: Function = helpers.get("status")?;
+    let gap = Duration::from_secs_f64(1.0 / FRAMES_A_SECOND);
+    let mut last = Instant::now();
+    let mut count = 0u64;
+    loop {
+        let (state, message): (String, Option<String>) = status.call(())?;
+        match state.as_str() {
+            "done" => return Ok(Ok(())),
+            "stuck" => return Ok(Err(stuck(&message.unwrap_or_default()))),
+            _ => {}
+        }
+        if clock.frames.is_some_and(|most| count >= most) {
+            return Ok(Ok(()));
+        }
+        let delta = match clock.step {
+            Some(step) => step,
+            None => {
+                let next = last + gap;
+                let now = Instant::now();
+                if next > now {
+                    std::thread::sleep(next - now);
+                }
+                let now = Instant::now();
+                let delta = now.duration_since(last).as_secs_f64();
+                last = now;
+                delta
+            }
+        };
+        frame.call::<()>(delta)?;
+        count += 1;
+    }
+}
+
+/// The problem for waiting code stuck for good, with its line taken out of the message.
+fn stuck(message: &str) -> Stop {
+    let (line, message) = split_line(message);
+    Stop::Problem {
+        line,
+        message: message.to_string(),
+    }
+}
+
+/// A game an engine runs: its own Luau, with the program's top of the file already run.
+/// The engine calls [`Game::frame`] once for each frame it draws.
+pub struct Game {
+    // Kept so the functions below stay alive.
+    _lua: Lua,
+    frame: Function,
+    status: Function,
+}
+
+impl Game {
+    /// Translates and starts a program: its top of the file runs until it ends or first
+    /// waits. What it prints goes to `write`.
+    pub fn start(source: &str, write: impl FnMut(&str) + 'static) -> Result<Game, Stop> {
+        let luau = crate::translate(source).map_err(Stop::Mistakes)?;
+        let lua = Lua::new();
+        let mut write = write;
+        let started = (|| {
+            let show = lua.create_function_mut(move |_, text: mlua::String| {
+                write(&text.to_str()?);
+                Ok(())
+            })?;
+            let helpers: Table = lua.load(RUNTIME).set_name("=runtime").call(show)?;
+            lua.load(&luau).set_name("=program").call::<()>(&helpers)?;
+            Ok::<_, mlua::Error>((helpers.get("frame")?, helpers.get("status")?))
+        })();
+        let (frame, status) = started.map_err(problem)?;
+        Ok(Game {
+            _lua: lua,
+            frame,
+            status,
+        })
+    }
+
+    /// One frame of the game, `delta` seconds after the last: `update` blocks, timers,
+    /// waiting code and tweens move on.
+    pub fn frame(&mut self, delta: f64) -> Result<(), Stop> {
+        self.frame.call::<()>(delta).map_err(problem)
+    }
+
+    /// Whether anything is left to happen. Waiting code stuck for good is a problem.
+    pub fn busy(&self) -> Result<bool, Stop> {
+        let (state, message): (String, Option<String>) = self.status.call(()).map_err(problem)?;
+        match state.as_str() {
+            "done" => Ok(false),
+            "stuck" => Err(stuck(&message.unwrap_or_default())),
+            _ => Ok(true),
+        }
+    }
 }
 
 /// What `veer run` shows when a program doesn't run to its end.
@@ -103,7 +236,7 @@ mod tests {
 
     fn printed(source: &str) -> String {
         let mut out = Vec::new();
-        run(source, &mut out).unwrap();
+        run(source, &mut out, Clock::fixed(0.25, Some(100))).unwrap();
         String::from_utf8(out).unwrap()
     }
 
@@ -181,9 +314,62 @@ mod tests {
     }
 
     #[test]
+    fn an_engine_moves_the_frames_itself() {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let printed = Rc::new(RefCell::new(String::new()));
+        let into = printed.clone();
+        let source = "module Spinner {\n    has { int n: 0; }\n    update { n +: 1; print(n); }\n}\n\
+                      Spinner s: new Spinner;\nprint(\"made\");\nafter 0.5 { print(\"half\"); }\nend";
+        let mut game = Game::start(source, move |text| into.borrow_mut().push_str(text)).unwrap();
+        assert_eq!(*printed.borrow(), "made\n");
+        assert!(game.busy().unwrap());
+        for _ in 0..3 {
+            game.frame(0.25).unwrap();
+        }
+        assert_eq!(*printed.borrow(), "made\n1\n2\nhalf\n3\n");
+    }
+
+    #[test]
+    fn an_engine_hears_of_problems_and_stuck_waits() {
+        let mut game = Game::start(
+            "async method f() { wait 1; int x: nothing; print(x + 1); }\nf();\nend",
+            |_| {},
+        )
+        .unwrap();
+        let stop = game.frame(1.0).unwrap_err();
+        assert!(
+            matches!(stop, Stop::Problem { line: Some(1), .. }),
+            "{stop:?}"
+        );
+        let game = Game::start("bool b: false;\nwait { is b? }\nend", |_| {}).unwrap();
+        let stop = game.busy().unwrap_err();
+        assert!(
+            matches!(stop, Stop::Problem { line: Some(2), .. }),
+            "{stop:?}"
+        );
+        let game = Game::start("print(1);\nend", |_| {}).unwrap();
+        assert!(!game.busy().unwrap());
+    }
+
+    #[test]
+    fn real_time_waits_for_real() {
+        let start = std::time::Instant::now();
+        let mut out = Vec::new();
+        run("after 0.05 { print(1); }\nend", &mut out, Clock::real()).unwrap();
+        assert_eq!(out, b"1\n");
+        assert!(start.elapsed().as_secs_f64() >= 0.05);
+    }
+
+    #[test]
     fn a_problem_while_running_names_the_veer_line() {
         let mut out = Vec::new();
-        let stop = run_luau("local V = ...;\n\nerror(\"boom\")\n", &mut out).unwrap_err();
+        let stop = run_luau(
+            "local V = ...;\n\nerror(\"boom\")\n",
+            &mut out,
+            Clock::fixed(0.25, Some(1)),
+        )
+        .unwrap_err();
         assert_eq!(
             stop,
             Stop::Problem {

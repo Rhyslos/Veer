@@ -19,6 +19,8 @@ pub(super) struct ModuleInfo {
     /// Its fields, its own state among them (named `state`), in the order written.
     pub fields: Vec<FieldInfo>,
     pub methods: HashMap<String, Signature>,
+    /// Its own events, by name.
+    pub events: HashMap<String, super::events::EventInfo>,
     /// Methods that change its state, for a mistake to suggest one.
     pub state_changers: Vec<String>,
     /// How and where it's first made with `new` (or as a part), which makes it a template.
@@ -72,6 +74,7 @@ impl Checker<'_> {
                     like: d.like.as_ref().map(|(name, _)| name.clone()),
                     fields: Vec::new(),
                     methods: HashMap::new(),
+                    events: HashMap::new(),
                     state_changers: Vec::new(),
                     made: None,
                     by_name: Vec::new(),
@@ -595,7 +598,7 @@ impl Checker<'_> {
     }
 
     /// The mistake for a field or method a module doesn't have.
-    fn no_such_member(&self, module: &str, name: &str, call: bool) -> String {
+    pub(super) fn no_such_member(&self, module: &str, name: &str, call: bool) -> String {
         let what = if call { "method" } else { "field or method" };
         let close = self
             .all_fields(module)
@@ -663,6 +666,7 @@ impl Checker<'_> {
             return Some((f.ty, true));
         }
         if let Some(sig) = self.method_of(&module, name) {
+            self.not_kept_async(name, &sig, name_pos);
             let of = std::mem::replace(of, Box::new(Expr::new(ExprKind::Me, e.pos)));
             e.kind = ExprKind::MethodValue {
                 of: Some(of),
@@ -706,6 +710,7 @@ impl Checker<'_> {
         let shown_name = format!("{}.{name}", shown(of));
         let mut args = std::mem::take(args);
         let mut written_order = Vec::new();
+        let mut alongside = false;
         let (result, field) = if let Some(sig) = self.method_of(&module, &name) {
             let r = self.place_args(
                 pos,
@@ -713,9 +718,14 @@ impl Checker<'_> {
                 &sig,
                 &mut args,
                 &mut written_order,
-                as_value,
+                as_value && !sig.is_async,
             );
-            (r, false)
+            if sig.is_async {
+                alongside = true;
+                ((Type::Task, false), false)
+            } else {
+                (r, false)
+            }
         } else if let Some(f) = self.field_of(&module, &name) {
             if let Type::Method(mt) = &f.ty {
                 let r = self.value_args(pos, &shown_name, mt, &mut args, as_value);
@@ -748,6 +758,7 @@ impl Checker<'_> {
             args,
             written_order,
             field,
+            alongside,
         };
         Some(result)
     }
@@ -990,6 +1001,7 @@ impl Checker<'_> {
         for m in &mut d.methods {
             self.method(m);
         }
+        self.module_reactions(d);
         self.module = outer;
     }
 
@@ -1088,13 +1100,15 @@ pub(super) fn signature_of(m: &crate::ast::Method) -> Signature {
             .iter()
             .map(|p| (p.name.clone(), p.ty.clone(), p.default.clone()))
             .collect(),
+        is_async: m.is_async,
     }
 }
 
 /// Whether two methods take the same values (names, types and defaults) and give back the
 /// same type, so one can replace the other.
 fn same_head(a: &Signature, b: &Signature) -> bool {
-    a.gives == b.gives
+    a.is_async == b.is_async
+        && a.gives == b.gives
         && a.params.len() == b.params.len()
         && a.params.iter().zip(&b.params).all(|(x, y)| {
             x.0 == y.0 && x.1 == y.1 && x.2.as_ref().map(shown) == y.2.as_ref().map(shown)
@@ -1111,9 +1125,10 @@ fn head(name: &str, s: &Signature) -> String {
             None => format!("{} {n}", t.word()),
         })
         .collect();
+    let mark = if s.is_async { "async " } else { "" };
     match &s.gives {
-        Some(t) => format!("method {} {name}({})", t.word(), params.join(", ")),
-        None => format!("method {name}({})", params.join(", ")),
+        Some(t) => format!("{mark}method {} {name}({})", t.word(), params.join(", ")),
+        None => format!("{mark}method {name}({})", params.join(", ")),
     }
 }
 

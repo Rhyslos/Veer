@@ -192,12 +192,20 @@ impl Checker<'_> {
                 match (gives, value) {
                     (None, Some(value)) => {
                         self.expr(value, None);
+                        // `update Calm`, `update` and a timer's block aren't methods with a head to change.
+                        let fix = if name.contains(' ') || name == "update" {
+                            String::new()
+                        } else {
+                            format!(
+                                " To give back a value, write its type after `method`: \
+                                 `method int {name}( … )`."
+                            )
+                        };
                         self.mistakes.add(
                             value.pos,
                             format!(
                                 "`{name}` gives nothing back, so its `return` has no value: \
-                                 write `return;`. To give back a value, write its type after \
-                                 `method`: `method int {name}( … )`."
+                                 write `return;`.{fix}"
                             ),
                         );
                     }
@@ -232,6 +240,22 @@ impl Checker<'_> {
                 }
             }
             Statement::Attach(a) => self.attach_statement(a),
+            Statement::Event(d) => {
+                if !self.at_top() {
+                    self.mistakes.add(
+                        d.pos,
+                        format!(
+                            "An event is declared at the top of the file, for the whole game, or \
+                             in a module, for its own: move `event {}( … );` out of here.",
+                            d.name
+                        ),
+                    );
+                }
+            }
+            Statement::Send { .. } => self.send(statement),
+            Statement::Link(l) => self.link(l),
+            Statement::Wait { pos, kind } => self.wait(*pos, kind),
+            Statement::Tween(t) => self.tween(t),
         }
     }
 
@@ -622,7 +646,16 @@ impl Checker<'_> {
             .collect();
         self.method = Some((m.name.clone(), m.gives.as_ref().map(|(ty, _)| ty.clone())));
         let loops = std::mem::take(&mut self.loops);
+        let place = super::time::Place::Method {
+            name: m.name.clone(),
+            is_async: m.is_async,
+        };
+        let outer_place = std::mem::replace(&mut self.place, place);
+        let outer_wait = self.first_wait.take();
         self.block(&mut m.body, &params);
+        self.needs_async(m);
+        self.first_wait = outer_wait;
+        self.place = outer_place;
         self.loops = loops;
         self.method = None;
         if let Some((ty, _)) = &m.gives {

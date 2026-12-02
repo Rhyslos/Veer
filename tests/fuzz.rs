@@ -3,6 +3,12 @@
 //!
 //! The random numbers come from a fixed seed, so a failure happens again on every run.
 
+/// Frames of a quarter of a second, and never more than a few hundred, so every run ends.
+const CLOCK: veer::run::Clock = veer::run::Clock {
+    step: Some(0.25),
+    frames: Some(400),
+};
+
 use std::fs;
 use std::path::Path;
 
@@ -218,13 +224,70 @@ const PIECES: &[&str] = &[
     "Mood.Calm.clip",
     "Array(Move) ms: [w, { speed: 3, clip: \"z\" }];",
     "ms[0].speed -: 1;",
+    // New in 0.7.
+    "update",
+    "enter",
+    "exit",
+    "event",
+    "send",
+    "link",
+    "unlink",
+    "async",
+    "await",
+    "wait",
+    "after",
+    "every",
+    "tween",
+    "over",
+    "ease",
+    "Ease.Out",
+    "delta",
+    "dt",
+    "Task",
+    "Timer",
+    "Cooldown",
+    "all(",
+    "first(",
+    "module Gate { has { state: Mood.Calm; int n: 0; } event Opened(int k); \
+     update Calm { n +: 1; } enter Angry { wait 1; } exit Angry { } \
+     method open() { send Opened(n); state: Mood.Angry; } \
+     async method later() { wait 0.5; } }",
+    "Gate gt: new Gate;",
+    "event Paused();",
+    "send Paused();",
+    "link Paused: f;",
+    "link gt.Opened: g;",
+    "unlink gt.Opened: g;",
+    "async method h() { wait 1; print(1); }",
+    "h();",
+    "await h();",
+    "Task tk: h();",
+    "tk.stop();",
+    "await all(tk, h());",
+    "await first(tk);",
+    "wait 0.5;",
+    "wait 0;",
+    "wait { is x == 1? } or after 1;",
+    "after 1 { print(2); }",
+    "Timer tm: every 0.5 { print(3); };",
+    "tm.stop();",
+    "tm.left()",
+    "Cooldown cd: 0.5;",
+    "cd.ready()",
+    "cd.start();",
+    "float fl: 0;",
+    "tween fl: 1 over 1 ease Ease.Bounce;",
+    "await tween fl: 2 over 0.5;",
+    "gt.open();",
+    "gt.later();",
+    "destroy gt;",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
 /// message from inside Luau ("attempt to call a nil value") means Veer wrote something wrong.
 fn ran_or_stopped_plainly(source: &str, luau: &str) {
     let mut out = Vec::new();
-    match veer::run::run_luau(luau, &mut out) {
+    match veer::run::run_luau(luau, &mut out, CLOCK) {
         Ok(()) => {}
         Err(veer::run::Stop::Problem { message, .. }) => {
             for inside in ["attempt to", "bug in Veer", "nil", "invalid"] {
@@ -518,7 +581,7 @@ fn random_states_pick_the_most_precise_when() {
             expected.push_str(&format!("{best}\n{best}\n"));
         }
         let mut out = Vec::new();
-        if let Err(stop) = veer::run::run(&source, &mut out) {
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
             panic!("{source}\n{stop:?}");
         }
         assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
@@ -596,7 +659,7 @@ fn random_like_trees_answer_like_rightly() {
         }
         source.push_str("end\n");
         let mut out = Vec::new();
-        if let Err(stop) = veer::run::run(&source, &mut out) {
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
             panic!("{source}\n{stop:?}");
         }
         assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
@@ -665,7 +728,7 @@ fn random_assemblies_destroy_every_part() {
         }
         source.push_str("end\n");
         let mut out = Vec::new();
-        if let Err(stop) = veer::run::run(&source, &mut out) {
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
             panic!("{source}\n{stop:?}");
         }
         assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
@@ -766,7 +829,7 @@ fn random_data_copies_never_share() {
             shown(&field)
         ));
         let mut out = Vec::new();
-        if let Err(stop) = veer::run::run(&source, &mut out) {
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
             panic!("{source}\n{stop:?}");
         }
         assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
@@ -805,7 +868,192 @@ fn random_attach_gives_inner_options_the_nearest_values() {
         expected.push_str(&expected.clone());
         source.push_str("end\n");
         let mut out = Vec::new();
-        if let Err(stop) = veer::run::run(&source, &mut out) {
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// A time as Veer shows a `float`: `1.0`, `0.25`.
+fn shown_seconds(t: f64) -> String {
+    if t.fract() == 0.0 {
+        format!("{t:.1}")
+    } else {
+        format!("{t}")
+    }
+}
+
+/// Random timers, `after` and `every`, some stopped after a few runs: each must run on the
+/// frame its time comes, the soonest first, and of two due together the one made first,
+/// as a model in Rust says. Every time is a whole number of frames, so nothing is rounded.
+#[test]
+fn random_timers_run_on_the_right_frame() {
+    let mut random = Random(0x71e5_f1e5_0000_0007);
+    for _ in 0..60 {
+        let mut source = String::from(
+            "module Clock {\n    has { float seconds: 0; }\n    update { seconds +: delta; }\n}\n\
+             Clock clock: new Clock;\n",
+        );
+        // (due time, the order it was made, what it prints)
+        let mut runs: Vec<(f64, usize, String)> = Vec::new();
+        let mut last = 0.0f64;
+        for i in 0..1 + random.below(6) {
+            let every = random.below(2) == 0;
+            let quarters = if every {
+                1 + random.below(6)
+            } else {
+                random.below(9)
+            };
+            let seconds = quarters as f64 * 0.25;
+            if every {
+                let times = 1 + random.below(4);
+                source.push_str(&format!(
+                    "int c{i}: 0;\nTimer t{i}: every {seconds} {{\n    c{i} +: 1;\n    \
+                     print(clock.seconds, \"t{i}\", c{i});\n    \
+                     is c{i} == {times}? then {{ t{i}.stop(); }}\n}};\n"
+                ));
+                for n in 1..=times {
+                    let due = seconds * n as f64;
+                    runs.push((due, i, format!("t{i} {n}")));
+                    last = last.max(due);
+                }
+            } else {
+                source.push_str(&format!(
+                    "after {seconds} {{ print(clock.seconds, \"t{i}\", 1); }}\n"
+                ));
+                runs.push((seconds, i, format!("t{i} 1")));
+                last = last.max(seconds);
+            }
+        }
+        // Once every timer is done, the clock goes, and nothing is left.
+        source.push_str(&format!("after {} {{ destroy clock; }}\nend\n", last + 1.0));
+        runs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+        let mut expected = String::new();
+        for (due, _, what) in &runs {
+            // Runs on the first frame at or after its time; never on the frame it's made.
+            let frame = ((due / 0.25).ceil() as i64).max(1);
+            expected.push_str(&format!("{} {what}\n", shown_seconds(frame as f64 * 0.25)));
+        }
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Random states with options inside options, and random moves between them: `exit` must run
+/// for each option left (innermost first), then `enter` for each option come into (outermost
+/// first), never for an option the module stays in, as a model in Rust says.
+#[test]
+fn random_state_changes_enter_and_exit_in_order() {
+    let mut random = Random(0xe7e7_e517_0000_0008);
+    for _ in 0..80 {
+        let mut paths = Vec::new();
+        let options = random_options(&mut random, "", 0, &mut paths);
+        let mut source = format!(
+            "state S = [{options}];\nmodule M {{\n    has {{ state: S.{}; }}\n",
+            paths[0]
+        );
+        for p in &paths {
+            source.push_str(&format!(
+                "    enter {p} {{ print(\"enter {p}\"); }}\n    exit {p} {{ print(\"exit {p}\"); }}\n"
+            ));
+        }
+        source.push_str("    method go(S to) { state: to; }\n}\nM m: new M;\n");
+        let chain = |p: &str| -> Vec<String> {
+            let parts: Vec<&str> = p.split('.').collect();
+            (1..=parts.len()).map(|n| parts[..n].join(".")).collect()
+        };
+        let mut entered = chain(&paths[0]);
+        let mut expected: String = entered.iter().map(|p| format!("enter {p}\n")).collect();
+        for _ in 0..8 {
+            let to = &paths[random.below(paths.len())];
+            source.push_str(&format!("m.go(S.{to});\n"));
+            let target = chain(to);
+            let keep = entered
+                .iter()
+                .zip(&target)
+                .take_while(|(a, b)| a == b)
+                .count();
+            for p in entered[keep..].iter().rev() {
+                expected.push_str(&format!("exit {p}\n"));
+            }
+            for p in &target[keep..] {
+                expected.push_str(&format!("enter {p}\n"));
+            }
+            entered = target;
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Random waiting code: methods that wait random times, started alongside one another. Each
+/// goes on in the frame its time comes, the soonest first, and of two due together, the one
+/// that began waiting first, as a model of the frame loop in Rust says.
+#[test]
+fn random_waits_go_on_in_order() {
+    let mut random = Random(0x3a17_0000_0000_0009);
+    for _ in 0..60 {
+        let mut source = String::from(
+            "module Clock {\n    has { float seconds: 0; }\n    update { seconds +: delta; }\n}\n\
+             Clock clock: new Clock;\n",
+        );
+        let count = 1 + random.below(5);
+        let mut plans: Vec<Vec<usize>> = Vec::new();
+        for i in 0..count {
+            let waits: Vec<usize> = (0..1 + random.below(4)).map(|_| random.below(5)).collect();
+            source.push_str(&format!("async method w{i}() {{\n"));
+            for (n, q) in waits.iter().enumerate() {
+                source.push_str(&format!(
+                    "    wait {};\n    print(clock.seconds, \"w{i}\", {n});\n",
+                    *q as f64 * 0.25
+                ));
+            }
+            source.push_str("}\n");
+            plans.push(waits);
+        }
+        for i in 0..count {
+            source.push_str(&format!("w{i}();\n"));
+        }
+        source.push_str("after 10 { destroy clock; }\nend\n");
+        // The model: each task's next wait as (due in quarters, the order it began waiting).
+        let mut seq = 1; // the `after 10` timer comes after the tasks' first waits
+        let mut waiting: Vec<(usize, usize, usize, usize)> = Vec::new(); // (due, seq, task, step)
+        for (i, plan) in plans.iter().enumerate() {
+            waiting.push((plan[0], seq, i, 0));
+            seq += 1;
+        }
+        let mut expected = String::new();
+        for frame in 1..=40usize {
+            let cutoff = seq;
+            loop {
+                let next = waiting
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, w)| w.0 <= frame && w.1 < cutoff)
+                    .min_by_key(|(_, w)| (w.0, w.1))
+                    .map(|(k, _)| k);
+                let Some(k) = next else { break };
+                let (_, _, task, step) = waiting.remove(k);
+                expected.push_str(&format!(
+                    "{} w{task} {step}\n",
+                    shown_seconds(frame as f64 * 0.25)
+                ));
+                if let Some(q) = plans[task].get(step + 1) {
+                    waiting.push((frame + q, seq, task, step + 1));
+                    seq += 1;
+                }
+            }
+        }
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
             panic!("{source}\n{stop:?}");
         }
         assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");

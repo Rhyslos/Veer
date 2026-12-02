@@ -101,6 +101,131 @@ pub enum Statement {
         value: Expr,
         short: Option<&'static str>,
     },
+    /// `event Paused();` at the top of the file: a game-wide event. A module's own events are
+    /// kept with the module.
+    Event(EventDef),
+    /// `send Opened();` or `send Hit(5);`
+    Send {
+        pos: Pos,
+        name: String,
+        name_pos: Pos,
+        args: Vec<Arg>,
+        /// Filled in by the checker: whether it's a game-wide event, rather than the module's
+        /// own.
+        wide: bool,
+    },
+    /// `link front.Opened: alarm.ring;`, or `unlink …;` when `unlink` is set.
+    Link(LinkDef),
+    /// `wait 2;`, or `wait { is hp <= 0? } or after 5;`
+    Wait {
+        pos: Pos,
+        kind: WaitKind,
+    },
+    /// `tween hp: 0 over 2 ease Ease.Out;`, or `await tween …;`
+    Tween(TweenDef),
+}
+
+/// What `wait` waits for.
+#[derive(Clone)]
+pub enum WaitKind {
+    /// `wait 2;`: a number of seconds.
+    Seconds(Expr),
+    /// `wait { is hp <= 0? }`, with `or after 5` as `limit`.
+    Until {
+        question: Expr,
+        limit: Option<Expr>,
+        /// Filled in by the checker: the question calls nothing and doesn't read `delta`, so
+        /// only other code running can change its answer.
+        timeless: bool,
+    },
+}
+
+/// An event, as declared: `event Hit(int damage);`.
+#[derive(Clone)]
+pub struct EventDef {
+    pub pos: Pos,
+    pub name: String,
+    pub name_pos: Pos,
+    pub params: Vec<Param>,
+}
+
+/// `link front.Opened: alarm.ring;` or `unlink front.Opened: alarm.ring;`.
+#[derive(Clone)]
+pub struct LinkDef {
+    pub pos: Pos,
+    pub unlink: bool,
+    /// The event as written: `front.Opened`, or `Paused` for a game-wide one (or the module's
+    /// own, inside a module).
+    pub event: Expr,
+    /// The method as written: `alarm.ring`, `freeze` or `showMenu`.
+    pub method: Expr,
+    /// Filled in by the checker.
+    pub found: Option<LinkFound>,
+}
+
+/// What a link connects, as the checker worked it out.
+#[derive(Clone)]
+pub struct LinkFound {
+    /// The module whose event it is, or `None` for a game-wide event.
+    pub source: Option<Expr>,
+    pub event: String,
+    /// The module whose method it is, or `None` for a method at the top of the file.
+    pub target: Option<Expr>,
+    pub method: String,
+    pub async_method: bool,
+}
+
+/// `tween door.at: [0, 5, 0] over 1.5 ease Ease.Out;`
+#[derive(Clone)]
+pub struct TweenDef {
+    pub pos: Pos,
+    /// `await tween …`: waits until the value has arrived.
+    pub wait: bool,
+    /// The value that slides: a variable at the top of the file or a module's field.
+    pub target: Expr,
+    pub value: Expr,
+    pub over: Expr,
+    /// `Ease.Out`'s option name, and where it's written.
+    pub ease: Option<(String, Pos)>,
+}
+
+/// `update Calm { }`, `enter Fighting { }` or `exit Fighting { }` in a module.
+#[derive(Clone)]
+pub struct Reaction {
+    pub pos: Pos,
+    pub kind: ReactionKind,
+    /// The option's path from the state, as written; empty for `update { }`.
+    pub path: Vec<String>,
+    pub path_pos: Pos,
+    pub body: Block,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ReactionKind {
+    Update,
+    Enter,
+    Exit,
+}
+
+impl ReactionKind {
+    pub fn word(self) -> &'static str {
+        match self {
+            ReactionKind::Update => "update",
+            ReactionKind::Enter => "enter",
+            ReactionKind::Exit => "exit",
+        }
+    }
+}
+
+impl Reaction {
+    /// As written at its start: `update Battle.Melee`, or `update`.
+    pub fn head(&self) -> String {
+        if self.path.is_empty() {
+            self.kind.word().to_string()
+        } else {
+            format!("{} {}", self.kind.word(), self.path.join("."))
+        }
+    }
 }
 
 /// A data block's shape, as written: `data Move { float speed; string clip; }`.
@@ -158,6 +283,12 @@ pub struct ModuleDef {
     /// Its `has { }`, if it has one.
     pub has: Option<Has>,
     pub methods: Vec<Method>,
+    /// Its `update`, `enter` and `exit` blocks.
+    pub reactions: Vec<Reaction>,
+    /// Its own events: `event Opened();`.
+    pub events: Vec<EventDef>,
+    /// Links written in it, made for every one of it as soon as it exists.
+    pub links: Vec<LinkDef>,
     /// Where its `}` is.
     pub close: Pos,
     /// Filled in by the checker: never made with `new` (or as a part), so it's one ready-made
@@ -269,6 +400,10 @@ impl Statement {
             Statement::Module(m) => m.pos,
             Statement::Data(d) => d.pos,
             Statement::Attach(a) => a.pos,
+            Statement::Event(d) => d.pos,
+            Statement::Send { pos, .. } | Statement::Wait { pos, .. } => *pos,
+            Statement::Link(l) => l.pos,
+            Statement::Tween(t) => t.pos,
         }
     }
 }
@@ -320,6 +455,8 @@ pub struct LoopVar {
 #[derive(Clone)]
 pub struct Method {
     pub pos: Pos,
+    /// Marked `async`: it waits, so a call runs it alongside, or waits for it with `await`.
+    pub is_async: bool,
     pub name: String,
     pub name_pos: Pos,
     /// What it gives back, and where its type is written; `None` when it gives nothing back.
@@ -387,6 +524,9 @@ pub enum ExprKind {
         written_order: Vec<usize>,
         /// Filled in by the checker.
         callee: Callee,
+        /// Filled in by the checker: the method is `async`, so the call runs it alongside and
+        /// gives a `Task` (or, after `await`, waits for it).
+        alongside: bool,
     },
     /// A tool used on a value: `hp.round()`, `name.contains("Ad")`. Also how the parser reads
     /// a module's method called with `.` (`pet.bark()`), which the checker makes into an
@@ -404,6 +544,8 @@ pub enum ExprKind {
         written_order: Vec<usize>,
         /// A field holding a method (`pet.rule(5)`), rather than one of the module's methods.
         field: bool,
+        /// Filled in by the checker: an `async` method, run alongside.
+        alongside: bool,
     },
     /// `new Dog { name: "Bo" }`: a new module made from a template, with fields set.
     New {
@@ -536,6 +678,21 @@ pub enum ExprKind {
         data: String,
         name: String,
     },
+    /// `delta` or `dt`: the seconds since the last frame.
+    Delta,
+    /// `await gate.open()`, `await opening`, `await all(a, b)`: waits for it to finish.
+    Await(Box<Expr>),
+    /// `all(a, b, c)` or `first(a, b)`, only after `await`.
+    Together {
+        first: bool,
+        tasks: Vec<Expr>,
+    },
+    /// `after 2 { … }` or `every 0.5 { … }`: a timer, which runs its block later.
+    Timer {
+        every: bool,
+        seconds: Box<Expr>,
+        body: Block,
+    },
 }
 
 /// One item of an array as written: `10`, or `"sword": 10` with its key.
@@ -638,6 +795,13 @@ pub enum Type {
     Colour,
     /// A data block with this name.
     Data(Rc<str>),
+    /// Waiting code running alongside: what an `async` method gives when called without
+    /// `await`.
+    Task,
+    /// A timer from `after` or `every`.
+    Timer,
+    /// A wait-before-again: `Cooldown reload: 0.3;`.
+    Cooldown,
 }
 
 impl Type {
@@ -656,6 +820,9 @@ impl Type {
             "Vector3" => Type::Vector3,
             "Rotation" => Type::Rotation,
             "Colour" | "Color" => Type::Colour,
+            "Task" => Type::Task,
+            "Timer" => Type::Timer,
+            "Cooldown" => Type::Cooldown,
             _ => return None,
         })
     }
@@ -703,6 +870,9 @@ impl Type {
             Type::Vector3 => "Vector3",
             Type::Rotation => "Rotation",
             Type::Colour => "Colour",
+            Type::Task => "Task",
+            Type::Timer => "Timer",
+            Type::Cooldown => "Cooldown",
             Type::Unknown => "value",
             Type::Int => "int",
             Type::BigInt => "bigInt",
@@ -821,5 +991,18 @@ pub fn shown(e: &Expr) -> String {
         | ExprKind::DataField { of, name }
         | ExprKind::Attached { of, name, .. } => format!("{}.{name}", shown(of)),
         ExprKind::DataValue(_) => "{ … }".to_string(),
+        ExprKind::Delta => "delta".to_string(),
+        ExprKind::Await(inner) => format!("await {}", shown(inner)),
+        ExprKind::Together { first, .. } => {
+            if *first {
+                "first(…)".to_string()
+            } else {
+                "all(…)".to_string()
+            }
+        }
+        ExprKind::Timer { every, seconds, .. } => {
+            let word = if *every { "every" } else { "after" };
+            format!("{word} {} {{ … }}", shown(seconds))
+        }
     }
 }

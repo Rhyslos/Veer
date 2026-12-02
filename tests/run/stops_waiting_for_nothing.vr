@@ -1,0 +1,12 @@
+-- Waiting for a task that's `nothing` stops the program, with a way forward.
+
+module Gate {
+    async method open() { wait 1; }
+}
+
+Gate gate: new Gate;
+Task opening: nothing;
+print("before");
+await opening;
+print("never");
+end

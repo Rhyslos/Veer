@@ -1,0 +1,75 @@
+-- Waiting code: `async` methods, `wait`, `await`, tasks, `all` and `first`. Each frame is a
+-- quarter of a second; `seconds` counts them, so every line shows when it ran.
+
+module Clock {
+    has { float seconds: 0; }
+    update { seconds +: delta; }
+}
+
+Clock clock: new Clock;
+
+module Gate {
+    has { int opened: 0; }
+
+    async method openForAWhile() {
+        print(clock.seconds, "Gate opens");
+        wait 1;
+        print(clock.seconds, "Gate closes");
+        opened +: 1;
+    }
+
+    async method int count() {
+        wait 0.5;
+        return opened * 10;
+    }
+}
+
+module Lever {
+    async method pull() {
+        await gate.openForAWhile();
+        print(clock.seconds, "Lever resets");
+    }
+}
+
+Gate gate: new Gate;
+Lever lever: new Lever;
+
+-- Without `await`, a call runs alongside, and the code goes straight on.
+lever.pull();
+print(clock.seconds, "pulled");
+
+-- A task can be stopped where it is.
+Task opening: gate.openForAWhile();
+wait 0.5;
+opening.stop();
+print(clock.seconds, "stopped one");
+
+-- `await` waits for it, and gives what it gives back.
+int n: await gate.count();
+print(clock.seconds, "count", n);
+
+-- `await first`: until one has finished; the others keep going.
+Task a: gate.openForAWhile();
+Task b: gate.count();
+await first(a, b);
+print(clock.seconds, "first done");
+await all(a, b);
+print(clock.seconds, "all done");
+
+-- Awaiting a task that has finished goes on at once.
+await a;
+print(clock.seconds, "a was done already");
+
+-- Waiting until a question says yes, and a time limit.
+bool open: false;
+after 0.75 { open: true; }
+wait { is open? }
+print(clock.seconds, "open now");
+wait { is not open? } or after 1;
+print(clock.seconds, "gave up waiting");
+-- A question that's already yes doesn't wait at all.
+wait { is open? }
+print(clock.seconds, "didn't wait");
+-- The clock's `update` would run for ever; once it's gone, nothing is left and the run ends.
+destroy clock;
+end

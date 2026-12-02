@@ -1,0 +1,14 @@
+delta before the first frame: 0.0
+Calm: hp 10.25
+tick 1 0.25
+Lamp calm
+Fighting: stamina 4.5
+tick 2 0.25
+Lamp otherwise: Sleeping
+Melee
+tick 3 0.25
+Lamp otherwise: Sleeping
+Battle Battle.Ranged
+tick 4 0.25
+Lamp otherwise: Sleeping
+done

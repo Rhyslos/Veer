@@ -1,0 +1,41 @@
+-- A module built on another with `like` gets its `update`, `enter`, `exit`, events and links,
+-- and its own replace them.
+
+state Phase = [Calm, Fighting];
+event Paused();
+
+module Hero {
+    has { state: Phase.Calm; }
+    event Fell();
+
+    link Paused: rest;
+
+    enter Fighting { print("Hero enters Fighting"); }
+    exit Fighting { print("Hero exits Fighting"); }
+    update Fighting { print("Hero fights"); }
+
+    method rest() { print("Hero rests"); }
+    method fight() { state: Phase.Fighting; }
+    method calm() { state: Phase.Calm; }
+    method fall() { send Fell(); }
+}
+
+module Wizard like Hero {
+    enter Fighting { print("Wizard enters Fighting"); }
+    update Fighting { print("Wizard casts"); }
+}
+
+module Medic {
+    method help() { print("Medic helps"); }
+}
+
+Hero hero: new Wizard;
+Hero plain: new Hero;
+Medic medic: new Medic;
+link hero.Fell: medic.help;
+hero.fight();
+wait 0.25;
+send Paused();
+hero.fall();
+hero.calm();
+end

@@ -14,9 +14,7 @@ impl Writer {
             params.join(", ")
         );
         self.put(m.pos.line, &head);
-        self.depth += 1;
-        self.statements(&m.body.statements);
-        self.depth -= 1;
+        self.function_body(m.pos.line, m.body.close.line, &m.body.statements, true);
         self.put(m.body.close.line, "end; P[#P + 1] = function()");
     }
 
@@ -138,12 +136,38 @@ impl Writer {
             Statement::Stop(_) => self.put(line, "do break end;"),
             Statement::Skip(_) => self.put(line, "do continue end;"),
             Statement::Return { value, .. } => {
-                let text = match value {
-                    Some(v) => format!("do return {} end;", self.value(v)),
-                    None => "do return end;".to_string(),
+                // A method that sends events has them heard before it gives its value back.
+                let text = match (value, self.marked) {
+                    (Some(v), true) => {
+                        format!(
+                            "do local _r = {}; V.deliver(_m); return _r end;",
+                            self.value(v)
+                        )
+                    }
+                    (Some(v), false) => format!("do return {} end;", self.value(v)),
+                    (None, true) => "do V.deliver(_m); return end;".to_string(),
+                    (None, false) => "do return end;".to_string(),
                 };
                 self.put(line, &text);
             }
+            Statement::Send { .. } => {
+                let text = self.send(statement);
+                self.put(line, &text);
+            }
+            Statement::Link(l) => {
+                let text = self.link(l);
+                self.put(line, &text);
+            }
+            Statement::Wait { kind, .. } => {
+                let text = self.wait(kind);
+                self.put(line, &text);
+            }
+            Statement::Tween(t) => {
+                let text = self.tween(t);
+                self.put(line, &text);
+            }
+            // Events are only declared: what's sent and linked is written where it happens.
+            Statement::Event(_) => {}
             // Methods, states, modules and `attach` are only at the top of a file, written by
             // `method`, `state`, `module` and `attach`; data blocks' shapes at the very start.
             Statement::Method(_)

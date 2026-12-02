@@ -1,0 +1,438 @@
+---------------------------------------------------------------------------------------------
+-- Time: timers (`after`, `every`), cooldowns, tweens, and the frame loop that moves them all.
+--
+-- `V.frame(delta)` is one frame of the game: `veer run` calls it again and again, and an
+-- engine calls it once for each frame it draws. In each frame, in this order:
+--
+-- 1. the clock moves on by `delta`;
+-- 2. tweens slide on, so everything after sees where they are now;
+-- 3. every `update` runs, for the modules that have one, in the order they were made;
+-- 4. timers and code waiting for time whose time has come go on, the soonest first;
+-- 5. code waiting for a question (`wait { … }`) goes on if the answer is now yes.
+--
+-- Code that's waiting for a task goes on as soon as the task finishes. Anything started during
+-- a frame first moves in the next one. `V.status()` says whether anything is left to happen.
+
+do
+	local EPS = 1e-9
+
+	-------------------------------------------------------------------------------------------
+	-- Timers
+
+	local Timer = { __name = "Timer" }
+
+	local function timer_ended(t)
+		-- Nothing to do: the frame loop skips a timer that's stopped.
+		local _ = t
+	end
+
+	local function timer(module, seconds: number, f, every: boolean)
+		if seconds ~= seconds or seconds < 0 then
+			seconds = 0
+		end
+		if every and seconds <= 0 then
+			V.stop(
+				"`every` needs a number of seconds above 0, and it got "
+					.. V.float_text(seconds)
+					.. ", so it would run again and again without end. Give it more, like `every 0.5 { … }`."
+			)
+		end
+		local t = setmetatable({
+			kids = {},
+			owners = {},
+			stopped = false,
+			done = false,
+			every = every,
+			seconds = seconds,
+			due = W.now + seconds,
+			seq = W.next_seq(),
+			f = f,
+			parent = W.here,
+			module = module,
+			ended = timer_ended,
+		}, Timer)
+		W.adopt(W.here, t)
+		if module then
+			W.adopt(W.module_scope(module), t)
+		end
+		W.push(t.due, t.seq, t)
+		return t
+	end
+
+	-- `after 2 { … }`, made by `module`'s code (or nothing at the top of the file).
+	function V.after(module, seconds: number, f)
+		return timer(module, seconds, f, false)
+	end
+
+	-- `every 0.5 { … }`
+	function V.every(module, seconds: number, f)
+		return timer(module, seconds, f, true)
+	end
+
+	-- `spawning.stop();`
+	function V.timer_stop(t)
+		W.stop(t)
+		W.check()
+	end
+
+	-- `spawning.left()`: seconds until it next runs, or 0 once it's over.
+	function V.timer_left(t): number
+		if t.stopped or t.done then
+			return 0
+		end
+		return math.max(0, t.due - W.now)
+	end
+
+	-- A timer's time has come: its block runs, and `every` sets its next time.
+	local function fire(t)
+		W.piece(t.module, t.parent, t.f)
+		if t.stopped then
+			return
+		end
+		if t.every then
+			t.due += t.seconds
+			W.push(t.due, t.seq, t)
+		else
+			W.finish(t)
+		end
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- Cooldowns: "can go again in 0.3 seconds". A new one starts out ready.
+
+	local Cooldown = { __name = "Cooldown" }
+
+	function V.cooldown(seconds: number)
+		if seconds ~= seconds or seconds < 0 then
+			seconds = 0
+		end
+		return setmetatable({ seconds = seconds, ends = -math.huge }, Cooldown)
+	end
+
+	function V.cooldown_ready(c): boolean
+		return W.now >= c.ends - EPS
+	end
+
+	function V.cooldown_start(c)
+		c.ends = W.now + c.seconds
+	end
+
+	function V.cooldown_left(c): number
+		return math.max(0, c.ends - W.now)
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- Tweens
+
+	-- The ways to slide, each taking how far through (0 to 1) to how far along. The usual
+	-- formulas: In and Out are cubic, and Bounce, Elastic and Back settle at the end.
+	local C1 = 1.70158
+	local C3 = C1 + 1
+	local C4 = (2 * math.pi) / 3
+	local function bounce(x: number): number
+		local n, d = 7.5625, 2.75
+		if x < 1 / d then
+			return n * x * x
+		elseif x < 2 / d then
+			x -= 1.5 / d
+			return n * x * x + 0.75
+		elseif x < 2.5 / d then
+			x -= 2.25 / d
+			return n * x * x + 0.9375
+		end
+		x -= 2.625 / d
+		return n * x * x + 0.984375
+	end
+	local EASES = {
+		Linear = function(x: number): number
+			return x
+		end,
+		In = function(x: number): number
+			return x * x * x
+		end,
+		Out = function(x: number): number
+			local u = 1 - x
+			return 1 - u * u * u
+		end,
+		InOut = function(x: number): number
+			if x < 0.5 then
+				return 4 * x * x * x
+			end
+			local u = -2 * x + 2
+			return 1 - u * u * u / 2
+		end,
+		Bounce = bounce,
+		Elastic = function(x: number): number
+			if x <= 0 or x >= 1 then
+				return x
+			end
+			return 2 ^ (-10 * x) * math.sin((x * 10 - 0.75) * C4) + 1
+		end,
+		Back = function(x: number): number
+			local u = x - 1
+			return 1 + C3 * u * u * u + C1 * u * u
+		end,
+	}
+
+	-- A value `along` of the way from `a` to `b`, for each kind of value a tween slides.
+	local function clamp01(x: number): number
+		return math.clamp(x, 0, 1)
+	end
+	local BLEND = {
+		int = function(a, b, along)
+			return math.round(a + (b - a) * along)
+		end,
+		float = function(a, b, along)
+			return a + (b - a) * along
+		end,
+		vector = function(a, b, along)
+			return V.vlerp(a, b, along)
+		end,
+		rotation = function(a, b, along)
+			return V.rot(a.x + (b.x - a.x) * along, a.y + (b.y - a.y) * along, a.z + (b.z - a.z) * along)
+		end,
+		colour = function(a, b, along)
+			local function part(x, y)
+				return clamp01(x + (y - x) * along)
+			end
+			return V.colour(part(a.r, b.r), part(a.g, b.g), part(a.b, b.b), part(a.a, b.a))
+		end,
+	}
+
+	local Tween = { __name = "Tween" }
+
+	-- Which tween slides each value now, by what holds it and its key, so a new one replaces it.
+	local sliding = setmetatable({}, { __mode = "k" })
+
+	local function tween_ended(tw)
+		local here = sliding[tw.holder]
+		if here and here[tw.key] == tw then
+			here[tw.key] = nil
+		end
+		W.settle(tw)
+	end
+
+	-- What holds a variable at the top of the file, when it's a Luau local, for `V.tween`.
+	V.TOP = {}
+
+	-- `tween hp: 0 over 2 ease Ease.Out;`. The value is `holder[key]`, or for a variable at the
+	-- top of the file, read with `get` and set with `set`. `kind` says how to slide it, and
+	-- `shown` is how it's written, for messages.
+	function V.tween(module, holder, key: string, get, set, to, over: number, ease: string, kind: string, shown: string)
+		local from
+		if get then
+			from = get()
+		else
+			from = holder[key]
+		end
+		if from == nil then
+			V.stop(
+				shown
+					.. " is nothing, so it can't slide from it. Give it a value first, like `"
+					.. shown
+					.. ": …;`, or set it straight to where it's going."
+			)
+		end
+		if over ~= over or over < 0 then
+			over = 0
+		end
+		local here = sliding[holder]
+		if here == nil then
+			here = {}
+			sliding[holder] = here
+		end
+		local old = here[key]
+		if old then
+			W.stop(old)
+		end
+		local tw = setmetatable({
+			kids = {},
+			owners = {},
+			stopped = false,
+			done = false,
+			awaiters = {},
+			holder = holder,
+			key = key,
+			get = get,
+			set = set,
+			from = from,
+			to = to,
+			over = over,
+			time = 0,
+			ease = EASES[ease],
+			blend = BLEND[kind],
+			seq = W.next_seq(),
+			parent = W.here,
+			ended = tween_ended,
+		}, Tween)
+		here[key] = tw
+		W.adopt(W.here, tw)
+		if module then
+			W.adopt(W.module_scope(module), tw)
+		end
+		table.insert(W.tweens, tw)
+		return tw
+	end
+
+	-- One frame of a tween. One that has arrived is set exactly to where it was going.
+	local function slide(tw, delta: number)
+		if V.gone(tw.holder) then
+			W.stop(tw) -- the module it was sliding is gone
+			return
+		end
+		tw.time += delta
+		local arrived = tw.time >= tw.over - EPS
+		local value
+		if arrived then
+			value = tw.to
+		else
+			value = tw.blend(tw.from, tw.to, tw.ease(tw.time / tw.over))
+		end
+		if tw.set then
+			tw.set(value)
+		else
+			tw.holder[tw.key] = value
+		end
+		if arrived then
+			W.finish(tw)
+		end
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- The frame loop
+
+	-- One frame of the game, `delta` seconds after the last.
+	function V.frame(delta: number)
+		if delta ~= delta or delta < 0 then
+			delta = 0
+		end
+		V.delta = delta
+		W.now += delta
+		-- Only what was there when the frame began moves in it.
+		local cutoff = W.seq
+
+		-- Tweens.
+		local tweens = W.tweens
+		count = #tweens
+		for i = 1, count do
+			local tw = tweens[i]
+			if not (tw.stopped or tw.done) and tw.seq <= cutoff then
+				slide(tw, delta)
+			end
+		end
+		local sliding_now = {}
+		for _, tw in W.tweens do
+			if not (tw.stopped or tw.done) then
+				table.insert(sliding_now, tw)
+			end
+		end
+		W.tweens = sliding_now
+		W.drain()
+
+		-- `update` blocks.
+		local updaters = W.updaters
+		local count = #updaters
+		for i = 1, count do
+			local m = updaters[i]
+			if not V.gone(m) then
+				local f, path = W.update_for(m)
+				if f then
+					W.piece(m, W.update_scope(m, path), f, m)
+					W.drain()
+				end
+			end
+		end
+		local kept = {}
+		for _, m in updaters do
+			if not V.gone(m) then
+				table.insert(kept, m)
+			end
+		end
+		W.updaters = kept
+
+		-- Timers, and code waiting for time.
+		local heap = W.timed
+		while heap[1] and heap[1][1] <= W.now + EPS and heap[1][2] <= cutoff do
+			local item = W.pop()
+			local thing, wait = item[3], item[4]
+			if wait == nil then
+				if not (thing.stopped or thing.done) then
+					fire(thing)
+				end
+			elseif thing.waiting == wait then
+				W.run(thing)
+			end
+			W.drain()
+		end
+
+		-- Code waiting for a question to say yes, or for its time limit.
+		local conds = W.conds
+		W.conds = {}
+		for _, w in conds do
+			local t = w.task
+			if t.waiting ~= w then
+				continue
+			end
+			if w.seq <= cutoff and (w.question() or (w.due and w.due <= W.now + EPS)) then
+				W.run(t)
+				W.drain()
+			else
+				table.insert(W.conds, w)
+			end
+		end
+	end
+
+	-- Whether anything is left to happen: "busy" while something will, "done" when nothing
+	-- can, and "stuck" (with the message) when code is waiting for something nothing left can
+	-- bring about.
+	function V.status(): (string, string?)
+		for _, m in W.updaters do
+			if not V.gone(m) and W.update_for(m) then
+				return "busy"
+			end
+		end
+		for _, item in W.timed do
+			local thing, wait = item[3], item[4]
+			if wait == nil and not (thing.stopped or thing.done) then
+				return "busy"
+			elseif wait ~= nil and thing.waiting == wait then
+				return "busy"
+			end
+		end
+		for _, tw in W.tweens do
+			if not (tw.stopped or tw.done) then
+				return "busy"
+			end
+		end
+		if W.ready[1] then
+			return "busy"
+		end
+		local stuck = nil
+		for _, w in W.conds do
+			if w.task.waiting == w then
+				if not w.timeless then
+					return "busy"
+				end
+				stuck = stuck or w
+			end
+		end
+		local where = function(w)
+			return if w.line then "program:" .. w.line .. ": " else ""
+		end
+		if stuck then
+			return "stuck",
+				where(stuck)
+					.. "This waits for `"
+					.. stuck.shown
+					.. "`, but nothing is left that could change it: no `update`, timer, tween or other waiting code is running. Make sure something changes it, or give the wait a time limit: `wait { … } or after 5;`."
+		end
+		for t in W.tasks do
+			if t.waiting then
+				return "stuck",
+					where(t.waiting)
+						.. "This waits for work that can never finish: everything still waiting is waiting for something else that's waiting. Give one of them a time limit with `wait { … } or after 5;`, or stop one with `.stop()`."
+			end
+		end
+		return "done"
+	end
+end

@@ -1,0 +1,15 @@
+0.0 Gate opens
+0.0 pulled
+0.0 Gate opens
+0.5 stopped one
+1.0 Gate closes
+1.0 Lever resets
+1.0 count 10
+1.0 Gate opens
+1.5 first done
+2.0 Gate closes
+2.0 all done
+2.0 a was done already
+2.75 open now
+3.75 gave up waiting
+3.75 didn't wait

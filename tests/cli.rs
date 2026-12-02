@@ -111,3 +111,64 @@ fn no_command_shows_the_help() {
     assert!(out.status.success());
     assert!(text(&out.stdout).contains("veer check --json <file.vr>"));
 }
+
+#[test]
+fn run_with_a_fixed_step_and_a_frame_limit() {
+    // Three frames of half a second each, whichever side of the file the options are.
+    for args in [
+        [
+            "run",
+            "--step",
+            "0.5",
+            "--frames",
+            "3",
+            "run/frames_limit.vr",
+        ],
+        [
+            "run",
+            "run/frames_limit.vr",
+            "--frames",
+            "3",
+            "--step",
+            "0.5",
+        ],
+    ] {
+        let out = veer(&args);
+        assert!(out.status.success(), "{}", text(&out.stderr));
+        assert_eq!(
+            text(&out.stdout),
+            "turned 45.0\nturned 90.0\nturned 135.0\n"
+        );
+    }
+}
+
+#[test]
+fn run_in_real_time_ends_when_nothing_is_left() {
+    // A timer waits a tenth of a second of real time, then nothing is left to happen.
+    let out = veer(&["run", "run/real_time.vr"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "start\nlater\n");
+}
+
+#[test]
+fn run_options_that_make_no_sense_are_explained() {
+    let out = veer(&["run", "--step", "fast", "run/hello.vr"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).starts_with("`--step` takes the seconds each frame lasts"));
+    let out = veer(&["run", "--frames", "-1", "run/hello.vr"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).starts_with("`--frames` takes the most frames to run"));
+    let out = veer(&["run", "--frames", "3"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).starts_with("`veer run` needs the file to run"));
+    let out = veer(&["run", "run/hello.vr", "--fast"]);
+    assert_eq!(out.status.code(), Some(2));
+    assert!(text(&out.stderr).starts_with("Veer doesn't know `--fast` after `veer run`."));
+}
+
+#[test]
+fn stuck_waiting_code_stops_the_program() {
+    let out = veer(&["run", "run/stops_stuck_wait.vr"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stderr).starts_with("run/stops_stuck_wait.vr, line 10: This waits for"));
+}
