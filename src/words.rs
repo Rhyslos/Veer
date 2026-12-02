@@ -33,6 +33,8 @@ const BUILT: &[&str] = &[
     "Timer", "Cooldown", "Task", "delta", "dt", "update", "enter", "exit", "event", "send",
     "link", "unlink", "async", "await", "wait", "after", "every", "all", "first", "tween", "over",
     "ease", "Ease",
+    // 0.8: the rest.
+    "try", "error", "assert", "test", "export", "import", "from", "Save",
 ];
 
 /// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.
@@ -79,12 +81,10 @@ pub fn not_ready(word: &str) -> String {
     }
 }
 
-/// The version a word that isn't built yet comes in, from the plan in the brief.
-fn coming_in(word: &str) -> Option<&'static str> {
-    Some(match word {
-        "try" | "error" | "assert" | "test" | "export" | "import" | "from" | "Save" => "0.8",
-        _ => return None,
-    })
+/// The version a word that isn't built yet comes in, from the plan in the brief. Every word
+/// is built as of 0.8; a word added to the rulebook later gets its version here.
+fn coming_in(_word: &str) -> Option<&'static str> {
+    None
 }
 
 /// Words other languages use that Veer writes differently, with how Veer says them.

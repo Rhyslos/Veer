@@ -1,0 +1,5 @@
+import Dog from "main";
+export module Cat {
+    method flee(Dog d) { print("the cat runs from the", d); }
+}
+end

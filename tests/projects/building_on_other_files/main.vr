@@ -1,0 +1,21 @@
+-- Modules built on modules from another file, one-of-a-kind modules, attached values, waiting
+-- code and data blocks that aren't imported by name but come along with what is.
+import Goblin, Game, Pose, pause from "world";
+
+module Orc like Goblin {
+    method growl() { print("ORC GRR, hp", hp); }
+}
+
+Orc o: new Orc;
+o.growl();
+o.hurt();
+print(o.stats, o.stats.hp);
+Game.addPoint();
+Game.addPoint();
+print("points", Game.points);
+print(Pose.Run.speed);
+Pose p: Pose.Walk;
+print(p.speed);
+await pause(1);
+print("after the pause");
+end

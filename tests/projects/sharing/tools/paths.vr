@@ -1,0 +1,5 @@
+export all;
+state Path = [Straight, Winding];
+method int walk(int steps) { return steps * 2; }
+print("paths starts");
+end

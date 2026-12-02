@@ -1,0 +1,8 @@
+-- Using something made in another file without importing it says which file it's in, and
+-- how to bring it in.
+import ready from "shop";
+print(ready);
+print(prices);
+print(secret);
+Item i: nothing;
+end

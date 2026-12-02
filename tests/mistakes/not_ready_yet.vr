@@ -1,7 +1,0 @@
-try { } error (string m) { }
-assert 1 == 1;
-test "a hero can't go below 0 hp" { }
-import Goblin from "enemies";
-export int lives: 3;
-print(Save.has("slot1"));
-end

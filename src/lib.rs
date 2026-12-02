@@ -18,9 +18,11 @@ pub mod lexer;
 pub mod luau;
 pub mod mistake;
 pub mod parser;
+pub mod project;
 #[cfg(feature = "run")]
 pub mod run;
 pub mod token;
+pub mod walk;
 pub mod words;
 
 pub use mistake::{Mistake, Pos};
@@ -37,18 +39,16 @@ pub fn check(source: &str) -> Vec<Mistake> {
     }
 }
 
-/// The program written as Luau, or every mistake that stops it from being written.
+/// The program written as Luau, or every mistake that stops it from being written. It's a
+/// program of one file: an `import` in it is a mistake, since there's no other file to bring
+/// anything in from. [`project::translate`] translates a program of several files.
 ///
 /// The Luau keeps each statement on the same line number as in the Veer file, so a problem
 /// Luau finds while running names the right Veer line.
 pub fn translate(source: &str) -> Result<String, Vec<Mistake>> {
-    let mut mistakes = mistake::Mistakes::default();
-    let tokens = lexer::lex(source, &mut mistakes);
-    let mut program = parser::parse(&tokens, &mut mistakes);
-    checker::check(&mut program, &mut mistakes);
-    if mistakes.is_empty() {
-        Ok(luau::write(&program))
-    } else {
-        Err(mistakes.into_sorted())
-    }
+    let mut none = project::InMemory::default();
+    let built = project::translate("program.vr", "program", source, &mut none, false);
+    built
+        .result
+        .map(|t| t.chunks.into_iter().next().unwrap_or_default())
 }

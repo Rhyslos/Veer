@@ -1,0 +1,153 @@
+//! A program's files on the disk, found from the project folder.
+//!
+//! The project folder is the nearest folder holding a `main.vr`, from the given file's own
+//! folder upwards; without one, it's the given file's own folder. So `veer check` on a file
+//! deep inside a project (as an editor does) finds the same files `veer run main.vr` would.
+
+use std::path::{Path, PathBuf};
+
+use super::Files;
+
+/// The most of a project's files looked through when pointing out where a name is made.
+const MOST_FILES: usize = 1000;
+
+/// The project folder for a Veer file, and the file's name from it without `.vr`
+/// (`enemies/goblin`).
+pub fn project_folder(file: &Path) -> (PathBuf, String) {
+    let own = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    // Upwards, as the file was named, so names stay as the person wrote them.
+    let mut at = Some(own.as_path());
+    while let Some(folder) = at {
+        if as_folder(folder).join("main.vr").is_file() {
+            if let Some(name) = name_from(folder, file) {
+                return (folder.to_path_buf(), name);
+            }
+        }
+        at = folder.parent();
+    }
+    // Further up than the name says, from where the file really is.
+    if let Ok(real) = std::fs::canonicalize(file).map(|p| PathBuf::from(plain(&p))) {
+        let mut at = real.parent();
+        while let Some(folder) = at {
+            if folder.join("main.vr").is_file() {
+                if let Some(name) = name_from(folder, &real) {
+                    return (folder.to_path_buf(), name);
+                }
+            }
+            at = folder.parent();
+        }
+    }
+    let stem = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    (own, stem)
+}
+
+/// A folder as shown in messages: where it really is on the computer.
+pub fn shown_folder(folder: &Path) -> String {
+    let folder = as_folder(folder);
+    std::fs::canonicalize(folder).map_or_else(|_| folder.display().to_string(), |p| plain(&p))
+}
+
+/// A path as text, without the `\\?\` Windows puts in front of a path it worked out, which
+/// would only puzzle a reader.
+fn plain(path: &Path) -> String {
+    let text = path.display().to_string();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => rest.to_string(),
+        _ => text,
+    }
+}
+
+/// An empty folder name means the folder the command runs in.
+fn as_folder(folder: &Path) -> &Path {
+    if folder.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        folder
+    }
+}
+
+/// `file`'s name from `folder`, with `/` between folders and without `.vr`.
+fn name_from(folder: &Path, file: &Path) -> Option<String> {
+    let rest = file.strip_prefix(folder).ok()?;
+    let parts: Vec<String> = rest
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    let joined = parts.join("/");
+    Some(joined.strip_suffix(".vr").unwrap_or(&joined).to_string())
+}
+
+/// The files of a project on the disk.
+pub struct Disk {
+    pub folder: PathBuf,
+}
+
+impl Disk {
+    /// Where the file named `name` (`tools/paths`) is.
+    pub fn path_of(&self, name: &str) -> PathBuf {
+        let mut path = self.folder.clone();
+        for part in name.split('/') {
+            path.push(part);
+        }
+        path.set_extension("vr");
+        path
+    }
+}
+
+impl Files for Disk {
+    fn read(&mut self, name: &str) -> Option<(String, String)> {
+        let path = self.path_of(name);
+        let bytes = std::fs::read(&path).ok()?;
+        let text = match String::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(e) => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+        };
+        Some((path.display().to_string(), text))
+    }
+
+    fn folder(&self) -> String {
+        let folder = as_folder(&self.folder);
+        let shown = std::fs::canonicalize(folder).map_or_else(
+            |_| folder.display().to_string(),
+            |p| p.display().to_string(),
+        );
+        format!("the project folder ({shown})")
+    }
+
+    fn others(&mut self) -> Vec<String> {
+        let mut found = Vec::new();
+        let mut folders = vec![as_folder(&self.folder).to_path_buf()];
+        while let Some(folder) = folders.pop() {
+            let Ok(entries) = std::fs::read_dir(&folder) else {
+                continue;
+            };
+            let mut entries: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+            entries.sort();
+            for path in entries {
+                let hidden = path
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with('.'));
+                if hidden || found.len() >= MOST_FILES {
+                    continue;
+                }
+                if path.is_dir() {
+                    let skip = path
+                        .file_name()
+                        .is_some_and(|n| n == "target" || n == "saves");
+                    if !skip {
+                        folders.push(path);
+                    }
+                } else if path.extension().is_some_and(|e| e == "vr") {
+                    if let Some(name) = name_from(as_folder(&self.folder), &path) {
+                        found.push(name);
+                    }
+                }
+            }
+        }
+        found.sort();
+        found
+    }
+}

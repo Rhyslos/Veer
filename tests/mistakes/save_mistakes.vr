@@ -1,0 +1,30 @@
+-- What can't be saved, and Save used the wrong way.
+module Hero { has { int hp: 3; } }
+data Stats { int hp; }
+Hero h: new Hero;
+Save.write("hero", h);
+Array(Hero) team: [h];
+Save.write("team", team);
+Array stuff: [1, "a"];
+Save.write("stuff", stuff);
+Timer t: after 1 { print("x"); };
+Save.write("timer", t);
+Save.write("nothing", nothing);
+Save.write("bad name", 3);
+Save.write("", 3);
+Save.write(3, 3);
+Save.write("slot1");
+Stats s: Save.read("slot1", 2);
+print(Save.read("slot1"));
+Hero back: Save.read("hero");
+int x: Save.write("slot1", 3);
+Save.load("slot1");
+Save.read("slot1");
+int y: stuff[0];
+Save.write("item", stuff[0]);
+method int(int n) rule: int n => n;
+Save.write("rule", rule);
+print(Save);
+Save.has("slot1");
+Save.write(name: "a", 3);
+end

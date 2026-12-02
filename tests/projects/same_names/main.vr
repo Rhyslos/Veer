@@ -1,0 +1,13 @@
+-- Two files may each have something of their own with the same name: each file sees its own.
+import showOther, Box from "other";
+module Helper { has { int n: 1; } }
+int count: 10;
+method helper() { print("main's helper, count", count); }
+helper();
+showOther();
+Helper h: new Helper;
+Box b: new Box;
+print(h, b.inside());
+-- A problem in the other file names that file, and its own names.
+b.breakIt();
+end

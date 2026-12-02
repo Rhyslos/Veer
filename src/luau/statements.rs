@@ -133,23 +133,33 @@ impl Writer {
             }
             Statement::Loop { kind, body, .. } => self.repeat(line, kind, body),
             Statement::Check { subject, whens, .. } => self.check(line, subject, whens),
-            Statement::Stop(_) => self.put(line, "do break end;"),
-            Statement::Skip(_) => self.put(line, "do continue end;"),
+            Statement::Stop(_) => {
+                let text = self.stop_word();
+                self.put(line, &text);
+            }
+            Statement::Skip(_) => {
+                let text = self.skip_word();
+                self.put(line, &text);
+            }
             Statement::Return { value, .. } => {
-                // A method that sends events has them heard before it gives its value back.
-                let text = match (value, self.marked) {
-                    (Some(v), true) => {
-                        format!(
-                            "do local _r = {}; V.deliver(_m); return _r end;",
-                            self.value(v)
-                        )
+                // A method that sends events has them heard before it gives its value back;
+                // inside a `try`, the return is handed on to the code after it.
+                let text = match value {
+                    Some(v) => {
+                        let v = self.value(v);
+                        self.give_back(&v)
                     }
-                    (Some(v), false) => format!("do return {} end;", self.value(v)),
-                    (None, true) => "do V.deliver(_m); return end;".to_string(),
-                    (None, false) => "do return end;".to_string(),
+                    None => self.give_back_nothing(),
                 };
                 self.put(line, &text);
             }
+            Statement::Try(t) => self.try_statement(t),
+            Statement::Assert { value, message, .. } => {
+                let text = self.assert(value, message);
+                self.put(line, &text);
+            }
+            // Tests are written between the pieces, by `test`.
+            Statement::Test(_) => {}
             Statement::Send { .. } => {
                 let text = self.send(statement);
                 self.put(line, &text);
@@ -202,6 +212,12 @@ impl Writer {
     }
 
     fn repeat(&mut self, line: usize, kind: &LoopKind, body: &Block) {
+        self.try_loops += 1;
+        self.repeat_inside(line, kind, body);
+        self.try_loops -= 1;
+    }
+
+    fn repeat_inside(&mut self, line: usize, kind: &LoopKind, body: &Block) {
         let close = body.close.line;
         match kind {
             LoopKind::Forever => {

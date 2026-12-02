@@ -1,0 +1,81 @@
+-- Saving and loading every kind of value that can be saved, and reading it back as the type it
+-- was saved as.
+state Gun = [Pistol, Rifle [Scoped]];
+data Spot { Vector2 at; string label; }
+data Progress {
+    int level;
+    float coins;
+    bigInt score;
+    bool won;
+    Gun gun;
+    Vector3 at;
+    Rotation facing;
+    Colour tint;
+    key favourite;
+    Spot spot;
+    string note;
+}
+
+Progress p: {
+    level: 3, coins: 2.5, score: 123456789012345678901234567890, won: false,
+    gun: Gun.Rifle.Scoped, at: [1, -2, 3.25], facing: [0, 90, 0], tint: [1, 0.5, 0, 1],
+    favourite: Gun.Pistol, spot: { at: [4, 5], label: "a \"quoted\" é" }, note: nothing
+};
+print(Save.has("slot1"));
+Save.write("slot1", p);
+print(Save.has("slot1"));
+Progress back: Save.read("slot1");
+print(back);
+print(back == p);
+
+-- Arrays as lists and with keys, and grids.
+Array(int) ammo: [Gun.Pistol: 12, Gun.Rifle: 3];
+Save.write("ammo", ammo);
+Array(int) ammo2: Save.read("ammo");
+print(ammo2, ammo2[Gun.Pistol]);
+Array(string) names: ["Ada", nothing, "Bo"];
+Save.write("names", names);
+Array(string) names2: Save.read("names");
+print(names2, names2.count());
+Array(Spot) spots: [{ at: [0, 0], label: "home" }];
+spots.remove(0);
+spots.add({ at: [1, 1], label: "away" });
+Save.write("spots", spots);
+Array(Spot) spots2: Save.read("spots");
+print(spots2);
+Grid(int) tiles: Grid.filled(3, 2, 0);
+tiles[1, 1]: 7;
+Save.write("tiles", tiles);
+Grid(int) tiles2: Save.read("tiles");
+print(tiles2, tiles2.width());
+Array(Array(int)) rows: [[1, 2], [3]];
+Save.write("rows", rows);
+Array(Array(int)) rows2: Save.read("rows");
+print(rows2);
+
+-- Plain values.
+Save.write("best", 42);
+int best: Save.read("best");
+float half: Save.read("best");
+print(best, half);
+
+-- Reading as a type the save doesn't fit gives nothing, never half a value; so does a save
+-- that isn't there.
+string wrong: Save.read("best");
+Progress notProgress: Save.read("ammo");
+Spot missing: Save.read("nowhere");
+print(wrong, notProgress, missing);
+int fallback: Save.read("nowhere") ?? 10;
+print(fallback);
+
+-- Names are the same in any capitals; deleting takes a save away, and deleting one that isn't
+-- there does nothing.
+print(Save.has("SLOT1"));
+Save.delete("Slot1");
+Save.delete("slot1");
+print(Save.has("slot1"));
+
+-- A name worked out while running is checked then.
+string bad: "no spaces";
+Save.write(bad, 1);
+end

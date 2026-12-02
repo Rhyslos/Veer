@@ -11,6 +11,27 @@ pub struct Program {
     pub statements: Vec<Statement>,
     /// The line of the file's `end`.
     pub end_line: usize,
+    /// `import Goblin, Mood from "enemies";`, in the order written.
+    pub imports: Vec<Import>,
+    /// The names written with `export` in front, and where.
+    pub exports: Vec<(String, Pos)>,
+    /// Where `export all;` is written, if it is.
+    pub export_all: Option<Pos>,
+    /// For a program joined from several files: the variables each file (by its number)
+    /// imports from others. Filled in when the files are joined.
+    pub imported_vars: std::collections::HashMap<usize, Vec<String>>,
+}
+
+/// `import Goblin, Mood from "enemies";` or `import all from "tools/paths";`.
+#[derive(Clone)]
+pub struct Import {
+    pub pos: Pos,
+    /// The names brought in, and where each is written; empty for `import all`.
+    pub names: Vec<(String, Pos)>,
+    pub all: bool,
+    /// The file, as written: named from the project folder, without `.vr`.
+    pub file: String,
+    pub file_pos: Pos,
 }
 
 /// Statements between `{` and `}`.
@@ -123,6 +144,39 @@ pub enum Statement {
     },
     /// `tween hp: 0 over 2 ease Ease.Out;`, or `await tween …;`
     Tween(TweenDef),
+    /// `try { … } error (string message) { … }`
+    Try(TryDef),
+    /// `assert hp >= 0;` or `assert lives <= 3, "too many lives";`
+    Assert {
+        pos: Pos,
+        value: Expr,
+        message: Option<Expr>,
+    },
+    /// `test "a hero can't go below 0 hp" { … }`: runs only with `veer test`.
+    Test(TestDef),
+}
+
+/// `try { … } error (string message) { … }`
+#[derive(Clone)]
+pub struct TryDef {
+    pub pos: Pos,
+    pub body: Block,
+    /// Where `error` is written.
+    pub error_pos: Pos,
+    /// The message's variable: its type as written (only `string` fits), and its name.
+    pub ty: Type,
+    pub ty_pos: Pos,
+    pub name: String,
+    pub name_pos: Pos,
+    pub handler: Block,
+}
+
+/// `test "what it shows" { … }`
+#[derive(Clone)]
+pub struct TestDef {
+    pub pos: Pos,
+    pub name: String,
+    pub body: Block,
 }
 
 /// What `wait` waits for.
@@ -404,6 +458,9 @@ impl Statement {
             Statement::Send { pos, .. } | Statement::Wait { pos, .. } => *pos,
             Statement::Link(l) => l.pos,
             Statement::Tween(t) => t.pos,
+            Statement::Try(t) => t.pos,
+            Statement::Assert { pos, .. } => *pos,
+            Statement::Test(t) => t.pos,
         }
     }
 }

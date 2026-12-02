@@ -1300,6 +1300,9 @@ impl Checker<'_> {
         expect: Option<Type>,
     ) -> (Type, bool) {
         if let ExprKind::Tool { of, .. } = &mut e.kind {
+            if let ExprKind::Library("Save") = of.kind {
+                return self.save_call(e, as_value, expect);
+            }
             if let ExprKind::Library(lib) = of.kind {
                 return self.library_call(e, lib, expect);
             }

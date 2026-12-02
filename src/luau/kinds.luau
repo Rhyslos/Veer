@@ -155,7 +155,7 @@ local function show(x, float: boolean?, inside: boolean?): string
 	elseif meta == Big then
 		return V.big_text(x)
 	elseif meta and rawget(meta, "__name") then
-		return meta.__name
+		return rawget(meta, "__shown") or meta.__name
 	end
 	return "value"
 end

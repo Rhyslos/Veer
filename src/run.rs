@@ -4,21 +4,28 @@
 //! anything is left to happen: an `update` that runs, a timer, a tween, or waiting code. A
 //! [`Clock`] says how long each frame is, and how many there may be at most.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use mlua::{Function, Lua, Table};
 
 use crate::luau::RUNTIME;
-use crate::mistake::{as_text, Mistake};
+use crate::mistake::{as_text_in, Mistake};
+use crate::project::{as_written, Translated};
 
 /// Why a program didn't run to its end.
 #[derive(Debug, PartialEq)]
 pub enum Stop {
     /// Mistakes found before running: nothing was run.
     Mistakes(Vec<Mistake>),
-    /// A problem while running, with the Veer line it happened on when that's known.
+    /// A problem while running, in file number `file` (0 for the first, or only, file), with
+    /// the Veer line it happened on when that's known.
     Problem {
+        file: usize,
         line: Option<usize>,
         message: String,
     },
@@ -52,38 +59,180 @@ impl Clock {
     }
 }
 
+/// Where `Save` keeps saves.
+#[derive(Clone, Debug)]
+pub enum Saves {
+    /// Each save a file in this folder, `<name>.json`: what `veer run` does, with the
+    /// project's `saves` folder.
+    Folder(PathBuf),
+    /// In memory, gone when the program ends: for tests, and anything that shouldn't touch
+    /// the disk. Each run starts with none.
+    Memory,
+}
+
 /// Real time aims for this many frames a second.
 const FRAMES_A_SECOND: f64 = 60.0;
 
-/// Runs a program, sending what it prints to `out`.
+/// Runs a program of one file, sending what it prints to `out`. Saves are kept in memory.
 pub fn run(source: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Stop> {
     let luau = crate::translate(source).map_err(Stop::Mistakes)?;
     run_luau(&luau, out, clock)
 }
 
-/// Runs a program already translated to Luau.
+/// Runs a program already translated to Luau, of one file. Saves are kept in memory.
 pub fn run_luau(luau: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Stop> {
+    let translated = Translated {
+        chunks: vec![luau.to_string()],
+        several: false,
+        order: vec![0],
+        tests: Vec::new(),
+        renamed: Vec::new(),
+    };
+    run_translated(&translated, out, clock, &Saves::Memory)
+}
+
+/// Runs a translated program (of one file or several), keeping saves where `saves` says.
+pub fn run_translated(
+    program: &Translated,
+    out: &mut dyn Write,
+    clock: Clock,
+    saves: &Saves,
+) -> Result<(), Stop> {
     let lua = Lua::new();
     let result = lua.scope(|scope| {
         let write = scope.create_function_mut(|_, text: mlua::String| {
             out.write_all(&text.as_bytes())
                 .map_err(mlua::Error::external)
         })?;
-        let helpers: Table = lua.load(RUNTIME).set_name("=runtime").call(write)?;
-        lua.load(luau).set_name("=program").call::<()>(&helpers)?;
-        frames(&helpers, clock)
+        let helpers: Table = lua
+            .load(RUNTIME)
+            .set_name("=runtime")
+            .call((write, store(&lua, saves)?))?;
+        load(&lua, &helpers, program)?;
+        frames(&helpers, clock, &program.renamed)
     });
     let flushed = out.flush();
-    result.map_err(problem)??;
+    result.map_err(|e| problem(e, &program.renamed))??;
     flushed.map_err(|e| Stop::Problem {
+        file: 0,
         line: None,
         message: format!("What the program printed couldn't be shown: {e}."),
     })
 }
 
+/// Loads a translated program's pieces into `lua`, which runs its top of the file until it
+/// ends or first waits.
+fn load(lua: &Lua, helpers: &Table, program: &Translated) -> mlua::Result<()> {
+    if !program.several {
+        return lua
+            .load(&program.chunks[0])
+            .set_name("=program")
+            .call::<()>(helpers);
+    }
+    let shared: Table = lua
+        .load(&program.chunks[0])
+        .set_name("=veer")
+        .call(helpers)?;
+    for (i, file) in program.order.iter().enumerate() {
+        lua.load(&program.chunks[i + 1])
+            .set_name(format!("=program{file}"))
+            .call::<()>((helpers, &shared))?;
+    }
+    let last = program.chunks.last().expect("a program has an end");
+    lua.load(last)
+        .set_name("=veer")
+        .call::<()>((helpers, &shared))
+}
+
+/// The table of what `Save` uses to keep saves (see `saves.luau`).
+fn store(lua: &Lua, saves: &Saves) -> mlua::Result<Table> {
+    let store = lua.create_table()?;
+    match saves {
+        Saves::Folder(folder) => {
+            let at = |folder: &PathBuf, name: &str| folder.join(format!("{name}.json"));
+            let f = folder.clone();
+            store.set(
+                "read",
+                lua.create_function(move |_, name: String| {
+                    Ok(std::fs::read(at(&f, &name))
+                        .ok()
+                        .and_then(|b| String::from_utf8(b).ok()))
+                })?,
+            )?;
+            let f = folder.clone();
+            store.set(
+                "write",
+                lua.create_function(move |_, (name, text): (String, String)| {
+                    Ok(write_safely(&f, &at(&f, &name), &text).err())
+                })?,
+            )?;
+            let f = folder.clone();
+            store.set(
+                "has",
+                lua.create_function(move |_, name: String| Ok(at(&f, &name).is_file()))?,
+            )?;
+            let f = folder.clone();
+            store.set(
+                "delete",
+                lua.create_function(move |_, name: String| {
+                    Ok(match std::fs::remove_file(at(&f, &name)) {
+                        Ok(()) => None,
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                        Err(e) => Some(format!("{e}.")),
+                    })
+                })?,
+            )?;
+        }
+        Saves::Memory => {
+            let kept: Rc<RefCell<HashMap<String, String>>> = Rc::default();
+            let k = kept.clone();
+            store.set(
+                "read",
+                lua.create_function(move |_, name: String| Ok(k.borrow().get(&name).cloned()))?,
+            )?;
+            let k = kept.clone();
+            store.set(
+                "write",
+                lua.create_function(move |_, (name, text): (String, String)| {
+                    k.borrow_mut().insert(name, text);
+                    Ok(None::<String>)
+                })?,
+            )?;
+            let k = kept.clone();
+            store.set(
+                "has",
+                lua.create_function(move |_, name: String| Ok(k.borrow().contains_key(&name)))?,
+            )?;
+            let k = kept;
+            store.set(
+                "delete",
+                lua.create_function(move |_, name: String| {
+                    k.borrow_mut().remove(&name);
+                    Ok(None::<String>)
+                })?,
+            )?;
+        }
+    }
+    Ok(store)
+}
+
+/// Writes a save so it's never left half written: into a file beside it first, then put in
+/// its place in one go.
+fn write_safely(folder: &Path, path: &Path, text: &str) -> Result<(), String> {
+    let plain = |e: std::io::Error| format!("{e}.");
+    std::fs::create_dir_all(folder).map_err(plain)?;
+    let fresh = path.with_extension("json.new");
+    std::fs::write(&fresh, text).map_err(plain)?;
+    std::fs::rename(&fresh, path).map_err(plain)
+}
+
 /// Runs frame after frame until nothing is left to happen, or `clock.frames` have run. Gives
 /// `Err` inside `Ok` when waiting code is stuck for good.
-fn frames(helpers: &Table, clock: Clock) -> mlua::Result<Result<(), Stop>> {
+fn frames(
+    helpers: &Table,
+    clock: Clock,
+    renamed: &[(String, String)],
+) -> mlua::Result<Result<(), Stop>> {
     let frame: Function = helpers.get("frame")?;
     let status: Function = helpers.get("status")?;
     let gap = Duration::from_secs_f64(1.0 / FRAMES_A_SECOND);
@@ -93,7 +242,7 @@ fn frames(helpers: &Table, clock: Clock) -> mlua::Result<Result<(), Stop>> {
         let (state, message): (String, Option<String>) = status.call(())?;
         match state.as_str() {
             "done" => return Ok(Ok(())),
-            "stuck" => return Ok(Err(stuck(&message.unwrap_or_default()))),
+            "stuck" => return Ok(Err(stuck(&message.unwrap_or_default(), renamed))),
             _ => {}
         }
         if clock.frames.is_some_and(|most| count >= most) {
@@ -118,12 +267,14 @@ fn frames(helpers: &Table, clock: Clock) -> mlua::Result<Result<(), Stop>> {
     }
 }
 
-/// The problem for waiting code stuck for good, with its line taken out of the message.
-fn stuck(message: &str) -> Stop {
-    let (line, message) = split_line(message);
+/// The problem for waiting code stuck for good, with its file and line taken out of the
+/// message.
+fn stuck(message: &str, renamed: &[(String, String)]) -> Stop {
+    let (file, line, message) = split_line(message);
     Stop::Problem {
+        file,
         line,
-        message: message.to_string(),
+        message: as_written(message, renamed),
     }
 }
 
@@ -134,13 +285,31 @@ pub struct Game {
     _lua: Lua,
     frame: Function,
     status: Function,
+    renamed: Vec<(String, String)>,
 }
 
 impl Game {
-    /// Translates and starts a program: its top of the file runs until it ends or first
-    /// waits. What it prints goes to `write`.
+    /// Translates and starts a program of one file: its top of the file runs until it ends or
+    /// first waits. What it prints goes to `write`; saves are kept in memory.
     pub fn start(source: &str, write: impl FnMut(&str) + 'static) -> Result<Game, Stop> {
         let luau = crate::translate(source).map_err(Stop::Mistakes)?;
+        let program = Translated {
+            chunks: vec![luau],
+            several: false,
+            order: vec![0],
+            tests: Vec::new(),
+            renamed: Vec::new(),
+        };
+        Game::start_translated(&program, write, &Saves::Memory)
+    }
+
+    /// Starts a translated program (of one file or several), keeping saves where `saves`
+    /// says.
+    pub fn start_translated(
+        program: &Translated,
+        write: impl FnMut(&str) + 'static,
+        saves: &Saves,
+    ) -> Result<Game, Stop> {
         let lua = Lua::new();
         let mut write = write;
         let started = (|| {
@@ -148,52 +317,195 @@ impl Game {
                 write(&text.to_str()?);
                 Ok(())
             })?;
-            let helpers: Table = lua.load(RUNTIME).set_name("=runtime").call(show)?;
-            lua.load(&luau).set_name("=program").call::<()>(&helpers)?;
+            let helpers: Table = lua
+                .load(RUNTIME)
+                .set_name("=runtime")
+                .call((show, store(&lua, saves)?))?;
+            load(&lua, &helpers, program)?;
             Ok::<_, mlua::Error>((helpers.get("frame")?, helpers.get("status")?))
         })();
-        let (frame, status) = started.map_err(problem)?;
+        let (frame, status) = started.map_err(|e| problem(e, &program.renamed))?;
         Ok(Game {
             _lua: lua,
             frame,
             status,
+            renamed: program.renamed.clone(),
         })
     }
 
     /// One frame of the game, `delta` seconds after the last: `update` blocks, timers,
     /// waiting code and tweens move on.
     pub fn frame(&mut self, delta: f64) -> Result<(), Stop> {
-        self.frame.call::<()>(delta).map_err(problem)
+        self.frame
+            .call::<()>(delta)
+            .map_err(|e| problem(e, &self.renamed))
     }
 
     /// Whether anything is left to happen. Waiting code stuck for good is a problem.
     pub fn busy(&self) -> Result<bool, Stop> {
-        let (state, message): (String, Option<String>) = self.status.call(()).map_err(problem)?;
+        let (state, message): (String, Option<String>) = self
+            .status
+            .call(())
+            .map_err(|e| problem(e, &self.renamed))?;
         match state.as_str() {
             "done" => Ok(false),
-            "stuck" => Err(stuck(&message.unwrap_or_default())),
+            "stuck" => Err(stuck(&message.unwrap_or_default(), &self.renamed)),
             _ => Ok(true),
         }
     }
 }
 
-/// What `veer run` shows when a program doesn't run to its end.
+/// How one test went.
+#[derive(Debug, PartialEq)]
+pub struct TestResult {
+    pub name: String,
+    pub line: usize,
+    /// What it printed.
+    pub printed: String,
+    /// `None` when it passed; otherwise why it failed.
+    pub failed: Option<Stop>,
+}
+
+/// The longest a test may run, in seconds of game time, before it counts as failed.
+pub const MOST_TEST_SECONDS: f64 = 600.0;
+
+/// Runs each of a program's tests, each in a fresh copy of the program: the top of every file
+/// runs first, as `veer run` would (frames don't run yet), then the test, frame after frame
+/// with every frame `step` seconds long, until it ends. Saves are kept in memory, starting
+/// with none for each test.
+pub fn run_tests(program: &Translated, step: f64) -> Vec<TestResult> {
+    (0..program.tests.len())
+        .map(|i| {
+            let (name, line) = program.tests[i].clone();
+            let printed = Rc::new(RefCell::new(String::new()));
+            let into = printed.clone();
+            // Only what's printed once the test begins: the top of the file is only setting up.
+            let begun = Rc::new(std::cell::Cell::new(false));
+            let listening = begun.clone();
+            let failed = run_test(program, i, step, begun, move |text| {
+                if listening.get() {
+                    into.borrow_mut().push_str(text)
+                }
+            })
+            .err();
+            let printed = printed.borrow().clone();
+            TestResult {
+                name,
+                line,
+                printed,
+                failed,
+            }
+        })
+        .collect()
+}
+
+fn run_test(
+    program: &Translated,
+    i: usize,
+    step: f64,
+    begun: Rc<std::cell::Cell<bool>>,
+    write: impl FnMut(&str) + 'static,
+) -> Result<(), Stop> {
+    let lua = Lua::new();
+    let mut write = write;
+    let renamed = &program.renamed;
+    let result = (|| {
+        let show = lua.create_function_mut(move |_, text: mlua::String| {
+            write(&text.to_str()?);
+            Ok(())
+        })?;
+        let helpers: Table = lua
+            .load(RUNTIME)
+            .set_name("=runtime")
+            .call((show, store(&lua, &Saves::Memory)?))?;
+        load(&lua, &helpers, program)?;
+        let start: Function = helpers.get("start_test")?;
+        begun.set(true);
+        start.call::<()>(i + 1)?;
+        let done: Function = helpers.get("test_done")?;
+        let frame: Function = helpers.get("frame")?;
+        let status: Function = helpers.get("status")?;
+        let most = if step > 0.0 {
+            (MOST_TEST_SECONDS / step).ceil() as u64
+        } else {
+            100_000
+        };
+        let mut count = 0u64;
+        loop {
+            if done.call::<bool>(())? {
+                return Ok(Ok(()));
+            }
+            let (state, message): (String, Option<String>) = status.call(())?;
+            match state.as_str() {
+                "stuck" => return Ok(Err(stuck(&message.unwrap_or_default(), renamed))),
+                "done" => {
+                    return Ok(Err(Stop::Problem {
+                        file: 0,
+                        line: None,
+                        message: "The test is waiting for something that can never happen \
+                                  now, so it can't finish. Look at what it waits for."
+                            .to_string(),
+                    }))
+                }
+                _ => {}
+            }
+            if count >= most {
+                return Ok(Err(Stop::Problem {
+                    file: 0,
+                    line: None,
+                    message: format!(
+                        "The test was still running after {MOST_TEST_SECONDS} seconds of game \
+                         time, so it was stopped. Make sure what it waits for can happen \
+                         sooner."
+                    ),
+                }));
+            }
+            frame.call::<()>(step)?;
+            count += 1;
+        }
+    })();
+    result.map_err(|e| problem(e, renamed))?
+}
+
+/// What `veer run` shows when a program of one file doesn't run to its end.
 pub fn report(file: &str, stop: &Stop) -> String {
+    report_in(&[file.to_string()], stop)
+}
+
+/// What `veer run` shows when a program doesn't run to its end, with each file's name by its
+/// number.
+pub fn report_in(names: &[String], stop: &Stop) -> String {
     match stop {
-        Stop::Mistakes(mistakes) => format!("{}Nothing was run.\n", as_text(file, mistakes)),
+        Stop::Mistakes(mistakes) => format!("{}Nothing was run.\n", as_text_in(names, mistakes)),
         Stop::Problem {
+            file,
             line: Some(line),
             message,
-        } => format!("{file}, line {line}: {message}\nThe program stopped.\n"),
+        } => format!(
+            "{}, line {line}: {message}\nThe program stopped.\n",
+            name_of(names, *file)
+        ),
         Stop::Problem {
+            file,
             line: None,
             message,
-        } => format!("{file}: {message}\nThe program stopped.\n"),
+        } => format!(
+            "{}: {message}\nThe program stopped.\n",
+            name_of(names, *file)
+        ),
     }
 }
 
-/// A problem Luau found, with the line taken out of its message (`program:3: …`).
-fn problem(error: mlua::Error) -> Stop {
+fn name_of(names: &[String], file: usize) -> &str {
+    names
+        .get(file)
+        .or(names.first())
+        .map(String::as_str)
+        .unwrap_or_default()
+}
+
+/// A problem Luau found, with the file and line taken out of its message (`program:3: …`).
+fn problem(error: mlua::Error, renamed: &[(String, String)]) -> Stop {
     let text = match &error {
         mlua::Error::RuntimeError(text) => text.clone(),
         mlua::Error::CallbackError { cause, .. } => cause.to_string(),
@@ -204,7 +516,7 @@ fn problem(error: mlua::Error) -> Stop {
     };
     // Luau adds where in its own workings it was; only the message matters to a Veer user.
     let text = text.split("\nstack traceback:").next().unwrap_or_default();
-    let (line, message) = split_line(text);
+    let (file, line, message) = split_line(text);
     let message = if message.contains("stack overflow") {
         "A method kept calling itself and never stopped, so the program ran out of room. Make \
          sure a question in it leads to a `return` without calling itself again."
@@ -212,21 +524,28 @@ fn problem(error: mlua::Error) -> Stop {
         message
     };
     Stop::Problem {
+        file,
         line,
-        message: message.to_string(),
+        message: as_written(message, renamed),
     }
 }
 
-fn split_line(text: &str) -> (Option<usize>, &str) {
-    let Some(rest) = text.strip_prefix("program:") else {
-        return (None, text);
+/// `program:3: …` or `program2:3: …` as file 0 or 2, line 3, and the rest.
+fn split_line(text: &str) -> (usize, Option<usize>, &str) {
+    let Some(rest) = text.strip_prefix("program") else {
+        return (0, None, text);
+    };
+    let digits = rest.chars().take_while(char::is_ascii_digit).count();
+    let file = rest[..digits].parse().unwrap_or(0);
+    let Some(rest) = rest[digits..].strip_prefix(':') else {
+        return (0, None, text);
     };
     let Some((number, message)) = rest.split_once(": ") else {
-        return (None, text);
+        return (0, None, text);
     };
     match number.parse() {
-        Ok(line) => (Some(line), message),
-        Err(_) => (None, text),
+        Ok(line) => (file, Some(line), message),
+        Err(_) => (0, None, text),
     }
 }
 
@@ -373,6 +692,7 @@ mod tests {
         assert_eq!(
             stop,
             Stop::Problem {
+                file: 0,
                 line: Some(3),
                 message: "boom".into()
             }
@@ -381,5 +701,13 @@ mod tests {
             report("a.vr", &stop),
             "a.vr, line 3: boom\nThe program stopped.\n"
         );
+    }
+
+    #[test]
+    fn problems_name_their_file() {
+        assert_eq!(split_line("program:3: boom"), (0, Some(3), "boom"));
+        assert_eq!(split_line("program2:14: boom"), (2, Some(14), "boom"));
+        assert_eq!(split_line("programme"), (0, None, "programme"));
+        assert_eq!(split_line("veer:1: x"), (0, None, "veer:1: x"));
     }
 }

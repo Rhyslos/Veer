@@ -39,6 +39,7 @@ mod arrays;
 mod data;
 mod maths;
 mod modules;
+mod problems;
 mod statements;
 mod time;
 mod values;
@@ -81,6 +82,10 @@ pub const RUNTIME: &str = concat!(
     include_str!("react.luau"),
     "\n",
     include_str!("time.luau"),
+    "\n",
+    include_str!("problems.luau"),
+    "\n",
+    include_str!("saves.luau"),
     "\nreturn V\n"
 );
 
@@ -88,59 +93,24 @@ pub const RUNTIME: &str = concat!(
 /// the top of a file, they're kept in a table instead (`T.v_lives`), which has no limit.
 const MOST_TOP_LOCALS: usize = 150;
 
-/// The program as Luau. It takes the runtime's helpers as its value (`...`).
+/// The program as Luau. It takes the runtime's helpers as its value (`...`). Tests are left
+/// out, as `veer run` wants.
 pub fn write(program: &Program) -> String {
-    let top: Vec<&str> = program
-        .statements
-        .iter()
-        .filter_map(|s| match s {
-            Statement::Declare(d) => Some(d.name.as_str()),
-            Statement::Method(m) => Some(m.name.as_str()),
-            Statement::State(d) => Some(d.name.as_str()),
-            Statement::Module(d) if d.one_of_a_kind => Some(d.name.as_str()),
-            _ => None,
-        })
-        .collect();
-    let modules: Vec<&crate::ast::ModuleDef> = program
-        .statements
-        .iter()
-        .filter_map(|s| match s {
-            Statement::Module(d) => Some(d),
-            _ => None,
-        })
-        .collect();
-    let mut writer = Writer {
-        lines: Vec::new(),
-        in_table: top.len() > MOST_TOP_LOCALS,
-        top: top.iter().map(|s| s.to_string()).collect(),
-        hidden: 0,
-        depth: 0,
-        held: None,
-        line: 1,
-        marked: false,
-        in_module: false,
-        in_function: false,
-    };
+    write_with(program, false)
+}
+
+/// The program as Luau, with its tests kept for `veer test` when `tests` is set: each is
+/// given to the runtime's `V.test`, which keeps it to run later.
+pub fn write_with(program: &Program, tests: bool) -> String {
+    let all: Vec<&Statement> = program.statements.iter().collect();
+    let top = top_names(&all);
+    let modules = modules_of(&all);
+    let mut writer = Writer::new(&top, top.len() > MOST_TOP_LOCALS, tests, 0, &all);
     let mut start = String::from("local V = ...;");
     if !modules.is_empty() {
         start.push_str(" local C = {};");
     }
-    let shapes: Vec<String> = program
-        .statements
-        .iter()
-        .filter_map(|s| match s {
-            Statement::Data(d) => Some(Writer::shape(d)),
-            _ => None,
-        })
-        .collect();
-    if !shapes.is_empty() {
-        let _ = write!(start, " local D = {{}}; {}", shapes.join(" "));
-    }
-    if program
-        .statements
-        .iter()
-        .any(|s| matches!(s, Statement::Attach(_)))
-    {
+    if all.iter().any(|s| matches!(s, Statement::Attach(_))) {
         start.push_str(" local A = {};");
     }
     if writer.in_table {
@@ -149,17 +119,14 @@ pub fn write(program: &Program) -> String {
         let names: Vec<String> = top.iter().map(|n| format!("v_{n}")).collect();
         let _ = write!(start, " local {};", names.join(", "));
     }
+    // After the top names, which what `Save` needs to know about a shape can name.
+    let shapes = writer.shapes(&all);
+    if !shapes.is_empty() {
+        let _ = write!(start, " local D = {{}}; {shapes}");
+    }
     start.push_str(" local P = {}; P[#P + 1] = function()");
     writer.put(1, &start);
-    for statement in &program.statements {
-        match statement {
-            Statement::Method(m) => writer.method(m),
-            Statement::State(d) => writer.state(d),
-            Statement::Module(d) => writer.module(d),
-            Statement::Attach(a) => writer.attach(a),
-            other => writer.statement(other),
-        }
-    }
+    writer.definitions_and_pieces(&all);
     let mut last = String::from("end;");
     if !modules.is_empty() {
         last.push_str(" V.ready(C);");
@@ -170,9 +137,102 @@ pub fn write(program: &Program) -> String {
     }
     last.push_str(" for _, p in P do p() end end)");
     writer.put(program.end_line, &last);
-    let mut out = writer.lines.join("\n");
-    out.push('\n');
-    out
+    writer.finished()
+}
+
+/// A program joined from several files, as Luau in pieces, each run in turn with the
+/// runtime's helpers and the table the pieces share (`S`): first a start that makes that
+/// table and every data block's shape, then one piece for each file, in the order the files
+/// run (`order`, the files a file imports before it), then an end that runs the top of every
+/// file. Each file's piece keeps that file's line numbers, so a problem names the right line.
+/// Every name made at the top of a file is kept in the shared `T`, so an exported variable is
+/// one value every file sees. `end_lines` holds each file's `end` line, by its number; tests
+/// are kept only for file `tests`, when given.
+pub fn write_files(
+    program: &Program,
+    end_lines: &[usize],
+    order: &[usize],
+    tests: Option<usize>,
+    renamed: &[(String, String)],
+) -> Vec<String> {
+    let all: Vec<&Statement> = program.statements.iter().collect();
+    let top = top_names(&all);
+    let modules = modules_of(&all);
+    let renamed = std::rc::Rc::new(renamed.to_vec());
+    let mut chunks = Vec::new();
+    let mut start = Writer::new(&top, true, false, 0, &all);
+    let shapes = start.shapes(&all);
+    // The runtime shows inside names as written, in messages a `try` catches.
+    let shown: Vec<String> = renamed
+        .iter()
+        .map(|(inside, written)| format!("{{{}, {}}}", luau_text(inside), luau_text(written)))
+        .collect();
+    chunks.push(format!(
+        "local V = ...; local S = {{ C = {{}}, D = {{}}, A = {{}}, T = {{}}, P = {{}} }}; \
+         local D, T = S.D, S.T; V.renamed = {{{}}}; {shapes} return S\n",
+        shown.join(", ")
+    ));
+    for &file in order {
+        let mine: Vec<&Statement> = all
+            .iter()
+            .copied()
+            .filter(|s| s.pos().file == file)
+            .collect();
+        let mut writer = Writer::new(&top, true, tests == Some(file), file, &all);
+        writer.renamed = renamed.clone();
+        writer.put(
+            1,
+            "local V, S = ...; local C, D, A, T = S.C, S.D, S.A, S.T; local P = {}; \
+             table.insert(S.P, P); P[#P + 1] = function()",
+        );
+        writer.definitions_and_pieces(&mine);
+        writer.put(end_lines[file], "end;");
+        chunks.push(writer.finished());
+    }
+    let finish = Writer::new(&top, true, false, 0, &all);
+    let mut last =
+        String::from("local V, S = ...; local C, T = S.C, S.T; V.ready(C); V.begin(function()");
+    for d in modules.iter().filter(|d| d.one_of_a_kind) {
+        let _ = write!(last, " {} = V.new(C.{});", finish.name(&d.name), d.name);
+    }
+    last.push_str(" for _, P in S.P do for _, p in P do p() end end end)\n");
+    chunks.push(last);
+    chunks
+}
+
+/// The names made at the top of the program: variables, methods, states and one-of-a-kind
+/// modules.
+fn top_names(all: &[&Statement]) -> Vec<String> {
+    all.iter()
+        .filter_map(|s| match s {
+            Statement::Declare(d) => Some(d.name.clone()),
+            Statement::Method(m) => Some(m.name.clone()),
+            Statement::State(d) => Some(d.name.clone()),
+            Statement::Module(d) if d.one_of_a_kind => Some(d.name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn modules_of<'p>(all: &[&'p Statement]) -> Vec<&'p crate::ast::ModuleDef> {
+    all.iter()
+        .filter_map(|s| match s {
+            Statement::Module(d) => Some(d),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether a program uses `Save` anywhere, so its data blocks' shapes need to say what each
+/// value is.
+fn uses_saves(all: &[&Statement]) -> bool {
+    let mut found = false;
+    crate::walk::each_expr(all, &mut |e| {
+        if let crate::ast::ExprKind::Tool { of, .. } = &e.kind {
+            found |= matches!(of.kind, crate::ast::ExprKind::Library("Save"));
+        }
+    });
+    found
 }
 
 struct Writer {
@@ -198,9 +258,75 @@ struct Writer {
     /// Whether the code being written is inside a function (a method, `update`, a timer's
     /// block…) rather than at the top of the file.
     in_function: bool,
+    /// Whether the code being written is inside a `try` block's function.
+    in_try: bool,
+    /// How many loops the code being written is inside, since the nearest `try`.
+    try_loops: usize,
+    /// Whether tests are written, for `veer test`; `veer run` leaves them out.
+    tests: bool,
+    /// The number of the file being written, in a program made of several.
+    file: usize,
+    /// Whether the program uses `Save`, so data blocks' shapes say what each value is.
+    saves: bool,
+    /// In a program made of several files: inside names, with the names as written.
+    renamed: std::rc::Rc<Vec<(String, String)>>,
 }
 
 impl Writer {
+    fn new(top: &[String], in_table: bool, tests: bool, file: usize, all: &[&Statement]) -> Writer {
+        Writer {
+            lines: Vec::new(),
+            in_table,
+            top: top.iter().cloned().collect(),
+            hidden: 0,
+            depth: 0,
+            held: None,
+            line: 1,
+            marked: false,
+            in_module: false,
+            in_function: false,
+            in_try: false,
+            try_loops: 0,
+            tests,
+            file,
+            saves: uses_saves(all),
+            renamed: Default::default(),
+        }
+    }
+
+    /// Every data block's shape, made before anything else.
+    fn shapes(&mut self, all: &[&Statement]) -> String {
+        let shapes: Vec<String> = all
+            .iter()
+            .filter_map(|s| match s {
+                Statement::Data(d) => Some(self.shape(d)),
+                _ => None,
+            })
+            .collect();
+        shapes.join(" ")
+    }
+
+    /// The statements of a file: methods, states, modules, `attach` and tests between the
+    /// pieces of top-level code, and the rest in the pieces.
+    fn definitions_and_pieces(&mut self, statements: &[&Statement]) {
+        for statement in statements {
+            match statement {
+                Statement::Method(m) => self.method(m),
+                Statement::State(d) => self.state(d),
+                Statement::Module(d) => self.module(d),
+                Statement::Attach(a) => self.attach(a),
+                Statement::Test(t) => self.test(t),
+                other => self.statement(other),
+            }
+        }
+    }
+
+    fn finished(self) -> String {
+        let mut out = self.lines.join("\n");
+        out.push('\n');
+        out
+    }
+
     /// Adds Luau to a line, after anything already on it. Text running over several lines
     /// (a block made on the spot) goes on to the lines after.
     fn put(&mut self, line: usize, text: &str) {
@@ -233,6 +359,12 @@ impl Writer {
             marked: false,
             in_module: self.in_module,
             in_function: true,
+            in_try: false,
+            try_loops: 0,
+            tests: self.tests,
+            file: self.file,
+            saves: self.saves,
+            renamed: self.renamed.clone(),
         }
     }
 
@@ -384,8 +516,7 @@ mod tests {
         let luau = crate::translate(source).unwrap();
         let lines: Vec<&str> = luau.lines().collect();
         assert!(
-            lines[0]
-                .contains("local D = {}; D.M = V.shape(\"M\", {\"n\"}, {\"n\"}); local A = {};"),
+            lines[0].contains("local A = {}; local v_S, v_m; local D = {}; D.M = V.shape(\"M\", {\"n\"}, {\"n\"});"),
             "{luau}"
         );
         assert!(lines[0].ends_with("end; do local _t1 = {};"), "{luau}");

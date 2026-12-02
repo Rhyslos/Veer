@@ -1,0 +1,4 @@
+export bool ready: true;
+export int prices: 3;
+int secret: 4;
+end

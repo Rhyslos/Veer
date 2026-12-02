@@ -1,0 +1,23 @@
+export state Mood = [Calm, Angry];
+export data Loot { int gold; Mood mood; }
+export event Alarm();
+export int score: 0;
+print("enemies starts");
+
+export method addPoints(int n) {
+    score +: n;
+}
+
+-- Not exported: only this file uses it.
+module Helper {
+    method help() { print("helping"); }
+}
+
+export module Goblin {
+    has { state: Mood.Calm; }
+    method growl() {
+        Helper.help();
+        print("grr, feeling", state);
+    }
+}
+end

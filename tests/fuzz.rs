@@ -281,6 +281,33 @@ const PIECES: &[&str] = &[
     "gt.open();",
     "gt.later();",
     "destroy gt;",
+    // New in 0.8.
+    "try {",
+    "} error (string m) {",
+    "try { print(1); } error (string m) { print(m); }",
+    "error",
+    "assert",
+    "assert x == 1;",
+    "assert true, \"m\";",
+    "test \"t\" {",
+    "test \"u\" { wait 1; assert 1 == 1; }",
+    "export",
+    "export all;",
+    "export int ex: 1;",
+    "import",
+    "import a from \"b\";",
+    "import all from \"b\";",
+    "from",
+    "Save",
+    "Save.write(\"s\", 1);",
+    "Save.read(\"s\")",
+    "Save.has(\"s\")",
+    "Save.delete(\"s\");",
+    "int sv: Save.read(\"s\");",
+    "data Pr { int n; Vector3 at; }",
+    "Pr pr: Save.read(\"p\") ?? { n: 1, at: [0, 0, 0] };",
+    "Save.write(\"p\", pr);",
+    "Save.write(\"bad name\", 1);",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -1057,5 +1084,127 @@ fn random_waits_go_on_in_order() {
             panic!("{source}\n{stop:?}");
         }
         assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Random projects of several files importing from each other, right or wrong: translating
+/// never crashes, mistakes name a file that's there, and the Luau written always runs or stops
+/// plainly.
+#[test]
+fn random_projects_never_crash() {
+    const LINES: &[&str] = &[
+        "import f1v from \"f1\";",
+        "import f2v, F2 from \"f2\";",
+        "import all from \"f3\";",
+        "import all from \"f0\";",
+        "import nope from \"f1\";",
+        "import f1v from \"missing\";",
+        "export int f1v: 1;",
+        "export int f2v: 2;",
+        "export module F2 { method go() { print(\"go\"); } }",
+        "export method int twice(int n) { return n * 2; }",
+        "method helper() { print(\"helper\"); }",
+        "int count: 3;",
+        "helper();",
+        "print(count);",
+        "print(f1v);",
+        "f1v +: 1;",
+        "print(twice(2));",
+        "F2 g: new F2;",
+        "g.go();",
+        "export state Mood = [Calm, Angry];",
+        "export data Pt { int x; Mood m; }",
+        "Pt p: { x: 1, m: Mood.Calm };",
+        "Save.write(\"pt\", p);",
+        "Pt q: Save.read(\"pt\");",
+        "print(q);",
+        "export all;",
+        "module Helper { }",
+        "try { assert count > 5; } error (string m) { print(m); }",
+        "print(",
+    ];
+    let mut random = Random(0x0f11_e5ab_0000_0008);
+    for _ in 0..600 {
+        let count = 1 + random.below(4);
+        let mut files = veer::project::InMemory::default();
+        let mut texts = Vec::new();
+        for n in 0..count {
+            let lines = random.below(8);
+            let mut text: String = (0..lines)
+                .map(|_| LINES[random.below(LINES.len())])
+                .collect::<Vec<_>>()
+                .join("\n");
+            text.push_str("\nend\n");
+            files.files.insert(format!("f{n}"), text.clone());
+            texts.push(text);
+        }
+        let built = veer::project::translate("f0.vr", "f0", &texts[0], &mut files, false);
+        match built.result {
+            Ok(program) => {
+                let mut out = Vec::new();
+                match veer::run::run_translated(
+                    &program,
+                    &mut out,
+                    CLOCK,
+                    &veer::run::Saves::Memory,
+                ) {
+                    Ok(()) => {}
+                    Err(veer::run::Stop::Problem { message, .. }) => {
+                        for inside in ["attempt to", "bug in Veer", "nil", "invalid", "__"] {
+                            assert!(
+                                !message.contains(inside),
+                                "{texts:?} stopped with: {message}"
+                            );
+                        }
+                    }
+                    Err(other) => panic!("{texts:?}: {other:?}"),
+                }
+            }
+            Err(mistakes) => {
+                assert!(!mistakes.is_empty());
+                for m in &mistakes {
+                    assert!(m.pos.file < built.names.len(), "{texts:?}: {m:?}");
+                    assert!(m.pos.line >= 1, "{texts:?}: {m:?}");
+                    assert!(!m.message.contains("__f"), "an inside name showed: {m:?}");
+                }
+            }
+        }
+    }
+}
+
+/// Random text and numbers, saved and read back, come back exactly as they were.
+#[test]
+fn random_saves_come_back_the_same() {
+    const LETTERS: &[&str] = &[
+        "a", "Z", " ", "\\\"", "\\\\", "é", "🎮", "\t", "\\{", "\\}", "0", "/", ":", ",", "[", "]",
+    ];
+    let mut random = Random(0x5a7e_0000_1234_5678);
+    for _ in 0..200 {
+        let text: String = (0..random.below(12))
+            .map(|_| LETTERS[random.below(LETTERS.len())])
+            .collect();
+        let whole = random.next() % 9_007_199_254_740_991;
+        let minus = if random.below(2) == 0 { "-" } else { "" };
+        let float = format!("{}.{}", random.below(100_000), random.below(1_000_000));
+        let source = format!(
+            "data D {{ string s; int n; float f; Vector2 v; }}\n\
+             D d: {{ s: \"{text}\", n: {minus}{whole}, f: {minus}{float}, v: [{float}, -0.1] }};\n\
+             Save.write(\"d\", d);\n\
+             D back: Save.read(\"d\");\n\
+             print(back == d, back.s == d.s);\n\
+             Array(float) fs: [{float}, 1.0 / 3.0, 0.1 + 0.2];\n\
+             Save.write(\"fs\", fs);\n\
+             Array(float) fs2: Save.read(\"fs\");\n\
+             print(fs2.sum() == fs.sum());\n\
+             end\n"
+        );
+        let mut out = Vec::new();
+        let result = veer::run::run(&source, &mut out, CLOCK);
+        assert!(result.is_ok(), "{source}\n{result:?}");
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "true true\ntrue\n",
+            "{source}"
+        );
     }
 }

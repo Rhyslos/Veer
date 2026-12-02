@@ -15,6 +15,8 @@ mod data;
 mod events;
 mod maths;
 mod modules;
+pub mod problems;
+mod saves;
 mod statements;
 mod states;
 mod time;
@@ -49,6 +51,8 @@ pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
         method: None,
         module: None,
         loops: 0,
+        tests: HashMap::new(),
+        imported_vars: HashMap::new(),
     };
     checker.gather_states(&program.statements);
     checker.gather_data_names(&program.statements);
@@ -58,7 +62,16 @@ pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
     checker.gather_events(&mut program.statements);
     checker.gather_attaches(&program.statements);
     checker.gather(&mut program.statements);
+    checker.imported_vars = std::mem::take(&mut program.imported_vars);
+    let mut file = None;
     for statement in &mut program.statements {
+        let here = statement.pos().file;
+        if file != Some(here) {
+            file = Some(here);
+            for name in checker.imported_vars.remove(&here).unwrap_or_default() {
+                checker.made_at_top.insert(name);
+            }
+        }
         checker.statement(statement);
     }
     checker.finish_modules(program);
@@ -118,6 +131,11 @@ struct Checker<'m> {
     module: Option<String>,
     /// How many loops the statement being checked is inside.
     loops: usize,
+    /// Every test's name, by its file, and where it's written: each needs its own.
+    tests: HashMap<(usize, String), Pos>,
+    /// For a program made of several files: the variables each file imports, which count as
+    /// made from that file's first line.
+    imported_vars: HashMap<usize, Vec<String>>,
 }
 
 /// What a name means where it's used.

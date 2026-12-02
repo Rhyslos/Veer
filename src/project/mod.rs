@@ -1,0 +1,186 @@
+//! Programs made of several files: `import` and `export`.
+//!
+//! The file given to `veer run`, `veer check` or `veer test` comes first; every file it
+//! imports is read in turn, by its name from the project folder (`"tools/paths"` is
+//! `tools/paths.vr` there), and every file those import. Then:
+//!
+//! 1. each import is matched up with what the other file exports (`link.rs`), so a name that
+//!    isn't there, or isn't exported, is pointed out with the file to add `export` to;
+//! 2. a name that two files both use for something of their own gets an inside name in one
+//!    of them (`rename.rs`), so the files can be joined;
+//! 3. the files are joined into one program, in the order they run (a file's imports before
+//!    it), and checked together, each mistake naming its own file;
+//! 4. the Luau is written in pieces, one per file, each keeping its own file's lines
+//!    ([`crate::luau::write_files`]).
+//!
+//! Where files come from is up to a [`Files`]: `veer` reads them from the disk
+//! (`disk.rs`), and tests and engines can give them from memory.
+
+mod disk;
+mod link;
+mod rename;
+
+use std::collections::HashMap;
+
+pub use disk::{project_folder, shown_folder, Disk};
+
+use crate::ast::{Program, Statement};
+use crate::mistake::{Mistake, Mistakes};
+
+/// Where a program's files come from.
+pub trait Files {
+    /// The text of the file named `name` from the project folder, without `.vr`
+    /// (`"tools/paths"`), and how to show its name in messages; `None` when there's no such
+    /// file.
+    fn read(&mut self, name: &str) -> Option<(String, String)>;
+
+    /// How to show the project folder in messages.
+    fn folder(&self) -> String;
+
+    /// The names of the project's other files, for pointing out where a name Veer doesn't
+    /// know is made. None by default.
+    fn others(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// Files kept in memory, by their names from the project folder: for tests and engines.
+#[derive(Default)]
+pub struct InMemory {
+    pub files: HashMap<String, String>,
+}
+
+impl Files for InMemory {
+    fn read(&mut self, name: &str) -> Option<(String, String)> {
+        self.files
+            .get(name)
+            .map(|text| (format!("{name}.vr"), text.clone()))
+    }
+
+    fn folder(&self) -> String {
+        "the project".to_string()
+    }
+
+    fn others(&mut self) -> Vec<String> {
+        let mut names: Vec<String> = self.files.keys().cloned().collect();
+        names.sort();
+        names
+    }
+}
+
+/// A program, translated.
+pub struct Translated {
+    /// The Luau to run, in order: one piece for a program of one file; for several, a start,
+    /// a piece for each file (in the order they run), and an end. See
+    /// [`crate::luau::write_files`].
+    pub chunks: Vec<String>,
+    /// Whether it's made of several files, so its pieces are run as `write_files` says.
+    pub several: bool,
+    /// The number of the file each piece after the start is for, in order.
+    pub order: Vec<usize>,
+    /// The tests in the first file, in order, with their lines: what `veer test` runs.
+    pub tests: Vec<(String, usize)>,
+    /// Inside names given to names that would clash, with the names as written, so messages
+    /// while running can show them as written.
+    pub renamed: Vec<(String, String)>,
+}
+
+/// What came of translating a program: the files' names, for messages, then the program or
+/// its mistakes.
+pub struct Built {
+    /// Each file's name as shown in messages, by its number; the first is the one given.
+    pub names: Vec<String>,
+    /// The tests written in the first file, with their lines, even when it has mistakes.
+    pub tests: Vec<(String, usize)>,
+    pub result: Result<Translated, Vec<Mistake>>,
+}
+
+/// Translates the program whose first file is `text` (shown as `shown`, named `name` from the
+/// project folder), reading the files it imports from `files`. With `tests`, the first file's
+/// tests are written too, for `veer test`.
+pub fn translate(shown: &str, name: &str, text: &str, files: &mut dyn Files, tests: bool) -> Built {
+    let mut mistakes = Mistakes::default();
+    let loaded = link::load(shown, name, text, files, &mut mistakes);
+    let names: Vec<String> = loaded.files.iter().map(|f| f.shown.clone()).collect();
+    let test_list = tests_in(&loaded.files[0].program);
+    let tests_of_first = test_list.clone();
+    if loaded.files.len() == 1 {
+        // One file on its own: written as it always was.
+        let facts = link::facts_of(&loaded.files);
+        let mut file = loaded.files.into_iter().next().expect("the first file");
+        crate::checker::check(&mut file.program, &mut mistakes);
+        let result = if mistakes.is_empty() {
+            Ok(Translated {
+                chunks: vec![crate::luau::write_with(&file.program, tests)],
+                several: false,
+                order: vec![0],
+                tests: test_list,
+                renamed: Vec::new(),
+            })
+        } else {
+            let mut list = mistakes.into_sorted();
+            link::point_to_other_files(&mut list, &facts, &names, files);
+            Err(list)
+        };
+        return Built {
+            names,
+            tests: tests_of_first,
+            result,
+        };
+    }
+    let joined = link::join(loaded, &mut mistakes);
+    let mut program = joined.program;
+    crate::checker::check(&mut program, &mut mistakes);
+    if !mistakes.is_empty() {
+        let mut list = mistakes.into_sorted();
+        link::show_as_written(&mut list, &joined.renamed);
+        link::point_to_other_files(&mut list, &joined.files, &names, files);
+        return Built {
+            names,
+            tests: tests_of_first,
+            result: Err(list),
+        };
+    }
+    let chunks = crate::luau::write_files(
+        &program,
+        &joined.end_lines,
+        &joined.order,
+        if tests { Some(0) } else { None },
+        &joined.renamed,
+    );
+    Built {
+        names,
+        tests: tests_of_first,
+        result: Ok(Translated {
+            chunks,
+            several: true,
+            order: joined.order,
+            tests: test_list,
+            renamed: joined.renamed,
+        }),
+    }
+}
+
+/// The tests written in a file, with their lines.
+fn tests_in(program: &Program) -> Vec<(String, usize)> {
+    program
+        .statements
+        .iter()
+        .filter_map(|s| match s {
+            Statement::Test(t) => Some((t.name.clone(), t.pos.line)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Text with every inside name put back as written. Inside names never appear in any file's
+/// text, so nothing else can be changed by mistake.
+pub fn as_written(text: &str, renamed: &[(String, String)]) -> String {
+    let mut out = text.to_string();
+    for (inside, written) in renamed {
+        if out.contains(inside.as_str()) {
+            out = out.replace(inside.as_str(), written);
+        }
+    }
+    out
+}

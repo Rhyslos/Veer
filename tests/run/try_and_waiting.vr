@@ -1,0 +1,42 @@
+-- A try can wait, and catches a problem in a method it awaits, even one that went wrong after
+-- waiting.
+async method int load(int seconds) {
+    wait seconds;
+    int missing: nothing;
+    return missing + 1;
+}
+
+async method go() {
+    try {
+        print("loading");
+        int n: await load(1);
+        print("never", n);
+    } error (string message) {
+        print("couldn't load:", message);
+    }
+    try {
+        wait 0.5;
+        print("waited inside a try");
+    } error (string message) {
+        print(message);
+    }
+}
+
+await go();
+print("done at", delta);
+
+-- Code that's stopped (its module destroyed) isn't a problem, so try doesn't catch it: it
+-- stops where it is.
+module Bomb {
+    update {
+        try {
+            print("blowing up");
+            destroy Bomb;
+            print("never shown");
+        } error (string message) {
+            print("never caught", message);
+        }
+    }
+}
+after 1 { print("after the bomb"); }
+end

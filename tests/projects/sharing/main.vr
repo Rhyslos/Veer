@@ -1,0 +1,25 @@
+-- Sharing between files: everything that can be exported, brought in by name, with
+-- `import all`, and from a file in a folder. The files imported run their top of the file
+-- first, each once.
+import Goblin, Mood, Loot, Alarm, score, addPoints from "enemies";
+import all from "tools/paths";
+print("main starts, score", score);
+
+Goblin g: new Goblin;
+g.growl();
+Loot l: { gold: 3, mood: Mood.Angry };
+print(l);
+
+-- An exported variable is one value shared by every file that imports it.
+addPoints(5);
+score +: 1;
+print("score", score);
+addPoints(1);
+print("score", score);
+
+-- Events and methods made in another file.
+method ring() { print("alarm rings"); }
+link Alarm: ring;
+send Alarm();
+print(walk(3), Path.Straight);
+end

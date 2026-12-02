@@ -1,0 +1,5 @@
+-- Mistakes in each file name their own file, and names as written, even ones two files share.
+import inspect from "other";
+int count: "x";
+inspect();
+end

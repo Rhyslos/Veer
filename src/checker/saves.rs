@@ -1,0 +1,287 @@
+//! Checking `Save`: `Save.write`, `Save.read`, `Save.has` and `Save.delete`, what can be
+//! saved, and save names written out.
+
+use super::Checker;
+use crate::ast::{shown, Expr, ExprKind, Type};
+use crate::mistake::Pos;
+
+/// The longest a save's name can be.
+pub const MOST_NAME_LETTERS: usize = 64;
+
+/// Whether a save's name is fine: 1 to 64 letters a to z (either case), digits, `_` and `-`.
+/// The same rule is checked while running, in `saves.luau`.
+pub fn good_save_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MOST_NAME_LETTERS
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+impl Checker<'_> {
+    /// `Save.…( … )`. `as_value` says the call's value is used; `expect` is the type wanted
+    /// where it goes, which is what `Save.read` gives.
+    pub(super) fn save_call(
+        &mut self,
+        e: &mut Expr,
+        as_value: bool,
+        expect: Option<Type>,
+    ) -> (Type, bool) {
+        let pos = e.pos;
+        let ExprKind::Tool { name, args, .. } = &mut e.kind else {
+            unreachable!("save_call() is only given tools");
+        };
+        let name = name.clone();
+        if let Some((arg_name, at)) = args.iter().find_map(|a| a.name.clone()) {
+            self.mistakes.add(
+                at,
+                format!("`Save.{name}()` doesn't take named values: leave out `{arg_name}:`."),
+            );
+        }
+        let wanted = match name.as_str() {
+            "write" => 2,
+            "read" | "has" | "delete" => 1,
+            _ => {
+                for arg in args.iter_mut() {
+                    self.expr(&mut arg.value, None);
+                }
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`Save` has no tool called `{name}`. Its tools are `Save.write(name, \
+                         value)`, `Save.read(name)`, `Save.has(name)` and `Save.delete(name)`."
+                    ),
+                );
+                return (Type::Unknown, false);
+            }
+        };
+        let example = match name.as_str() {
+            "write" => "`Save.write(\"slot1\", progress);`",
+            "read" => "`Progress p: Save.read(\"slot1\");`",
+            "has" => "`is Save.has(\"slot1\")? then { … }`",
+            _ => "`Save.delete(\"slot1\");`",
+        };
+        if args.len() != wanted {
+            for arg in args.iter_mut() {
+                self.expr(&mut arg.value, None);
+            }
+            let takes = if wanted == 2 {
+                "a save's name, then the value to save"
+            } else {
+                "a save's name"
+            };
+            self.mistakes
+                .add(pos, format!("`Save.{name}()` takes {takes}: {example}."));
+            return (Type::Unknown, false);
+        }
+        self.save_name(&mut args[0].value, example);
+        match name.as_str() {
+            "write" => {
+                let value = &mut args[1].value;
+                self.expr(value, None);
+                self.not_a_range(value);
+                self.saveable(value);
+                self.gives_nothing(pos, "write", as_value)
+            }
+            "delete" => self.gives_nothing(pos, "delete", as_value),
+            "has" => (Type::Bool, false),
+            _ => match expect {
+                Some(ty) if !matches!(ty, Type::Unknown | Type::Nothing) => {
+                    if let Some(why) = self.not_saveable(&ty) {
+                        self.mistakes
+                            .add(pos, format!("This can't be read from a save: {why}"));
+                    }
+                    (ty, true)
+                }
+                Some(Type::Unknown) => (Type::Unknown, true),
+                _ => {
+                    self.mistakes.add(
+                        pos,
+                        "`Save.read` gives back the save as the type of the place it goes, so \
+                         it needs one: keep it in a variable of its type first, like \
+                         `Progress p: Save.read(\"slot1\");`.",
+                    );
+                    (Type::Unknown, true)
+                }
+            },
+        }
+    }
+
+    /// `Save.write` and `Save.delete` only do something; they give nothing back.
+    fn gives_nothing(&mut self, pos: Pos, name: &str, as_value: bool) -> (Type, bool) {
+        if as_value {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`Save.{name}( … )` gives nothing back, so it can't be used as a value: \
+                     write it on a line of its own, like `Save.{name}(\"slot1\"{});`.",
+                    if name == "write" { ", progress" } else { "" }
+                ),
+            );
+        }
+        (Type::Unknown, false)
+    }
+
+    /// A save's name: text, and when written out, a name that works as a file's name.
+    fn save_name(&mut self, e: &mut Expr, example: &str) {
+        self.expr(e, Some(Type::Text));
+        self.not_a_range(e);
+        if !matches!(e.ty, Type::Text | Type::Unknown) {
+            self.mistakes.add(
+                e.pos,
+                format!(
+                    "A save's name is text, but `{}` is {}: {example}.",
+                    shown(e),
+                    e.ty.plain()
+                ),
+            );
+            return;
+        }
+        if let ExprKind::Text(text) = &e.kind {
+            if !good_save_name(text) {
+                self.mistakes.add(e.pos, bad_name_message(text));
+            }
+        }
+    }
+
+    /// Points out a value that can't be saved.
+    fn saveable(&mut self, e: &Expr) {
+        if e.ty == Type::Nothing {
+            self.mistakes.add(
+                e.pos,
+                "Saving `nothing` keeps nothing. To take a save away, write \
+                 `Save.delete(\"slot1\");`.",
+            );
+            return;
+        }
+        if e.ty == Type::Any {
+            self.mistakes.add(
+                e.pos,
+                format!(
+                    "`{}` comes from a plain `Array`, so its type isn't known before running. \
+                     Take it out into a variable of its type first, like `int best: {};`, and \
+                     save that.",
+                    shown(e),
+                    shown(e)
+                ),
+            );
+            return;
+        }
+        if let Some(why) = self.not_saveable(&e.ty) {
+            self.mistakes
+                .add(e.pos, format!("`{}` can't be saved: {why}", shown(e)));
+        }
+    }
+
+    /// Why a type can't be saved, with the way forward, or `None` when it can.
+    pub(super) fn not_saveable(&self, ty: &Type) -> Option<String> {
+        match ty {
+            Type::Unknown
+            | Type::Int
+            | Type::BigInt
+            | Type::Float
+            | Type::Bool
+            | Type::Text
+            | Type::Key
+            | Type::Vector2
+            | Type::Vector3
+            | Type::Rotation
+            | Type::Colour
+            | Type::State(_) => None,
+            // What a data block holds can always be saved (decided in 0.6).
+            Type::Data(_) => None,
+            Type::Array(item) | Type::Grid(item) => {
+                let what = if matches!(ty, Type::Array(_)) {
+                    "Array"
+                } else {
+                    "Grid"
+                };
+                if **item == Type::Any {
+                    return Some(format!(
+                        "a plain `{what}` could hold anything, even modules. Give it the type of \
+                         what it holds, like `{what}(int)`, and it can be saved."
+                    ));
+                }
+                self.not_saveable(item)
+                    .map(|why| format!("it holds {}, and {why}", item.plain()))
+            }
+            Type::Module(name) => Some(format!(
+                "`{name}` is a module, a living thing, so it can't be saved directly. Save the \
+                 values it holds instead, like a data block kept in one of its fields: \
+                 `Save.write(\"hero\", hero.stats);`."
+            )),
+            Type::Method(_) => Some(
+                "a method is code, and a save holds only values. Save the values it works with \
+                 instead."
+                    .to_string(),
+            ),
+            Type::Task | Type::Timer | Type::Cooldown => Some(format!(
+                "a save holds values, never what's happening, so a `{}` can't go in one. Save \
+                 the values the game needs to pick up again instead, like the seconds left.",
+                ty.word()
+            )),
+            Type::Any => Some(
+                "a value from a plain `Array` could be anything. Take it out into a variable \
+                 of its type first."
+                    .to_string(),
+            ),
+            Type::Nothing | Type::Range | Type::Named(_) => Some(
+                "only values can be saved: numbers, text, `true` and `false`, vectors, \
+                 rotations, colours, states' options, data blocks, and arrays and grids of \
+                 them."
+                    .to_string(),
+            ),
+        }
+    }
+}
+
+/// The mistake for a save's name that won't do, with one that would.
+pub fn bad_name_message(name: &str) -> String {
+    let fixed: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(MOST_NAME_LETTERS)
+        .collect();
+    let fixed = if fixed.is_empty() {
+        "slot1".to_string()
+    } else {
+        fixed
+    };
+    if name.is_empty() {
+        "A save needs a name, so it can be found again: give it one, like \"slot1\".".to_string()
+    } else if name.len() > MOST_NAME_LETTERS {
+        format!(
+            "A save's name is at most {MOST_NAME_LETTERS} letters long, and \"{}…\" is longer. \
+             Use a shorter one, like \"slot1\".",
+            name.chars().take(20).collect::<String>()
+        )
+    } else {
+        format!(
+            "A save's name is made of letters a to z, digits, `_` and `-`, so it works as a \
+             file's name on every computer, and \"{name}\" has something else in it. Try \
+             \"{fixed}\"."
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_names_work_as_file_names() {
+        for good in ["slot1", "Slot_1", "a-b", &"x".repeat(64)] {
+            assert!(good_save_name(good), "{good}");
+        }
+        for bad in ["", "a b", "a/b", "é", "a.json", &"x".repeat(65)] {
+            assert!(!good_save_name(bad), "{bad}");
+        }
+        assert!(bad_name_message("my save!").contains("\"my_save_\""));
+    }
+}

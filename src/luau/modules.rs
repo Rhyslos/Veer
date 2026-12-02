@@ -24,10 +24,15 @@ impl Writer {
             Some((parent, _)) => luau_text(parent),
             None => "nil".to_string(),
         };
+        // A module known inside by another name shows the name it was written with.
+        let shown = match self.renamed.iter().find(|(inside, _)| *inside == d.name) {
+            Some((_, written)) => format!(", {}", luau_text(written)),
+            None => String::new(),
+        };
         self.put(
             d.pos.line,
             &format!(
-                "end; do local M = V.module({}, {like}); C.{} = M;",
+                "end; do local M = V.module({}, {like}{shown}); C.{} = M;",
                 luau_text(&d.name),
                 d.name
             ),

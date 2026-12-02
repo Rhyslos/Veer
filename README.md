@@ -6,55 +6,51 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.7)
+## What works today (version 0.8)
 
-Version 0.7 brings reacting over time: `update` blocks that run every frame, `enter` and `exit` as a module's state changes, events with `send` and `link`, waiting code (`async`, `wait`, `await` and tasks), timers, cooldowns and tweens. A program now runs its top of the file, then frame after frame, until nothing is left to happen. It builds on the data blocks from 0.6, the arrays and game maths from 0.5, the modules from 0.4, the states from 0.3 and the basics from 0.2.
+Version 0.8 brings the rest of the rulebook: saving and loading with `Save`, catching problems with `try`, `assert`, tests run with `veer test`, and programs made of several files with `export` and `import`. With it, everything in the rulebook is built. It builds on reacting over time from 0.7, the data blocks from 0.6, the arrays and game maths from 0.5, the modules from 0.4, the states from 0.3 and the basics from 0.2.
 
 ```
--- game.vr
-state Phase = [Calm, Fighting];
-event Paused();
+-- enemies.vr
+export data Progress { int level; int coins; }
+export module Goblin {
+    has { int hp: 3; }
+    method hit(int damage) { hp: Maths.max(hp - damage, 0); }
+}
+end
 
-module Hero {
-    has {
-        float stamina: 5;
-        Cooldown swing: 0.5;
-        state: Phase.Calm;
-    }
-    event Tired();
+-- main.vr
+import Goblin, Progress from "enemies";
 
-    enter Fighting {
-        print("Draws sword");
-        wait 1;                       -- only this code pauses
-        print("Ready");
-    }
+Progress p: Save.read("slot1") ?? { level: 1, coins: 0 };
+p.coins +: 10;
+Save.write("slot1", p);
 
-    update Fighting {
-        stamina -: 2 * delta;         -- every frame while Fighting
-        is stamina <= 0? then {
-            send Tired();
-            state: Phase.Calm;
-        }
-    }
-
-    exit Fighting { print("Sheathes sword"); }
-
-    method fight() { state: Phase.Fighting; }
+try {
+    Goblin g: nothing;
+    g.hit(1);
+} error (string message) {
+    print("Couldn't hit: " + message);
 }
 
-module Crowd {
-    method groan() { print("The crowd groans"); }
+test "a goblin can't go below 0 hp" {
+    Goblin g: new Goblin;
+    g.hit(99);
+    assert g.hp == 0;
 }
-
-Hero hero: new Hero;
-Crowd crowd: new Crowd;
-link hero.Tired: crowd.groan;         -- runs crowd.groan() whenever hero sends Tired
-hero.fight();
-after 4 { print("Four seconds later"); }
 end
 ```
 
-**Reacting over time (new in 0.7):**
+**The rest (new in 0.8):**
+
+- **Saving:** `Save.write("slot1", progress);`, `Progress p: Save.read("slot1");`, `Save.has("slot1")` and `Save.delete("slot1");`. Numbers, text, `true`/`false`, vectors, rotations, colours, states' options, keys, data blocks, and arrays and grids of them can be saved; modules, methods, timers, tasks and cooldowns can't, and the message says what to save instead. `Save.read` gives the save as the type of the place it goes, or `nothing` when there's no such save or it doesn't fit that type: never half a value. `veer run` keeps each save as a small JSON file in the `saves` folder of the project, written so it's never left half written.
+- **`try { … } error (string message) { … }`** catches a problem while running, even one inside a method it calls or awaits, and the rest of the `try` block is skipped. A `try` can wait, and `return`, `stop` and `skip` work inside it as anywhere.
+- **`assert hp >= 0;`** and **`assert lives <= 3, "too many lives";`** stop the program when what they say isn't true. Without a message, it shows the values compared: "`hp >= 0` should be true here, but hp is -3."
+- **`test "what it shows" { … }`** is a check of your own code. `veer run` leaves tests out; **`veer test hero.vr`** (or a folder) runs each one in a fresh copy of the program, frame after frame when it waits, and lists it as passed or failed, with the line and the message.
+- **Sharing between files:** `export` in front of a module, assembly, state, data block, event, method or variable shares it; `export all;` shares everything in a file. `import Goblin, Mood from "enemies";` and `import all from "tools/paths";` bring them in, by the file's name from the project folder without `.vr`. An exported variable is one value every file sees. Two files can each keep something of their own with the same name. Using something from another file without importing it says which file it's in and how to bring it in, and importing something that isn't exported says which file to add `export` to.
+- **The project folder** is the nearest folder holding a `main.vr`, from the file's own folder upwards (or the file's own folder when there's none), so `veer check` on any file in a project, as an editor does, finds the same files `veer run main.vr` would. Mistakes and problems name their own file.
+
+**Reacting over time (from 0.7):**
 
 - **The frame loop:** `veer run` runs the top of the file, then frame after frame, and ends when nothing is left to happen: no `update` that runs, no timer, tween or waiting code. A game whose `update` always runs goes on until it's closed. `delta` (or `dt`) is the seconds since the last frame: real time, about 60 frames a second, unless `--step` gives every frame the same length.
 - **`update Calm { }`** runs every frame for a module in that option, the most precise one winning (`update Battle` covers `Battle.Melee` unless it has its own); `update { }` covers the rest, or runs every frame in a module without a state.
@@ -113,8 +109,6 @@ end
 - **`print( … )`** shows any value; a `float` always shows its point (`3.0`), and `nothing` shows as `nothing`.
 - **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words, and each says how to put it right. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0, a `check` on `nothing`) stop the program with the line, a plain message and a way forward: "lives is nothing, so 1 can't be taken from it", then how to ask about it first.
 
-Saving, `try`, tests and sharing between files come in 0.8, the next version. Using them now gives a plain message saying which version they come in.
-
 ## Using it
 
 ```
@@ -123,14 +117,28 @@ veer run --step 0.016 hello.vr   every frame lasts exactly 0.016 seconds, so a r
 veer run --frames 600 hello.vr   stops after 600 frames at most
 veer check hello.vr              looks for mistakes, without running
 veer check --json hello.vr       the same, written as JSON for editors such as Ledger
+veer test hero.vr                runs the tests in a file
+veer test tests                  runs the tests in every file in a folder, and the folders in it
 veer --version                   shows which version of Veer this is
 ```
 
 `--step` and `--frames` can be used together, before or after the file. With `--step`, frames don't wait for real time: a run of ten game minutes takes a moment, and gives the same result every time, which is what tests want.
 
-`veer check --json` writes a list, one entry per mistake, with `file`, `line`, `column` (both counted from 1, the column in letters) and `message`. With no mistakes it writes `[]`.
+`veer check --json` writes a list, one entry per mistake, with `file`, `line`, `column` (both counted from 1, the column in letters) and `message`. With no mistakes it writes `[]`. Checking a file checks the files it imports too, and each mistake names its own file: the file given as it was written, the others by their path from the project folder.
 
-`veer` ends with 0 when all went well, 1 when the program has mistakes or stopped with a problem, and 2 when the command itself couldn't be carried out (no such file, or a misspelt command).
+`veer test` runs each test in a fresh copy of the program: the top of every file runs first, as `veer run` starts it, then the test, frame after frame while it waits, every frame 1/64 of a second (`--step` changes it). Saves made in a test are kept in memory and gone after it. It lists each test as passed or failed, with what the test printed and, for a failed one, the file, the line and what went wrong:
+
+```
+hero.vr:
+  passed: a hero can't go below 0 hp (line 6)
+  failed: a hit takes hp away (line 11)
+    | hp is 7
+    hero.vr, line 15: `h.hp == 6` should be true here, but h.hp is 7.
+
+2 tests: 1 passed, 1 failed.
+```
+
+`veer` ends with 0 when all went well, 1 when the program has mistakes, stopped with a problem, or a test failed, and 2 when the command itself couldn't be carried out (no such file, or a misspelt command).
 
 ## Building it
 
@@ -143,7 +151,7 @@ cargo test                   runs every test
 
 The tests are described in [tests/README.md](tests/README.md), and how the code fits together in [src/README.md](src/README.md).
 
-**For engines:** the translator is also a Rust library. Without its default `run` feature (`veer = { …, default-features = false }`) it needs nothing but Rust's own library: `veer::translate` turns a program into Luau, which the engine runs with its own Luau after `veer::luau::RUNTIME`. Running the program runs its top of the file; then the engine calls the runtime's `V.frame(delta)` once for every frame it draws, the same step `veer run` takes, and `V.status()` says whether anything is left to happen. With the `run` feature, `veer::run::Game` does this from Rust: `Game::start`, then `game.frame(delta)` each frame.
+**For engines:** the translator is also a Rust library. Without its default `run` feature (`veer = { …, default-features = false }`) it needs nothing but Rust's own library: `veer::translate` turns a program into Luau, which the engine runs with its own Luau after `veer::luau::RUNTIME`. Running the program runs its top of the file; then the engine calls the runtime's `V.frame(delta)` once for every frame it draws, the same step `veer run` takes, and `V.status()` says whether anything is left to happen. With the `run` feature, `veer::run::Game` does this from Rust: `Game::start`, then `game.frame(delta)` each frame. A program of several files is translated with `veer::project::translate`, given its files through `veer::project::Files` (from memory with `InMemory`, or the disk with `Disk`), and comes as pieces of Luau run in turn (see `src/luau/mod.rs`); `Game::start_translated` runs them. The runtime is given a store for `Save` as its second value (read, write, has and delete, by a save's name), so an engine can keep saves wherever it likes.
 
 ## What's here
 

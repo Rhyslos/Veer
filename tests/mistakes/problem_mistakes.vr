@@ -1,0 +1,21 @@
+-- try, assert and test written the wrong way.
+try { print(1); }
+try { print(1); } error { print(2); }
+try { print(1); } error (int code) { print(code); }
+try { print(1); } error (string message { print(2); }
+assert;
+assert 3;
+assert 1 > 0, 5;
+method m() {
+    test "inside a method" { }
+}
+test "same name" { }
+test "same name" { }
+test "" { }
+test nameless { }
+test "a value" { return 3; }
+test "waits" { wait 1; }
+error;
+int message: 1;
+try { print(1); } error (string message) { print(message); }
+end
