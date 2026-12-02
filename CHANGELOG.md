@@ -2,6 +2,17 @@
 
 What each version of Veer added, newest first.
 
+## 0.9.1: Fixes that work as written
+
+A small release from writing the Ledger guide, where every example was tried against Veer 0.9.0. Every fix a mistake offers should now work when written as it says (decision 117).
+
+- **A tool's result left unused** (`scores.sortBy(int a, int b => a > b);` on its own line): the fix keeps the call exactly as written, in a new variable (`Array(int) sorted: scores.sortBy(int a, int b => a > b);`) or given back to what it was used on (`scores: scores.sortBy(…);`) when that can be changed. Before, it offered `scores: scores.sortBy();`, which dropped the rule and was a mistake itself. The same goes for every tool, and for a value worked out and left unused (`print(Random.int(1, 6));`, not `print(Random.int(…));`) and `new Dog { name: "Bo" };` left unkept.
+- **Changing a module's state from outside** (`front.state: DoorState.Open;`): the fix names the option the code tried to set. When one of the module's methods already does it, it says to call that one; otherwise it shows a method to write, named after the option: `method open() { state: DoorState.Open; }`, then `front.open();`. Before, it suggested any method that changed the state (even to another option), or a `method change()` setting the state's first option. The same for `new Door { state: … }`.
+- **Changing a field of a module that is `nothing`** (`target.hp -: 1;`) now says "target is nothing, so its hp can't be changed", and to ask first. Its neighbours read the same way: "its hp can't be read", "hit() can't be called on it", with no `.` in front.
+- **Other fixes that weren't right as written:** `loop (2.5).round() { … }` (a `(` after `loop` starts a question) is now `loop 2.5.round() { … }`, or, for a sum, rounding it on a line of its own first; `Dog()` now shows `Dog dog: new Dog;` and a method of `Dog`'s own, not a `Dog.start()` it may not have; `wait { … } or` without `after` shows the question that was written, not `door.open`.
+- **The rulebook's examples,** each checked with `veer check`, now all pass: `scores.sortBy(…)` in section 13 keeps its result (`Array(int) ranked: …`); `find(…)` in section 13's methods kept as values is `enemies.find(…)`, as a tool is used on an array; and the comments `print(at.y); -- 1.0` (section 9) and `print(sprint.speed); -- 9.0` (section 13) show the point a `float` always shows (decision 104). No rule changed.
+- **Tests:** mistakes for unused results and for states changed from outside, programs running each fix they offer, a program stopping on a field of `nothing`, and a project whose fixes come from each file's own lines.
+
 ## 0.9.0: Release
 
 Veer can now be downloaded, ready to run, without building it.

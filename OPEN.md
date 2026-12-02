@@ -242,6 +242,11 @@ Gaps the rulebook doesn't answer, filled by the smallest, least surprising choic
 - **A version below 1.0, or with a test label (`1.0.0-beta.1`), is marked as a pre-release** on GitHub, so GitHub's "latest release" stays empty until 1.0; Ledger looks through the list of releases rather than asking for the latest. (0.9)
 - **The Linux build is made on the oldest Linux GitHub offers (Ubuntu 22.04),** so it runs on Linux from 2022 onwards, not only the newest. Each build is tried before it's packed: `veer --version` must give the release's version, and a one-line program must run. (0.9)
 
+### Made in 0.9.1
+
+- **A fix is built from the line as it was written** when it fits on that line: a tool's result left unused is kept in a new variable named after the tool (`sorted`, `found`, `shuffled`, `trimmed`, `changed`, or `kept`; with a number after it when the name is taken), or given back to what it was used on when that's a variable or field that can change. A call running over several lines is shown shortened, with "keeping what's in its brackets". Why: the fix should work when copied (decision 117), and the programmer's own rule is the part they care about. (0.9.1)
+- **The method a state fix suggests** is one of the module's own that sets exactly that option and needs no values; otherwise a new one named after the option in small letters (`open()` for `DoorState.Open`), or `changeToOpen()` when that name is taken or one of Veer's words. When the value isn't an option written out, the suggestion is `method changeTo(DoorState next) { state: next; }`. Why: calling a method that moves to another option isn't a fix. (0.9.1)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

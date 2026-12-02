@@ -1,0 +1,44 @@
+-- Each fix offered in result_not_kept_mistakes, written out: every one must run.
+Array(int) scores: [30, 10, 20];
+lock Array(int) fixed: [1, 2];
+int sorted: 0;
+Array(int) sorted2: scores.sortBy(int a, int b => a > b);
+print(sorted2);
+scores: scores.sortBy(int a, int b => a > b);
+print(scores);
+Array(int) shuffled: fixed.shuffle();
+print(shuffled.count());
+Array(int) found: scores.find(int s => s > 15 && s != 25);
+print(found);
+string word: "  Ada  ";
+string trimmed: word.trim();
+word: word.trim();
+print(trimmed, word);
+string changed: word.upper();
+print(changed);
+print(scores.count(int s => s > 10));
+module Dog {
+    has { string name: "Rex"; }
+    method bark() { print(name); }
+}
+Dog kept: new Dog { name: "Bo" };
+Dog dog: new Dog;
+dog.bark();
+kept.bark();
+float t: 2.5;
+loop t.round() { print("x"); }
+int times: 1;
+int times2: (t * (1 + 1)).round();
+loop times2 { print("y"); }
+-- The rulebook's examples, as 0.9.1 writes them.
+Array(int) ranked: scores.sortBy(int a, int b => a > b);
+print(ranked);
+Vector3 at: [0, 1, 5];
+print(at.y);
+data Move {
+    float speed;
+    string clip;
+}
+Move sprint: { speed: 9, clip: "sprint" };
+print(sprint.speed);
+end

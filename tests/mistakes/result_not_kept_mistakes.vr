@@ -1,0 +1,26 @@
+-- A tool that gives a new value, used on its own line: the fix keeps the call as written.
+Array(int) scores: [30, 10, 20];
+lock Array(int) fixed: [1, 2];
+int sorted: 0;
+scores.sortBy(int a, int b => a > b);   -- the rulebook's own example, before 0.9.1
+scores.sort();
+fixed.shuffle();
+scores.find(int s => s > 15 && s != 25);
+scores.sortBy(int a,
+    int b => a < b);
+string word: "  Ada  ";
+word.trim();
+word.upper();
+scores.count(int s => s > 10);
+module Dog {
+    has { string name: "Rex"; }
+    method bark() { print(name); }
+}
+new Dog { name: "Bo" };
+Dog();
+float t: 2.5;
+loop t { print("x"); }
+loop t * 2 { print("x"); }
+int times: 1;
+loop t * (1 + 1) { print("x"); }
+end

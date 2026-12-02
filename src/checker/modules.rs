@@ -22,7 +22,7 @@ pub(super) struct ModuleInfo {
     /// Its own events, by name.
     pub events: HashMap<String, super::events::EventInfo>,
     /// Methods that change its state, for a mistake to suggest one.
-    pub state_changers: Vec<String>,
+    pub state_changers: Vec<StateChanger>,
     /// How and where it's first made with `new` (or as a part), which makes it a template.
     pub made: Option<(Pos, String)>,
     /// Every place it's used by its name as a thing (`Game.addPoint()`), with how that use
@@ -209,7 +209,13 @@ impl Checker<'_> {
                 }
                 self.defaults(&mut m.params);
                 if changes_state(&m.body.statements) {
-                    changers.push(m.name.clone());
+                    let mut sets = Vec::new();
+                    options_set(&m.body.statements, &mut sets);
+                    changers.push(StateChanger {
+                        name: m.name.clone(),
+                        sets,
+                        needs_values: m.params.iter().any(|p| p.default.is_none()),
+                    });
                 }
                 methods.insert(m.name.clone(), signature_of(m));
             }
@@ -831,14 +837,23 @@ impl Checker<'_> {
                     self.no_such_member(&module, name, false)
                         .replace("field or method", "field"),
                 ),
-                Some(f) if f.state => Some(format!(
-                    "A module starts in the state its `has` gives it, and only its own methods \
-                     change it. Leave out `state: …` here, and call one of its methods after \
-                     making it{}.",
-                    self.state_changer(&module)
-                        .map(|m| format!(", like `.{m}()`"))
-                        .unwrap_or_default()
-                )),
+                Some(f) if f.state => {
+                    let fix = match self.state_fix(&module, value) {
+                        StateFix::Call(method) => format!(
+                            "after making it, call its `{method}()`, which changes it to `{}`",
+                            shown(value)
+                        ),
+                        StateFix::Write { method, call } => format!(
+                            "give `{module}` a method that changes it, `{method}`, and call \
+                             `{call}` after making it"
+                        ),
+                    };
+                    Some(format!(
+                        "A module starts in the state its `has` gives it, and only its own \
+                         methods change it. Leave out `state: {}` here: {fix}.",
+                        shown(value)
+                    ))
+                }
                 Some(f) if f.part => Some(format!(
                     "`{name}` is a part of `{module}`, made along with it, so `new` doesn't give \
                      it. Leave it out: each new `{module}` comes with its own `{name}`."
@@ -857,11 +872,75 @@ impl Checker<'_> {
         (Type::Module(module.as_str().into()), false)
     }
 
-    /// A method of `module` that changes its state, to suggest calling.
-    pub(super) fn state_changer(&self, module: &str) -> Option<String> {
-        self.chain(module)
-            .iter()
-            .find_map(|m| self.modules.get(m)?.state_changers.first().cloned())
+    /// How to change `module`'s state to `value` from outside it, for a mistake: the method
+    /// of its own that already does it, or one to write.
+    pub(super) fn state_fix(&self, module: &str, value: &Expr) -> StateFix {
+        let wanted = shown(value);
+        let option = match &value.kind {
+            ExprKind::StateOption { path, .. } => Some(path.rsplit('.').next().unwrap_or(path)),
+            _ => None,
+        };
+        let changers = || {
+            self.chain(module)
+                .into_iter()
+                .filter_map(|m| self.modules.get(&m))
+                .flat_map(|info| info.state_changers.iter())
+                .collect::<Vec<_>>()
+        };
+        if option.is_some() {
+            if let Some(c) = changers()
+                .into_iter()
+                .find(|c| !c.needs_values && c.sets.contains(&wanted))
+            {
+                return StateFix::Call(c.name.clone());
+            }
+        }
+        let state = match &value.ty {
+            Type::State(state) => state.to_string(),
+            _ => self
+                .field_of(module, "state")
+                .map(|f| f.ty.word())
+                .unwrap_or_default(),
+        };
+        match option {
+            Some(option) => {
+                let mut chars = option.chars();
+                let lower: String = chars
+                    .next()
+                    .map(|c| c.to_lowercase().chain(chars).collect())
+                    .unwrap_or_default();
+                let free = |name: &str| {
+                    !crate::words::is_veer_word(name)
+                        && !self
+                            .chain(module)
+                            .iter()
+                            .filter_map(|m| self.modules.get(m))
+                            .any(|m| {
+                                m.methods.contains_key(name)
+                                    || m.fields.iter().any(|f| f.name == name)
+                            })
+                };
+                let name = if free(&lower) {
+                    lower
+                } else {
+                    let mut n = format!("changeTo{option}");
+                    let mut i = 2;
+                    while !free(&n) {
+                        n = format!("changeTo{option}{i}");
+                        i += 1;
+                    }
+                    n
+                };
+                StateFix::Write {
+                    method: format!("method {name}() {{ state: {wanted}; }}"),
+                    call: format!("{name}()"),
+                }
+            }
+            None => StateFix::Write {
+                method: format!("method changeTo({state} next) {{ state: next; }}"),
+                call: format!("changeTo({wanted})"),
+            },
+        }
     }
 
     /// `hero like Wizard`
@@ -1148,6 +1227,49 @@ fn changes_state(statements: &[Statement]) -> bool {
         Statement::Check { whens, .. } => whens.iter().any(|w| changes_state(&w.body.statements)),
         _ => false,
     })
+}
+
+/// Every option a method's statements set its own state to, as written: `DoorState.Open`.
+fn options_set(statements: &[Statement], sets: &mut Vec<String>) {
+    for s in statements {
+        match s {
+            Statement::Set { name, value, .. } if name == "state" => sets.push(shown(value)),
+            Statement::Question {
+                asks, otherwise, ..
+            } => {
+                for (_, b) in asks {
+                    options_set(&b.statements, sets);
+                }
+                if let Some(b) = otherwise {
+                    options_set(&b.statements, sets);
+                }
+            }
+            Statement::Loop { body, .. } => options_set(&body.statements, sets),
+            Statement::Check { whens, .. } => {
+                for w in whens {
+                    options_set(&w.body.statements, sets);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A method that changes its module's state.
+pub struct StateChanger {
+    pub name: String,
+    /// The options it sets the state to, as written: `DoorState.Open`.
+    pub sets: Vec<String>,
+    /// Whether a call must give it values, having some without a default.
+    pub needs_values: bool,
+}
+
+/// How a mistake suggests changing a module's state from outside it.
+pub(super) enum StateFix {
+    /// Call this method of its own, which already changes it to that option.
+    Call(String),
+    /// Write this method in the module, then call it like this.
+    Write { method: String, call: String },
 }
 
 /// A block made on the spot's values, as variables inside it.

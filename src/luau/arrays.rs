@@ -134,7 +134,7 @@ impl Writer {
     /// A tool used on an array: `scores.add(40)`, `enemies.find(Enemy e => e.hp < 5)`.
     pub(super) fn array_tool(&mut self, of: &Expr, name: &str, args: &[Arg]) -> String {
         let s = shown(of);
-        let a = self.holder(of, &format!(".{name}() can't be used on it"));
+        let a = self.holder(of, &format!("{name}() can't be used on it"));
         let item = match &of.ty {
             Type::Array(item) => (**item).clone(),
             _ => Type::Unknown,
@@ -276,7 +276,7 @@ impl Writer {
 
     /// A tool used on a grid: `tiles.width()`.
     pub(super) fn grid_tool(&mut self, of: &Expr, name: &str) -> String {
-        let g = self.holder(of, &format!(".{name}() can't be used on it"));
+        let g = self.holder(of, &format!("{name}() can't be used on it"));
         match name {
             "width" => format!("{g}.w"),
             _ => format!("{g}.h"),

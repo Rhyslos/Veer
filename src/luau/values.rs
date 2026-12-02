@@ -287,14 +287,11 @@ impl Writer {
             }
             _ => {}
         }
-        let message = format!(
-            "{} is nothing, so .{name}() can't be used on it.",
-            shown(of)
-        );
+        let message = format!("{} is nothing, so {name}() can't be used on it.", shown(of));
         let v = self.checked(of, &message);
         let arg = |w: &mut Writer, i: usize| {
             let message = format!(
-                "{} is nothing, so .{name}() can't use it.",
+                "{} is nothing, so {name}() can't use it.",
                 shown(&args[i].value)
             );
             w.checked(&args[i].value, &message)

@@ -108,7 +108,8 @@ pub fn translate(shown: &str, name: &str, text: &str, files: &mut dyn Files, tes
         // One file on its own: written as it always was.
         let facts = link::facts_of(&loaded.files);
         let mut file = loaded.files.into_iter().next().expect("the first file");
-        crate::checker::check(&mut file.program, &mut mistakes);
+        let sources = vec![file.text.clone()];
+        crate::checker::check(&mut file.program, &mut mistakes, sources);
         let result = if mistakes.is_empty() {
             Ok(Translated {
                 chunks: vec![crate::luau::write_with(&file.program, tests)],
@@ -128,9 +129,10 @@ pub fn translate(shown: &str, name: &str, text: &str, files: &mut dyn Files, tes
             result,
         };
     }
+    let sources = loaded.files.iter().map(|f| f.text.clone()).collect();
     let joined = link::join(loaded, &mut mistakes);
     let mut program = joined.program;
-    crate::checker::check(&mut program, &mut mistakes);
+    crate::checker::check(&mut program, &mut mistakes, sources);
     if !mistakes.is_empty() {
         let mut list = mistakes.into_sorted();
         link::show_as_written(&mut list, &joined.renamed);

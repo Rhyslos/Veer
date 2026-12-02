@@ -940,25 +940,86 @@ impl Checker<'_> {
             ),
             ExprKind::New { module, .. } => format!(
                 "`{}` makes a `{module}`, but doesn't keep it. To keep it, make a variable: \
-                 `{module} kept: {};`.",
+                 `{module} {}: {};`.",
                 shown(e),
-                shown(e)
+                self.free_name("kept"),
+                self.written(e.pos).unwrap_or_else(|| shown(e))
             ),
-            ExprKind::Tool { of, name, .. } if of.ty == e.ty => format!(
-                "`{}` gives back a new value, but doesn't change `{}`. To keep it, write \
-                 `{}: {}.{name}();`.",
-                shown(e),
-                shown(of),
-                shown(of),
-                shown(of)
-            ),
-            _ => format!(
-                "`{}` works out a value but does nothing with it. To show it, write `print({});`.",
-                shown(e),
-                shown(e)
-            ),
+            ExprKind::Tool { of, name, .. } if of.ty == e.ty => self.kept_result(e, of, name),
+            _ => match self.written(e.pos) {
+                Some(written) => format!(
+                    "`{}` works out a value but does nothing with it. To show it, write \
+                     `print({written});`.",
+                    shown(e)
+                ),
+                None => format!(
+                    "`{}` works out a value but does nothing with it. To show it, put it in \
+                     `print( );`, as in `print({});`, keeping what's in its brackets.",
+                    shown(e),
+                    shown(e)
+                ),
+            },
         };
         self.mistakes.add(e.pos, message);
+    }
+
+    /// A tool that gives a new value of its own type (`scores.sortBy(…)`, `name.trim()`) used
+    /// as a statement on its own: the fix keeps the call as written, in a new variable, or
+    /// given back to what it was used on when that can be changed.
+    fn kept_result(&self, e: &Expr, of: &Expr, tool: &str) -> String {
+        let (call, brackets) = match self.written(e.pos) {
+            Some(written) => (written, ""),
+            None => (shown(e), ", keeping what's in its brackets"),
+        };
+        let what = match e.ty {
+            Type::Array(_) => "a new list",
+            Type::Text => "new text",
+            _ => "a new value",
+        };
+        let variable = self.free_name(match tool {
+            "sort" | "sortBy" => "sorted",
+            "find" => "found",
+            "shuffle" => "shuffled",
+            "trim" => "trimmed",
+            "upper" | "lower" => "changed",
+            "normalized" => "direction",
+            _ => "kept",
+        });
+        let mut message = format!(
+            "`{}` gives back {what}, but doesn't change `{}`. To keep it, put it in a variable: \
+             `{} {variable}: {call};`",
+            shown(e),
+            shown(of),
+            e.ty.word()
+        );
+        let can_change = match &of.kind {
+            ExprKind::Name(name) => !matches!(self.find(name), Found::Var(v) if v.lock),
+            ExprKind::Field { .. }
+            | ExprKind::FieldOf { .. }
+            | ExprKind::DataField { .. }
+            | ExprKind::Index { .. } => true,
+            _ => false,
+        };
+        if can_change {
+            message += &format!(
+                ", or give it back to `{}`: `{}: {call};`",
+                shown(of),
+                shown(of)
+            );
+        }
+        message + brackets + "."
+    }
+
+    /// `base`, or `base2`, `base3` … : the first that names nothing yet, for a new variable in
+    /// a fix.
+    pub(super) fn free_name(&self, base: &str) -> String {
+        let mut name = base.to_string();
+        let mut n = 2;
+        while !matches!(self.find(&name), Found::Unknown) {
+            name = format!("{base}{n}");
+            n += 1;
+        }
+        name
     }
 
     /// A call to a method: its values are matched up with the method's, put in the method's
@@ -1004,12 +1065,36 @@ impl Checker<'_> {
                 Some(sig)
             }
             Found::Module => {
+                let mut letters = name.chars();
+                let lower: String = letters
+                    .next()
+                    .map(|c| c.to_lowercase().chain(letters).collect())
+                    .unwrap_or_default();
+                let kept = self.free_name(&lower);
+                // The method to show: one that needs no values and gives none back, if any.
+                let method = self.modules.get(name.as_str()).and_then(|m| {
+                    let mut methods: Vec<(&String, &Signature)> = m.methods.iter().collect();
+                    methods.sort_by_key(|(n, sig)| {
+                        let needs = sig.params.iter().any(|(_, _, default)| default.is_none());
+                        (needs, sig.gives.is_some(), n.to_string())
+                    });
+                    methods.first().map(|(n, sig)| {
+                        let needs = sig.params.iter().any(|(_, _, default)| default.is_none());
+                        let values = if needs { " … " } else { "" };
+                        format!("{n}({values})")
+                    })
+                });
+                let call = match method {
+                    Some(method) => format!(
+                        " To call one of its methods, name it after a `.`: `{kept}.{method};`."
+                    ),
+                    None => String::new(),
+                };
                 self.mistakes.add(
                     pos,
                     format!(
                         "`{name}` is a module, not a method, so it isn't called with `( )`. To \
-                         make one, write `new {name}`; to call one of its methods, name it after \
-                         a `.`: `{name}.start()`."
+                         make one, write `new {name}`: `{name} {kept}: new {name};`.{call}"
                     ),
                 );
                 None

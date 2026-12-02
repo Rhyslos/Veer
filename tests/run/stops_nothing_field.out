@@ -1,3 +1,3 @@
 (didn't run to its end)
-stops_nothing_field.vr, line 5: pet is nothing, so .name can't be read from it. Give pet a value first, or ask before using it: `is pet != nothing? then { … }`.
+stops_nothing_field.vr, line 5: pet is nothing, so its name can't be read. Give pet a value first, or ask before using it: `is pet != nothing? then { … }`.
 The program stopped.

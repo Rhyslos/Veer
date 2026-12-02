@@ -8,7 +8,8 @@
 //! arrays and grids, their tools and loops through them; `maths.rs` checks vectors, rotations,
 //! colours, and the `Maths` and `Random` tools; `data.rs` checks data blocks, their values and
 //! `attach`; `time.rs` checks what reacts over time: `update`, `enter` and `exit`, waiting and
-//! the `async` mark, timers and tweens; `events.rs` checks events, `send` and links.
+//! the `async` mark, timers and tweens; `events.rs` checks events, `send` and links;
+//! `written.rs` finds a statement as it was written, for fixes built from the programmer's own line.
 
 mod arrays;
 mod data;
@@ -21,6 +22,7 @@ mod statements;
 mod states;
 mod time;
 mod values;
+mod written;
 
 use std::collections::{HashMap, HashSet};
 
@@ -34,47 +36,66 @@ use states::StateInfo;
 /// numbers exactly.
 pub const INT_MAX: u64 = 9_007_199_254_740_991;
 
-pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
-    let mut checker = Checker {
-        mistakes,
-        top: HashMap::new(),
-        methods: HashMap::new(),
-        states: HashMap::new(),
-        modules: HashMap::new(),
-        data: HashMap::new(),
-        attached: HashMap::new(),
-        events: HashMap::new(),
-        place: time::Place::Top,
-        first_wait: None,
-        made_at_top: HashSet::new(),
-        scopes: Vec::new(),
-        method: None,
-        module: None,
-        loops: 0,
-        tests: HashMap::new(),
-        imported_vars: HashMap::new(),
-    };
-    checker.gather_states(&program.statements);
-    checker.gather_data_names(&program.statements);
-    checker.gather_module_names(&program.statements);
-    checker.gather_data_insides(&mut program.statements);
-    checker.gather_module_insides(&mut program.statements);
-    checker.gather_events(&mut program.statements);
-    checker.gather_attaches(&program.statements);
-    checker.gather(&mut program.statements);
-    checker.imported_vars = std::mem::take(&mut program.imported_vars);
-    let mut file = None;
-    for statement in &mut program.statements {
-        let here = statement.pos().file;
-        if file != Some(here) {
-            file = Some(here);
-            for name in checker.imported_vars.remove(&here).unwrap_or_default() {
-                checker.made_at_top.insert(name);
-            }
+/// Checks `program`. `sources` holds each file's text, by its number, so a mistake can offer
+/// a fix built from the line as it was written.
+pub fn check(program: &mut Program, mistakes: &mut Mistakes, sources: Vec<String>) {
+    let mut checker = Checker::new(mistakes, sources);
+    checker.check_program(program);
+}
+
+impl<'m> Checker<'m> {
+    fn new(mistakes: &'m mut Mistakes, sources: Vec<String>) -> Checker<'m> {
+        Checker {
+            mistakes,
+            sources,
+            top: HashMap::new(),
+            methods: HashMap::new(),
+            states: HashMap::new(),
+            modules: HashMap::new(),
+            data: HashMap::new(),
+            attached: HashMap::new(),
+            events: HashMap::new(),
+            place: time::Place::Top,
+            first_wait: None,
+            made_at_top: HashSet::new(),
+            scopes: Vec::new(),
+            method: None,
+            module: None,
+            loops: 0,
+            tests: HashMap::new(),
+            imported_vars: HashMap::new(),
         }
-        checker.statement(statement);
     }
-    checker.finish_modules(program);
+
+    #[cfg(test)]
+    fn for_tests(mistakes: &'m mut Mistakes, source: &str) -> Checker<'m> {
+        Checker::new(mistakes, vec![source.to_string()])
+    }
+
+    fn check_program(&mut self, program: &mut Program) {
+        let checker = self;
+        checker.gather_states(&program.statements);
+        checker.gather_data_names(&program.statements);
+        checker.gather_module_names(&program.statements);
+        checker.gather_data_insides(&mut program.statements);
+        checker.gather_module_insides(&mut program.statements);
+        checker.gather_events(&mut program.statements);
+        checker.gather_attaches(&program.statements);
+        checker.gather(&mut program.statements);
+        checker.imported_vars = std::mem::take(&mut program.imported_vars);
+        let mut file = None;
+        for statement in &mut program.statements {
+            let here = statement.pos().file;
+            if file != Some(here) {
+                file = Some(here);
+                for name in checker.imported_vars.remove(&here).unwrap_or_default() {
+                    checker.made_at_top.insert(name);
+                }
+            }
+            checker.statement(statement);
+        }
+        checker.finish_modules(program);
+    }
 }
 
 /// A variable, as the checker knows it.
@@ -101,6 +122,8 @@ struct Signature {
 
 struct Checker<'m> {
     mistakes: &'m mut Mistakes,
+    /// Each file's text, by its number: see [`Checker::written`].
+    sources: Vec<String>,
     /// Variables made at the top of the file, by name.
     top: HashMap<String, Var>,
     /// Every method, by name. Methods are only made at the top of a file.
