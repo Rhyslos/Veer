@@ -473,6 +473,43 @@ method greet(string who) {
 }
 ```
 
+### Assemblies: modules built from parts
+
+An `assembly` is a module built from other modules, its **parts**, and it owns them. A module field in its `has` with no value is a part: it's made together with the assembly.
+
+```
+assembly House {
+    has {
+        Door front;
+        Door back;
+        Alarm alarm;
+        int visitors: 0;
+    }
+
+    link front.Opened: alarm.ring;
+    link back.Opened: alarm.ring;
+}
+
+House home: new House;      -- makes the house, its two doors and its alarm
+home.front.open();          -- the alarm rings
+```
+
+- **Parts are made with the assembly,** without `new`, and belong to it.
+- **Links written in an assembly** connect its own parts, for every assembly made.
+- **An assembly is a kind of module,** so it can have fields, methods and a state of its own too, and assemblies can be parts of other assemblies: a Town with Houses.
+- A module field given a value (`Player owner: nothing;`) isn't a part: the assembly only points at it.
+
+### Removing a module: clear
+
+`clear` removes a module from the game:
+
+```
+clear goblin;
+```
+
+- **Everything it owns goes with it:** an assembly's parts, its links (in both directions) and its waiting code.
+- **Every variable and field that held it holds `nothing` afterwards,** so nothing can use a module that's gone by mistake: `is goblin == nothing?` says yes.
+
 ## 14. Reacting over time
 
 ### update: every frame
