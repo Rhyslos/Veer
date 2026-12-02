@@ -948,3 +948,27 @@ test "a hero can't go below 0 hp" {
 }
 ```
 
+## 17. Sharing between files: export and import
+
+Nothing in a file is shared unless it's exported, and another file uses it only once it's imported. `export` goes in front of anything: a module, an assembly, a state, a data block, an event, a method or a variable.
+
+```
+-- file: enemies.veer
+export module Goblin { … }
+export state Mood = [Calm, Angry];
+module Helper { … }               -- not exported: only this file can use it
+end
+
+-- file: level.veer
+import Goblin, Mood from "enemies";
+Goblin g: new Goblin;
+end
+```
+
+- **`export all;`** at the top of a file exports everything in it.
+- **`import all from "enemies";`** imports everything a file exports.
+- **A file is named without its ending,** and by its folder when it's in one: `import Path from "tools/paths";`.
+- **The same `import` brings in libraries from outside the project.**
+- Importing a name the file already has, or the same name from two files, is a mistake, as is importing something that isn't exported: the message says which file to add `export` to.
+- **An exported variable is shared:** every file that imports it sees, and can change, the same value.
+
