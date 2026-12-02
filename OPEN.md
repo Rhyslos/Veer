@@ -12,7 +12,7 @@ For example whether `3.0` joins as `"3"` or `"3.0"`, and how many digits `1 / 3`
 
 Veer counts as ready for making games when writing one is comfortable, not just possible. Time, writing less, game data and finding problems are in the rulebook (decisions 87 to 100, filled in by Claude as the project lead asked). Still to design:
 
-- **States doing more:** values on options are done, as attached data blocks (decision 85). Still to decide: Lust's allowed moves (`Locked -> Shut`) and starting in a state (`new Hero in Phase.Fighting`).
+- Nothing left in this list: states doing more ended with attached data blocks (decision 85); allowed moves and `new … in` were set aside (decision 101).
 
 Things for the engine rather than the language (input, collisions, scenes, sound, animation, camera, particles, pausing, tile maps, pathfinding) are designed when Veer and the engine meet.
 
