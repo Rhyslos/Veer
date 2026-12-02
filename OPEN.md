@@ -20,18 +20,18 @@ The basics are in the rulebook (section 10). Still to settle:
 - **Going through keys and values together** (`loop (key, value in prices)`): when keys are mixed, what type is the key?
 - **cArray:** the table type, with rows and columns, built on arrays.
 
-### 17. Modules: the rest
-
-
 ### 8. A brace in text
 
 With values in text, `{` starts a value. How to write a plain `{` inside text: recommended `\{`.
 
-### 10. Reacting over time: the rest
+### 10. Waiting: the rest
 
-`update` is in the rulebook (section 14). Still to design, in this order:
+The rest of reacting over time is in the rulebook (section 14). Still open:
 
-- **Waiting, the rest:** naming started work so it can be stopped by hand (Lust had `start gate = …;` and `cancel gate;`), waiting for several pieces of `async` work at once (all of them, or the first), whether code at the top of a file can `await`,, and a time limit on `wait { … }` (Lust had `or after 5`).
+- Stopping `async` work by hand (Lust had `start gate = …;` and `cancel gate;`).
+- Waiting for several pieces of `async` work at once: all of them, or the first.
+- Whether code at the top of a file can `await`.
+- A time limit on `wait { … }` (Lust had `or after 5`).
 
 ### 11. Sharing between files
 
