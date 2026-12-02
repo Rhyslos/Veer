@@ -12,7 +12,6 @@ For example whether `3.0` joins as `"3"` or `"3.0"`, and how many digits `1 / 3`
 
 Veer counts as ready for making games when writing one is comfortable, not just possible. These groups are to be designed, in this order:
 
-2. **Writing less:** ranges (`0..10`), array tools (`find`, `sort`, `sum`, `min`/`max`, `first`/`last`, `shuffle`, `any`/`all`, counting with a rule), text tools (case, contains, split, decimals and padding), a one-line choice between two values, default values for method values, named values in calls.
 3. **Game data:** tables (`cArray`), grids, saving and loading. (Records became data blocks, decision 83.)
 4. **Finding problems:** errors and `try`, `assert`, watching values live, built-in tests.
 5. **States doing more:** values on options are done, as attached data blocks (decision 85). Still to decide: Lust's allowed moves (`Locked -> Shut`) and starting in a state (`new Hero in Phase.Fighting`).
