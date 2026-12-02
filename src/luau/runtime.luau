@@ -553,12 +553,11 @@ function V.part(owner, module)
 	return thing
 end
 
--- Whether a value is nothing: nil, or a module that's been destroyed.
---
--- Arrays (0.5) must ask this too: a destroyed module counts as nothing inside an array, as an
--- item or as a key, so array tools like find, first and count skip it or give nothing for it.
+-- Whether a value is nothing: nil, or a module that's been destroyed. Arrays ask this too: a
+-- destroyed module counts as nothing inside an array, so array tools like find, first and
+-- count skip it, and never hand it back.
 function V.gone(thing): boolean
-	return thing == nil or thing.__gone == true
+	return thing == nil or (type(thing) == "table" and thing.__gone == true)
 end
 
 -- A module that mustn't be nothing (or destroyed) here.
@@ -659,5 +658,3 @@ function V.destroy(thing)
 	end
 	-- 0.7: its links (both ways), waiting code, timers and tweens stop here too.
 end
-
-return V

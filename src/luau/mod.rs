@@ -28,6 +28,8 @@
 //! words or the runtime's `V`. `statements.rs` writes statements; `values.rs` writes values;
 //! `modules.rs` writes modules and what's done with them.
 
+mod arrays;
+mod maths;
 mod modules;
 mod statements;
 mod values;
@@ -39,7 +41,20 @@ use crate::ast::{Program, Statement};
 
 /// The helpers a translated program needs, as Luau. Run it first, giving it a function that
 /// shows text; it gives back the helpers, which the program takes as its one value.
-pub const RUNTIME: &str = include_str!("runtime.luau");
+///
+/// It's kept in four files, joined into one: `runtime.luau` (nothing, numbers, text, states
+/// and modules), `arrays.luau` (arrays and grids), `maths.luau` (vectors, rotations, colours,
+/// `Maths` and `Random`) and `kinds.luau` (showing, comparing and checking values of any type).
+pub const RUNTIME: &str = concat!(
+    include_str!("runtime.luau"),
+    "\n",
+    include_str!("arrays.luau"),
+    "\n",
+    include_str!("maths.luau"),
+    "\n",
+    include_str!("kinds.luau"),
+    "\nreturn V\n"
+);
 
 /// Luau lets a function see at most 200 variables from outside it. Past this many names at
 /// the top of a file, they're kept in a table instead (`T.v_lives`), which has no limit.

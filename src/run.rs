@@ -134,6 +134,52 @@ mod tests {
         );
     }
 
+    /// Runs Luau with the runtime's helpers as `V`, giving back what it returns.
+    fn with_runtime(code: &str) -> bool {
+        let lua = Lua::new();
+        let write = lua.create_function(|_, _: mlua::String| Ok(())).unwrap();
+        let helpers: Table = lua.load(RUNTIME).call(write).unwrap();
+        lua.globals().set("V", helpers).unwrap();
+        lua.load(code).eval().unwrap()
+    }
+
+    #[test]
+    fn arrays_stay_plain_lists_until_they_need_more() {
+        // Adding, setting the next position and removing the last item keep a plain list.
+        assert!(with_runtime(
+            "local a = V.list({10, 20, 30}, 'int'); V.add(a, 40); V.set(a, 4, 50); \
+             V.set(a, 0, 5); V.remove(a, 4); V.remove(a, 3); \
+             return V.is_plain_list(a) and V.size(a) == 3 and V.get(a, 0) == 5"
+        ));
+        // Keys that are just the positions, written out, make a plain list too.
+        assert!(with_runtime(
+            "return V.is_plain_list(V.map({0, 'a', 1, 'b'}, 'string'))"
+        ));
+        assert!(with_runtime(
+            "return not V.is_plain_list(V.map({1, 'a'}, 'string'))"
+        ));
+    }
+
+    #[test]
+    fn arrays_switch_in_place_for_everything_holding_them() {
+        // Removing from the middle switches the same table, so another holder sees it.
+        assert!(with_runtime(
+            "local a = V.list({10, 20, 30}, 'int'); local held = a; V.remove(a, 1); \
+             return held == a and not V.is_plain_list(held) and V.size(held) == 2 \
+             and V.get(held, 2) == 30 and V.get(held, 1) == nil"
+        ));
+        // So does a chosen key.
+        assert!(with_runtime(
+            "local a = V.list({1}, 'int'); local held = a; V.set(a, 'x', 2); \
+             return not V.is_plain_list(held) and V.get(held, 'x') == 2 and V.get(held, 0) == 1"
+        ));
+        // Clearing makes it a plain list again.
+        assert!(with_runtime(
+            "local a = V.list({1}, 'int'); V.set(a, 'x', 2); V.clear(a); V.add(a, 3); \
+             return V.is_plain_list(a) and V.get(a, 0) == 3"
+        ));
+    }
+
     #[test]
     fn a_problem_while_running_names_the_veer_line() {
         let mut out = Vec::new();

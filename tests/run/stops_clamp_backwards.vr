@@ -1,0 +1,4 @@
+int low: 10;
+print(Maths.clamp(5, 0, 10));
+print(Maths.clamp(5, low, 0));
+end

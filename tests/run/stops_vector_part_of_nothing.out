@@ -1,0 +1,4 @@
+nothing
+(didn't run to its end)
+stops_vector_part_of_nothing.vr, line 3: at is nothing, so its .y can't be set. Give it a vector first, like `at: [0, 0, 0];`.
+The program stopped.

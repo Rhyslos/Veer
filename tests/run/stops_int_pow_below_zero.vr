@@ -1,0 +1,3 @@
+int power: -1;
+print(Maths.pow(2, power));
+end

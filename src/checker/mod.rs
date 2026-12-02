@@ -4,8 +4,12 @@
 //!
 //! `statements.rs` checks statements and methods; `values.rs` checks values; `states.rs`
 //! checks states, `check` and everything else about states' options; `modules.rs` checks
-//! modules, `new`, fields and methods used with `.`, `like` and `destroy`.
+//! modules, `new`, fields and methods used with `.`, `like` and `destroy`; `arrays.rs` checks
+//! arrays and grids, their tools and loops through them; `maths.rs` checks vectors, rotations,
+//! colours, and the `Maths` and `Random` tools.
 
+mod arrays;
+mod maths;
 mod modules;
 mod statements;
 mod states;
@@ -408,6 +412,8 @@ fn uses_names(e: &Expr) -> bool {
             crate::ast::TextPiece::Value(v) => uses_names(v),
             crate::ast::TextPiece::Text(_) => false,
         }),
+        // `Maths.sqrt(16)` and `Random.int(1, 6)` are worked out, like any call.
+        ExprKind::Tool { of, .. } if matches!(of.kind, ExprKind::Library(_)) => true,
         ExprKind::Tool { of, args, .. } => {
             uses_names(of) || args.iter().any(|a| uses_names(&a.value))
         }
@@ -422,6 +428,13 @@ fn uses_names(e: &Expr) -> bool {
             uses_names(from) || uses_names(to) || by.as_deref().is_some_and(uses_names)
         }
         ExprKind::In { value, range } => uses_names(value) || uses_names(range),
+        ExprKind::List(items) => items
+            .iter()
+            .any(|i| uses_names(&i.value) || i.key.as_ref().is_some_and(uses_names)),
+        ExprKind::Index { of, keys } => uses_names(of) || keys.iter().any(uses_names),
+        // `Maths.pi` and `Vector3.up` are written out in full; tools on them are calls.
+        ExprKind::Library(_) | ExprKind::LibValue { .. } => false,
+        ExprKind::Convert(inner) | ExprKind::Part { of: inner, .. } => uses_names(inner),
     }
 }
 
@@ -433,7 +446,9 @@ fn can_be_nothing(e: &Expr) -> bool {
         | ExprKind::Float(_)
         | ExprKind::Text(_)
         | ExprKind::Template(_)
-        | ExprKind::Bool(_) => false,
+        | ExprKind::Bool(_)
+        | ExprKind::List(_)
+        | ExprKind::LibValue { .. } => false,
         ExprKind::Unary { value, .. } | ExprKind::Brackets(value) => can_be_nothing(value),
         _ => true,
     }

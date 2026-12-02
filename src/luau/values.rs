@@ -67,7 +67,7 @@ impl Writer {
                     self.call_to(None, &callee, args, written_order)
                 }
             },
-            ExprKind::Tool { of, name, args } => self.tool(of, name, args),
+            ExprKind::Tool { of, name, args } => self.tool(e, of, name, args),
             ExprKind::Unary { sign: "not", value } => {
                 format!("(not {})", self.yes_or_no(value))
             }
@@ -76,6 +76,8 @@ impl Writer {
                 let v = self.checked(value, &message);
                 if value.ty == Type::BigInt {
                     format!("V.big_negative({v})")
+                } else if value.ty.is_vector() {
+                    format!("V.vneg({v})")
                 } else {
                     format!("(-{v})")
                 }
@@ -116,6 +118,12 @@ impl Writer {
                 format!("{}[{}]", self.name(state), luau_text(path))
             }
             ExprKind::Pick { subject, branches } => self.pick(subject, branches),
+            ExprKind::List(items) => self.list(e, items),
+            ExprKind::Index { of, keys } => self.index(of, keys),
+            ExprKind::LibValue { lib, name } => self.library_value(lib, name),
+            ExprKind::Convert(inner) => self.convert(e, inner),
+            ExprKind::Part { of, name } => self.part(of, name),
+            ExprKind::Library(_) => unreachable!("tool boxes are written with their tools"),
             ExprKind::Field { .. } => unreachable!("the checker makes fields into options"),
             _ => unreachable!("module values are written by module_kinds()"),
         }
@@ -160,7 +168,8 @@ impl Writer {
             Type::State(_) => format!("V.option_text({v})"),
             Type::Module(_) => format!("V.module_text({v})"),
             Type::Text if !e.maybe_nothing => v,
-            _ => format!("V.text({v})"),
+            Type::Text => format!("V.text({v})"),
+            _ => format!("V.show({v})"),
         }
     }
 
@@ -239,7 +248,18 @@ impl Writer {
         }
     }
 
-    fn tool(&mut self, of: &Expr, name: &str, args: &[Arg]) -> String {
+    fn tool(&mut self, e: &Expr, of: &Expr, name: &str, args: &[Arg]) -> String {
+        if let ExprKind::Library(lib) = of.kind {
+            return self.library_tool(e, lib, name, args);
+        }
+        match of.ty {
+            Type::Array(_) => return self.array_tool(of, name, args),
+            Type::Grid(_) => return self.grid_tool(of, name),
+            Type::Vector2 | Type::Vector3 | Type::Rotation => {
+                return self.vector_tool(of, name, args)
+            }
+            _ => {}
+        }
         let message = format!(
             "{} is nothing, so .{name}() can't be used on it.",
             shown(of)
@@ -266,6 +286,7 @@ impl Writer {
             "contains" => format!("V.contains({v}, {})", arg(self, 0)),
             "int" => format!("V.read_int({v})"),
             "float" => format!("V.read_float({v})"),
+            "split" => format!("V.split({v}, {})", arg(self, 0)),
             _ => unreachable!("the checker lets only known tools through"),
         }
     }
@@ -273,7 +294,7 @@ impl Writer {
     fn binary(&mut self, e: &Expr, sign: &str, left: &Expr, right: &Expr) -> String {
         let (l, r) = (shown(left), shown(right));
         match sign {
-            "??" if matches!(left.ty, Type::Module(_)) => {
+            "??" if matches!(left.ty, Type::Module(_) | Type::Any) => {
                 // A destroyed module counts as nothing here too.
                 let a = self.value(left);
                 let b = self.value(right);
@@ -317,6 +338,15 @@ impl Writer {
                     format!("(not {same})")
                 }
             }
+            "==" | "!=" if by_value(left) || by_value(right) => {
+                let a = self.value(left);
+                let b = self.value(right);
+                if sign == "==" {
+                    format!("V.equal({a}, {b})")
+                } else {
+                    format!("(not V.equal({a}, {b}))")
+                }
+            }
             "==" | "!=" => {
                 let a = self.value(left);
                 let b = self.value(right);
@@ -348,6 +378,7 @@ impl Writer {
                 let b = self.text_of(right);
                 format!("({a} .. {b})")
             }
+            _ if e.ty.is_vector() => self.vector_maths(sign, left, right),
             _ => {
                 let (left_message, right_message) = nothing_in_maths(sign, &l, &r);
                 let a = self.checked(left, &left_message);
@@ -376,7 +407,7 @@ impl Writer {
 /// How to keep a value from being `nothing` where it's used: ask first, or give a fallback.
 fn nothing_fix(e: &Expr) -> String {
     let s = shown(e);
-    if let ExprKind::Name(_) | ExprKind::FieldOf { .. } = &e.kind {
+    if let ExprKind::Name(_) | ExprKind::FieldOf { .. } | ExprKind::Index { .. } = &e.kind {
         return format!(
             " Give {s} a value first, or ask before using it: `is {s} != nothing? then {{ … }}`."
         );
@@ -418,6 +449,23 @@ fn is_module(e: &Expr) -> bool {
     matches!(e.ty, Type::Module(_))
 }
 
+/// Whether `==` compares a value by what's in it, while running: values from a plain `Array`
+/// and keys (whose type isn't known before), vectors, rotations and colours.
+fn by_value(e: &Expr) -> bool {
+    matches!(
+        e.ty,
+        Type::Any | Type::Key | Type::Vector2 | Type::Vector3 | Type::Rotation | Type::Colour
+    )
+}
+
+/// Items of a type, in words: "`int`s", "text".
+pub(super) fn plural(ty: &Type) -> String {
+    match ty {
+        Type::Text => "text".to_string(),
+        other => format!("`{}`s", other.word()),
+    }
+}
+
 /// Whether a value calls a method anywhere inside it.
 pub(super) fn has_call(e: &Expr) -> bool {
     match &e.kind {
@@ -457,5 +505,11 @@ pub(super) fn has_call(e: &Expr) -> bool {
         ExprKind::Pick { subject, branches } => {
             has_call(subject) || branches.iter().any(|b| has_call(&b.value))
         }
+        ExprKind::List(items) => items
+            .iter()
+            .any(|i| has_call(&i.value) || i.key.as_ref().is_some_and(has_call)),
+        ExprKind::Index { of, keys } => has_call(of) || keys.iter().any(has_call),
+        ExprKind::Library(_) | ExprKind::LibValue { .. } => false,
+        ExprKind::Convert(inner) | ExprKind::Part { of: inner, .. } => has_call(inner),
     }
 }

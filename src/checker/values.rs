@@ -136,7 +136,20 @@ impl Checker<'_> {
             ExprKind::StateOption { state, .. } => (Type::State(state.as_str().into()), false),
             ExprKind::Pick { .. } => self.pick(e, expect),
             ExprKind::Call { .. } => self.call(e, true),
-            ExprKind::Tool { .. } => self.tool(e, true),
+            ExprKind::Tool { .. } => self.tool(e, true, expect),
+            ExprKind::List(_) => self.list(e, expect),
+            ExprKind::Index { .. } => self.index(e),
+            ExprKind::LibValue { .. } | ExprKind::Convert(_) | ExprKind::Part { .. } => known,
+            ExprKind::Library(lib) => {
+                // The parser only makes one before a `.`, which `field` and `tool` look at
+                // first; this is only reached when that went wrong already.
+                let lib = *lib;
+                self.mistakes.add(
+                    pos,
+                    format!("`{lib}` holds tools, used after a `.`, like `Maths.sqrt(16)`."),
+                );
+                (Type::Unknown, false)
+            }
             ExprKind::Unary { sign, value } => {
                 let sign = *sign;
                 self.expr(value, expect);
@@ -144,7 +157,7 @@ impl Checker<'_> {
                     self.wants(value, Type::Bool, "`not` turns round a yes or no");
                     (Type::Bool, false)
                 } else {
-                    if !value.ty.is_number() && value.ty != Type::Unknown {
+                    if !value.ty.is_number() && !value.ty.is_vector() && value.ty != Type::Unknown {
                         self.not_maths("-", value);
                         return (Type::Unknown, false);
                     }
@@ -422,6 +435,8 @@ impl Checker<'_> {
                 Type::Nothing => " Use `true` or `false` instead.".to_string(),
                 Type::Module(_) => format!(" To ask whether it's there, write `{s} != nothing`."),
                 Type::Method(_) => format!(" Call it to use what it gives back: `{s}( … )`."),
+                Type::Any => format!(" Take it out into a `bool` first: `bool yes: {s};`."),
+                Type::Array(_) => format!(" To ask whether it has items, write `{s}.count() > 0`."),
                 _ => format!(" Compare it to make a question: `{s} > 0`."),
             };
             self.mistakes
@@ -437,6 +452,17 @@ impl Checker<'_> {
                 format!(" To show it with text, put it in text: `\"{{{s}}}\"`.")
             }
             Type::Method(_) => format!(" Call it to use what it gives back: `{s}( … )`."),
+            Type::Any => format!(" Take it out into a number first: `int n: {s};`."),
+            Type::Key => format!(" Take it out into an `int` first: `int n: {s};`."),
+            Type::Array(_) if matches!(e.kind, ExprKind::List(_)) => {
+                " To use it as a vector, make it one first: `Vector3 step: [0, 1, 0];`.".to_string()
+            }
+            Type::Array(_) | Type::Grid(_) => {
+                format!(" To add up its items, write `{s}.sum()`.")
+            }
+            Type::Rotation | Type::Colour => {
+                " Rotations and colours can't be used in maths in this version of Veer.".to_string()
+            }
             _ => " Use a number there, like `1`.".to_string(),
         };
         let message = if e.ty == Type::Nothing {
@@ -506,7 +532,14 @@ impl Checker<'_> {
             }
             "==" | "!=" => {
                 self.expr(left, None);
-                let right_expect = (left.ty == Type::BigInt).then_some(Type::BigInt);
+                let right_expect = match &left.ty {
+                    Type::BigInt
+                    | Type::Vector2
+                    | Type::Vector3
+                    | Type::Rotation
+                    | Type::Colour => Some(left.ty.clone()),
+                    _ => None,
+                };
                 self.expr(right, right_expect);
                 self.not_a_range(left);
                 self.not_a_range(right);
@@ -564,7 +597,17 @@ impl Checker<'_> {
                             Type::Module(_) => " To ask whether two modules are the very same \
                                  one, use `==`."
                                 .to_string(),
-                            _ => " To compare a yes or no, use `==`.".to_string(),
+                            Type::Any => {
+                                format!(" Take it out into a number first: `int n: {s};`.")
+                            }
+                            Type::Vector2 | Type::Vector3 => {
+                                format!(" To compare how long it is, write `{s}.length()`.")
+                            }
+                            Type::Array(_) => {
+                                format!(" To compare how many items it has, write `{s}.count()`.")
+                            }
+                            Type::Bool => " To compare a yes or no, use `==`.".to_string(),
+                            _ => " To ask whether two are the same, use `==`.".to_string(),
                         };
                         self.mistakes.add(
                             side.pos,
@@ -583,13 +626,19 @@ impl Checker<'_> {
             }
             _ => {
                 self.expr(left, number_expect.clone());
-                let right_expect =
-                    number_expect.or((left.ty == Type::BigInt).then_some(Type::BigInt));
+                let right_expect = if left.ty.is_vector() && (sign == "+" || sign == "-") {
+                    Some(left.ty.clone())
+                } else {
+                    number_expect.or((left.ty == Type::BigInt).then_some(Type::BigInt))
+                };
                 self.expr(right, right_expect);
                 self.not_a_range(left);
                 self.not_a_range(right);
                 if sign == "+" && (left.ty == Type::Text || right.ty == Type::Text) {
                     return (Type::Text, false);
+                }
+                if left.ty.is_vector() || right.ty.is_vector() {
+                    return self.vector_maths(sign, left, right);
                 }
                 let mut ok = true;
                 for side in [&**left, &**right] {
@@ -627,6 +676,54 @@ impl Checker<'_> {
             return;
         }
         match (target, &ty) {
+            (Type::Any, Type::Method(_)) => self.mistakes.add(
+                e.pos,
+                format!(
+                    "A plain `Array` can't hold methods, since what they take can't be checked \
+                     as they come out. Keep them in an array of their own type, like \
+                     `Array({}) rules: [ … ];`.",
+                    ty.word()
+                ),
+            ),
+            // A `float` keeps showing as one inside a plain `Array`.
+            (Type::Any, Type::Float) => convert(e, Type::Any),
+            (Type::Any, _) => {}
+            (Type::Key, Type::Int | Type::Text | Type::State(_)) => {}
+            // Taken out of a plain `Array`, or out of a `key`: checked while running.
+            (_, Type::Any) | (Type::Int | Type::Text | Type::State(_), Type::Key) => {
+                convert(e, target.clone())
+            }
+            (Type::Colour, Type::Text) => {
+                if let ExprKind::Text(code) = &e.kind {
+                    if !is_web_code(code) {
+                        self.mistakes.add(
+                            e.pos,
+                            format!(
+                                "A colour written as text is a web code: `#` and six letters \
+                                 from 0 to 9 and a to f, like `\"#87ceeb\"`, with two more on the \
+                                 end for how see-through it is. `{}` isn't one.",
+                                shown(e)
+                            ),
+                        );
+                        return;
+                    }
+                }
+                convert(e, Type::Colour);
+            }
+            (Type::Array(a), Type::Array(b)) | (Type::Grid(a), Type::Grid(b))
+                if loosely_same(a, b) => {}
+            (Type::Array(_), Type::Array(_)) | (Type::Grid(_), Type::Grid(_)) => {
+                self.mistakes.add(
+                    e.pos,
+                    format!(
+                        "{subject} is {}, but `{}` is {}. Arrays are shared, not copied, so one \
+                         can't stand in for another kind: make the types the same.",
+                        target.plain(),
+                        shown(e),
+                        ty.plain()
+                    ),
+                );
+            }
             (Type::Float, Type::Int) => {}
             (Type::BigInt, Type::Int) => to_big(e),
             (_, Type::Range) => {}
@@ -748,7 +845,7 @@ impl Checker<'_> {
                 return;
             }
             ExprKind::Tool { .. } => {
-                let (ty, maybe_nothing) = self.tool(e, false);
+                let (ty, maybe_nothing) = self.tool(e, false, None);
                 e.ty = ty;
                 e.maybe_nothing = maybe_nothing;
                 if matches!(e.kind, ExprKind::ModuleCall { .. }) || e.ty == Type::Unknown {
@@ -769,7 +866,7 @@ impl Checker<'_> {
                 shown(e),
                 shown(e)
             ),
-            ExprKind::Tool { of, name, .. } => format!(
+            ExprKind::Tool { of, name, .. } if of.ty == e.ty => format!(
                 "`{}` gives back a new value, but doesn't change `{}`. To keep it, write \
                  `{}: {}.{name}();`.",
                 shown(e),
@@ -1086,8 +1183,11 @@ impl Checker<'_> {
 
     /// A tool used on a value: `hp.round()`, `name.upper()`. When the value is a module, it's
     /// one of the module's methods instead: `pet.bark()`.
-    fn tool(&mut self, e: &mut Expr, as_value: bool) -> (Type, bool) {
+    fn tool(&mut self, e: &mut Expr, as_value: bool, expect: Option<Type>) -> (Type, bool) {
         if let ExprKind::Tool { of, .. } = &mut e.kind {
+            if let ExprKind::Library(lib) = of.kind {
+                return self.library_call(e, lib, expect);
+            }
             self.expr(of, None);
         }
         if let Some(result) = self.module_call(e, as_value) {
@@ -1105,7 +1205,7 @@ impl Checker<'_> {
         }
         let mut args: Vec<Expr> = args.iter().map(|a| a.value.clone()).collect();
         let pos = e.pos;
-        let result = self.tool_on(of, name.as_str(), &mut args, pos);
+        let result = self.tool_on(of, name.as_str(), &mut args, pos, as_value);
         if let ExprKind::Tool { args: written, .. } = &mut e.kind {
             for (arg, checked) in written.iter_mut().zip(args) {
                 arg.value = checked;
@@ -1121,10 +1221,41 @@ impl Checker<'_> {
         name: &str,
         args: &mut [Expr],
         pos: crate::mistake::Pos,
+        as_value: bool,
     ) -> (Type, bool) {
         let e_pos = pos;
         self.not_a_range(of);
         let of_ty = of.ty.clone();
+        match &of_ty {
+            Type::Array(item) => {
+                let item = (**item).clone();
+                return self.array_tool(of, name, args, pos, as_value, item);
+            }
+            Type::Grid(_) => return self.grid_tool(of, name, args, pos),
+            Type::Vector2 | Type::Vector3 => return self.vector_tool(of, name, args, pos),
+            Type::Rotation | Type::Colour => return self.rotation_tool(of, name, args, pos),
+            Type::Any | Type::Key => {
+                let s = shown(of);
+                let example = if of_ty == Type::Key {
+                    format!("`string text: {s};`")
+                } else {
+                    format!("`string text: {s};`, then `text.{name}()`")
+                };
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`{s}` is {}, so its tools aren't known until it's taken out into a \
+                         variable of its own type, like {example}.",
+                        of_ty.plain()
+                    ),
+                );
+                for arg in args.iter_mut() {
+                    self.expr(arg, None);
+                }
+                return (Type::Unknown, false);
+            }
+            _ => {}
+        }
         if of_ty == Type::Nothing {
             self.mistakes.add(
                 e_pos,
@@ -1145,14 +1276,12 @@ impl Checker<'_> {
             "contains" => (&[Type::Text], &[Type::Text], Type::Bool, false),
             "int" => (&[Type::Text], &[], Type::Int, true),
             "float" => (&[Type::Text], &[], Type::Float, true),
-            "split" => {
-                self.mistakes.add(
-                    e_pos,
-                    "`.split()` gives an `Array`, and arrays aren't ready yet in this \
-                         version of Veer: they come in version 0.5. Leave it out for now.",
-                );
-                return (Type::Unknown, false);
-            }
+            "split" => (
+                &[Type::Text],
+                &[Type::Text],
+                Type::Array(Rc::new(Type::Text)),
+                false,
+            ),
             _ => {
                 let tools = match of_ty {
                     Type::Int => "`round`, `floor`, `ceil`, `decimals` and `padded`",
@@ -1222,6 +1351,7 @@ impl Checker<'_> {
                 "decimals" => "`speed.decimals(2)`",
                 "padded" => "`score.padded(3)`",
                 "contains" => "`name.contains(\"Ad\")`",
+                "split" => "`line.split(\",\")`",
                 _ => "",
             };
             let message = if takes.is_empty() {
@@ -1266,6 +1396,12 @@ impl Checker<'_> {
             (Type::Unknown, _) | (_, Type::Unknown) => Some(Type::Unknown),
             (Type::Nothing, t) | (t, Type::Nothing) => Some(t.clone()),
             (x, y) if x == y => Some(x.clone()),
+            (Type::Method(_), Type::Any) | (Type::Any, Type::Method(_)) => None,
+            (Type::Any, _) | (_, Type::Any) => Some(Type::Any),
+            (Type::Key, Type::Int | Type::Text | Type::State(_))
+            | (Type::Int | Type::Text | Type::State(_), Type::Key) => Some(Type::Key),
+            (Type::Array(x), Type::Array(y)) if loosely_same(x, y) => Some(a.clone()),
+            (Type::Grid(x), Type::Grid(y)) if loosely_same(x, y) => Some(a.clone()),
             (Type::Int, Type::Float) | (Type::Float, Type::Int) => Some(Type::Float),
             (Type::Int, Type::BigInt) | (Type::BigInt, Type::Int) => Some(Type::BigInt),
             (Type::Module(x), Type::Module(y)) if self.is_like(x, y) => Some(b.clone()),
@@ -1282,6 +1418,11 @@ impl Checker<'_> {
             Type::Bool => "true".to_string(),
             Type::Text => "\"…\"".to_string(),
             Type::State(state) => self.first_option(state),
+            Type::Vector2 => "[0, 0]".to_string(),
+            Type::Vector3 | Type::Rotation => "[0, 0, 0]".to_string(),
+            Type::Colour => "[1, 1, 1]".to_string(),
+            Type::Key => "\"…\"".to_string(),
+            Type::Array(_) => "[]".to_string(),
             _ => return None,
         })
     }
@@ -1321,6 +1462,37 @@ fn big_and_float(a: &Expr, b: &Expr) -> String {
     )
 }
 
+/// Wraps a value so it's changed to type `to` while running: see [`ExprKind::Convert`].
+pub(super) fn convert(e: &mut Expr, to: Type) {
+    let pos = e.pos;
+    let maybe_nothing = e.maybe_nothing;
+    let inner = std::mem::replace(e, Expr::new(ExprKind::Nothing, pos));
+    *e = Expr {
+        kind: ExprKind::Convert(Box::new(inner)),
+        pos,
+        ty: to,
+        maybe_nothing,
+    };
+}
+
+/// Whether two types are the same, where a type not worked out (after a mistake already
+/// pointed out) matches anything.
+pub(super) fn loosely_same(a: &Type, b: &Type) -> bool {
+    match (a, b) {
+        (Type::Unknown, _) | (_, Type::Unknown) => true,
+        (Type::Array(x), Type::Array(y)) | (Type::Grid(x), Type::Grid(y)) => loosely_same(x, y),
+        _ => a == b,
+    }
+}
+
+/// Whether text is a colour's web code: `#87ceeb`, or `#87ceeb80` with how see-through.
+pub(super) fn is_web_code(text: &str) -> bool {
+    let Some(digits) = text.strip_prefix('#') else {
+        return false;
+    };
+    (digits.len() == 6 || digits.len() == 8) && digits.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 /// Makes an `int` value into a `bigInt` one.
 pub(super) fn to_big(e: &mut Expr) {
     let pos = e.pos;
@@ -1335,7 +1507,7 @@ pub(super) fn to_big(e: &mut Expr) {
 }
 
 /// Whether a value is a written 0 (`0`, `0.0`, `-0`).
-fn is_zero(e: &Expr) -> bool {
+pub(super) fn is_zero(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Int(digits) => digits.bytes().all(|b| b == b'0'),
         ExprKind::Float(f) => *f == 0.0,
@@ -1344,7 +1516,7 @@ fn is_zero(e: &Expr) -> bool {
     }
 }
 
-fn count(n: usize) -> String {
+pub(super) fn count(n: usize) -> String {
     match n {
         0 => "no values".to_string(),
         1 => "1 value".to_string(),
@@ -1353,7 +1525,7 @@ fn count(n: usize) -> String {
 }
 
 /// A list in words: "`a`", "`a` and `b`", "`a`, `b` and `c`".
-fn in_words(items: &[String], last: &str) -> String {
+pub(super) fn in_words(items: &[String], last: &str) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),

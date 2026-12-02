@@ -1,0 +1,6 @@
+Array stuff: [10, "sword", true];
+int x: stuff[0];
+print(x);
+int y: stuff[1];
+print("not shown");
+end

@@ -1,0 +1,23 @@
+-- Rotations are written in degrees around x, y and z.
+Vector3 at: [0, 0, 0];
+Vector3 target: [5, 0, 5];
+Rotation facing: [0, 90, 0];
+Vector3 ahead: facing.forward();              -- the direction it faces
+Rotation aim: Rotation.lookAt(at, target);    -- the turn needed to face target
+print(facing, ahead, aim, aim.forward());
+Rotation still: [0, 0, 0];
+Rotation down: [90, 0, 0];
+print(still.forward(), down.forward(), Rotation.lookAt(at, [0, 10, 0]));
+print(facing == [0, 450, 0], facing == still);
+
+-- Colours: red, green, blue and see-through, each from 0 to 1, or a web code.
+Colour orange: [1, 0.5, 0];
+Color glass: [0.6, 0.8, 1, 0.3];      -- the fourth number: how see-through
+Colour sky: "#87ceeb";
+Colour faded: "#ff000080";
+print(orange, glass, sky, faded);
+print(orange == [1, 0.5, 0, 1], orange == glass);
+string code: "#000000";
+Colour black: code;
+print(black);
+end

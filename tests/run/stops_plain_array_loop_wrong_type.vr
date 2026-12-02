@@ -1,0 +1,5 @@
+Array stuff: [1, 2, "three"];
+loop (int n in stuff) {
+    print(n);
+}
+end

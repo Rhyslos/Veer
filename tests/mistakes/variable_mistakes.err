@@ -8,7 +8,7 @@ variable_mistakes.vr, line 8: `most` is locked: it keeps the value it starts wit
 variable_mistakes.vr, line 9: `most` is locked: it keeps the value it starts with. To change it, take `lock` off where it's made (line 7).
 variable_mistakes.vr, line 10: `score` is used here before it's made, on line 11. Move the line that makes it above the line that uses it.
 variable_mistakes.vr, line 12: Veer doesn't know `Int`. Capitals matter in names: write `int`.
-variable_mistakes.vr, line 13: Veer doesn't know the type `Dog`. The types so far are `int`, `bigInt`, `float`, `bool`, `string`, states and modules. To make `Dog` a state, write `state Dog = [ … ];` with its options in the brackets, or a module: `module Dog { … }`.
+variable_mistakes.vr, line 13: Veer doesn't know the type `Dog`. A type is one of Veer's own (`int`, `float`, `string`, `Array(int)` and the rest), a state or a module. To make `Dog` a state, write `state Dog = [ … ];` with its options in the brackets, or a module: `module Dog { … }`.
 variable_mistakes.vr, line 14: `loop` is one of Veer's own words, so it can't be used as a name. Give it another name, like `myLoop`.
 variable_mistakes.vr, line 16: To add to a value, write `+:`: `lives +: 1;`.
 variable_mistakes.vr, line 17: There's already a variable called `lives` (line 15). Give this one another name.

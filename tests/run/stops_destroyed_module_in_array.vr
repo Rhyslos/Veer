@@ -1,0 +1,9 @@
+module Enemy {
+    has { int hp: 3; }
+}
+Enemy e: new Enemy;
+Array(Enemy) enemies: [e];
+destroy e;
+print(enemies[0] == nothing);
+print(enemies[0].hp);
+end

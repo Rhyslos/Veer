@@ -106,6 +106,10 @@ impl Writer {
                 let text = self.set_field(target, value);
                 self.put(line, &text);
             }
+            Statement::SetIndex { target, value, .. } => {
+                let text = self.set_index(target, value);
+                self.put(line, &text);
+            }
             Statement::Destroy { value, .. } => {
                 let text = format!("V.destroy({});", self.value(value));
                 self.put(line, &text);
@@ -216,11 +220,17 @@ impl Writer {
                 self.depth -= 1;
                 self.put(close, "end; end;");
             }
-            LoopKind::In { name, over, .. } => {
-                if let crate::ast::ExprKind::Name(state) = &over.kind {
+            LoopKind::In { vars, over } => {
+                let name = &vars[0].name;
+                if let (crate::ast::ExprKind::Name(state), crate::ast::Type::State(_)) =
+                    (&over.kind, &over.ty)
+                {
                     // A state's options, in the order written.
                     let state = self.name(state);
                     self.put(line, &format!("for _, v_{name} in ipairs({state}) do"));
+                } else if let crate::ast::Type::Array(_) | crate::ast::Type::Grid(_) = over.ty {
+                    let text = self.loop_items(vars, over);
+                    self.put(line, &text);
                 } else {
                     let (from, to, by) = self.range_parts(over);
                     let by = by.map_or(String::new(), |b| format!(", {b}"));

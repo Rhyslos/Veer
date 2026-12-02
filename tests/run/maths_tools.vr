@@ -1,0 +1,13 @@
+-- The maths tools, kept together in Maths. Angles are in degrees.
+print(Maths.sqrt(16), Maths.sqrt(2));
+print(Maths.pow(2, 3), Maths.pow(2.0, -1), Maths.pow(9, 0.5));
+print(Maths.abs(-3), Maths.abs(-2.5), Maths.sign(-3), Maths.sign(0), Maths.sign(4.5));
+print(Maths.min(2, 3), Maths.max(2, 3.5), Maths.clamp(15, 0, 10), Maths.clamp(-1.5, 0, 1));
+print(Maths.lerp(0, 10, 0.5), Maths.lerp(2, 4, 0.25));
+print(Maths.moveTowards(0, 10, 3), Maths.moveTowards(9, 10, 3), Maths.moveTowards(5.0, 0, 1.5));
+print(Maths.wrap(-1, 5), Maths.wrap(7, 5), Maths.wrap(0, 5));
+print(Maths.sin(30), Maths.sin(90), Maths.cos(90), Maths.cos(180), Maths.sin(-90));
+print(Maths.atan2(1, 1), Maths.atan2(0, -1), Maths.pi);
+int whole: Maths.pow(10, 2) + Maths.abs(-1);
+print(whole);
+end

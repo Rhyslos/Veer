@@ -1,0 +1,3 @@
+string code: "#12345";
+Colour c: code;
+end

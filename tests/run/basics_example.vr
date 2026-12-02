@@ -1,0 +1,23 @@
+-- The example README.md showed in version 0.2: it must keep working.
+int lives: 3;
+lock int maxLives: 3;
+string name: "Ada";
+
+method heal(int amount: 1) {
+    lives +: amount;
+    is lives > maxLives? then {
+        lives: maxLives;
+    }
+}
+
+loop (int round in 1..3) {
+    is lives == 1? then {
+        print("{name}: last try!");
+    } or {
+        print("{name} has {lives} lives");
+    }
+    lives -: 1;
+}
+heal(amount: 2);
+print("Healed to " + lives);
+end

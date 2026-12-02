@@ -1,0 +1,3 @@
+(didn't run to its end)
+stops_grid_size_below_zero.vr, line 2: A grid can't be -2 wide and 3 high: its width and height are 0 or more. Give it a size like `Grid.filled(20, 10, 0)`.
+The program stopped.

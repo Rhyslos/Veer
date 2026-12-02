@@ -1,0 +1,5 @@
+Array(int) scores: [10, 20];
+scores[0] +: 5;
+print(scores);
+scores[5] +: 1;
+end

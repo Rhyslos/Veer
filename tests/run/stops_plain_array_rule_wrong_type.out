@@ -1,0 +1,3 @@
+(didn't run to its end)
+stops_plain_array_rule_wrong_type.vr, line 2: An item of `stuff` is a `float`, but the rule in `.find()` takes an `int`. Keep only `int`s in `stuff` (an `Array(int)` makes sure of that), or write a rule for what it holds.
+The program stopped.

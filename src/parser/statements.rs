@@ -3,7 +3,9 @@
 use super::Parser;
 use std::rc::Rc;
 
-use crate::ast::{Declare, Expr, ExprKind, LoopKind, Method, MethodType, Param, Statement, Type};
+use crate::ast::{
+    Declare, Expr, ExprKind, LoopKind, LoopVar, Method, MethodType, Param, Statement, Type,
+};
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
 use crate::words::{
@@ -133,7 +135,20 @@ impl<'t> Parser<'t, '_> {
                  and a last `} or { … }`.",
             ),
             w if is_later_word(w) => self.fail(pos, not_ready(w)),
-            w if is_veer_word(w) => self.fail(pos, format!("A statement can't start with `{w}`.")),
+            // `Random.int(1, 6);`: the checker says it does nothing, and how to keep it.
+            w if super::values::LIBRARIES.contains(&w) && Type::from_word(w).is_none() => {
+                let value = self.expr()?;
+                self.semicolon()?;
+                Some(Statement::Call(value))
+            }
+            w if is_veer_word(w) => self.fail(
+                pos,
+                format!(
+                    "A statement can't start with `{w}`. Statements start with a type \
+                     (`int lives: 3;`), a name (`lives: 2;`), or a word like `print`, `is` or \
+                     `loop`."
+                ),
+            ),
             w => {
                 if let Some(right) = capitals_of_veer_word(w) {
                     return self.fail(
@@ -229,6 +244,9 @@ impl<'t> Parser<'t, '_> {
         let pos = *pos;
         if let Some(ty) = Type::from_word(w) {
             self.at += 1;
+            if w == "Array" || w == "Grid" {
+                return self.items_type(w, ty, pos);
+            }
             return Some((ty, pos));
         }
         if w == "method" {
@@ -246,6 +264,53 @@ impl<'t> Parser<'t, '_> {
             return Some((Type::Named(w.as_str().into()), pos));
         };
         self.fail(pos, message)
+    }
+
+    /// The items' type of `Array(int)` or `Grid(int)`, with `Array` or `Grid` already read.
+    /// A plain `Array`, without brackets, holds values of any type.
+    fn items_type(&mut self, word: &str, plain: Type, pos: Pos) -> Option<(Type, Pos)> {
+        if !self.at_sign("(") {
+            if word == "Grid" {
+                let at = self.here();
+                return self.fail(
+                    at,
+                    "A grid's type says what its squares hold, in brackets: `Grid(int)`.",
+                );
+            }
+            return Some((plain, pos));
+        }
+        let open = self.next()?.pos;
+        if self.at_sign(")") {
+            let at = self.here();
+            return self.fail(
+                at,
+                format!(
+                    "Write the type of the items between the brackets, like `{word}(int)`, or \
+                     leave out the brackets for an `Array` that holds anything."
+                ),
+            );
+        }
+        let (inner, _) = self.type_word(&format!(
+            "Write the items' type in the brackets: `{word}(int)`."
+        ))?;
+        if !self.eat_sign(")") {
+            let at = self.here();
+            return self.fail(
+                at,
+                format!(
+                    "The `(` on line {} isn't closed: write the items' type, then `)`, as in \
+                     `{word}(int)`.",
+                    open.line
+                ),
+            );
+        }
+        let inner = std::rc::Rc::new(inner);
+        let ty = if word == "Grid" {
+            Type::Grid(inner)
+        } else {
+            Type::Array(inner)
+        };
+        Some((ty, pos))
     }
 
     /// A method's type, with `method` next: `method int(int n)`, or `method(string who)` for
@@ -320,14 +385,15 @@ impl<'t> Parser<'t, '_> {
         if self.peek_at(1).is_some_and(|t| t.is_word("method")) {
             return false;
         }
+        // The type it gives back, if any (`int`, `Array(int)`), then its values in brackets.
         let mut i = 1;
-        while self
-            .peek_at(i)
-            .is_some_and(|t| matches!(t.kind, Kind::Word(_)))
-        {
-            i += 1;
+        if !self.peek_at(1).is_some_and(|t| t.is_sign("(")) {
+            match self.type_end(1) {
+                Some(j) => i = j,
+                None => return false,
+            }
         }
-        if i > 3 || !self.peek_at(i).is_some_and(|t| t.is_sign("(")) {
+        if !self.peek_at(i).is_some_and(|t| t.is_sign("(")) {
             return false;
         }
         let mut depth = 0;
@@ -503,20 +569,29 @@ impl<'t> Parser<'t, '_> {
 
     /// `pet.name: "Bo";` or `pet.hp +: 1;`, with the field already read and `sign` next.
     fn set_field(&mut self, pos: Pos, target: Expr, sign: &'static str) -> Option<Statement> {
-        if !matches!(target.kind, ExprKind::Field { .. }) {
+        if !matches!(target.kind, ExprKind::Field { .. } | ExprKind::Index { .. }) {
             let at = self.here();
             let shown = crate::ast::shown(&target);
             return self.fail(
                 at,
                 format!(
-                    "Only a variable or a module's field can be given a value, and `{shown}` is \
-                     neither. To keep what it gives, make a variable: `int kept: {shown};`."
+                    "Only a variable, a module's field or an array's item can be given a value, \
+                     and `{shown}` is none of them. To keep what it gives, make a variable: \
+                     `int kept: {shown};`."
                 ),
             );
         }
         self.at += 1;
         let value = self.expr()?;
         self.semicolon()?;
+        if matches!(target.kind, ExprKind::Index { .. }) {
+            return Some(Statement::SetIndex {
+                pos,
+                target,
+                value,
+                short: (sign != ":").then_some(sign),
+            });
+        }
         Some(Statement::SetField {
             pos,
             target,
@@ -608,41 +683,55 @@ impl<'t> Parser<'t, '_> {
         Some(Statement::Loop { pos, kind, body })
     }
 
-    /// What's in a loop's brackets: a question, counting, or a range.
+    /// What's in a loop's brackets: a question, counting, or what to go through with `in`.
     fn loop_brackets(&mut self) -> Option<LoopKind> {
         let open = self.next()?.pos;
-        let first = self.peek().and_then(|t| match &t.kind {
-            Kind::Word(w) => Some(w.as_str()),
-            _ => None,
+        // A type and a name start a loop's own variable: `int i: 0; …` or `int s in …`.
+        let name_at = self.type_end(0).filter(|&j| {
+            matches!(self.peek_at(j), Some(Token { kind: Kind::Word(w), .. }) if !is_veer_word(w))
         });
-        let second_is_name =
-            matches!(self.peek_at(1), Some(Token { kind: Kind::Word(w), .. }) if !is_veer_word(w));
-        let third = self.peek_at(2);
-        let kind = match (first, second_is_name, third) {
-            (Some(_), true, Some(t)) if t.is_sign(",") => {
-                return self.fail(
-                    t.pos,
-                    "Loops through arrays and grids aren't ready yet in this version of Veer: they \
-                     come in version 0.5. Leave them out for now.",
-                );
-            }
-            (Some(_), true, Some(t)) if t.is_word("in") => {
-                let (ty, ty_pos) = self.type_word(
-                    "A loop's variable starts with its type: `loop (int i in 0..9)` or \
-                     `loop (Mood m in Mood)`.",
-                )?;
-                let (name, name_pos) = self.new_name(&ty.word())?;
-                self.at += 1;
-                let over = self.expr()?;
-                LoopKind::In {
-                    ty,
-                    ty_pos,
-                    name,
-                    name_pos,
-                    over,
+        let after = name_at.and_then(|j| self.peek_at(j + 1));
+        let first_is_type = matches!(self.peek().map(|t| &t.kind),
+            Some(Kind::Word(w)) if Type::from_word(w).is_some());
+        let kind = match after {
+            // `loop (key k int v in …)`, with a `,` missing, is pointed out on the way.
+            Some(t)
+                if t.is_word("in")
+                    || t.is_sign(",")
+                    || (first_is_type && matches!(t.kind, Kind::Word(_))) =>
+            {
+                let mut vars = Vec::new();
+                loop {
+                    let (ty, ty_pos) = self.type_word(
+                        "A loop's variable starts with its type: `loop (int i in 0..9)` or \
+                         `loop (int s in scores)`.",
+                    )?;
+                    let (name, name_pos) = self.new_name(&ty.word())?;
+                    vars.push(LoopVar {
+                        ty,
+                        ty_pos,
+                        name,
+                        name_pos,
+                        checked: false,
+                    });
+                    if self.eat_sign(",") {
+                        continue;
+                    }
+                    if self.at_word("in") {
+                        self.at += 1;
+                        break;
+                    }
+                    let at = self.here();
+                    return self.fail(
+                        at,
+                        "A loop's variables are split by `,`, then `in` and what to go through: \
+                         `loop (key k, int price in prices)`.",
+                    );
                 }
+                let over = self.expr()?;
+                LoopKind::In { vars, over }
             }
-            (Some(w), true, Some(t)) if t.is_sign(":") && Type::from_word(w).is_some() => {
+            Some(t) if t.is_sign(":") && first_is_type => {
                 let start_pos = self.peek()?.pos;
                 let start = self.declaration(start_pos, false)?;
                 self.counting_semicolon()?;
@@ -692,7 +781,9 @@ impl<'t> Parser<'t, '_> {
     fn method(&mut self, pos: Pos) -> Option<Statement> {
         self.at += 1;
         let first = self.peek();
-        let second = self.peek_at(1);
+        let second = self
+            .type_end(0)
+            .map_or(self.peek_at(1), |j| self.peek_at(j));
         let gives = match (first.map(|t| &t.kind), second) {
             (Some(Kind::Word(w)), Some(t)) if t.is_sign("(") && Type::from_word(w).is_some() => {
                 return self.fail(

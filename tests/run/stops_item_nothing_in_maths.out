@@ -1,0 +1,4 @@
+[15, 20]
+(didn't run to its end)
+stops_item_nothing_in_maths.vr, line 4: scores[5] is nothing, so 1 can't be added to it. Give a value to use instead of nothing with `??`: `scores[5] ?? 0`.
+The program stopped.

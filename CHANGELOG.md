@@ -2,6 +2,23 @@
 
 What each version of Veer added, newest first.
 
+## 0.5.0: Arrays and game maths
+
+Arrays and grids, from the rulebook's section 10, and the game maths from section 9.
+
+- **Arrays:** `Array(int)` for one type of item, checked before running, and a plain `Array` for anything, checked as values are taken out. Written as a list (`[10, 20, 30]`, positions from 0) or with keys you choose (`["sword": 10]`, `[Gun.Pistol: 12]`, `[1: 100, 50: 900]`), mixed freely. Keys never change by themselves, and items stay in the order they were added.
+- **Reading and changing items:** `scores[0]`, `prices["shield"]: 25;`, `ammo[Gun.Pistol] -: 1;`, `enemies[0].hp +: 1;`. A missing key gives `nothing`, and `get` gives a fallback.
+- **Every array tool from the rulebook:** `add`, `remove`, `count`, `has`, `get`, `clear`, `find`, `first`, `any`, `all`, `count(rule)`, `sort`, `sortBy`, `sum`, `min`, `max`, `first()`, `last()`, `shuffle` and `contains`. Tools that give a list give a new one, numbered from 0.
+- **Loops through arrays,** `loop (int s in scores)` and `loop (key k, int price in prices)`, with the new `key` type.
+- **Arrays of modules work as tables,** and a destroyed module counts as `nothing` inside an array: tools with a rule skip it, and no tool hands it back. Arrays of data blocks come with data blocks in 0.6.
+- **Fast underneath:** an array that only uses positions is a plain Luau list. It switches to a fuller form in place, the first time it gets a chosen key or loses an item from the middle, so everything holding it sees the change.
+- **`.split()`** for text, giving an `Array(string)`.
+- **Grids:** `Grid.filled(width, height, start)`, `tiles[x, y]`, `width()`, `height()`, and loops through every square. Outside the grid gives `nothing`.
+- **Vectors:** `Vector2` and `Vector3` with their parts, `+ - * /`, every vector tool from the rulebook, and `Vector3.up`, `.forward` and `.right`.
+- **Rotations** in degrees, with `forward()` and `Rotation.lookAt`; **colours** as numbers or web codes (`Colour` and `Color`); **`Maths`** and **`Random`** with every tool from the rulebook.
+- **Plain messages** for every new mistake, each with a way forward, and for problems while running: a value of the wrong type taken out of a plain `Array`, a square outside a grid, the square root of a number below 0.
+- **Tests:** test programs for each part, programs that stop on purpose, new pieces for the random tests, and a new random test: random mixes of `add`, `remove` and keys must keep keys and order right, with the same answers from the fast and the fuller form as from a model of the rules.
+
 ## 0.4.0: Modules
 
 Modules, from the rulebook's section 13 (data blocks come in 0.6).

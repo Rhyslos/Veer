@@ -1,0 +1,274 @@
+---------------------------------------------------------------------------------------------
+-- Values of any type: what kind each is, showing and comparing them, and checking them as
+-- they're taken out of a plain Array.
+--
+-- A plain Array holds anything, so a float going into one is kept in a box ({f = 1.5}): Luau
+-- can't tell 3.0 from 3 otherwise, and Veer always shows a float with its point.
+
+local float_box = { __veer = "float" }
+
+function V.boxf(x: number?)
+	if x == nil then
+		return nil
+	end
+	return setmetatable({ f = x }, float_box)
+end
+
+local function is_option(x): boolean
+	return type(x) == "table" and getmetatable(x) == nil and rawget(x, "path") ~= nil
+end
+
+-- What kind of value something is, as a type's word: "int", "Array(int)", "Dog".
+local function kind(x): string
+	local t = type(x)
+	if t == "number" then
+		return "int"
+	elseif t == "string" then
+		return "string"
+	elseif t == "boolean" then
+		return "bool"
+	elseif t == "function" then
+		return "method"
+	elseif t ~= "table" then
+		return "value"
+	end
+	if is_option(x) then
+		return x.state
+	end
+	local meta = getmetatable(x)
+	if meta == float_box then
+		return "float"
+	elseif meta == nil then
+		return "value"
+	elseif rawget(meta, "word") then
+		return meta.word
+	elseif meta == Big then
+		return "bigInt"
+	elseif rawget(meta, "__name") then
+		return meta.__name
+	end
+	return "value"
+end
+V.kind = kind
+
+-- A kind in words, with "a" or "an": "an `int`", "text".
+local function described(x): string
+	if V.gone(x) then
+		return "nothing"
+	end
+	local k = kind(x)
+	if k == "string" then
+		return "text"
+	end
+	local an = string.match(k, "^[AEIOUaeiou]") ~= nil
+	return (if an then "an `" else "a `") .. k .. "`"
+end
+
+-- A value as text, whatever its type. `float` says plain numbers are floats (inside an
+-- Array(float), whose numbers aren't boxed). Text inside an array shows in quotes.
+local function show(x, float: boolean?, inside: boolean?): string
+	local t = type(x)
+	if x == nil or x == NONE then
+		return "nothing"
+	elseif t == "number" then
+		return if float then V.float_text(x) else V.int_text(x)
+	elseif t == "string" then
+		return if inside then "\"" .. x .. "\"" else x
+	elseif t == "boolean" then
+		return tostring(x)
+	elseif t == "function" then
+		return "method"
+	end
+	if is_option(x) then
+		return x.path
+	end
+	if V.gone(x) then
+		return "nothing"
+	end
+	local meta = getmetatable(x)
+	if meta == float_box then
+		return V.float_text(x.f)
+	end
+	local veer = meta and rawget(meta, "__veer")
+	if veer == "Array" then
+		local floats = meta.of == "float"
+		local vs = x.vs
+		local parts = {}
+		if vs == nil then
+			for i = 1, #x do
+				parts[i] = show(x[i], floats, true)
+			end
+		else
+			local in_order = true
+			local i = 0
+			for _, k in x.ks do
+				if k ~= HOLE then
+					if k ~= i then
+						in_order = false
+					end
+					i += 1
+				end
+			end
+			for _, k in x.ks do
+				if k ~= HOLE then
+					local item = show(vs[k], floats, true)
+					if not in_order then
+						item = show(k, false, true) .. ": " .. item
+					end
+					parts[#parts + 1] = item
+				end
+			end
+		end
+		return "[" .. table.concat(parts, ", ") .. "]"
+	elseif veer == "Grid" then
+		local floats = meta.of == "float"
+		local rows = {}
+		for y = 0, x.h - 1 do
+			local row = {}
+			for i = 1, x.w do
+				row[i] = show(x.cells[y * x.w + i], floats, true)
+			end
+			rows[#rows + 1] = "[" .. table.concat(row, ", ") .. "]"
+		end
+		return "[" .. table.concat(rows, ", ") .. "]"
+	elseif veer == "Vector2" then
+		return "[" .. V.float_text(x.x) .. ", " .. V.float_text(x.y) .. "]"
+	elseif veer == "Vector3" or veer == "Rotation" then
+		return "[" .. V.float_text(x.x) .. ", " .. V.float_text(x.y) .. ", " .. V.float_text(x.z) .. "]"
+	elseif veer == "Colour" then
+		return "["
+			.. V.float_text(x.r)
+			.. ", "
+			.. V.float_text(x.g)
+			.. ", "
+			.. V.float_text(x.b)
+			.. ", "
+			.. V.float_text(x.a)
+			.. "]"
+	elseif meta == Big then
+		return V.big_text(x)
+	elseif meta and rawget(meta, "__name") then
+		return meta.__name
+	end
+	return "value"
+end
+
+function V.show(x): string
+	return show(x)
+end
+
+-- `==` between values whose type isn't known before running: from a plain Array, keys,
+-- vectors, rotations and colours. A destroyed module counts as nothing.
+function V.equal(a, b): boolean
+	if V.gone(a) or V.gone(b) then
+		return V.gone(a) and V.gone(b)
+	end
+	if rawequal(a, b) then
+		return true
+	end
+	if type(a) ~= "table" and type(b) ~= "table" then
+		return a == b
+	end
+	local ma, mb = getmetatable(a :: any), getmetatable(b :: any)
+	if ma == float_box then
+		return V.equal(a.f, b)
+	elseif mb == float_box then
+		return V.equal(a, b.f)
+	end
+	if type(a) ~= "table" or type(b) ~= "table" or ma ~= mb or ma == nil then
+		return false
+	end
+	local veer = rawget(ma, "__veer")
+	if veer == "Vector2" then
+		return a.x == b.x and a.y == b.y
+	elseif veer == "Vector3" then
+		return a.x == b.x and a.y == b.y and a.z == b.z
+	elseif veer == "Rotation" then
+		return V.same_rotation(a, b)
+	elseif veer == "Colour" then
+		return a.r == b.r and a.g == b.g and a.b == b.b and a.a == b.a
+	elseif ma == Big then
+		return V.big_same(a, b)
+	end
+	return false
+end
+
+---------------------------------------------------------------------------------------------
+-- Taking a value out of a plain Array, or out of a key, into a typed place: it's checked to
+-- be of that type. `before` and `after` go either side of what it really is, in the message.
+-- Nothing (and a destroyed module) goes anywhere, as everywhere in Veer.
+
+local function wrong(x, before: string, after: string): never
+	stop(before .. described(x) .. after)
+end
+
+function V.as_int(x, before: string, after: string)
+	if x == nil or type(x) == "number" then
+		return x
+	end
+	return wrong(x, before, after)
+end
+
+function V.as_float(x, before: string, after: string)
+	if x == nil or type(x) == "number" then
+		return x
+	elseif getmetatable(x) == float_box then
+		return x.f
+	end
+	return wrong(x, before, after)
+end
+
+function V.as_big(x, before: string, after: string)
+	if x == nil then
+		return nil
+	elseif type(x) == "number" then
+		return V.big(x)
+	elseif kind(x) == "bigInt" then
+		return x
+	end
+	return wrong(x, before, after)
+end
+
+function V.as_bool(x, before: string, after: string)
+	if x == nil or type(x) == "boolean" then
+		return x
+	end
+	return wrong(x, before, after)
+end
+
+function V.as_text(x, before: string, after: string)
+	if x == nil or type(x) == "string" then
+		return x
+	end
+	return wrong(x, before, after)
+end
+
+function V.as_option(x, state, before: string, after: string)
+	if x == nil or (is_option(x) and state[x.path] == x) then
+		return x
+	end
+	return wrong(x, before, after)
+end
+
+function V.as_module(x, module, before: string, after: string)
+	if x == nil or V.gone(x) or V.like(x, module) then
+		return x
+	end
+	return wrong(x, before, after)
+end
+
+-- A key: text, a state's option or a whole number.
+function V.as_key(x, before: string, after: string)
+	if x == nil or type(x) == "string" or type(x) == "number" or is_option(x) then
+		return x
+	end
+	return wrong(x, before, after)
+end
+
+-- An array, grid, vector, rotation or colour, by its type's word: "Array(int)", "Vector3".
+function V.as_kind(x, word: string, before: string, after: string)
+	if x == nil or kind(x) == word then
+		return x
+	end
+	return wrong(x, before, after)
+end

@@ -1,0 +1,25 @@
+-- Arrays in fields: each module made gets its own. Arrays are shared, not copied.
+module Bag {
+    has {
+        Array(int) items: [];
+        Array(string) names: ["a"];
+    }
+    method put(int n) {
+        items.add(n);
+        items[0] +: 100;
+        names[0]: "b";
+    }
+}
+Bag one: new Bag;
+Bag two: new Bag { items: [7] };
+one.put(1);
+one.put(2);
+two.items.add(8);
+two.items[1] -: 1;
+print(one.items, two.items, one.names, two.names);
+print([1] == [1]);
+Array(int) x: [1];
+Array(int) y: x;
+y.add(2);
+print(x, x == y);
+end

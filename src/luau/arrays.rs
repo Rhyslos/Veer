@@ -1,0 +1,316 @@
+//! Writing arrays and grids as Luau: arrays written out, items read and given values, the
+//! array and grid tools, loops through them, and values taken out of a plain `Array`.
+//!
+//! An array written as a list is made with `V.list({10, 20, 30}, "int")`, a plain Luau list
+//! (the fast form), and one written with keys with `V.map({"sword", 10, "apple", 2}, "int")`.
+//! Every other array tool is a call to the runtime (`arrays.luau`), which keeps both forms
+//! and switches from the fast one in place.
+
+use super::{luau_text, Writer};
+use crate::ast::{shown, Arg, Expr, ExprKind, ListItem, LoopVar, Type};
+
+impl Writer {
+    /// `[ … ]`, as the array, vector, rotation or colour the checker found it to be.
+    pub(super) fn list(&mut self, e: &Expr, items: &[ListItem]) -> String {
+        let s = shown(e);
+        match &e.ty {
+            Type::Array(item) => {
+                let tag = luau_text(&item.tag());
+                let mut values = Vec::new();
+                for i in items {
+                    if let Some(key) = &i.key {
+                        let message = format!(
+                            "The key {} is nothing, so it can't be a key in {s}.",
+                            shown(key)
+                        );
+                        values.push(self.checked(key, &message));
+                    }
+                    values.push(self.kept(&i.value));
+                }
+                let make = if items.iter().any(|i| i.key.is_some()) {
+                    "V.map"
+                } else {
+                    "V.list"
+                };
+                format!("{make}({{{}}}, {tag})", values.join(", "))
+            }
+            ty => {
+                let make = match ty {
+                    Type::Vector2 => "V.v2",
+                    Type::Vector3 => "V.v3",
+                    Type::Rotation => "V.rot",
+                    _ => "V.colour",
+                };
+                let word = ty.word();
+                let parts: Vec<String> = items
+                    .iter()
+                    .map(|i| {
+                        let message = format!(
+                            "{} is nothing, so it can't be one of a {word}'s numbers.",
+                            shown(&i.value)
+                        );
+                        self.checked(&i.value, &message)
+                    })
+                    .collect();
+                format!("{make}({})", parts.join(", "))
+            }
+        }
+    }
+
+    /// A value going into an array: `nothing` is kept so the item still has its key.
+    fn kept(&mut self, e: &Expr) -> String {
+        match e.kind {
+            ExprKind::Nothing => "V.NONE".to_string(),
+            _ if e.maybe_nothing => format!("V.keep({})", self.value(e)),
+            _ => self.value(e),
+        }
+    }
+
+    /// The array or grid in `scores[0]`, checked not to be `nothing`.
+    fn holder(&mut self, of: &Expr, what: &str) -> String {
+        let s = shown(of);
+        let message = format!("{s} is nothing, so {what}.");
+        self.checked(of, &message)
+    }
+
+    /// A key, or a grid's place, checked not to be `nothing`.
+    pub(super) fn keys(&mut self, of: &Expr, keys: &[Expr]) -> Vec<String> {
+        let s = shown(of);
+        keys.iter()
+            .map(|k| {
+                let message = format!(
+                    "{} is nothing, so it can't be a key in {s}. Every item has a key: ask \
+                     first, `is {} != nothing? then {{ … }}`.",
+                    shown(k),
+                    shown(k)
+                );
+                self.checked(k, &message)
+            })
+            .collect()
+    }
+
+    /// `scores[0]` or `tiles[3, 4]`: the item, or `nil` when there's none.
+    pub(super) fn index(&mut self, of: &Expr, keys: &[Expr]) -> String {
+        let a = self.holder(of, "its items can't be read");
+        let ks = self.keys(of, keys);
+        match of.ty {
+            Type::Grid(_) => format!("V.grid_get({a}, {})", ks.join(", ")),
+            _ => format!("V.get({a}, {})", ks[0]),
+        }
+    }
+
+    /// `prices["shield"]: 25;` or `tiles[3, 4] +: 1;`. The array and key are worked out once,
+    /// and held while the value (which may read the item, for `+:`) is worked out.
+    pub(super) fn set_index(&mut self, target: &Expr, value: &Expr) -> String {
+        let ExprKind::Index { of, keys } = &target.kind else {
+            unreachable!("the checker lets only items through");
+        };
+        let a = self.holder(of, "its items can't be given a value");
+        let ks = self.keys(of, keys);
+        let h = self.hidden("a");
+        let names: Vec<String> = (0..ks.len()).map(|_| self.hidden("k")).collect();
+        let read = match of.ty {
+            Type::Grid(_) => format!("V.grid_get({h}, {})", names.join(", ")),
+            _ => format!("V.get({h}, {})", names[0]),
+        };
+        self.held = Some(read);
+        let v = self.value(value);
+        self.held = None;
+        let set = match of.ty {
+            Type::Grid(_) => format!(
+                "V.grid_set({h}, {}, {v}, {})",
+                names.join(", "),
+                luau_text(&shown(of))
+            ),
+            _ => format!("V.set({h}, {}, {v})", names[0]),
+        };
+        format!(
+            "do local {h}, {} = {a}, {}; {set}; end;",
+            names.join(", "),
+            ks.join(", ")
+        )
+    }
+
+    /// A tool used on an array: `scores.add(40)`, `enemies.find(Enemy e => e.hp < 5)`.
+    pub(super) fn array_tool(&mut self, of: &Expr, name: &str, args: &[Arg]) -> String {
+        let s = shown(of);
+        let a = self.holder(of, &format!(".{name}() can't be used on it"));
+        let item = match &of.ty {
+            Type::Array(item) => (**item).clone(),
+            _ => Type::Unknown,
+        };
+        let key = |w: &mut Writer, i: usize| {
+            let message = format!(
+                "{} is nothing, so it can't be a key in {s}. Ask first: `is {} != nothing? \
+                 then {{ … }}`.",
+                shown(&args[i].value),
+                shown(&args[i].value)
+            );
+            w.checked(&args[i].value, &message)
+        };
+        let rule = |w: &mut Writer, i: usize| w.rule(&s, name, &item, &args[i].value);
+        match (name, args.len()) {
+            ("add", _) => format!("V.add({a}, {})", self.value(&args[0].value)),
+            ("remove", _) => format!("V.remove({a}, {})", key(self, 0)),
+            ("clear", _) => format!("V.clear({a})"),
+            ("count", 0) => format!("V.size({a})"),
+            ("count", _) => format!("V.count_where({a}, {})", rule(self, 0)),
+            ("has", _) => format!("V.has({a}, {})", key(self, 0)),
+            ("get", _) => {
+                let k = key(self, 0);
+                format!("V.get_or({a}, {k}, {})", self.value(&args[1].value))
+            }
+            ("find", _) => format!("V.find({a}, {})", rule(self, 0)),
+            ("first", 0) => format!("V.first({a})"),
+            ("first", _) => format!("V.first_where({a}, {})", rule(self, 0)),
+            ("last", _) => format!("V.last({a})"),
+            ("any", _) => format!("V.any({a}, {})", rule(self, 0)),
+            ("all", _) => format!("V.all({a}, {})", rule(self, 0)),
+            ("sort", _) => format!("V.sort({a})"),
+            ("sortBy", _) => format!("V.sort_by({a}, {})", rule(self, 0)),
+            ("sum", _) => format!("V.sum({a}, {})", luau_text(&item.word())),
+            ("min", _) => format!("V.min({a})"),
+            ("max", _) => format!("V.max({a})"),
+            ("shuffle", _) => format!("V.shuffle({a})"),
+            ("contains", _) => {
+                format!("V.contains_value({a}, {})", self.value(&args[0].value))
+            }
+            _ => unreachable!("the checker lets only known tools through"),
+        }
+    }
+
+    /// A rule handed to an array's tool. For a plain `Array`, each item is checked to be the
+    /// type the rule takes as it's handed over.
+    fn rule(&mut self, array: &str, tool: &str, item: &Type, rule: &Expr) -> String {
+        let message = format!(
+            "{} is nothing, so it can't be the rule in .{tool}(). Give it a method first.",
+            shown(rule)
+        );
+        let r = self.checked(rule, &message);
+        let Type::Method(m) = &rule.ty else {
+            return r;
+        };
+        if *item != Type::Any {
+            return r;
+        }
+        let converters: Vec<String> = m
+            .params
+            .iter()
+            .map(|want| {
+                let before = format!("An item of `{array}` is ");
+                let after = format!(
+                    ", but the rule in `.{tool}()` takes {}. Keep only {} in `{array}` (an \
+                     `Array({})` makes sure of that), or write a rule for what it holds.",
+                    want.plain(),
+                    super::values::plural(want),
+                    want.word()
+                );
+                let x = self.hidden("x");
+                let c = self.taken_out(&x, want, &before, &after);
+                format!("function({x}) return {c} end")
+            })
+            .collect();
+        format!("V.taking({r}, {})", converters.join(", "))
+    }
+
+    /// A value from a plain `Array` (or a `key`), held in `v`, checked to be of type `to`.
+    pub(super) fn taken_out(&self, v: &str, to: &Type, before: &str, after: &str) -> String {
+        let (b, a) = (luau_text(before), luau_text(after));
+        match to {
+            Type::Int => format!("V.as_int({v}, {b}, {a})"),
+            Type::Float => format!("V.as_float({v}, {b}, {a})"),
+            Type::BigInt => format!("V.as_big({v}, {b}, {a})"),
+            Type::Bool => format!("V.as_bool({v}, {b}, {a})"),
+            Type::Text => format!("V.as_text({v}, {b}, {a})"),
+            Type::Key => format!("V.as_key({v}, {b}, {a})"),
+            Type::State(state) => format!("V.as_option({v}, {}, {b}, {a})", self.name(state)),
+            Type::Module(module) => format!("V.as_module({v}, C.{module}, {b}, {a})"),
+            Type::Array(_)
+            | Type::Grid(_)
+            | Type::Vector2
+            | Type::Vector3
+            | Type::Rotation
+            | Type::Colour => {
+                format!("V.as_kind({v}, {}, {b}, {a})", luau_text(&to.word()))
+            }
+            _ => v.to_string(),
+        }
+    }
+
+    /// A [`ExprKind::Convert`]: a `float` boxed to go into a plain `Array`, web code text made
+    /// a colour, or a value taken out of a plain `Array` or a `key` and checked.
+    pub(super) fn convert(&mut self, e: &Expr, inner: &Expr) -> String {
+        let v = self.value(inner);
+        match (&e.ty, &inner.ty) {
+            (Type::Any, Type::Float) => format!("V.boxf({v})"),
+            (Type::Any, _) => v,
+            (Type::Colour, Type::Text) => {
+                format!("V.hex({v}, {})", luau_text(&shown(inner)))
+            }
+            (to, from) => {
+                let s = shown(inner);
+                let before = format!("{s} is ");
+                let after = if *from == Type::Key {
+                    format!(
+                        ", but {} is wanted here. Keep keys of one kind in that array, or take \
+                         this one out only where it fits.",
+                        to.plain()
+                    )
+                } else {
+                    format!(
+                        ", but {} is wanted here. Keep only {} in that array (an `Array({})` \
+                         makes sure of that), or take it out where its own type goes.",
+                        to.plain(),
+                        super::values::plural(to),
+                        to.word()
+                    )
+                };
+                let held = self.hidden("v");
+                let c = self.taken_out(&held, to, &before, &after);
+                format!("(function({held}) return {c} end)({v})")
+            }
+        }
+    }
+
+    /// A tool used on a grid: `tiles.width()`.
+    pub(super) fn grid_tool(&mut self, of: &Expr, name: &str) -> String {
+        let g = self.holder(of, &format!(".{name}() can't be used on it"));
+        match name {
+            "width" => format!("{g}.w"),
+            _ => format!("{g}.h"),
+        }
+    }
+
+    /// The start of a loop through an array or a grid, keeping each of its variables.
+    pub(super) fn loop_items(&mut self, vars: &[LoopVar], over: &Expr) -> String {
+        let s = shown(over);
+        let a = self.holder(over, "the loop can't go through it");
+        if let Type::Grid(_) = over.ty {
+            let names: Vec<String> = vars.iter().map(|v| format!("v_{}", v.name)).collect();
+            return format!("for {} in V.grid_each({a}) do", names.join(", "));
+        }
+        let key = match vars.len() {
+            2 => format!("v_{}", vars[0].name),
+            _ => "_".to_string(),
+        };
+        let v = vars.last().expect("a loop has a variable");
+        if !v.checked {
+            return format!("for {key}, v_{} in V.each({a}) do", v.name);
+        }
+        let held = self.hidden("v");
+        let before = format!("An item of `{s}` is ");
+        let after = format!(
+            ", but the loop's `{}` is {}. Keep only {} in `{s}` (an `Array({})` makes sure of \
+             that), or loop with the type it holds.",
+            v.name,
+            v.ty.plain(),
+            super::values::plural(&v.ty),
+            v.ty.word()
+        );
+        let c = self.taken_out(&held, &v.ty, &before, &after);
+        format!(
+            "for {key}, {held} in V.each({a}) do local v_{} = {c};",
+            v.name
+        )
+    }
+}
