@@ -45,6 +45,7 @@ bool alive: true;
 | `bool` | `true` or `false` |
 | `string` | text, in double quotes |
 | `Array`, `Array(int)` | many values: any type, or one type (section 10) |
+| `key` | an array's key: text, a state's option or a whole number (section 10) |
 | `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
 | `Rotation` | how something is turned in 3D, written in degrees (section 9) |
 | `Colour` or `Color` | a colour: red, green, blue and see-through (section 9) |
@@ -278,6 +279,28 @@ prices["shield"]: 25;      -- a new key adds an item
 loop (int s in scores) { … }    -- each value, in the order added
 ```
 
+**Working with an array:**
+
+```
+Array(int) scores: [10, 20, 30];
+
+scores.add(40);                     -- to the end: gets the next whole-number key, 3
+scores.remove(1);                   -- removes key 1; the others keep their keys
+print(scores.count());              -- 3
+is scores.has(2)? then { … }        -- is there a key 2?
+scores.clear();                     -- removes every item
+```
+
+- **Reading a key that isn't there gives `nothing`:** `prices["pear"]` is `nothing` when there's no pear.
+- **`get` gives a fallback instead:** `prices.get("pear", 0)` is `0` when there's no pear.
+- **Going through keys and values together** uses the `key` type, which holds text, a state's option or a whole number:
+
+```
+loop (key k, int price in prices) {
+    print("{k} costs {price}");
+}
+```
+
 ## 11. Loops
 
 `loop` does every kind of repeating:
@@ -442,24 +465,23 @@ Anything longer than one value uses a block with `{ }` and `return`.
 
 ### nothing
 
-`nothing` means "no module here": a target that's gone, a slot with nothing in it. Only a module variable can hold `nothing`; an `int`, a `string` and the like always have a value.
+`nothing` means "no value here": a target that's gone, a best time not set yet, a key that isn't in an array. **Any variable or field can hold `nothing`,** whatever its type.
 
 ```
 Enemy target: nothing;
+int bestLap: nothing;
 
-is target == nothing? then {
-    print("No target");
-}
-
-target: new Enemy;
 is target != nothing? then {
     target.hit(5);
 }
+is bestLap == nothing? then {
+    print("No lap yet");
+}
 ```
 
-- **Any module variable or field can hold `nothing`.** No mark is needed up front.
-- **Using one that holds `nothing`** (reading a field or calling a method) stops the program while it runs, with a message naming the variable and the line: "target is nothing, so it can't hit".
-- Ask first with `is target == nothing?` or `is target != nothing?`.
+- **Using `nothing` stops the program while it runs:** maths with it, comparing it with `<` or `>`, reading a field of it or calling a method on it. The message names the variable and the line: "lives is nothing, so 1 can't be taken from it".
+- **`print` and text show the word `nothing`,** so it's easy to spot while looking for a problem.
+- Ask first with `is x == nothing?` or `is x != nothing?`. No mark is needed on a variable that might hold `nothing`.
 
 Everything callable is a method: inside a module, or on its own. The type it gives back comes first, and is left out when nothing comes back. Its values are typed.
 
@@ -499,12 +521,12 @@ home.front.open();          -- the alarm rings
 - **An assembly is a kind of module,** so it can have fields, methods and a state of its own too, and assemblies can be parts of other assemblies: a Town with Houses.
 - A module field given a value (`Player owner: nothing;`) isn't a part: the assembly only points at it.
 
-### Removing a module: clear
+### Removing a module: destroy
 
-`clear` removes a module from the game:
+`destroy` removes a module from the game:
 
 ```
-clear goblin;
+destroy goblin;
 ```
 
 - **Everything it owns goes with it:** an assembly's parts, its links (in both directions) and its waiting code.
