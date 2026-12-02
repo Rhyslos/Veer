@@ -13,7 +13,7 @@ This repository designs Veer, a new language (called "Lust 3" before it had a na
 ## Direction (2026-12-01)
 
 - **Veer is a slightly matured Lust:** the same spirit and feel, tidier and shorter where that helps.
-- Games first. Apps may come later, mostly as libraries rather than new language features.
+- Games first. Apps come later through an **app SDK**: a library adding UI and screen drawing on top of Veer, never new language features for apps (decision 116).
 - A scripting language for now; a compiled version may come once the language holds still.
 
 ## Working
