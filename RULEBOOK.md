@@ -47,7 +47,7 @@ bool alive: true;
 | `Array`, `Array(int)` | many values: any type, or one type (section 10) |
 | `key` | an array's key: text, a state's option or a whole number (section 10) |
 | a data block's name | a group of plain values, copied when handed over (section 13) |
-| `Timer`, `Cooldown` | a timer that can be stopped; a wait-before-again (section 14) |
+| `Timer`, `Cooldown`, `Task` | a timer that can be stopped; a wait-before-again; `async` work that can be stopped or waited for (section 14) |
 | `Grid(int)` | values in rows and columns (section 10) |
 | `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
 | `Rotation` | how something is turned in 3D, written in degrees (section 9) |
@@ -243,6 +243,10 @@ print("Next level: {hp + 1}");        -- Next level: 13
 ```
 
 Joining goes left to right, so `1 + 2 + " lives"` is `"3 lives"`, while `"lives: " + 1 + 2` is `"lives: 12"`.
+
+**How values look as text:** a `float` always shows its point, so `3.0` shows as `"3.0"` and is never mistaken for an `int`. Long ones show as many digits as needed, up to 15: `1 / 3` shows as `"0.333333333333333"`. For what players see, `decimals` sets it exactly.
+
+**A plain brace in text** is written `\{` and `\}`: `"Use \{ and \} for braces"`. A backslash before any sign means "take this sign as it is".
 
 **Short ways to change a value:** `+:` adds to a value, and `-:` takes away from it.
 
@@ -823,11 +827,30 @@ lever.pull();                          -- runs alongside
 ```
 
 - **A method that waits, or awaits, must be marked `async`.** Leaving the mark out is a mistake, caught before the program runs, and the message names the method and the line that waits. So adding a `wait` to one method points at every method that now needs marking.
-- **`await` only works in an `async` method** (and in `enter` and `exit`, below).
+- **`await` only works in an `async` method, in `enter` and `exit` (below), and at the top of a file.**
 - **`enter` and `exit` can wait without a mark:** nothing calls them by hand, so Veer runs them alongside by itself.
 - **States stop waiting code.** Code started in `enter Fighting`, and anything it starts, stops waiting for good when the module leaves Fighting. When a module is gone, all its waiting code stops.
 - **`update` can't wait.** It runs every frame, so a `wait` there would pile up a new paused copy each frame; it's a mistake, and the message says to wait in an `async` method, or in `enter`, instead.
 - **A linked method that's `async`** runs alongside when its event is sent.
+
+**A time limit on waiting:** `or after` gives up after that many seconds, and the code goes on either way:
+
+```
+wait { is door.state == DoorState.Open? } or after 5;
+```
+
+**Tasks:** calling an `async` method without `await` gives back a `Task`, which can be kept, stopped, or waited for later:
+
+```
+Task opening: gate.openForAWhile();
+opening.stop();                    -- stops it where it is
+await opening;                     -- or waits for it to finish
+
+await all(openA, openB, openC);    -- until all of them have finished
+await first(openA, openB);         -- until the first has; the others keep going
+```
+
+**`await` works at the top of a file too,** outside any method, for small scripts and tests.
 
 ### Timers: after and every
 
