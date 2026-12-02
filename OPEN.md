@@ -17,7 +17,7 @@ Designed when Veer and the engine meet: input (keys, mouse, controllers, actions
 
 ### The first meeting (answered 2026-12-02)
 
-Answered by the project lead: decisions 139 to 143, in the rulebook's section 18. The engine's word for things is **entity**; it keeps "module" for Veer code. Veer's random numbers come from the engine's seeded ones in the engine (built in 0.10.5).
+Answered by the project lead: decisions 139 to 143, then moved into the engine's own library by decision 144; the rulebook's section 18 says only how a host meets Veer. The engine's word for things is **entity**; it keeps "module" for Veer code. Veer's random numbers come from the engine's seeded ones in the engine (built in 0.10.5).
 
 ## Notes for building the translator
 
