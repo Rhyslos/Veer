@@ -22,7 +22,6 @@ The basics are in the rulebook (section 10). Still to settle:
 
 ### 17. Modules: the rest
 
-- **Assemblies:** what they are, and whether they own the modules inside them. Probably best decided together with reacting over time.
 
 ### 8. A brace in text
 
@@ -32,9 +31,7 @@ With values in text, `{` starts a value. How to write a plain `{` inside text: r
 
 `update` is in the rulebook (section 14). Still to design, in this order:
 
-- **Events, the rest:** what happens to links when a module ends.
 - **Waiting, the rest:** naming started work so it can be stopped by hand (Lust had `start gate = …;` and `cancel gate;`), waiting for several pieces of `async` work at once (all of them, or the first), whether code at the top of a file can `await`,, and a time limit on `wait { … }` (Lust had `or after 5`).
-- **Assemblies,** which tie in with events.
 
 ### 11. Sharing between files
 
