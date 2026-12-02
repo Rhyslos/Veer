@@ -112,6 +112,8 @@ impl<'t> Parser<'t, '_> {
             "module" => self.module_def(pos, false),
             "assembly" => self.module_def(pos, true),
             "destroy" => self.destroy(pos),
+            "data" => self.data_def(pos),
+            "attach" => self.attach(pos),
             "new" => {
                 // Pointed out by the checker, which says how to keep what it makes.
                 let value = self.expr()?;
@@ -443,6 +445,7 @@ impl<'t> Parser<'t, '_> {
                     "state" => "`state Mood = [Calm, Angry];`".to_string(),
                     "module" => "`module Dog { … }`".to_string(),
                     "assembly" => "`assembly House { … }`".to_string(),
+                    "data" => "`data Move { float speed; }`".to_string(),
                     ty => format!("`{ty} lives: …;`"),
                 };
                 self.fail(

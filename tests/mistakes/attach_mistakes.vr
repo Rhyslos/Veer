@@ -1,0 +1,61 @@
+state Pose = [Idle, Run [Fast], Fighting];
+data Move {
+    float speed;
+    string clip;
+}
+data Sound {
+    float speed;
+}
+data Mood {
+    int n;
+}
+attach Move: Pose {
+    Idle: { speed: 0, clip: "idle" };
+    Run.Fast: { speed: 9, clip: "fast" };
+}
+attach Move: Pose {
+    Idle: { speed: 1, clip: "x" };
+    Run: { speed: 1, clip: "x" };
+    Fighting: { speed: 1, clip: "x" };
+}
+attach Sound: Pose {
+    Idle: { speed: 1 };
+    Run: { speed: 1 };
+    Fighting: { speed: 1 };
+}
+attach Pose: Move { }
+attach Nope: Pose { }
+attach Mood: Feeling { }
+state Door = [Shut, Open];
+data Gap {
+    int width;
+}
+float wide: 2;
+attach Gap: Door {
+    Shut: { width: 0 };
+    Shut: { width: 1 };
+    Open: { width: wide.round() };
+    Opened: { width: 2 };
+}
+Pose.Run.speed: 3;
+Pose pose: Pose.Idle;
+pose.clip: "x";
+pose.speed +: 1;
+print(pose.size);
+print(Pose.Run.size);
+Door door: Door.Shut;
+print(door.width);
+state Light = [Off, On];
+print(Light.On.width);
+method go() {
+    attach Gap: Light { Off: { width: 0 }; On: { width: 1 }; }
+}
+state Side = [Left, Right];
+data Step {
+    int n;
+}
+attach Step: Side {
+    Left: { n: 1 };
+    Right: { n: Side.Left.n };
+}
+end

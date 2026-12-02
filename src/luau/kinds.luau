@@ -145,6 +145,13 @@ local function show(x, float: boolean?, inside: boolean?): string
 			.. ", "
 			.. V.float_text(x.a)
 			.. "]"
+	elseif veer == "Data" then
+		-- As it's written: { speed: 9.0, clip: "sprint" }
+		local parts = table.create(#meta.keys)
+		for i, k in meta.keys do
+			parts[i] = meta.names[i] .. ": " .. show(x[k], meta.floats[k], true)
+		end
+		return "{ " .. table.concat(parts, ", ") .. " }"
 	elseif meta == Big then
 		return V.big_text(x)
 	elseif meta and rawget(meta, "__name") then
@@ -158,7 +165,8 @@ function V.show(x): string
 end
 
 -- `==` between values whose type isn't known before running: from a plain Array, keys,
--- vectors, rotations and colours. A destroyed module counts as nothing.
+-- vectors, rotations, colours and data blocks (every value the same). A destroyed module
+-- counts as nothing.
 function V.equal(a, b): boolean
 	if V.gone(a) or V.gone(b) then
 		return V.gone(a) and V.gone(b)
@@ -187,6 +195,13 @@ function V.equal(a, b): boolean
 		return V.same_rotation(a, b)
 	elseif veer == "Colour" then
 		return a.r == b.r and a.g == b.g and a.b == b.b and a.a == b.a
+	elseif veer == "Data" then
+		for _, k in ma.keys do
+			if not V.equal(a[k], b[k]) then
+				return false
+			end
+		end
+		return true
 	elseif ma == Big then
 		return V.big_same(a, b)
 	end

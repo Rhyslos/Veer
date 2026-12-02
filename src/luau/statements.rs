@@ -144,9 +144,13 @@ impl Writer {
                 };
                 self.put(line, &text);
             }
-            // Methods, states and modules are only at the top of a file, written by `method`,
-            // `state` and `module`.
-            Statement::Method(_) | Statement::State(_) | Statement::Module(_) => {}
+            // Methods, states, modules and `attach` are only at the top of a file, written by
+            // `method`, `state`, `module` and `attach`; data blocks' shapes at the very start.
+            Statement::Method(_)
+            | Statement::State(_)
+            | Statement::Module(_)
+            | Statement::Data(_)
+            | Statement::Attach(_) => {}
         }
     }
 

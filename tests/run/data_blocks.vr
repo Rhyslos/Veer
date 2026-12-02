@@ -1,0 +1,115 @@
+-- Data blocks: a shape written once, values taking their shape from where they go,
+-- reading and changing values, and printing.
+state Pose = [Idle, Run];
+
+data Move {
+    float speed;
+    string clip;
+}
+
+data Look {
+    Colour tint;
+    Vector3 offset;
+    Rotation turn;
+    Pose pose;
+    bool shiny;
+    bigInt worth;
+    Move move;
+}
+
+Move sprint: { speed: 9, clip: "sprint" };
+print(sprint);                  -- { speed: 9.0, clip: "sprint" }
+print(sprint.speed);            -- 9.0
+print("{sprint.clip} at {sprint.speed}");
+print("as text: " + sprint);
+
+-- The values can be given in any order, and a last `,` is fine.
+Move walk: {
+    clip: "walk",
+    speed: 2.5,
+};
+print(walk);
+
+-- Changing a value.
+walk.speed: 3;
+walk.speed +: 0.5;
+walk.clip +: "ing";
+print(walk);
+
+-- Every kind of plain value, and a data block inside a data block.
+Look look: {
+    tint: "#ff8000",
+    offset: [0, 1, 0],
+    turn: [0, 90, 0],
+    pose: Pose.Run,
+    shiny: true,
+    worth: 99999999999999999999,
+    move: { speed: 1, clip: "hop" },
+};
+print(look);
+look.move.speed +: 1;
+look.offset.y: 5;
+print(look.move.speed, look.offset, look.pose);
+look.pose: Pose.Idle;
+print(look.pose == Pose.Idle);
+
+-- nothing: a value can be nothing, and so can a whole data block.
+Move none: { speed: nothing, clip: nothing };
+print(none);
+Move empty: nothing;
+print(empty, empty == nothing, empty ?? sprint);
+
+-- `==` compares every value; the same values are the same, even inside.
+print(sprint == { speed: 9.0, clip: "sprint" });
+print(sprint == walk, sprint != walk);
+Look other: look;
+print(other == look);
+other.move.clip: "skip";
+print(other == look);
+
+-- Data in a module's field, with a starting value.
+module Hero {
+    has {
+        Move move: { speed: 5, clip: "walk" };
+        float slow: 1;
+    }
+
+    method float pace() {
+        return move.speed * slow;
+    }
+
+    method faster() {
+        move.speed +: 1;
+    }
+}
+
+Hero hero: new Hero;
+hero.faster();
+hero.move.clip: "jog";
+print(hero.move, hero.pace());
+Hero fast: new Hero { move: { speed: 12, clip: "dash" } };
+print(fast.move);
+
+-- A data block can hold its own kind, through `nothing` at the end, and keys.
+data Node {
+    int n;
+    Node next;
+    key k;
+}
+Node chain: { n: 1, next: { n: 2, next: nothing, k: 3 }, k: "x" };
+chain.next.next: { n: 3, next: nothing, k: nothing };
+print(chain);
+print(chain.next.next.n);
+
+-- Values in braces take their shape from where they go.
+method go(Move m: { speed: 2, clip: "go" }) {
+    print(m);
+}
+go();
+go({ speed: 3, clip: "given" });
+Pose p: Pose.Run;
+Move picked: either p == Pose.Idle? { speed: 1, clip: "a" } or { speed: 3, clip: "b" };
+Move checked: p is? Idle: { speed: 4, clip: "c" } | Run: { speed: 5, clip: "d" };
+Move fallback: empty ?? { speed: 6, clip: "e" };
+print(picked, checked, fallback);
+end

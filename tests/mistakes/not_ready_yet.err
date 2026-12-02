@@ -1,14 +1,9 @@
-not_ready_yet.vr, line 1: `data` isn't ready yet in this version of Veer: it comes in version 0.6. Leave it out for now.
-not_ready_yet.vr, line 2: `update` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-not_ready_yet.vr, line 4: `event` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-not_ready_yet.vr, line 5: `link` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-not_ready_yet.vr, line 6: `enter` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-not_ready_yet.vr, line 7: `send` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-not_ready_yet.vr, line 9: Data blocks, written with `{ }`, aren't ready yet in this version of Veer: they come in version 0.6. Leave them out for now.
-not_ready_yet.vr, line 12: `attach` isn't ready yet in this version of Veer: it comes in version 0.6. Leave it out for now.
-not_ready_yet.vr, line 13: `async` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-not_ready_yet.vr, line 18: Values on a state's options (`phase.speed`) come with `attach`, which isn't ready yet in this version of Veer: it comes in version 0.6. Leave it out for now.
-not_ready_yet.vr, line 19: Values on a state's options (`Phase.Calm.speed`) come with `attach`, which isn't ready yet in this version of Veer: it comes in version 0.6. Leave it out for now.
-not_ready_yet.vr, line 20: `enter` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
-not_ready_yet.vr, line 21: `try` isn't ready yet in this version of Veer: it comes in version 0.8. Leave it out for now.
+not_ready_yet.vr, line 1: `update` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 3: `event` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 4: `link` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 5: `enter` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 6: `send` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 10: `async` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 14: `enter` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 15: `try` isn't ready yet in this version of Veer: it comes in version 0.8. Leave it out for now.
 Nothing was run.

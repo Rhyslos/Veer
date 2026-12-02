@@ -199,6 +199,25 @@ const PIECES: &[&str] = &[
     "Maths.sqrt(4)",
     "Random.int(1, 6)",
     "\"a,b\".split(\",\")",
+    // New in 0.6.
+    "data",
+    "attach",
+    "Move",
+    "data Move { float speed; string clip; }",
+    "data Pack { Move move; int n; }",
+    "Move w: { speed: 1, clip: \"a\" };",
+    "{ speed: 2, clip: \"b\" }",
+    "{ speed: }",
+    "{ }",
+    "w.speed",
+    "w.speed +: 1;",
+    "w.clip: \"c\";",
+    "w == w",
+    "attach Move: Mood { Calm: { speed: 1, clip: \"x\" }; Angry: { speed: 2, clip: \"y\" }; }",
+    "m.speed",
+    "Mood.Calm.clip",
+    "Array(Move) ms: [w, { speed: 3, clip: \"z\" }];",
+    "ms[0].speed -: 1;",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -349,8 +368,8 @@ fn random_value(random: &mut Random, depth: usize) -> String {
         "stuff[1]",
         "stuff.count()",
         "k",
-        "g[1, 0]",
-        "g.width()",
+        "gr[1, 0]",
+        "gr.width()",
         "v",
         "v.y",
         "v.length()",
@@ -364,6 +383,19 @@ fn random_value(random: &mut Random, depth: usize) -> String {
         "rot.forward()",
         "col",
         "s.split(\",\")",
+        "w",
+        "w.speed",
+        "w.clip",
+        "w.move.speed",
+        "{ speed: 1, clip: \"a\" }",
+        "{ speed: i, clip: s }",
+        "{ speed: 1 }",
+        "m.speed",
+        "m.clip",
+        "Mood.Angry.Red.speed",
+        "ms[0]",
+        "ms[0].speed",
+        "ms.find(Move x => x.speed > 1)",
     ];
     const SIGNS: &[&str] = &[
         "+", "-", "*", "/", "%", "==", "!=", "<", ">=", "&&", "||", "??", "..",
@@ -410,18 +442,30 @@ fn random_values_never_crash() {
              module Pup like Dog { }\nmodule Game { has { int score: 1; } }\n\
              Dog d: new Pup; method int(int n) rule: int n => n + 1;\n\
              Array(int) a: [1, 2, 3]; Array stuff: [1, \"x\", 2.5, nothing]; key k: \"x\";\n\
-             Grid(int) g: Grid.filled(2, 2, 1); Vector3 v: [1, 2, 3]; Rotation rot: [0, 90, 0];\n\
-             Colour col: [1, 0.5, 0];\n",
+             Grid(int) gr: Grid.filled(2, 2, 1); Vector3 v: [1, 2, 3]; Rotation rot: [0, 90, 0];\n\
+             Colour col: [1, 0.5, 0];\n\
+             data Move { float speed; string clip; } data Pack { Move move; int n; }\n\
+             attach Move: Mood { Calm: { speed: 1, clip: \"c\" }; Angry: { speed: 2, clip: \"a\" }; \
+             Angry.Red: { speed: 3, clip: \"r\" }; }\n\
+             Move w: { speed: 1.5, clip: \"w\" }; Pack pk: { move: w, n: 1 };\n\
+             Array(Move) ms: [w, { speed: 3, clip: \"z\" }];\n",
         );
+        // The start on its own must be right, so the random lines are what's tested.
+        let start = veer::check(&format!("{source}end\n"));
+        assert!(start.is_empty(), "{source}\n{start:?}");
         for _ in 0..1 + random.below(3) {
             let value = random_value(&mut random, 3);
-            let statement = match random.below(17) {
+            let statement = match random.below(21) {
+                17 => format!("w: {value};"),
+                18 => format!("w.speed +: {value};"),
+                19 => format!("pk.move.clip: {value};"),
+                20 => format!("ms[0].speed: {value};"),
                 11 => format!("a.add({value});"),
                 12 => format!("a[{value}]: 1;"),
                 13 => format!("stuff[0]: {value};"),
                 14 => format!("v: {value};"),
                 15 => format!("v.x +: {value};"),
-                16 => format!("g[1, 1]: {value};"),
+                16 => format!("gr[1, 1]: {value};"),
                 8 => format!("d.hp: {value};"),
                 9 => "destroy d;".to_string(),
                 10 => format!("Game.score +: {value};"),
@@ -619,6 +663,146 @@ fn random_assemblies_destroy_every_part() {
                 expected.push_str("true\n");
             }
         }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// A data block as the Rust model of Veer's rules sees it: copied whenever it's handed over.
+#[derive(Clone)]
+struct Pair {
+    x: i64,
+    y: i64,
+}
+
+/// Random mixes of handing data blocks over (to variables, an array, a module's field and a
+/// method) and changing their values, inside and out: what Veer prints must match a model in
+/// Rust where every hand-over is a copy, so no change ever reaches another place.
+#[test]
+fn random_data_copies_never_share() {
+    let mut random = Random(0xda7a_c0b1_e500_0006);
+    for _ in 0..80 {
+        let mut source = String::from(
+            "data Q { int y; }\ndata P { int x; Q q; }\n\
+             module H { has { P p: { x: 0, q: { y: 0 } }; } }\n\
+             method P bump(P p) { p.x +: 1000; p.q.y +: 1000; return p; }\n\
+             method poke(P p) { p.x: -1; }\n\
+             H h: new H;\n",
+        );
+        let mut vars: Vec<Pair> = Vec::new();
+        for i in 0..4 {
+            source.push_str(&format!("P v{i}: {{ x: {i}, q: {{ y: {} }} }};\n", i * 10));
+            vars.push(Pair { x: i, y: i * 10 });
+        }
+        source.push_str("Array(P) arr: [v0, v1];\n");
+        let mut arr = [vars[0].clone(), vars[1].clone()];
+        let mut field = Pair { x: 0, y: 0 };
+        for _ in 0..30 {
+            let (a, b) = (random.below(4), random.below(4));
+            let k = random.below(2);
+            let n = random.below(9) as i64 + 1;
+            match random.below(11) {
+                0 => {
+                    source.push_str(&format!("v{a}: v{b};\n"));
+                    vars[a] = vars[b].clone();
+                }
+                1 => {
+                    source.push_str(&format!("v{a}.x: {n};\n"));
+                    vars[a].x = n;
+                }
+                2 => {
+                    source.push_str(&format!("v{a}.q.y +: {n};\n"));
+                    vars[a].y += n;
+                }
+                3 => {
+                    source.push_str(&format!("arr[{k}]: v{a};\n"));
+                    arr[k] = vars[a].clone();
+                }
+                4 => {
+                    source.push_str(&format!("v{a}: arr[{k}];\n"));
+                    vars[a] = arr[k].clone();
+                }
+                5 => {
+                    source.push_str(&format!("arr[{k}].q.y -: {n};\n"));
+                    arr[k].y -= n;
+                }
+                6 => {
+                    source.push_str(&format!("h.p: v{a};\n"));
+                    field = vars[a].clone();
+                }
+                7 => {
+                    source.push_str(&format!("v{a}: h.p;\n"));
+                    vars[a] = field.clone();
+                }
+                8 => {
+                    source.push_str(&format!("h.p.x +: {n};\n"));
+                    field.x += n;
+                }
+                9 => {
+                    source.push_str(&format!("v{a}: bump(v{b});\n"));
+                    let mut bumped = vars[b].clone();
+                    bumped.x += 1000;
+                    bumped.y += 1000;
+                    vars[a] = bumped;
+                }
+                _ => source.push_str(&format!("poke(v{a});\n")),
+            }
+        }
+        let mut expected = String::new();
+        let shown = |p: &Pair| format!("{{ x: {}, q: {{ y: {} }} }}", p.x, p.y);
+        for (i, v) in vars.iter().enumerate() {
+            source.push_str(&format!("print(v{i});\n"));
+            expected.push_str(&format!("{}\n", shown(v)));
+        }
+        source.push_str("print(arr[0], arr[1], h.p);\nend\n");
+        expected.push_str(&format!(
+            "{} {} {}\n",
+            shown(&arr[0]),
+            shown(&arr[1]),
+            shown(&field)
+        ));
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Random states with a data block attached, some inner options given values of their own:
+/// every option must read the values of the most precise option given them.
+#[test]
+fn random_attach_gives_inner_options_the_nearest_values() {
+    let mut random = Random(0xa77a_c4ed_0000_0007);
+    for _ in 0..120 {
+        let mut paths = Vec::new();
+        let options = random_options(&mut random, "", 0, &mut paths);
+        // Every top option is given values; inner ones sometimes are.
+        let given: Vec<&String> = paths
+            .iter()
+            .filter(|p| !p.contains('.') || random.below(2) == 0)
+            .collect();
+        let mut source = format!("state S = [{options}];\ndata Tag {{ string name; }}\n");
+        source.push_str("attach Tag: S {\n");
+        for g in &given {
+            source.push_str(&format!("    {g}: {{ name: \"{g}\" }};\n"));
+        }
+        source.push_str("}\nloop (S s in S) {\n    print(s.name);\n}\n");
+        let mut expected = String::new();
+        for p in &paths {
+            let best = given
+                .iter()
+                .filter(|g| p == **g || p.starts_with(&format!("{g}.")))
+                .max_by_key(|g| g.len())
+                .unwrap();
+            expected.push_str(&format!("{best}\n"));
+            source.push_str(&format!("print(S.{p}.name);\n"));
+        }
+        expected.push_str(&expected.clone());
         source.push_str("end\n");
         let mut out = Vec::new();
         if let Err(stop) = veer::run::run(&source, &mut out) {

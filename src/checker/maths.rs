@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use super::values::{in_words, is_zero};
-use super::{Checker, Found};
+use super::Checker;
 use crate::ast::{shown, Arg, Expr, ExprKind, Type};
 use crate::mistake::Pos;
 
@@ -155,39 +155,7 @@ impl Checker<'_> {
         };
         let s = shown(target);
         let h = shown(holder);
-        let problem = match &holder.kind {
-            ExprKind::Name(var) => match self.find(var) {
-                Found::Var(v) if v.lock => Some(format!(
-                    "`{h}` is locked: it keeps the value it starts with, so `{s}` can't change. \
-                     To change it, take `lock` off where it's made (line {}).",
-                    v.pos.line
-                )),
-                Found::Var(v) if v.counter => Some(format!(
-                    "`{h}` is set by the loop each round, so `{s}` can't be changed inside the \
-                     loop. To work with a changed one, make a new variable from it: \
-                     `{} next: {h};`.",
-                    v.ty.word()
-                )),
-                _ => None,
-            },
-            ExprKind::FieldOf { of, name } => match &of.ty {
-                Type::Module(m) => match self.field_of(m, name) {
-                    Some(f) if f.lock => Some(format!(
-                        "`{h}` is locked: it keeps the value it starts with, so `{s}` can't \
-                         change. To change it, take `lock` off in `{m}`'s `has` (line {}).",
-                        f.pos.line
-                    )),
-                    _ => None,
-                },
-                _ => None,
-            },
-            ExprKind::Index { .. } => None,
-            _ => Some(format!(
-                "Only a vector kept in a variable, a field or an array can have a part changed. \
-                 Keep it first, then change it: `{} v: {h}; v.{name}: …;`.",
-                holder.ty.word()
-            )),
-        };
+        let problem = self.holder_problem(holder, &s, name, "a vector", "a part");
         if let Some(problem) = problem {
             self.mistakes.add(pos, problem);
         }

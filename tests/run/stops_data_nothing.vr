@@ -1,0 +1,11 @@
+-- Reading a value of a data block that's nothing stops the program.
+data Move {
+    float speed;
+    string clip;
+}
+
+Move sprint: nothing;
+print("before");
+print(sprint.speed);
+print("never");
+end

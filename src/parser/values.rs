@@ -530,13 +530,7 @@ impl<'t> Parser<'t, '_> {
                 }
                 return Some(Expr::new(ExprKind::Brackets(Box::new(inner)), open));
             }
-            Kind::Sign("{") => {
-                return self.fail(
-                    pos,
-                    "Data blocks, written with `{ }`, aren't ready yet in this version of Veer: they come \
-                     in version 0.6. Leave them out for now.",
-                );
-            }
+            Kind::Sign("{") => return self.data_value(),
             Kind::Sign(s @ (";" | ")" | "," | "}" | "?")) => {
                 let _ = s;
                 let at = self.after_last();

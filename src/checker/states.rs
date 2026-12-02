@@ -69,7 +69,7 @@ pub(super) fn coverage(all: &[String], whens: &[String]) -> (Vec<Vec<String>>, V
 }
 
 /// A list in words: "`a`", "`a` and `b`", "`a`, `b` and `c`".
-fn listed(items: &[String], last: &str) -> String {
+pub(super) fn listed(items: &[String], last: &str) -> String {
     let quoted: Vec<String> = items.iter().map(|i| format!("`{i}`")).collect();
     match quoted.as_slice() {
         [] => String::new(),
@@ -170,16 +170,22 @@ impl Checker<'_> {
             *ty = Type::Module(name.clone());
             return;
         }
+        if self.data.contains_key(&**name) {
+            *ty = Type::Data(name.clone());
+            return;
+        }
         let message = match self.found_as_other(name) {
             Some(what) => format!(
                 "`{name}` is {what}, not a type. A type is one of Veer's own (`int`, `float`, \
-                 `string`, `Array(int)` and the rest), or a state's or module's name."
+                 `string`, `Array(int)` and the rest), or a state's, module's or data block's \
+                 name."
             ),
             None => {
                 let close = self
                     .states
                     .keys()
                     .chain(self.modules.keys())
+                    .chain(self.data.keys())
                     .find(|known| known.eq_ignore_ascii_case(name));
                 match close {
                     Some(known) => format!(
@@ -188,9 +194,10 @@ impl Checker<'_> {
                     ),
                     None => format!(
                         "Veer doesn't know the type `{name}`. A type is one of Veer's own \
-                         (`int`, `float`, `string`, `Array(int)` and the rest), a state or a \
-                         module. To make `{name}` a state, write `state {name} = [ … ];` with \
-                         its options in the brackets, or a module: `module {name} {{ … }}`."
+                         (`int`, `float`, `string`, `Array(int)` and the rest), a state, a \
+                         module or a data block. To make `{name}` a state, write \
+                         `state {name} = [ … ];` with its options in the brackets, a module: \
+                         `module {name} {{ … }}`, or a data block: `data {name} {{ … }}`."
                     ),
                 }
             }
@@ -229,9 +236,18 @@ impl Checker<'_> {
                     };
                     return (Type::State(state.as_str().into()), false);
                 }
-                let message = self.no_such_option(&state, &path);
-                self.mistakes.add(name_pos, message);
-                return (Type::Unknown, false);
+                // `Pose.Run.speed`: the longest start that's an option, then a value attached
+                // to it, read like any other value below.
+                let option = (1..path.len())
+                    .rev()
+                    .find(|&k| info.has(&path[..k].join(".")));
+                let attached =
+                    option.is_some_and(|k| self.attached_with(&state, &path[k]).is_some());
+                if !attached {
+                    let message = self.no_such_option(&state, &path);
+                    self.mistakes.add(name_pos, message);
+                    return (Type::Unknown, false);
+                }
             }
         }
         self.expr(of, None);
@@ -239,6 +255,12 @@ impl Checker<'_> {
             return result;
         }
         if let Some(result) = self.vector_part(e, &name, name_pos) {
+            return result;
+        }
+        if let Some(result) = self.data_field(e, &name, name_pos) {
+            return result;
+        }
+        if let Some(result) = self.attached_field(e, &name) {
             return result;
         }
         let ExprKind::Field { of, .. } = &mut e.kind else {
@@ -249,10 +271,7 @@ impl Checker<'_> {
         } else if let Type::State(state) = &of.ty {
             let of_shown = shown(of);
             if name.starts_with(|c: char| c.is_ascii_lowercase()) {
-                format!(
-                    "Values on a state's options (`{of_shown}.{name}`) come with `attach`, which \
-                     isn't ready yet in this version of Veer: it comes in version 0.6. Leave it out for now."
-                )
+                self.not_attached(state, &of_shown, &name)
             } else {
                 format!(
                     "`{of_shown}` holds one of `{state}`'s options, and has no `.{name}` to read. \
@@ -332,10 +351,7 @@ impl Checker<'_> {
         };
         let options = info.inside(&outer);
         if wrong.starts_with(|c: char| c.is_ascii_lowercase()) && !outer.is_empty() {
-            return format!(
-                "Values on a state's options (`{place}.{wrong}`) come with `attach`, which isn't \
-                 ready yet in this version of Veer: it comes in version 0.6. Leave it out for now."
-            );
+            return self.not_attached(state, &place, &wrong);
         }
         if options.is_empty() {
             return format!(
@@ -363,7 +379,13 @@ impl Checker<'_> {
 
     /// An option's path as written in a `when` or a one-line check, looked up in `state`.
     /// Gives the path as one piece (`ActiveGame.Combat`), or `None` after a mistake.
-    fn path_in(&mut self, state: &str, path: &[String], pos: Pos, place: &str) -> Option<String> {
+    pub(super) fn path_in(
+        &mut self,
+        state: &str,
+        path: &[String],
+        pos: Pos,
+        place: &str,
+    ) -> Option<String> {
         if path.is_empty() {
             // A `when` that couldn't be read, already pointed out.
             return None;

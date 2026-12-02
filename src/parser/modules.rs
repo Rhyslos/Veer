@@ -124,6 +124,27 @@ impl<'t> Parser<'t, '_> {
                                 ),
                             );
                         }
+                        Some(Statement::Data(d)) => {
+                            self.mistakes.add(
+                                d.pos,
+                                format!(
+                                    "A data block is made at the top of the file, not inside a \
+                                     module: move `data {} {{ … }}` out to the top. A field can \
+                                     still hold one: `has {{ {} x: {{ … }}; }}`.",
+                                    d.name, d.name
+                                ),
+                            );
+                        }
+                        Some(Statement::Attach(a)) => {
+                            self.mistakes.add(
+                                a.pos,
+                                format!(
+                                    "`attach` is written at the top of the file, not inside a \
+                                     module: move `attach {}: {} {{ … }}` out to the top.",
+                                    a.data, a.state
+                                ),
+                            );
+                        }
                         Some(_) => {
                             self.mistakes.add(
                                 at,

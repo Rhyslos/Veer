@@ -2,6 +2,21 @@
 
 What each version of Veer added, newest first.
 
+## 0.6.0: Data blocks
+
+Data blocks, `attach` and tables of data, from the rulebook's sections 10 and 13.
+
+- **Data blocks:** `data Move { float speed; string clip; }`, a named group of plain values: numbers, text, `true`/`false`, keys, vectors, rotations, colours, state options, `nothing` and other data blocks. Modules, methods, arrays and grids can't go in one, each with a message saying where to keep them instead.
+- **Values in braces take their shape from where they go:** `Move sprint: { speed: 9, clip: "sprint" };`, in variables, fields (with starting values), methods' values and defaults, what methods give back, arrays, grids, `==`, `??` and `either`. Every value is given, in any order.
+- **Reading and changing values:** `sprint.speed`, `sprint.speed: 3;`, `+:` and `-:`, deep inside (`hero.move.at.y +: 1;`) and in arrays and grids (`bag["apple"].amount -: 1;`). A locked variable or field keeps all its values, and a loop's own variable can't be changed.
+- **Copied when handed over:** to a variable, a field, a method or what it gives back, a method kept as a value, an array or a grid. Changing a copy never changes the original.
+- **`==` compares every value,** inside data blocks inside data blocks too; data blocks show as they're written: `{ speed: 9.0, clip: "sprint" }`.
+- **Tables:** `Array(Item)` with every array tool and loop, `Grid(Tile)`, and data blocks in a plain `Array`, checked as they're taken out. The 0.5 message saying they come later is gone.
+- **`attach Move: Pose { Idle: { … }; Run: { … }; }`:** every option is covered (one left out is named), inner options take their outer option's values unless given their own (`Run.Fast: { … };`), several blocks can be attached to one state with no value names clashing, and values are read as `pose.speed`, `state.speed` and `Pose.Run.speed`, on any line. Attached values are fixed: changing one is a mistake saying a change for one character lives on that character.
+- **Fast underneath:** a data block is never changed once made; changing a value makes a new one, so handing one over never copies anything.
+- **Fixed:** giving a range to a variable (`x: 1..3;`) crashed the translator instead of saying a range only goes in a loop or after `in`. The random-values test's own start had a name used twice, so its programs were never run; now they are.
+- **Tests:** test programs for data blocks, copies, tables and `attach`, programs that stop on purpose (a data block that's `nothing`, a missing row, an attached value read from `nothing`), mistakes for each part, new pieces for the random tests, and two new random tests: hand-overs and changes checked against a model of copying in Rust, and random states with attached values checked option by option.
+
 ## 0.5.0: Arrays and game maths
 
 Arrays and grids, from the rulebook's section 10, and the game maths from section 9.

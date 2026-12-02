@@ -1,4 +1,4 @@
--- Tables are arrays of modules for now (data blocks come in 0.6).
+-- Tables of modules: arrays whose items are modules (tables of data blocks are in tables.vr).
 module Enemy {
     has {
         string name: "Goblin";

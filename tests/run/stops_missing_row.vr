@@ -1,0 +1,12 @@
+-- Changing a value in a row that isn't there stops the program.
+data Item {
+    string name;
+    int amount;
+}
+
+Array(Item) bag: ["apple": { name: "Apple", amount: 5 }];
+bag["apple"].amount -: 1;
+print(bag["apple"].amount);
+bag["pear"].amount -: 1;
+print("never");
+end

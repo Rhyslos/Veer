@@ -51,11 +51,9 @@ function V.vneg(v)
 	return V.vmul(v, -1)
 end
 
--- at.y: 0; gives a new vector with part `part` changed.
-function V.with(v, part: string, value: number, message: string)
-	if v == nil then
-		stop(message)
-	end
+-- at.y: 0; gives a new vector with part `part` changed. The writer has made sure `v` isn't
+-- nothing.
+function V.with(v, part: string, value: number)
 	local x, y, z = v.x, v.y, v.z
 	if part == "x" then
 		x = value

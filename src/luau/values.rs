@@ -12,6 +12,9 @@ impl Writer {
         if let Some(text) = self.module_kinds(e) {
             return text;
         }
+        if let Some(text) = self.data_kinds(e) {
+            return text;
+        }
         match &e.kind {
             ExprKind::Int(digits) => {
                 if e.ty == Type::BigInt {
@@ -407,7 +410,11 @@ impl Writer {
 /// How to keep a value from being `nothing` where it's used: ask first, or give a fallback.
 fn nothing_fix(e: &Expr) -> String {
     let s = shown(e);
-    if let ExprKind::Name(_) | ExprKind::FieldOf { .. } | ExprKind::Index { .. } = &e.kind {
+    if let ExprKind::Name(_)
+    | ExprKind::FieldOf { .. }
+    | ExprKind::Index { .. }
+    | ExprKind::DataField { .. } = &e.kind
+    {
         return format!(
             " Give {s} a value first, or ask before using it: `is {s} != nothing? then {{ … }}`."
         );
@@ -450,11 +457,17 @@ fn is_module(e: &Expr) -> bool {
 }
 
 /// Whether `==` compares a value by what's in it, while running: values from a plain `Array`
-/// and keys (whose type isn't known before), vectors, rotations and colours.
+/// and keys (whose type isn't known before), vectors, rotations, colours and data blocks.
 fn by_value(e: &Expr) -> bool {
     matches!(
         e.ty,
-        Type::Any | Type::Key | Type::Vector2 | Type::Vector3 | Type::Rotation | Type::Colour
+        Type::Any
+            | Type::Key
+            | Type::Vector2
+            | Type::Vector3
+            | Type::Rotation
+            | Type::Colour
+            | Type::Data(_)
     )
 }
 
@@ -510,6 +523,10 @@ pub(super) fn has_call(e: &Expr) -> bool {
             .any(|i| has_call(&i.value) || i.key.as_ref().is_some_and(has_call)),
         ExprKind::Index { of, keys } => has_call(of) || keys.iter().any(has_call),
         ExprKind::Library(_) | ExprKind::LibValue { .. } => false,
-        ExprKind::Convert(inner) | ExprKind::Part { of: inner, .. } => has_call(inner),
+        ExprKind::Convert(inner)
+        | ExprKind::Part { of: inner, .. }
+        | ExprKind::DataField { of: inner, .. }
+        | ExprKind::Attached { of: inner, .. } => has_call(inner),
+        ExprKind::DataValue(fields) => fields.iter().any(|(_, _, v)| has_call(v)),
     }
 }

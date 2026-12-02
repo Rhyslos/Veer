@@ -4,8 +4,9 @@
 //!
 //! `statements.rs` reads statements and blocks; `values.rs` reads values (`hp + 1`, `"a"`);
 //! `states.rs` reads states, `check` and the one-line check; `modules.rs` reads modules,
-//! assemblies and `destroy`.
+//! assemblies and `destroy`; `data.rs` reads data blocks, their values in `{ }`, and `attach`.
 
+mod data;
 mod modules;
 mod statements;
 mod states;

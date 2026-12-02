@@ -1,0 +1,28 @@
+data Move {
+    float speed;
+    string clip;
+}
+Move a: { speed: 1 };
+Move b: { speed: 1, clip: "x", size: 3 };
+Move c: { speed: 1, clip: "x", speed: 2 };
+Move d: { speed: "fast", clip: 3 };
+Move e: { Speed: 1, clip: "x" };
+print({ speed: 1, clip: "x" });
+int f: { speed: 1 };
+Move g: 5;
+Move h: new Move;
+Move i: Move;
+Move j: { speed: 1, clip: "x" };
+print(j.size);
+print(j.speed());
+print(j + 1);
+print(j < j);
+Move k: j.speed;
+float l: j;
+Move();
+Move: 3;
+is j like Move? then { }
+module Pet like Move { }
+state Mood = [Calm];
+print(j == Mood.Calm);
+end

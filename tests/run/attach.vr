@@ -1,0 +1,82 @@
+-- Attaching data to a state: each option gets its own values.
+state Pose = [Idle, Run [Fast, Sneak], Fighting];
+
+data Move {
+    float speed;
+    string clip;
+}
+
+data Sound {
+    string step;
+    float volume;
+}
+
+attach Move: Pose {
+    Idle:     { speed: 0,   clip: "idle" };
+    Run:      { speed: 6.5, clip: "run" };
+    Run.Fast: { speed: 10,  clip: "sprint" };
+    Fighting: { speed: 4,   clip: "fight" };
+}
+
+-- A second block on the same state, with other value names.
+attach Sound: Pose {
+    Idle:     { step: "none", volume: 0 };
+    Run:      { step: "tap",  volume: 0.5 };
+    Fighting: { step: "stomp", volume: 1 };
+}
+
+float s: Pose.Run.speed;
+print(s);                                   -- 6.5
+
+-- Options inside options take their outer option's values unless given their own.
+loop (Pose p in Pose) {
+    print(p, p.speed, p.clip, p.step, p.volume);
+}
+
+-- Read from a module's own state.
+module Hero {
+    has {
+        float slow: 1;
+        state: Pose.Idle;
+    }
+
+    method run() {
+        state: Pose.Run.Sneak;
+    }
+
+    method float pace() {
+        return state.speed * slow;
+    }
+}
+
+Hero hero: new Hero;
+print(hero.state.clip, hero.pace());
+hero.run();
+hero.slow: 0.5;
+print(hero.state.clip, hero.pace());
+
+-- Attached values are copied out like any data block's.
+Pose now: Pose.Fighting;
+string clip: now.clip;
+clip +: "!";
+print(clip, now.clip);
+
+-- An attached value can start a field, written out in full.
+module Runner {
+    has {
+        float top: Pose.Run.Fast.speed;
+    }
+}
+print(new Runner.top);
+
+-- Attached values used above the attach are ready too.
+print(Late.B.n);
+state Late = [A, B];
+data Num {
+    int n;
+}
+attach Num: Late {
+    A: { n: 1 };
+    B: { n: 2 };
+}
+end

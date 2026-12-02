@@ -141,7 +141,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// An option's path, next: `Calm`, or `ActiveGame.Combat` for one inside another.
-    fn option_path(&mut self, missing: &str) -> Option<(Vec<String>, Pos)> {
+    pub(super) fn option_path(&mut self, missing: &str) -> Option<(Vec<String>, Pos)> {
         let Some(Token {
             kind: Kind::Word(first),
             pos,

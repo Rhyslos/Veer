@@ -111,6 +111,17 @@ impl Checker<'_> {
                     self.mistakes.add(pos, message);
                     (Type::Unknown, true)
                 }
+                Found::Data => {
+                    let example = self.data_example(name);
+                    self.mistakes.add(
+                        pos,
+                        format!(
+                            "`{name}` is a data block's shape, not a value. Its values are \
+                             written in braces where a `{name}` goes: `{name} kept: {example};`."
+                        ),
+                    );
+                    (Type::Unknown, true)
+                }
                 Found::State => {
                     let example = self.first_option(name);
                     self.mistakes.add(
@@ -139,7 +150,12 @@ impl Checker<'_> {
             ExprKind::Tool { .. } => self.tool(e, true, expect),
             ExprKind::List(_) => self.list(e, expect),
             ExprKind::Index { .. } => self.index(e),
-            ExprKind::LibValue { .. } | ExprKind::Convert(_) | ExprKind::Part { .. } => known,
+            ExprKind::LibValue { .. }
+            | ExprKind::Convert(_)
+            | ExprKind::Part { .. }
+            | ExprKind::DataField { .. }
+            | ExprKind::Attached { .. } => known,
+            ExprKind::DataValue(_) => self.data_value(e, expect),
             ExprKind::Library(lib) => {
                 // The parser only makes one before a `.`, which `field` and `tool` look at
                 // first; this is only reached when that went wrong already.
@@ -463,6 +479,12 @@ impl Checker<'_> {
             Type::Rotation | Type::Colour => {
                 " Rotations and colours can't be used in maths in this version of Veer.".to_string()
             }
+            Type::Data(data) => match self.data.get(&**data).and_then(|d| d.values.first()) {
+                Some((first, _, _)) => {
+                    format!(" To use one of its values, name it: `{s}.{first}`.")
+                }
+                None => " Use a number there, like `1`.".to_string(),
+            },
             _ => " Use a number there, like `1`.".to_string(),
         };
         let message = if e.ty == Type::Nothing {
@@ -537,7 +559,8 @@ impl Checker<'_> {
                     | Type::Vector2
                     | Type::Vector3
                     | Type::Rotation
-                    | Type::Colour => Some(left.ty.clone()),
+                    | Type::Colour
+                    | Type::Data(_) => Some(left.ty.clone()),
                     _ => None,
                 };
                 self.expr(right, right_expect);
@@ -727,6 +750,19 @@ impl Checker<'_> {
             (Type::Float, Type::Int) => {}
             (Type::BigInt, Type::Int) => to_big(e),
             (_, Type::Range) => {}
+            (Type::Data(want), _) => {
+                let example = self.data_example(want);
+                self.mistakes.add(
+                    e.pos,
+                    format!(
+                        "{subject} is {}, but `{}` is {}. Give it a `{want}`'s values in braces: \
+                         `{example}`.",
+                        target.plain(),
+                        shown(e),
+                        ty.plain()
+                    ),
+                );
+            }
             (Type::Module(want), Type::Module(has)) if self.is_like(has, want) => {}
             (Type::Module(want), _) => {
                 let made = match self.modules.get(&**want) {
@@ -951,6 +987,17 @@ impl Checker<'_> {
                     format!(
                         "`{name}` is a variable, not a method, so it can't be called with `( )`. \
                          To use its value, write it without brackets: `{name}`."
+                    ),
+                );
+                None
+            }
+            Found::Data => {
+                let example = self.data_example(name);
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`{name}` is a data block, not a method, so it can't be called with \
+                         `( )`. Its values are written in braces: `{name} kept: {example};`."
                     ),
                 );
                 None
@@ -1234,6 +1281,26 @@ impl Checker<'_> {
             Type::Grid(_) => return self.grid_tool(of, name, args, pos),
             Type::Vector2 | Type::Vector3 => return self.vector_tool(of, name, args, pos),
             Type::Rotation | Type::Colour => return self.rotation_tool(of, name, args, pos),
+            Type::Data(data) => {
+                let s = shown(of);
+                let data = data.to_string();
+                let message = match self.data.get(&data).and_then(|d| d.values.first()) {
+                    Some((first, _, _)) => format!(
+                        "`{s}` is a `{data}`, a data block, which holds values and has no methods \
+                         or tools, so `.{name}()` can't be used on it. Its values are read \
+                         without brackets: `{s}.{first}`."
+                    ),
+                    None => format!(
+                        "`{s}` is a `{data}`, a data block, which holds values and has no methods \
+                         or tools. To give it methods, make it a module."
+                    ),
+                };
+                self.mistakes.add(pos, message);
+                for arg in args.iter_mut() {
+                    self.expr(arg, None);
+                }
+                return (Type::Unknown, false);
+            }
             Type::Any | Type::Key => {
                 let s = shown(of);
                 let example = if of_ty == Type::Key {
@@ -1423,6 +1490,7 @@ impl Checker<'_> {
             Type::Colour => "[1, 1, 1]".to_string(),
             Type::Key => "\"…\"".to_string(),
             Type::Array(_) => "[]".to_string(),
+            Type::Data(data) => self.data_example(data),
             _ => return None,
         })
     }

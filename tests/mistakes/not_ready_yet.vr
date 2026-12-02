@@ -1,4 +1,3 @@
-data Item { string name; int amount; }
 update Calm { print("a"); }
 module Dog {
     event Barked();
@@ -6,17 +5,12 @@ module Dog {
     enter Calm { }
     method bark() { send Barked(); }
 }
-Array(int) bag: ["sword": { name: "Sword", amount: 1 }];
 print(Maths.pi);
 Array(int) scores: [1, 2];
-attach Move: Mood { }
 async method go() { wait 1; }
 loop (int s in scores) { print(s); }
 Vector3 at: [0, 1, 5];
 state Phase = [Calm, Fighting];
-Phase phase: Phase.Calm;
-print(phase.speed);
-print(Phase.Calm.speed);
 enter Fighting { print("b"); }
 try { } error (string m) { }
 end

@@ -1,0 +1,9 @@
+-- A value inside a data block can be nothing; maths with it stops the program.
+data Move {
+    float speed;
+}
+
+Move m: { speed: nothing };
+print(m);
+m.speed +: 1;
+end
