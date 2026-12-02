@@ -47,11 +47,17 @@ impl<'t> Parser<'t, '_> {
                     if matches!(w.as_str(), "extends" | "implements" | "inherits") =>
                 {
                     Some(format!(
-                        "Veer has no `{w}`: a {word} builds on another with `like`"
+                        "Veer has no `{w}`: {} {word} builds on another with `like`",
+                        crate::ast::a_or_an(word)
                     ))
                 }
                 Some(Kind::Sign(s @ (":" | "("))) => Some(format!(
-                    "A {word} builds on another with `like`, not with `{s}`"
+                    "{} {word} builds on another with `like`, not with `{s}`",
+                    if crate::ast::a_or_an(word) == "an" {
+                        "An"
+                    } else {
+                        "A"
+                    }
                 )),
                 _ => None,
             };

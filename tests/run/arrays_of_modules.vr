@@ -22,7 +22,7 @@ Array(Enemy) weak: enemies.find(Enemy e => e.hp < 5);
 print(weak, weak.count());
 print(enemies.sortBy(Enemy x, Enemy y => x.hp < y.hp)[0].name);
 
--- A destroyed module counts as nothing inside an array.
+-- A destroyed module leaves the array, as `remove` would: the others keep their keys.
 destroy a;
 print(enemies, enemies.count());
 print(enemies[0] == nothing, enemies[0] ?? c, enemies.get(0, b).name);

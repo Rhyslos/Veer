@@ -548,7 +548,8 @@ end
 -- `shown` is the name to show when it differs from `name`: in a program made of several files,
 -- two files may each have a module of the same name, and one is then known by another inside.
 function V.module(name: string, parent: string?, shown: string?)
-	local module = { __name = name, __shown = shown or name, __parentname = parent, __gone = false }
+	local module =
+		{ __name = name, __shown = shown or name, __parentname = parent, __gone = false, __module = true }
 	module.__index = module
 	return module
 end
@@ -728,6 +729,8 @@ function V.destroy(thing)
 	end
 	-- Its waiting code, timers and tweens stop; its links go with what's emptied below.
 	V.unmade(thing)
+	-- It leaves every array that holds it, and every grid square holding it holds nothing.
+	V.let_go(thing)
 	local parts = rawget(thing, "__parts")
 	local name = getmetatable(thing).__name
 	table.clear(thing)

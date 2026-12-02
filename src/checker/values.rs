@@ -117,7 +117,8 @@ impl Checker<'_> {
                         pos,
                         format!(
                             "`{name}` is a data block's shape, not a value. Its values are \
-                             written in braces where a `{name}` goes: `{name} kept: {example};`."
+                             written in braces where {} goes: `{name} kept: {example};`.",
+                            crate::ast::a(name)
                         ),
                     );
                     (Type::Unknown, true)
@@ -175,7 +176,11 @@ impl Checker<'_> {
                     (Type::Bool, false)
                 } else {
                     if !value.ty.is_number() && !value.ty.is_vector() && value.ty != Type::Unknown {
-                        self.not_maths("-", value);
+                        if let Some(message) = minus_goes_last(value) {
+                            self.mistakes.add(value.pos, message);
+                        } else {
+                            self.not_maths("-", value);
+                        }
                         return (Type::Unknown, false);
                     }
                     (value.ty.clone(), false)
@@ -891,11 +896,12 @@ impl Checker<'_> {
                 self.mistakes.add(
                     e.pos,
                     format!(
-                        "{subject} is {}, but `{}` is {}. Give it a `{want}`'s values in braces: \
+                        "{subject} is {}, but `{}` is {}. Give it {}'s values in braces: \
                          `{example}`.",
                         target.plain(),
                         shown(e),
-                        ty.plain()
+                        ty.plain(),
+                        crate::ast::a(want)
                     ),
                 );
             }
@@ -908,11 +914,12 @@ impl Checker<'_> {
                 self.mistakes.add(
                     e.pos,
                     format!(
-                        "{subject} is {}, but `{}` is {}. Give it a `{want}`, or a module built \
+                        "{subject} is {}, but `{}` is {}. Give it {}, or a module built \
                          on one with `like`, such as {made}.",
                         target.plain(),
                         shown(e),
-                        ty.plain()
+                        ty.plain(),
+                        crate::ast::a(want)
                     ),
                 );
             }
@@ -1073,9 +1080,10 @@ impl Checker<'_> {
                 shown(e)
             ),
             ExprKind::New { module, .. } => format!(
-                "`{}` makes a `{module}`, but doesn't keep it. To keep it, make a variable: \
+                "`{}` makes {}, but doesn't keep it. To keep it, make a variable: \
                  `{module} {}: {};`.",
                 shown(e),
+                crate::ast::a(module),
                 self.free_name("kept"),
                 self.written(e.pos).unwrap_or_else(|| shown(e))
             ),
@@ -1636,13 +1644,15 @@ impl Checker<'_> {
                 let data = data.to_string();
                 let message = match self.data.get(&data).and_then(|d| d.values.first()) {
                     Some((first, _, _)) => format!(
-                        "`{s}` is a `{data}`, a data block, which holds values and has no methods \
+                        "`{s}` is {}, a data block, which holds values and has no methods \
                          or tools, so `.{name}()` can't be used on it. Its values are read \
-                         without brackets: `{s}.{first}`."
+                         without brackets: `{s}.{first}`.",
+                        crate::ast::a(&data)
                     ),
                     None => format!(
-                        "`{s}` is a `{data}`, a data block, which holds values and has no methods \
-                         or tools. To give it methods, make it a module."
+                        "`{s}` is {}, a data block, which holds values and has no methods \
+                         or tools. To give it methods, make it a module.",
+                        crate::ast::a(&data)
                     ),
                 };
                 self.mistakes.add(pos, message);
@@ -1962,4 +1972,32 @@ fn plain_number(e: &Expr) -> Option<i64> {
         },
         _ => None,
     }
+}
+
+/// For `-7.padded(3)`: the tool goes on `7` first, and the `-` on what it gives back, which
+/// isn't a number. Says so, and shows the number and its `-` in brackets: `(-7).padded(3)`.
+fn minus_goes_last(value: &Expr) -> Option<String> {
+    let mut number = value;
+    while let ExprKind::Tool { of, .. } = &number.kind {
+        number = of;
+    }
+    if std::ptr::eq(number, value) || !matches!(number.kind, ExprKind::Int(_) | ExprKind::Float(_))
+    {
+        return None;
+    }
+    let n = shown(number);
+    let written = match &value.kind {
+        ExprKind::Tool { of, name, args } if std::ptr::eq(&**of, number) => {
+            let args: Vec<String> = args.iter().map(|a| shown(&a.value)).collect();
+            format!("{n}.{name}({})", args.join(", "))
+        }
+        _ => shown(value),
+    };
+    let rest = written.strip_prefix(&n).unwrap_or(&written);
+    Some(format!(
+        "`-{written}` works out `{written}` first, on {n} without its `-`, and `-` can't be \
+         used on what that gives back, which is {}. Put the number and its `-` in brackets, \
+         so the method goes on -{n}: `(-{n}){rest}`.",
+        value.ty.plain()
+    ))
 }

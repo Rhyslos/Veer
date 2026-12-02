@@ -1511,3 +1511,57 @@ fn random_semicolons_after_blocks_change_nothing() {
     }
     assert!(changed > 50, "only {changed} programs had blocks to try");
 }
+
+/// A random value nested about `depth` deep, built from every kind of nesting: brackets, `-`,
+/// `not`, calls, tools after `.`, items, `either`, lists and text with values in it, with
+/// long sums along the way.
+fn deep_value(random: &mut Random, depth: usize) -> String {
+    if depth == 0 {
+        return ["1", "n", "f(1)", "\"t\".count()"][random.below(4)].to_string();
+    }
+    let inner = deep_value(random, depth - 1);
+    match random.below(10) {
+        0 => format!("({inner})"),
+        1 => format!("- {inner}"),
+        2 => format!("f({inner})"),
+        3 => format!("({inner}).round()"),
+        4 => format!("[{inner}][0]"),
+        5 => format!("(either n > 0? {inner} or 2)"),
+        6 => format!("\"{{{inner}}}\".count()"),
+        7 => format!("(either not (({inner}) > 0)? 1 or 0)"),
+        8 => {
+            let long = vec!["n"; 1 + random.below(40)].join(" + ");
+            format!("{inner} + {long} + 1")
+        }
+        _ => format!("{inner} * 1"),
+    }
+}
+
+#[test]
+fn random_deep_nesting_never_crashes() {
+    // Around the most Veer allows, under and over: each must run, or be a plain mistake.
+    let mut random = Random(0x5eed_dee9_0000_0001);
+    let most = veer::parser::MOST_NESTED;
+    for _ in 0..60 {
+        let depth = random.below(most + 40) / 2 + random.below(most / 2);
+        let value = deep_value(&mut random, depth);
+        let blocks = random.below(most + 20);
+        let source = format!(
+            "int n: 1;\nmethod int f(int x) {{ return x; }}\n{}print({value});\n{}end",
+            "is n > 0? then {\n".repeat(blocks),
+            "}\n".repeat(blocks)
+        );
+        check_never_panics(&source);
+    }
+    // And cut short anywhere: a deep program left unclosed.
+    for _ in 0..60 {
+        let depth = most + random.below(50);
+        let value = deep_value(&mut random, depth);
+        let cut = random.below(value.len());
+        let cut = (0..=cut)
+            .rev()
+            .find(|&i| value.is_char_boundary(i))
+            .unwrap_or(0);
+        check_never_panics(&format!("int n: 1;\nprint({});\nend", &value[..cut]));
+    }
+}

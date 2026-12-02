@@ -18,6 +18,7 @@ pub fn lex_file(source: &str, file: usize, mistakes: &mut Mistakes) -> Vec<Token
         column: 1,
         tokens: Vec::new(),
         mistakes,
+        texts_open: 0,
     };
     // A mark some Windows editors put at the very start of a file; it isn't part of the program.
     if lexer.peek(0) == Some('\u{feff}') {
@@ -35,6 +36,8 @@ struct Lexer<'m> {
     column: usize,
     tokens: Vec<Token>,
     mistakes: &'m mut Mistakes,
+    /// How many texts the lexer is inside, each in a value in braces in the one before.
+    texts_open: usize,
 }
 
 impl Lexer<'_> {
@@ -143,6 +146,12 @@ impl Lexer<'_> {
             written.push('.');
             self.bump();
             digits(self, &mut written);
+        }
+        if self.exponent_ahead() {
+            self.exponent(written, is_float, pos);
+            return;
+        }
+        if is_float {
             // Every run of digits, with one point between, is a number Rust can read.
             let value = written.parse::<f64>().unwrap_or(f64::INFINITY);
             self.push(Kind::Float(value), pos, last);
@@ -151,8 +160,84 @@ impl Lexer<'_> {
         }
     }
 
+    /// Whether `e3`, `e-3` or `E+3` follows a number, as other languages write a number's size.
+    fn exponent_ahead(&self) -> bool {
+        let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        matches!(self.peek(0), Some('e' | 'E'))
+            && (digit(self.peek(1))
+                || (matches!(self.peek(1), Some('+' | '-')) && digit(self.peek(2))))
+    }
+
+    /// A number written with `e` (`1e3`, `2.5e-3`), with the `e` next: Veer writes numbers out
+    /// in full, so it's a mistake, which shows the number in full. It's read as that number,
+    /// so the rest of the line is read as meant.
+    fn exponent(&mut self, mut written: String, is_float: bool, pos: Pos) {
+        let mut last = self.pos();
+        written.push('e');
+        self.bump();
+        while let Some(c) = self
+            .peek(0)
+            .filter(|c| c.is_ascii_digit() || *c == '+' || *c == '-')
+        {
+            if !c.is_ascii_digit() && !written.ends_with('e') {
+                break;
+            }
+            last = self.pos();
+            written.push(c);
+            self.bump();
+        }
+        let value = written.parse::<f64>().unwrap_or(f64::INFINITY);
+        let whole = value.fract() == 0.0 && value.abs() < 1e18;
+        let full = if !value.is_finite() {
+            String::new()
+        } else if whole && !is_float {
+            format!("`{value}`")
+        } else if whole {
+            format!("`{value}.0`")
+        } else {
+            format!("`{value}`")
+        };
+        let message = if full.is_empty() {
+            format!(
+                "Veer writes numbers out in full, without `e`, and `{written}` is far too big for \
+                 any number. Use a smaller one, written out in full, like `1000000`."
+            )
+        } else {
+            format!("Veer writes numbers out in full, without `e`: write `{written}` as {full}.")
+        };
+        self.mistakes.add(pos, message);
+        if whole && !is_float {
+            self.push(Kind::Int(format!("{value}")), pos, last);
+        } else {
+            self.push(Kind::Float(value), pos, last);
+        }
+    }
+
     /// Text in double quotes, on one line, with any values in `{ }` cut into tokens of their own.
     fn text(&mut self, pos: Pos) {
+        if self.texts_open >= crate::parser::MOST_NESTED {
+            // Text inside values in text, that far down: the rest of the line is passed over.
+            self.mistakes.add(
+                pos,
+                format!(
+                    "This text is nested more than {} deep: text in a value in braces, inside \
+                     other text, that far down is too much to follow. Make the inner text a \
+                     variable first: `string part: \"…\";`, then write `{{part}}`.",
+                    crate::parser::MOST_NESTED
+                ),
+            );
+            while self.peek(0).is_some_and(|c| c != '\n') {
+                self.bump();
+            }
+            self.push(Kind::Text(String::new()), pos, pos);
+            return;
+        }
+        self.texts_open += 1;
+        self.text_inside(pos);
+        self.texts_open -= 1;
+    }
+
+    fn text_inside(&mut self, pos: Pos) {
         self.bump();
         let mut pieces = Vec::new();
         let mut text = String::new();
@@ -327,6 +412,27 @@ mod tests {
             tokens.into_iter().map(|t| t.kind).collect(),
             mistakes.into_sorted(),
         )
+    }
+
+    #[test]
+    fn numbers_with_e_are_read_in_full_with_a_mistake() {
+        let (k, m) = kinds("1e3 2.5e-3 3E+2");
+        assert_eq!(
+            k,
+            vec![
+                Kind::Int("1000".into()),
+                Kind::Float(0.0025),
+                Kind::Int("300".into())
+            ]
+        );
+        assert_eq!(m.len(), 1);
+        assert!(m[0].message.contains("write `1e3` as `1000`"));
+        // `e` not followed by a digit isn't part of the number.
+        let (k, m) = kinds("2 e3x");
+        assert_eq!(k, vec![Kind::Int("2".into()), Kind::Word("e3x".into())]);
+        assert!(m.is_empty());
+        let (k, _) = kinds("3else");
+        assert_eq!(k, vec![Kind::Int("3".into()), Kind::Word("else".into())]);
     }
 
     #[test]

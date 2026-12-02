@@ -33,9 +33,26 @@ pub fn parse_file(tokens: &[Token], file: usize, mistakes: &mut Mistakes) -> Pro
         at: 0,
         mistakes,
         resynced: false,
+        nest: 0,
+        links: 0,
+        gave_up: None,
     };
     parser.file()
 }
+
+/// How deep values and blocks may sit inside each other: brackets in brackets, blocks in
+/// blocks, `-` in front of `-`. No program written by hand comes near it, and it keeps every
+/// step of the translator well inside the room it has.
+pub const MOST_NESTED: usize = 200;
+
+/// How many values a method, a block made on the spot or an event may take. Luau gives each
+/// its own place, and has room for only so many.
+pub const MOST_VALUES: usize = 100;
+
+/// How many values one statement may join with signs (`1 + 2 + …`), counting those in
+/// the blocks inside it along the way. Thousands are fine; past
+/// this, the statement is too long for Veer.
+pub const MOST_JOINED: usize = 10_000;
 
 pub(crate) struct Parser<'t, 'm> {
     /// Which file of the program this is.
@@ -46,6 +63,15 @@ pub(crate) struct Parser<'t, 'm> {
     /// Set after a mistake that already left the parser at the start of the next statement,
     /// so nothing more is skipped.
     resynced: bool,
+    /// How deep inside other values and blocks the parser is (see [`MOST_NESTED`]).
+    nest: usize,
+    /// How many signs join values in the statement being read, with those in the blocks
+    /// inside it (see [`MOST_JOINED`]).
+    links: usize,
+    /// Set once the file is nested too deep or joins too much to read: the number of mistakes
+    /// found before that one. Nothing more of the file is read, and what the parser says while
+    /// it leaves the half-read part is let go, since it would only be a knock-on effect.
+    gave_up: Option<usize>,
 }
 
 impl<'t> Parser<'t, '_> {
@@ -164,6 +190,84 @@ impl<'t> Parser<'t, '_> {
         }
     }
 
+    /// Reads something inside another value or block with `read`, unless that's nested too
+    /// deep: then it says so and gives up on the file.
+    fn nested<T>(&mut self, read: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
+        let nest = self.nest;
+        self.deeper()?;
+        let value = read(self);
+        self.nest = nest;
+        value
+    }
+
+    /// One deeper, unless that's too deep: then it says so and gives up on the file.
+    fn deeper(&mut self) -> Option<()> {
+        if self.gave_up.is_some() {
+            return None;
+        }
+        if self.nest >= MOST_NESTED {
+            let at = self.here();
+            return self.give_up(
+                at,
+                format!(
+                    "This is nested more than {MOST_NESTED} deep: values inside values (brackets \
+                     inside brackets, `.` after `.`) or blocks inside blocks, that far down, are \
+                     too many to follow. Split it into smaller methods or variables: \
+                     `int part: (a + b) * c;`, then use `part`."
+                ),
+            );
+        }
+        self.nest += 1;
+        Some(())
+    }
+
+    /// Counts one more sign joining values in this statement (see
+    /// [`MOST_JOINED`]); past the most, says so and gives up on the file.
+    fn joined_one_more(&mut self) -> Option<()> {
+        if self.gave_up.is_some() {
+            return None;
+        }
+        self.links += 1;
+        if self.links >= MOST_JOINED {
+            let at = self.here();
+            return self.give_up(
+                at,
+                format!(
+                    "This statement joins more than {MOST_JOINED} values, which is too long for \
+                     Veer to read. Split it into smaller variables: `int first: a + b + c;`, \
+                     then `int total: first + d + e;`."
+                ),
+            );
+        }
+        Some(())
+    }
+
+    /// Says so when `count` values are more than a method, block or event may take: `what`
+    /// takes them ("This method").
+    fn most_values(&mut self, count: usize, what: &str) -> Option<()> {
+        if count <= MOST_VALUES {
+            return Some(());
+        }
+        let at = self.here();
+        self.fail(
+            at,
+            format!(
+                "{what} takes more than {MOST_VALUES} values, more than Veer can hand over at \
+                 once. Keep values that belong together in a data block, and give it that: \
+                 `data Stats {{ int hp; int speed; }}`, then `(Stats stats)`."
+            ),
+        )
+    }
+
+    /// Says why the file can't be read any further, and stops reading it.
+    fn give_up<T>(&mut self, pos: Pos, message: String) -> Option<T> {
+        self.mistakes.add(pos, message);
+        self.mistakes.too_deep = true;
+        self.gave_up = Some(self.mistakes.count());
+        self.at = self.tokens.len();
+        None
+    }
+
     /// Adds a mistake and gives `None`, for `return self.fail(…)`.
     fn fail<T>(&mut self, pos: Pos, message: impl Into<String>) -> Option<T> {
         self.mistakes.add(pos, message);
@@ -187,6 +291,14 @@ impl<'t> Parser<'t, '_> {
             strict: false,
         };
         loop {
+            if let Some(found) = self.gave_up {
+                // Only the mistakes found before the file was given up on, and that one.
+                self.mistakes.keep_first(found);
+                let line = self.tokens.last().map_or(1, |t| t.last.line);
+                return program(statements, line, imports, exports, export_all);
+            }
+            // Each statement counts what joins its values afresh.
+            self.links = 0;
             match self.peek() {
                 None => {
                     let line = self.tokens.last().map_or(1, |t| t.last.line);
@@ -267,13 +379,26 @@ impl<'t> Parser<'t, '_> {
 
     /// `{ statements }`, with the `{` next. `missing` is said when there's no `{`.
     fn block(&mut self, missing: &str) -> Option<Block> {
+        self.nested(|parser| parser.block_inside(missing))
+    }
+
+    fn block_inside(&mut self, missing: &str) -> Option<Block> {
         let Some(open) = self.peek().filter(|t| t.is_sign("{")).map(|t| t.pos) else {
             let at = self.here();
             return self.fail(at, missing);
         };
         self.at += 1;
         let mut statements = Vec::new();
+        // Each statement inside counts from what the statement around the block had joined,
+        // and the block counts as its longest statement.
+        let before = self.links;
+        let mut most = before;
         loop {
+            most = most.max(self.links);
+            self.links = before;
+            if self.gave_up.is_some() {
+                return None;
+            }
             match self.peek() {
                 None => {
                     return self.unclosed(open, statements);
@@ -284,6 +409,7 @@ impl<'t> Parser<'t, '_> {
                 Some(_) if self.at_free_semicolon() => self.at += 1,
                 Some(t) if t.is_sign("}") => {
                     self.at += 1;
+                    self.links = most;
                     return Some(Block {
                         statements,
                         close: t.pos,

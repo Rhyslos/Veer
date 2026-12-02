@@ -72,6 +72,7 @@ impl<'t> Parser<'t, '_> {
                     );
                 }
                 params.push(param);
+                self.most_values(params.len(), "This event")?;
                 if self.eat_sign(",") {
                     continue;
                 }

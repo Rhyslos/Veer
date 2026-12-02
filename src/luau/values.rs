@@ -4,11 +4,57 @@
 //! message naming it: "lives is nothing, so 1 can't be taken from it." Values that can't be
 //! `nothing` (written numbers, sums, text) aren't checked, so they cost nothing extra.
 
-use super::{luau_text, Writer};
+use super::{luau_text, Writer, ROOM_LINKS, ROOM_VALUES};
 use crate::ast::{shown, Arg, Callee, Expr, ExprKind, TextPiece, Type};
 
 impl Writer {
     pub(super) fn value(&mut self, e: &Expr) -> String {
+        if let Some((at, _)) = &self.preset {
+            if std::ptr::eq(*at, e) {
+                return self.preset.take().map(|(_, name)| name).unwrap_or_default();
+            }
+        }
+        self.value_depth += 1;
+        let text = self.value_here(e);
+        self.value_depth -= 1;
+        // A value this deep inside others gets a function of its own, with room of its own.
+        if self.value_depth > 0
+            && self.value_depth.is_multiple_of(ROOM_VALUES)
+            && !text.starts_with("do ")
+        {
+            return format!("(function() return {text} end)()");
+        }
+        text
+    }
+
+    /// A long chain of values joined by signs (`a + b + c + …`), written a step at a time so
+    /// Luau never holds more than one step: `(function() local _t = a; _t = V.whole(_t + b);
+    /// … return _t end)()`. Each step is written as it would be on its own, with its own
+    /// checks, its value so far in `_t`. Each value is still worked out in order, and `&&`,
+    /// `||` and `??` still skip what they would skip.
+    fn chain(&mut self, e: &Expr) -> String {
+        let mut steps = Vec::new();
+        let mut first = e;
+        while let ExprKind::Binary { left, .. } = &first.kind {
+            steps.push(first);
+            first = left;
+        }
+        let t = self.hidden("t");
+        let mut out = format!("(function() local {t} = {};", self.value(first));
+        for step in steps.into_iter().rev() {
+            let ExprKind::Binary { sign, left, right } = &step.kind else {
+                unreachable!("only signs are kept as steps");
+            };
+            self.preset = Some((&**left as *const Expr, t.clone()));
+            let text = self.binary(step, sign, left, right);
+            self.preset = None;
+            out.push_str(&format!(" {t} = {text};"));
+        }
+        out.push_str(&format!(" return {t} end)()"));
+        out
+    }
+
+    fn value_here(&mut self, e: &Expr) -> String {
         if let Some(text) = self.module_kinds(e) {
             return text;
         }
@@ -38,7 +84,12 @@ impl Writer {
                         TextPiece::Value(v) => self.joined_text(v),
                     })
                     .collect();
-                format!("({})", parts.join(" .. "))
+                if parts.len() > ROOM_LINKS {
+                    // Luau's `..` holds every piece at once; a list of them doesn't.
+                    format!("table.concat({{{}}})", parts.join(", "))
+                } else {
+                    format!("({})", parts.join(" .. "))
+                }
             }
             ExprKind::Bool(b) => b.to_string(),
             ExprKind::Nothing => "nil".to_string(),
@@ -134,6 +185,7 @@ impl Writer {
                 }
             }
             ExprKind::Brackets(inner) => format!("({})", self.value(inner)),
+            ExprKind::Binary { .. } if links(e) > ROOM_LINKS => self.chain(e),
             ExprKind::Binary { sign, left, right } => self.binary(e, sign, left, right),
             ExprKind::Either { question, yes, no } => {
                 let q = self.yes_or_no(question);
@@ -485,6 +537,21 @@ impl Writer {
             }
         }
     }
+}
+
+/// How many signs join the values of a chain like `a + b - c`, counting along its left side,
+/// up to one more than [`ROOM_LINKS`].
+fn links(e: &Expr) -> usize {
+    let mut count = 0;
+    let mut at = e;
+    while let ExprKind::Binary { left, .. } = &at.kind {
+        count += 1;
+        if count > ROOM_LINKS {
+            break;
+        }
+        at = left;
+    }
+    count
 }
 
 /// How to keep a value from being `nothing` where it's used: ask first, or give a fallback.

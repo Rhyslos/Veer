@@ -2,6 +2,18 @@
 
 What each version of Veer added, newest first.
 
+## 0.10.4: Health check fixes
+
+Fixes for what a health check of 0.10.3 found, approved by the project lead on 2026-12-02.
+
+- **Each round of a counting loop has its own counter:** `loop (int i: 0; i < 3; i +: 1) { fs.add(() { print("f", i); }); }` then calling each prints `f 0`, `f 1`, `f 2`, where 0.10.3 printed `f 3` three times. The same for timers, waiting code and links made in the round. Changing the counter inside a round still carries on to the next, and `skip` still changes it.
+- **Long sums and joined text run, however long:** 0.10.3 stopped a sum of about 150 values, or text joined from about 250 pieces, with "Veer wrote Luau that Luau couldn't read". Every check is kept: an `int` past its limit and `nothing` in maths are still found at the right step. The same for long `&&`, `||`, `??` and `either` chains, `print` with hundreds of values, and values and blocks nested deep.
+- **Very deep nesting is a plain mistake, never a crash:** a value or block nested more than 200 deep, or text nested more than 200 deep inside text, says "This is nested more than 200 deep … Split it into smaller methods or variables", and a statement joining more than 10,000 values says to split it. 0.10.3 crashed with no message. A method, block or event takes at most 100 values. The translator has room of its own (for an engine: a `Files` must now be `Send`, since it's used on that thread), so it never runs out on a small thread, and a deep file elsewhere in the project folder never stops another file's check.
+- **`destroy` takes a module out of every array holding it** (decision 138), as `remove` would: the other items keep their keys, and `count()` and loops no longer find it. A grid square holding it holds `nothing`. Each module notes the arrays it went into, so `destroy` looks only at those.
+- **Plainer mistakes:** `print(1e3);` says Veer writes numbers out in full, `1000`; `-7.padded(3)` explains the method goes on 7 first and shows `(-7).padded(3)`; `1 < x < 5` shows `1 < x && x < 5` with the program's own values; "an `Owl`", "an `int`", "an `await`" where 0.10.3 said "a `Owl`".
+- **Rulebook:** `%` with a negative number counts round like a circle (`-7 % 3` is `2`); linking the same event to the same method twice links it once; each round of a loop has its own copy of its variables; `destroy` leaves arrays.
+- **Tests:** test programs for loops' rounds and for `destroy` leaving arrays and grids, seven files of mistakes, a new test file of very long and very deep programs (sums of 2,000 values, 200-deep calls and blocks, and the limits, translated on a small thread), and a random test of deep nesting around the limit.
+
 ## 0.10.3: Words from other languages
 
 The project lead's decision 137: Veer has no `class` or `object`, as a module is both, and words people bring from other languages get a mistake that shows the Veer way.

@@ -471,8 +471,9 @@ impl Checker<'_> {
         let message = if path.len() > 1 && path[0] == state && info.has(&path[1..].join(".")) {
             format!(
                 "Write the option without its state's name: `{}`. The {place} already knows \
-                 it's a `{state}`.",
-                path[1..].join(".")
+                 it's {}.",
+                path[1..].join("."),
+                crate::ast::a(state)
             )
         } else if path.len() == 1 {
             let inner: Vec<&String> = info
@@ -781,10 +782,12 @@ impl Checker<'_> {
                 self.mistakes.add(
                     value.pos,
                     format!(
-                        "`{}` is a `{a}` and `{}` is a `{b}`, so one can never be inside the \
+                        "`{}` is {} and `{}` is {}, so one can never be inside the \
                          other. Compare it with one of `{a}`'s options: `{} in {}`.",
                         shown(value),
+                        crate::ast::a(a),
                         shown(outer),
+                        crate::ast::a(b),
                         shown(value),
                         self.first_option(a)
                     ),

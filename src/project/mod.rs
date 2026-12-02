@@ -27,8 +27,9 @@ pub use disk::{project_folder, shown_folder, Disk};
 use crate::ast::{Program, Statement};
 use crate::mistake::{Mistake, Mistakes};
 
-/// Where a program's files come from.
-pub trait Files {
+/// Where a program's files come from. It's `Send` because the translator works on a thread
+/// of its own (see [`translate`]).
+pub trait Files: Send {
     /// The text of the file named `name` from the project folder, without `.vr`
     /// (`"tools/paths"`), and how to show its name in messages; `None` when there's no such
     /// file.
@@ -101,12 +102,52 @@ pub struct Built {
 /// Translates the program whose first file is `text` (shown as `shown`, named `name` from the
 /// project folder), reading the files it imports from `files`. With `tests`, the first file's
 /// tests are written too, for `veer test`.
+///
+/// It works on a thread of its own with plenty of room ([`ROOM`]), started and ended here, so
+/// a long program never runs out of room on a thread with little, like a Windows program's
+/// first thread (1 MB).
 pub fn translate(shown: &str, name: &str, text: &str, files: &mut dyn Files, tests: bool) -> Built {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("veer translator".to_string())
+            .stack_size(ROOM)
+            .spawn_scoped(scope, || translate_here(shown, name, text, files, tests))
+            .map(|worker| worker.join())
+    })
+    .unwrap_or_else(|_| {
+        // No thread could be started (very rare): translate on this one instead.
+        Ok(translate_here(shown, name, text, files, tests))
+    })
+    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+/// The room the translator's thread has: enough for the deepest program the parser accepts
+/// (values nested [`crate::parser::MOST_NESTED`] deep, or [`crate::parser::MOST_JOINED`]
+/// joined in one statement), with plenty to spare. It's only set aside, not used, until needed.
+pub const ROOM: usize = 256 * 1024 * 1024;
+
+fn translate_here(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    tests: bool,
+) -> Built {
     let mut mistakes = Mistakes::default();
     let loaded = link::load(shown, name, text, files, &mut mistakes);
     let names: Vec<String> = loaded.files.iter().map(|f| f.shown.clone()).collect();
     let test_list = tests_in(&loaded.files[0].program);
     let tests_of_first = test_list.clone();
+    if mistakes.too_deep {
+        // A file couldn't be read to its end: checking the rest would only find knock-on
+        // mistakes.
+        return Built {
+            names,
+            tests: tests_of_first,
+            hints: Vec::new(),
+            result: Err(mistakes.into_sorted()),
+        };
+    }
     if loaded.files.len() == 1 {
         // One file on its own: written as it always was.
         let facts = link::facts_of(&loaded.files);

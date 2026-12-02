@@ -1,6 +1,6 @@
 //! Writing statements, blocks and methods as Luau.
 
-use super::{luau_text, Writer};
+use super::{luau_text, Writer, MOST_HANDED, ROOM_BLOCKS};
 use crate::ast::{shown, Block, Declare, Expr, LoopKind, Method, StateDef, Statement, When};
 
 impl Writer {
@@ -92,8 +92,39 @@ impl Writer {
 
     fn block(&mut self, block: &Block) {
         self.depth += 1;
-        self.statements(&block.statements);
+        self.block_depth += 1;
+        if self.block_depth.is_multiple_of(ROOM_BLOCKS) {
+            self.block_with_room(block);
+        } else {
+            self.statements(&block.statements);
+        }
+        self.block_depth -= 1;
         self.depth -= 1;
+    }
+
+    /// A block deep inside others, written as a function of its own so it has room of its
+    /// own (see [`ROOM_BLOCKS`]). Like a `try`, a `return`, `stop` or `skip` inside gives back
+    /// a number saying which, and the code after it does it for real.
+    fn block_with_room(&mut self, block: &Block) {
+        let (kind, value) = (self.hidden("k"), self.hidden("v"));
+        let line = block
+            .statements
+            .first()
+            .map_or(block.close.line, |s| s.pos().line);
+        self.put(line, &format!("do local {kind}, {value} = (function()"));
+        let outer = (self.in_try, self.try_loops);
+        self.in_try = true;
+        self.try_loops = 0;
+        self.statements(&block.statements);
+        (self.in_try, self.try_loops) = outer;
+        let after = self.after_leaving(&block.statements, &kind, &value);
+        let after = after
+            .strip_prefix(" elseif")
+            .map(|rest| format!(" if{rest} end"));
+        self.put(
+            block.close.line,
+            &format!("end)();{} end;", after.unwrap_or_default()),
+        );
     }
 
     pub(super) fn statement(&mut self, statement: &Statement) {
@@ -102,7 +133,14 @@ impl Writer {
         match statement {
             Statement::Print { values, .. } => {
                 let texts: Vec<String> = values.iter().map(|v| self.text_of(v)).collect();
-                self.put(line, &format!("V.print({});", texts.join(", ")));
+                if texts.len() > MOST_HANDED {
+                    // Luau has room to hand over only so many values at once, but a list
+                    // unpacked into the call can be as long as needed.
+                    let text = format!("V.print(table.unpack({{{}}}));", texts.join(", "));
+                    self.put(line, &text);
+                } else {
+                    self.put(line, &format!("V.print({});", texts.join(", ")));
+                }
             }
             Statement::Declare(d) => {
                 let text = self.declare(d);
@@ -234,7 +272,9 @@ impl Writer {
 
     fn repeat(&mut self, line: usize, kind: &LoopKind, body: &Block) {
         self.try_loops += 1;
+        let outer = self.count_round.take();
         self.repeat_inside(line, kind, body);
+        self.count_round = outer;
         self.try_loops -= 1;
     }
 
@@ -267,23 +307,29 @@ impl Writer {
                 keep_going,
                 change,
             } => {
-                // The change runs at the start of every round but the first, so `skip` (which
-                // jumps to the next round) still changes the counter.
+                // Each round has its own copy of the counter (`local v_i = _n`), so a block
+                // made in a round keeps that round's value. The copy is handed on (`_n = v_i`)
+                // as the round ends, and the change runs on the next round's copy, at the
+                // start of every round but the first, so `skip` still changes the counter.
                 let first = self.hidden("first");
+                let carry = self.hidden("n");
                 self.depth += 1;
-                let start = self.declare(start);
+                let counter = format!("v_{}", start.name);
+                let begin = self.value(&start.value);
                 let q = self.yes_or_no(keep_going);
                 let change = self.change(change);
                 self.put(
                     line,
                     &format!(
-                        "do {start} local {first} = true; while true do if not {first} then \
-                         {change} end; {first} = false; if not {q} then break end;"
+                        "do local {carry} = {begin}; local {first} = true; while true do \
+                         local {counter} = {carry}; if not {first} then {change} end; \
+                         {first} = false; if not {q} then break end;"
                     ),
                 );
+                self.count_round = Some((carry.clone(), counter.clone()));
                 self.block(body);
                 self.depth -= 1;
-                self.put(close, "end; end;");
+                self.put(close, &format!("{carry} = {counter}; end; end;"));
             }
             LoopKind::In { vars, over } => {
                 let name = &vars[0].name;

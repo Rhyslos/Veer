@@ -40,16 +40,29 @@ impl Writer {
         self.depth += 1;
         self.statements(&t.handler.statements);
         self.depth -= 1;
+        let after = self.after_leaving(&t.body.statements, &kind, &value);
+        self.put(t.handler.close.line, &format!("{after} end end;"));
+    }
+
+    /// What the code after a function holding `statements` (a `try`'s, or a deep block's)
+    /// does when they left it with `return`, `stop` or `skip`, which it gave back in `kind`,
+    /// with the value given back in `value`: ` elseif {kind} == 1 then … elseif …`.
+    pub(super) fn after_leaving(
+        &mut self,
+        statements: &[Statement],
+        kind: &str,
+        value: &str,
+    ) -> String {
         let mut after = String::new();
-        if let Some(gives) = returns_in(&t.body.statements) {
+        if let Some(gives) = returns_in(statements) {
             let back = if gives {
-                self.give_back(&value)
+                self.give_back(value)
             } else {
                 self.give_back_nothing()
             };
             after.push_str(&format!(" elseif {kind} == {RETURNS} then {back}"));
         }
-        let (stops, skips) = leaves_loop(&t.body.statements);
+        let (stops, skips) = leaves_loop(statements);
         if stops {
             let word = self.loop_word(STOPS);
             after.push_str(&format!(" elseif {kind} == {STOPS} then {word}"));
@@ -58,7 +71,7 @@ impl Writer {
             let word = self.loop_word(SKIPS);
             after.push_str(&format!(" elseif {kind} == {SKIPS} then {word}"));
         }
-        self.put(t.handler.close.line, &format!("{after} end end;"));
+        after
     }
 
     /// `return v` as the code here writes it: from inside another `try`, handed on.
@@ -89,6 +102,8 @@ impl Writer {
             format!("do return {which} end;")
         } else if which == STOPS {
             "do break end;".to_string()
+        } else if let Some((carry, counter)) = &self.count_round {
+            format!("do {carry} = {counter}; continue end;")
         } else {
             "do continue end;".to_string()
         }
