@@ -2,6 +2,30 @@
 
 What each version of Veer added, newest first.
 
+## 0.10.0: The project lead's answers
+
+The project lead's answers to the choices made while building 0.1 to 0.9 (decisions 118 to 134), built, and written into the rulebook.
+
+- **Setup when a module is made:** a field's starting value can be worked out (`Sword weapon: new Sword;`, a method's answer, `Random`), in order, each using the fields above it; values given with `new` take their place. Then `init { … }` runs once, before the module comes into its option.
+- **`is hero like Wizard? then { … }`:** in the block, `hero` counts as a Wizard, as long as the block doesn't give it another value.
+- **`destroy` runs `exit`** for the option the module is in, the inner option first.
+- **`quit;`** ends the program: `veer run` ends, an engine's game closes, a test ends.
+- **Data blocks hold arrays and grids,** copied along with the data block (underneath, only when one is changed or kept elsewhere), and compared item by item.
+- **`\n` in text is a new line.**
+- **Rotation tweens turn the short way round.**
+- **`Random.seed(42);`** makes random numbers repeat from there on, on every computer.
+- **One `when` names several options** (`when Calm, Busy { }`), and so does a one-line check (`Calm, Busy: "fine"`).
+- **Groups:** an option with options inside it is never a value of its own; `check`, one-line checks and `attach` need nothing for it, loops through a state leave it out, and `==` with one is a mistake suggesting `in`. A `when` for a group that every option inside it overrides is a mistake, since it never runs.
+- **An inner option can give only some attached values,** taking the rest from its outer options.
+- **`strict;` and problems that stop only their piece:** without `strict;`, a problem while running stops only the method, `update` (for that frame), timer's block, linked method or waiting code it happened in, is shown once for each line, and the game carries on; `veer run` still ends with 1. With `strict;` on the first line of `main.vr`, the first problem stops the whole program, as before. `try` catches as before, and `veer test` fails a test at its first problem either way. Engines take the problems shown with `Game::take_problems()`.
+- **Tweens slide anything that can be set with `:`:** vectors' parts, array items, grid squares, data blocks' values and fields, deep inside each other.
+- **Letters:** `.upper()` and `.lower()` handle every letter; text sorts and compares (`<`, `>`, `<=`, `>=`) alphabetically, capitals not counting, æ, ø and å after z.
+- **`async` methods can be kept as values** (`async method() step: open;`, `Array(async method()) steps`); called, they run alongside, and `await` waits for them.
+- **Ranges written with plain numbers count whichever way they're written** (`10..1` counts down); a worked-out range counts up unless it says `by -1`, and one that may be meant to count down gets a **hint**: `veer check` shows hints, and `--json` gives every entry a `"kind"` (`"mistake"` or `"hint"`).
+- **`nothing` joined into text is empty;** `print(name)` on its own still shows `nothing`.
+- **The rulebook** has every change, with examples, and **DECISIONS.md** a line for each; OPEN.md's list of what to build next is gone, and its choices are brought up to date, with the new ones under "Made in 0.10".
+- **Tests:** test programs for each change (setup, `like`, `destroy` and `exit`, `quit`, arrays in data blocks, new lines, rotations, seeds, several options per `when`, groups, attached values, problems carrying on, tweens, letters, `async` values, ranges, `nothing` in text), two projects for `strict;`, seven new files of mistakes, tests of the `veer` command (hints, problems shown, `strict;`, `quit;`, `veer test`), a test that the letters' runs match Rust's own tables, and new pieces and checks for the random tests; every `.out` and `.err` changed by the new rules was looked through.
+
 ## 0.9.1: Fixes that work as written
 
 A small release from writing the Ledger guide, where every example was tried against Veer 0.9.0. Every fix a mistake offers should now work when written as it says (decision 117).

@@ -52,18 +52,20 @@ use crate::ast::{Program, Statement};
 /// The helpers a translated program needs, as Luau. Run it first, giving it a function that
 /// shows text; it gives back the helpers, which the program takes as its one value.
 ///
-/// It's kept in nine files, joined into one: `runtime.luau` (nothing, numbers, text, states
-/// and modules), `arrays.luau` (arrays and grids), `maths.luau` (vectors, rotations, colours,
-/// `Maths` and `Random`), `data.luau` (data blocks), `kinds.luau` (showing, comparing and
-/// checking values of any type), `work.luau` (waiting code, and where work belongs),
-/// `events.luau` (events and links),
-/// `react.luau` (`update`, `enter`, `exit` and state changes) and `time.luau` (timers,
-/// cooldowns, tweens and the frame loop).
+/// It's kept in twelve files, joined into one: `runtime.luau` (nothing, numbers, text, states
+/// and modules), `letters.luau` (capitals, small letters and alphabetical order), `arrays.luau`
+/// (arrays and grids), `maths.luau` (vectors, rotations, colours, `Maths` and `Random`),
+/// `data.luau` (data blocks), `kinds.luau` (showing, comparing and checking values of any type),
+/// `work.luau` (waiting code, where work belongs, problems and `quit;`), `events.luau` (events
+/// and links), `react.luau` (`update`, `enter`, `exit` and state changes), `time.luau` (timers,
+/// cooldowns, tweens and the frame loop), `problems.luau` (`try` and tests) and `saves.luau`
+/// (`Save`). It's given three values: a function that shows text, the store `Save` keeps saves
+/// in, and a function told of each problem shown while the game carries on.
 ///
 /// The program runs its top-level code when called (until that code first waits). After
 /// that, each frame of the game is `V.frame(delta)`, with `delta` the seconds since the last
-/// one, and `V.status()` says whether anything is left to happen: `"busy"`, `"done"`, or
-/// `"stuck"` with a message. `veer run` does this; an engine calls `V.frame` once a frame.
+/// one, and `V.status()` says whether anything is left to happen: `"busy"`, `"done"`, `"quit"`
+/// after `quit;`, or `"stuck"` with a message. `veer run` does this; an engine calls `V.frame` once a frame.
 pub const RUNTIME: &str = concat!(
     include_str!("runtime.luau"),
     "\n",

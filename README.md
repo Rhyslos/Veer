@@ -6,7 +6,19 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.9.1)
+## What works today (version 0.10)
+
+Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
+
+- **Modules set themselves up:** starting values can be worked out (`Sword weapon: new Sword;`, `int hp: Random.int(8, 12);`), in order, and `init { … }` runs once when one is made.
+- **`is hero like Wizard? then { hero.cast(); }`:** in the `then` block, `hero` counts as a Wizard.
+- **`destroy` runs `exit`** for the option the module is in, inner first; **`quit;`** ends the program.
+- **Data blocks hold arrays and grids,** copied along with them.
+- **States:** one `when` names several options (`when Calm, Busy { }`, `Calm, Busy: "fine"` in a one-line check); an option with options inside it is a group, never a value of its own, so a `check` needs no `when` for it; an inner option can give only some attached values.
+- **Problems while running stop only the piece of code they happen in** (a method, that frame's `update`, a timer, a linked method, waiting code), shown once for each line, and the game carries on; **`strict;`** at the top of `main.vr` stops the whole program at the first problem instead.
+- **Tweens slide anything that can be set with `:`** (`tween hero.at.y: 2 over 1;`, `tween scores[0]: 100 over 1;`), and rotations turn the short way round.
+- **Text:** `\n` is a new line; `.upper()` and `.lower()` handle every letter; text sorts and compares alphabetically, with æ, ø and å after z; `nothing` joined into text is empty.
+- **`async` methods can be kept as values** (`Array(async method()) steps`), **`Random.seed(42);`** makes random numbers repeat, and **ranges written with plain numbers count either way** (`10..1` counts down), with a hint for a worked-out one that might be meant to.
 
 Version 0.9.1 makes Veer's mistakes better at offering a fix that works as written, and corrects a few of the rulebook's examples (see the [changelog](CHANGELOG.md)). Version 0.9 makes Veer ready to download (see [Getting Veer](#getting-veer)); the language is as in 0.8. Version 0.8 brought the rest of the rulebook: saving and loading with `Save`, catching problems with `try`, `assert`, tests run with `veer test`, and programs made of several files with `export` and `import`. With it, everything in the rulebook is built. It builds on reacting over time from 0.7, the data blocks from 0.6, the arrays and game maths from 0.5, the modules from 0.4, the states from 0.3 and the basics from 0.2.
 
@@ -52,7 +64,7 @@ end
 
 **Reacting over time (from 0.7):**
 
-- **The frame loop:** `veer run` runs the top of the file, then frame after frame, and ends when nothing is left to happen: no `update` that runs, no timer, tween or waiting code. A game whose `update` always runs goes on until it's closed. `delta` (or `dt`) is the seconds since the last frame: real time, about 60 frames a second, unless `--step` gives every frame the same length.
+- **The frame loop:** `veer run` runs the top of the file, then frame after frame, and ends when nothing is left to happen: no `update` that runs, no timer, tween or waiting code. A game whose `update` always runs goes on until it's closed, or until it runs `quit;`. `delta` (or `dt`) is the seconds since the last frame: real time, about 60 frames a second, unless `--step` gives every frame the same length.
 - **`update Calm { }`** runs every frame for a module in that option, the most precise one winning (`update Battle` covers `Battle.Melee` unless it has its own); `update { }` covers the rest, or runs every frame in a module without a state.
 - **`enter Fighting { }` and `exit Fighting { }`** run once as the state changes: `exit` of the old option first, then `enter` of the new, outer options entered before inner ones, and never for an option the module stays in. A new module enters the option it starts in.
 - **Events:** `event Opened();` in a module (or `event Paused();` at the top of the file, for the whole game), `send Opened();`, values (`event Hit(int damage);`), and `link door.Opened: alarm.ring;` / `unlink …`. Linked methods run right after the method that sent the event ends, in the order the events were sent. A `link` written in a module is made for every one of it. A destroyed module's links go with it, both ways.
@@ -65,7 +77,7 @@ end
 
 **Data blocks (from 0.6):**
 
-- **A shape, written once:** `data Move { float speed; string clip; }`. A data block holds plain values: numbers, text, `true`/`false`, keys, vectors, rotations, colours, state options, `nothing`, and other data blocks. Not modules, methods, arrays or grids.
+- **A shape, written once:** `data Move { float speed; string clip; }`. A data block holds plain values: numbers, text, `true`/`false`, keys, vectors, rotations, colours, state options, `nothing`, and other data blocks, and (since 0.10) arrays and grids of them. Not modules or methods.
 - **Values written in braces take their shape from where they go:** `Move sprint: { speed: 9, clip: "sprint" };`, in a variable, a field's starting value, a method's value, an array or `==`. Every value is given (`clip: nothing` for none yet).
 - **Reading and changing:** `sprint.speed`, `sprint.speed: 3;`, `hero.move.speed +: 1;`, `bag["apple"].amount -: 1;`.
 - **Copied when handed over:** to a variable, a field, a method or what it gives back, or an array. Changing a copy never changes the original; modules are what's shared.
@@ -107,15 +119,15 @@ end
 - **Loops:** forever, a number of times, while a question says yes, counting, through a range, and through a state's options, with `stop` and `skip`.
 - **Methods on their own:** typed values, the type they give back, `return`, default values (`int damage: 1`), and named values in calls (`spawn(x: 3, y: 5)`).
 - **`print( … )`** shows any value; a `float` always shows its point (`3.0`), and `nothing` shows as `nothing`.
-- **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words, and each says how to put it right. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0, a `check` on `nothing`) stop the program with the line, a plain message and a way forward: "lives is nothing, so 1 can't be taken from it", then how to ask about it first.
+- **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words, and each says how to put it right. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0, a `check` on `nothing`) are shown with the line, a plain message and a way forward: "lives is nothing, so 1 can't be taken from it", then how to ask about it first. Only the piece of code they happen in stops (with `strict;`, the whole program).
 
 ## Getting Veer
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.9.1-windows-x64.zip` for Windows, or `veer-0.9.1-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.10.0-windows-x64.zip` for Windows, or `veer-0.10.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.9.1-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.10.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 
@@ -134,7 +146,7 @@ veer --version                   shows which version of Veer this is
 
 `--step` and `--frames` can be used together, before or after the file. With `--step`, frames don't wait for real time: a run of ten game minutes takes a moment, and gives the same result every time, which is what tests want.
 
-`veer check --json` writes a list, one entry per mistake, with `file`, `line`, `column` (both counted from 1, the column in letters) and `message`. With no mistakes it writes `[]`. Checking a file checks the files it imports too, and each mistake names its own file: the file given as it was written, the others by their path from the project folder.
+`veer check --json` writes a list, one entry per mistake or hint, with `kind` (`"mistake"`, or `"hint"` for something that might be wrong but doesn't stop the program from running), `file`, `line`, `column` (both counted from 1, the column in letters) and `message`. With none it writes `[]`. Plain `veer check` shows hints as `hero.vr, line 4: Hint: …`. Checking a file checks the files it imports too, and each mistake names its own file: the file given as it was written, the others by their path from the project folder.
 
 `veer test` runs each test in a fresh copy of the program: the top of every file runs first, as `veer run` starts it, then the test, frame after frame while it waits, every frame 1/64 of a second (`--step` changes it). Saves made in a test are kept in memory and gone after it. It lists each test as passed or failed, with what the test printed and, for a failed one, the file, the line and what went wrong:
 
@@ -148,7 +160,9 @@ hero.vr:
 2 tests: 1 passed, 1 failed.
 ```
 
-`veer` ends with 0 when all went well, 1 when the program has mistakes, stopped with a problem, or a test failed, and 2 when the command itself couldn't be carried out (no such file, or a misspelt command).
+`veer run` shows each problem while running as it happens, on its error output (`hero.vr, line 3: …`), once for each line, and the game carries on; with `strict;` at the top of `main.vr`, the first problem stops it, followed by "The program stopped." `veer test` stops a test at its first problem either way.
+
+`veer` ends with 0 when all went well, 1 when the program has mistakes, showed or stopped with a problem, or a test failed, and 2 when the command itself couldn't be carried out (no such file, or a misspelt command).
 
 ## Building it
 
@@ -161,7 +175,7 @@ cargo test                   runs every test
 
 The tests are described in [tests/README.md](tests/README.md), and how the code fits together in [src/README.md](src/README.md).
 
-**For engines:** the translator is also a Rust library. Without its default `run` feature (`veer = { …, default-features = false }`) it needs nothing but Rust's own library: `veer::translate` turns a program into Luau, which the engine runs with its own Luau after `veer::luau::RUNTIME`. Running the program runs its top of the file; then the engine calls the runtime's `V.frame(delta)` once for every frame it draws, the same step `veer run` takes, and `V.status()` says whether anything is left to happen. With the `run` feature, `veer::run::Game` does this from Rust: `Game::start`, then `game.frame(delta)` each frame. A program of several files is translated with `veer::project::translate`, given its files through `veer::project::Files` (from memory with `InMemory`, or the disk with `Disk`), and comes as pieces of Luau run in turn (see `src/luau/mod.rs`); `Game::start_translated` runs them. The runtime is given a store for `Save` as its second value (read, write, has and delete, by a save's name), so an engine can keep saves wherever it likes.
+**For engines:** the translator is also a Rust library. Without its default `run` feature (`veer = { …, default-features = false }`) it needs nothing but Rust's own library: `veer::translate` turns a program into Luau, which the engine runs with its own Luau after `veer::luau::RUNTIME`. Running the program runs its top of the file; then the engine calls the runtime's `V.frame(delta)` once for every frame it draws, the same step `veer run` takes, and `V.status()` says whether anything is left to happen. With the `run` feature, `veer::run::Game` does this from Rust: `Game::start`, then `game.frame(delta)` each frame, and `game.take_problems()` for the problems shown while the game carried on (a program without `strict;`). The runtime takes a third value, a function told of each such problem; `V.status()` gives `"quit"` once the program has run `quit;`. A program of several files is translated with `veer::project::translate`, given its files through `veer::project::Files` (from memory with `InMemory`, or the disk with `Disk`), and comes as pieces of Luau run in turn (see `src/luau/mod.rs`); `Game::start_translated` runs them. The runtime is given a store for `Save` as its second value (read, write, has and delete, by a save's name), so an engine can keep saves wherever it likes.
 
 ## What's here
 
