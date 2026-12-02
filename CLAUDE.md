@@ -8,6 +8,7 @@ This repository designs Veer, a new language (called "Lust 3" before it had a na
 - Lust 2 (github.com/Rhyslos/Lust, its LUST.md) is a reference to look things up in, not a source of rules. Never copy a rule across without asking.
 - **The project lead decides; Claude fills gaps.** A gap that needs filling goes into OPEN.md as a question with a recommendation, and to the project lead as a question to click, one per choice. Nothing goes into RULEBOOK.md until it's answered.
 - **No rule because another language has it.** Every rule must earn its place by what it does for this language: states first, plain and readable, nothing surprising.
+- **Mistakes are Veer's best feature, as they were Lust's.** Every error message says what's wrong in plain words, names the line and the thing, and shows how to write it right, with a short example where it helps. A message that only says what's wrong, without a way forward, isn't finished.
 - **Be honest.** When an idea of the project lead's is weak, say so first and say why, before anything good about it.
 
 ## Direction (2026-12-01)
