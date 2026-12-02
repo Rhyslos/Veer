@@ -1,3 +1,7 @@
+-- Events, `send`, `link` and `unlink`: links in an assembly between its parts, a link written
+-- in a module made for every one of it, game-wide events, the same link twice kept once, and
+-- destroyed modules taking their links with them.
+
 event Paused();
 
 module Alarm {
