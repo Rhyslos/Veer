@@ -4,7 +4,9 @@ Vector3 target: [5, 0, 5];
 Rotation facing: [0, 90, 0];
 Vector3 ahead: facing.forward();              -- the direction it faces
 Rotation aim: Rotation.lookAt(at, target);    -- the turn needed to face target
-print(facing, ahead, aim, aim.forward());
+print(facing, ahead, aim);
+-- The last digit of a 45-degree turn differs between computers, so it is shown to 6 places.
+print(aim.forward().x.decimals(6), aim.forward().z.decimals(6));
 Rotation still: [0, 0, 0];
 Rotation down: [90, 0, 0];
 print(still.forward(), down.forward(), Rotation.lookAt(at, [0, 10, 0]));
