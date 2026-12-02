@@ -30,7 +30,3 @@ The rest of reacting over time is in the rulebook (section 14). Still open:
 - Waiting for several pieces of `async` work at once: all of them, or the first.
 - Whether code at the top of a file can `await`.
 - A time limit on `wait { … }` (Lust had `or after 5`).
-
-### 11. Sharing between files
-
-How one file uses what another file has.
