@@ -106,6 +106,14 @@ check mood {
 }
 ```
 
+**A one-line check** gives back one value for each option, named, split by `|`:
+
+```
+string text: mood is? Calm: "relaxed" | Busy: "busy" | Angry: "furious";
+```
+
+Like `check`, it must cover every option, and an option covers the options inside it. For values that are always the same per option, attaching a data block to the state says it once instead (section 13).
+
 ## 8. States
 
 A state is a list of options, and options can hold options of their own:
@@ -223,6 +231,13 @@ is now in GameState.ActiveGame? then { … }   -- ActiveGame, or Exploration or 
 ```
 
 For modules, `==` asks whether it's the very same one; for data blocks, whether every value is the same.
+
+**`??` gives a fallback for `nothing`:** the value on its left, unless that's `nothing`, in which case the value on its right.
+
+```
+int best: bestLap ?? 0;
+string shown: name ?? "Player";
+```
 
 **Joining questions:** `&&` (both), `||` (either), and `not` in front of one to turn it round.
 
