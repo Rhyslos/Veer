@@ -528,18 +528,61 @@ module Hero {
 - **Options inside options:** going from `Battle.Melee` to `Battle.Ranged` runs `exit Battle.Melee` and `enter Battle.Ranged`, but not `exit Battle` or `enter Battle`: the module never left Battle. Going from Calm to `Battle.Melee` runs `enter Battle`, then `enter Battle.Melee`.
 - An option with no `enter` or `exit` runs nothing when the state changes.
 
-### Events: link and unlink
+### Events: event, send, link and unlink
 
-A module can tell others that something happened: an **event**. Who hears it is set up with `link`, which connects one module's event to another module's method, and `unlink` cuts that connection:
+A module can tell others that something happened: an **event**. It declares its events with `event`, and tells with `send`:
+
+```
+module Door {
+    event Opened();
+
+    method open() {
+        send Opened();
+    }
+}
+```
+
+Who hears it is set up with `link`, which connects one module's event to another module's method. `unlink` cuts that connection:
 
 ```
 link front.Opened: alarm.ring;      -- when front's Opened happens, alarm.ring() runs
 unlink front.Opened: alarm.ring;    -- not any more
 ```
 
-- **`:` here means "make this link active"**, and one event can be linked to several methods: a new `link` adds to the others rather than replacing them. This is a trial, like `:` for values.
-- **Any method can be linked.** The method needs nothing special, so the same alarm works with a door, a window or a tripwire.
+- **Any method can be linked.** It needs nothing special, so the same alarm works with a door, a window or a tripwire.
+- **`:` here means "make this link active".** One event can be linked to several methods: a new `link` adds to the others rather than replacing them. This is a trial, like `:` for values.
 - **Linked methods run right after the code that sent the event has finished,** never in the middle of it, so nothing changes under the sender's feet.
-- **A module can also tell everyone,** without links. How that's written is still open.
-- How a module declares its events and sends one is still open (OPEN.md, question 10).
+- **Linking to an event or method that doesn't exist** is a mistake, caught before the program runs.
+
+**Events can carry values,** and are linked to a method that takes the same ones:
+
+```
+module Sword {
+    event Hit(int damage);
+    method swing() {
+        send Hit(5);
+    }
+}
+
+link sword.Hit: goblin.takeDamage;  -- goblin.takeDamage(5) runs
+```
+
+**Game-wide events** are written outside any module. Anyone can send one, and links go to the event itself, whoever sent it:
+
+```
+event Paused();
+
+send Paused();                      -- from anywhere
+link Paused: menu.show;
+```
+
+**A `link` written inside a module** is made for every one of that module, as soon as it exists. So hundreds of enemies hear an event without being linked one by one:
+
+```
+module Enemy {
+    link Paused: freeze;            -- every Enemy freezes when Paused is sent
+
+    method freeze() { … }
+}
+```
 

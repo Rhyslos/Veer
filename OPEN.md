@@ -32,11 +32,7 @@ With values in text, `{` starts a value. How to write a plain `{` inside text: r
 
 `update` is in the rulebook (section 14). Still to design, in this order:
 
-- **Events, the rest** (link and unlink are decided, section 14):
-  - How a module declares its events and sends one. Recommended: `event Opened();` in the module, and `send Opened();` to tell whoever is linked. The project lead is thinking about it.
-  - How "tell everyone" is written, and which method hears it, for example a method with the event's name.
-  - Events carrying values (`event Hit(int damage);`), and linking them to a method that takes the same values.
-  - What happens to links when a module ends.
+- **Events, the rest:** what happens to links when a module ends.
 - **Waiting:** letting time pass inside a piece of code, or waiting until something is true.
 - **Assemblies,** which tie in with events.
 
