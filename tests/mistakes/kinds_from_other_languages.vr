@@ -1,0 +1,14 @@
+class Pet { }
+object Game { }
+struct Item { int hp; }
+enum Mood { Calm, Angry }
+enum Weather = [Sun, Rain];
+interface Animal { }
+trait Walker { }
+public class Cat { }
+module Dog extends Animal { }
+module Fox implements Animal { }
+module Owl : Animal { }
+module Bat(Animal) { }
+void greet() { }
+end

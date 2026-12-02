@@ -17,6 +17,27 @@ impl<'t> Parser<'t, '_> {
         self.semicolon_before("error", "`try`", "`} error (string message) { … }`");
         if !self.at_word("error") {
             let at = self.here();
+            // `catch`, `except` and `rescue`, from other languages.
+            if let Some(Kind::Word(w)) = self.peek().map(|t| &t.kind) {
+                if matches!(w.as_str(), "catch" | "except" | "rescue") {
+                    let message = format!(
+                        "Veer has no `{w}`: the block after `try` is `error`: {TRY_EXAMPLE}."
+                    );
+                    // Skip the whole other-language block, so it isn't pointed at again.
+                    self.at += 1;
+                    while self
+                        .peek()
+                        .is_some_and(|t| !t.is_sign("{") && !t.is_word("end"))
+                    {
+                        self.at += 1;
+                    }
+                    if self.at_sign("{") {
+                        let _ = self.block("");
+                    }
+                    self.resynced = true;
+                    return self.fail(at, message);
+                }
+            }
             // The `try` block was read whole, so what follows is the next statement.
             self.resynced = true;
             return self.fail(

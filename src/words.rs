@@ -89,28 +89,173 @@ fn coming_in(_word: &str) -> Option<&'static str> {
     None
 }
 
-/// Words other languages use that Veer writes differently, with how Veer says them.
-pub fn other_languages_word(word: &str) -> Option<&'static str> {
+/// Words other languages use that Veer writes differently, with how Veer says them. Used where
+/// the word is clearly meant as the other language's word: at the start of a statement shaped
+/// like that language's, or as a name nothing in the program has. A name the program has made
+/// itself (a variable called `match`) is never pointed at.
+pub fn other_languages_word(word: &str) -> Option<String> {
     Some(match word {
-        "if" | "else" | "elif" | "elseif" => {
-            "Veer has no `if`: questions are written `is lives == 0? then { … }`, with more \
-             answers after `or`."
-        }
+        "if" => "Veer has no `if`: questions are written `is lives == 0? then { … }`, with more \
+                 answers after `or`."
+            .to_string(),
+        "else" => "Veer has no `else`: after a question's `}`, write `or { … }` for when every \
+                   question said no, or `or is … ? then { … }` to ask another: \
+                   `is hp > 5? then { … } or { … }`."
+            .to_string(),
+        "elif" | "elseif" | "elsif" => format!(
+            "Veer has no `{word}`: after a question's `}}`, ask another with `or is`: \
+             `is hp > 5? then {{ … }} or is hp > 0? then {{ … }}`."
+        ),
         "while" | "for" | "foreach" | "repeat" => {
             "Veer repeats with `loop`: `loop 3 { … }`, `loop (hp > 0) { … }` or \
              `loop (int i in 0..9) { … }`."
+                .to_string()
         }
-        "break" => "To leave a loop, write `stop;`.",
-        "continue" => "To jump to a loop's next round, write `skip;`.",
+        "break" => "To leave a loop, write `stop;`.".to_string(),
+        "continue" => "To jump to a loop's next round, write `skip;`.".to_string(),
         "function" | "func" | "fn" | "def" => {
             "Methods are written `method greet(string who) { … }`, with the type they give \
              back after `method` when they give one."
+                .to_string()
         }
-        "null" | "nil" | "None" | "undefined" => "Veer writes \"no value\" as `nothing`.",
-        "var" | "let" | "const" | "local" => {
+        "void" => "Veer has no `void`: a method that gives nothing back has no type in front of \
+                   its name: `method greet() { … }`."
+            .to_string(),
+        "null" | "nil" | "None" | "undefined" | "NULL" => {
+            "Veer writes \"no value\" as `nothing`: `Enemy target: nothing;`.".to_string()
+        }
+        "var" | "let" | "const" | "local" | "val" => {
             "A variable starts with its type: `int lives: 3;`. For one that never changes, \
              write `lock` in front."
+                .to_string()
         }
+        "switch" | "match" => format!(
+            "Veer has no `{word}`: `check` goes through a state's options, with a `when` for \
+             each: `check mood {{ when Calm {{ … }} when Angry {{ … }} }}`. For other values, ask \
+             with `is … ? then {{ … }} or is … ? then {{ … }}`."
+        ),
+        "case" => "Veer has no `case`: inside a `check`, each option gets a `when`: \
+                   `check mood { when Calm { … } when Angry { … } }`."
+            .to_string(),
+        "this" | "self" => format!(
+            "Veer has no `{word}`: inside a module's methods, its own fields and methods are used \
+             by name alone: `hp -: 1;`, not `{word}.hp -: 1;`."
+        ),
+        "throw" | "raise" => format!(
+            "Veer has no `{word}`. To stop with a problem of your own when something must be \
+             true, write `assert`: `assert hp >= 0, \"hp went below 0\";`."
+        ),
+        "public" | "private" | "protected" | "pub" => format!(
+            "Veer has no `{word}`: anything in a file can be used anywhere in that file, and \
+             `export` in front shares it with other files: `export module Pet {{ … }}`."
+        ),
+        "println" | "printf" | "puts" | "echo" | "console" => {
+            "Veer shows values with `print`: `print(\"Hello\");`.".to_string()
+        }
+        "len" => {
+            "Veer counts with the tool `.count()`: `name.count()`, `scores.count()`.".to_string()
+        }
+        "List" | "Map" | "Dictionary" | "Dict" | "HashMap" | "Vec" => format!(
+            "Veer has no `{word}`: one type, `Array`, is both a list and a map, with the items' \
+             type in brackets: `Array(int) scores: [10, 20];`."
+        ),
         _ => return None,
     })
+}
+
+/// Words other languages use for a kind of thing (`class`, `struct`…), with the Veer way to
+/// write `name` as one.
+pub fn other_languages_kind(word: &str, name: &str) -> Option<String> {
+    Some(match word {
+        "class" => format!(
+            "Veer has no `class`: a module does that job. Write `module {name} {{ … }}`, and \
+             make one with `new {name}`."
+        ),
+        "object" => format!(
+            "Veer has no `object`: a module you never make with `new` is one of a kind. Write \
+             `module {name} {{ … }}`, and use it by its name: `{name}.start();`."
+        ),
+        "struct" | "record" => format!(
+            "Veer has no `{word}`: a data block holds plain values. Write \
+             `data {name} {{ int hp; string name; }}`."
+        ),
+        "enum" => format!(
+            "Veer has no `enum`: a state lists the options. Write \
+             `state {name} = [Calm, Angry];`."
+        ),
+        "interface" | "trait" | "protocol" => format!(
+            "Veer has no `{word}`: a module builds on another with `like`. Write \
+             `module {name} {{ … }}`, then `module Dog like {name} {{ … }}` for each module \
+             built on it."
+        ),
+        _ => return None,
+    })
+}
+
+/// Whether a word is another language's word for a kind of thing: `class`, `struct`…
+pub fn is_other_languages_kind(word: &str) -> bool {
+    other_languages_kind(word, "").is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Words from other languages Veer gives help for.
+    const OTHERS: &[&str] = &[
+        "if",
+        "else",
+        "elif",
+        "while",
+        "for",
+        "function",
+        "def",
+        "void",
+        "null",
+        "None",
+        "let",
+        "switch",
+        "match",
+        "case",
+        "this",
+        "self",
+        "throw",
+        "public",
+        "println",
+        "len",
+        "List",
+        "class",
+        "object",
+        "struct",
+        "record",
+        "enum",
+        "interface",
+        "trait",
+        "protocol",
+    ];
+
+    #[test]
+    fn other_languages_words_are_never_veer_words() {
+        // A word Veer uses itself would be read as Veer's before its help could show.
+        for word in OTHERS {
+            assert!(!is_veer_word(word), "`{word}` is one of Veer's own words");
+            let help = other_languages_word(word).or_else(|| other_languages_kind(word, "Pet"));
+            assert!(help.is_some(), "`{word}` has no help");
+        }
+    }
+
+    #[test]
+    fn kinds_name_the_thing_and_show_the_veer_way() {
+        let class = other_languages_kind("class", "Pet").unwrap();
+        assert!(class.contains("module Pet { … }") && class.contains("new Pet"));
+        assert!(other_languages_kind("struct", "Item")
+            .unwrap()
+            .contains("data Item"));
+        assert!(other_languages_kind("enum", "Mood")
+            .unwrap()
+            .contains("state Mood ="));
+        assert!(other_languages_kind("module", "Pet").is_none());
+        assert!(is_other_languages_kind("object"));
+        assert!(!is_other_languages_kind("Pet"));
+    }
 }

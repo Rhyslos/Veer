@@ -1,0 +1,17 @@
+int x: 1;
+is x > 1? then { print(x); } else { print(2); }
+is x > 1? then { print(x); } elif x > 0 { print(2); }
+switch (x) { case 1: print(x); }
+match x { }
+case 1: print(1);
+is x === 1? then { }
+is x !== 1? then { }
+is x > 0 and x < 3? then { }
+is x > 0 or x < 3? then { }
+x++;
+try { print(1); } catch (e) { print(2); }
+throw "bad";
+int[] scores: [1];
+Array<string> names: ["a"];
+private int lives: 3;
+end

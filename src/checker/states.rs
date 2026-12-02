@@ -200,7 +200,10 @@ impl Checker<'_> {
                     .chain(self.modules.keys())
                     .chain(self.data.keys())
                     .find(|known| known.eq_ignore_ascii_case(name));
+                let other = crate::words::other_languages_word(name)
+                    .or_else(|| crate::words::other_languages_kind(name, "Pet"));
                 match close {
+                    _ if other.is_some() => other.unwrap_or_default(),
                     Some(known) => format!(
                         "Veer doesn't know the type `{name}`. Capitals matter in names: did you \
                          mean `{known}`?"

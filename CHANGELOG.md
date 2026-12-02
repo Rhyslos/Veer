@@ -2,6 +2,17 @@
 
 What each version of Veer added, newest first.
 
+## 0.10.3: Words from other languages
+
+The project lead's decision 137: Veer has no `class` or `object`, as a module is both, and words people bring from other languages get a mistake that shows the Veer way.
+
+- **Kinds of things:** `class Pet { }` says "Veer has no `class`: a module does that job. Write `module Pet { … }`, and make one with `new Pet`." The same for `object` (a module never made with `new`), `struct` and `record` (`data`), `enum` (`state`), `interface`, `trait` and `protocol` (a module built on with `like`), and `public class` and the like. Before, `class Pet { }` read `class` as a type and asked for a value.
+- **Building on a module:** `module Dog extends Pet`, `implements`, `inherits`, `module Dog : Pet` and `module Dog(Pet)` show `module Dog like Pet { … }`.
+- **Statements:** `else` (`} or { … }`), `elif` (`} or is … ? then`), `switch` and `match` (`check`/`when`), `case` (`when`), `void` (no type in front of a method), `catch` (`error`), `throw` (`assert`), `public`/`private` (`export`), `x++` (`x +: 1;`), `int[]` and `Array<int>` (`Array(int)`).
+- **Values:** `this.hp` and `self.hp` (fields by name alone), `===` and `!==` (`==`, `!=`), `and` and `or` between questions (`&&`, `||`), `new Pet()` (`new Pet`), `println`, `puts`, `console.log` (`print`), `len(x)` (`.count()`), `List` and `Map` as types (`Array`); `null` now shows an example.
+- **Names stay names:** each of these words can still be a variable, field, method or module's name (`int match: 3;`, `Array(int) var`, a method called `switch`), and such programs run as before.
+- **Tests:** three files of mistakes covering every word handled, a test program using these words as names, and new pieces for the random-pieces test.
+
 ## 0.10.2: A `;` after a block
 
 The project lead's decision 136, after writing a game in 0.10.1 and tripping over it.
