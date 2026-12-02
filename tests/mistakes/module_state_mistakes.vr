@@ -1,0 +1,32 @@
+state DoorState = [Locked, Shut, Open];
+module Door {
+    has {
+        state: DoorState.Locked;
+    }
+    method unlock() { state: DoorState.Shut; }
+    method bad() { state: 3; }
+}
+module Gate {
+    has { state: DoorState.Open; }
+}
+module Plain {
+    has { int x: 1; }
+    method change() { state: DoorState.Open; }
+    method look() { print(state); }
+}
+module Wrong {
+    has {
+        state: 3;
+        state: DoorState.Shut;
+    }
+}
+Door front: new Door;
+front.state: DoorState.Open;
+Gate gate: new Gate;
+gate.state: DoorState.Shut;
+state: DoorState.Open;
+print(state);
+Door back: new Door { state: DoorState.Open };
+print(front.state.upper());
+print(new Plain.state);
+end

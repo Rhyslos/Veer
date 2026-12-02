@@ -1,16 +1,18 @@
-not_ready_yet.vr, line 1: `Array` isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 2: `update` isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 3: `module` isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 6: `Maths` isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 7: Arrays and vectors, written with `[ ]`, aren't ready yet in this version of Veer.
-not_ready_yet.vr, line 8: Veer doesn't know `scores`. A variable is made with its type first, as in `int scores: 0;`.
-not_ready_yet.vr, line 9: `attach` isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 10: `async` isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 11: Methods kept as values aren't ready yet in this version of Veer.
-not_ready_yet.vr, line 12: `.split()` gives an `Array`, and arrays aren't ready yet in this version of Veer.
-not_ready_yet.vr, line 13: `Vector3` isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 14: `new` isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 17: Values on a state's options (`phase.speed`) come with `attach`, which isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 18: Values on a state's options (`Phase.Calm.speed`) come with `attach`, which isn't ready yet in this version of Veer.
-not_ready_yet.vr, line 19: `enter` isn't ready yet in this version of Veer.
+not_ready_yet.vr, line 1: `Array` isn't ready yet in this version of Veer: it comes in version 0.5. Leave it out for now.
+not_ready_yet.vr, line 2: `update` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 4: `event` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 5: `link` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 6: `enter` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 7: `send` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 9: `Maths` isn't ready yet in this version of Veer: it comes in version 0.5. Leave it out for now.
+not_ready_yet.vr, line 10: Arrays and vectors, written with `[ ]`, aren't ready yet in this version of Veer: they come in version 0.5. Leave them out for now.
+not_ready_yet.vr, line 11: Veer doesn't know `scores`. A variable is made with its type first, as in `int scores: 0;`.
+not_ready_yet.vr, line 12: `attach` isn't ready yet in this version of Veer: it comes in version 0.6. Leave it out for now.
+not_ready_yet.vr, line 13: `async` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 14: `.split()` gives an `Array`, and arrays aren't ready yet in this version of Veer: they come in version 0.5. Leave it out for now.
+not_ready_yet.vr, line 15: `Vector3` isn't ready yet in this version of Veer: it comes in version 0.5. Leave it out for now.
+not_ready_yet.vr, line 18: Values on a state's options (`phase.speed`) come with `attach`, which isn't ready yet in this version of Veer: it comes in version 0.6. Leave it out for now.
+not_ready_yet.vr, line 19: Values on a state's options (`Phase.Calm.speed`) come with `attach`, which isn't ready yet in this version of Veer: it comes in version 0.6. Leave it out for now.
+not_ready_yet.vr, line 20: `enter` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+not_ready_yet.vr, line 21: `try` isn't ready yet in this version of Veer: it comes in version 0.8. Leave it out for now.
 Nothing was run.

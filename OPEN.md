@@ -99,6 +99,35 @@ Gaps the rulebook doesn't answer, filled by the smallest, least surprising choic
 - **Options can't be compared with `<` or `>`, have no tools, and can't be used in maths;** the messages say to use `==` or `in`, or to put the option in text. (0.3)
 - **Problems while running that might be `nothing` say how to avoid it:** a variable gets "ask before using it: `is lives != nothing? then { … }`", anything else "give a value for nothing with `??`". Why: decision 117, every message offers the fix; the 0.1 and 0.2 messages were given fixes too. (0.3)
 
+### Made in 0.4
+
+- **A module's `has` comes first, and only once,** before its methods. Anything else in a module (a variable, a `print`) is a mistake saying fields go in `has` and code in a method. Why: the rulebook says "its fields in `has { }`, and its methods after them". (0.4)
+- **A field's starting value is written out in full,** like a method's default: no variables, method calls or `new`. A method's name, or a block made on the spot, is fine. To start a field from something worked out, start it with `nothing` and set it after making the module. Why: one-of-a-kind modules are made before the first line runs, and a starting value that depends on other things changes without anyone seeing (as for defaults in 0.2). (0.4)
+- **A field without a value** is a mistake in a `module` (the message offers `assembly` or `: nothing`), and in an `assembly` only a module field can go without one, which makes it a part. Why: a variable needs a value (0.2), and parts are only in assemblies. (0.4)
+- **`new Dog { name: "Bo", hp: 3 }` splits its fields with `,`** (a last `,` is allowed), names each field once, and can't give the module's state or its parts. Why: the rulebook's data blocks use `,`; decision 101 left out starting in a state; parts are made with their assembly. (0.4)
+- **Being a part makes a module a template, like `new` does,** since each assembly makes its own. So `Door.open();` is a mistake once a Door is a part anywhere, pointing at the part. (0.4)
+- **A one-of-a-kind module's name is a value:** `Hero h: Boss;`, `fight(Boss);`. Why: it's one ready-made thing, and a one-of-a-kind Boss built on a template Enemy must fit where an Enemy is asked for. (0.4)
+- **Inside a module's methods, a method's values and its variables can't share a name with the module's fields or methods.** Why: a name means one thing at a time (0.2); `method rename(string newName)`, not `string name`. (0.4)
+- **A field or method that shares its name with something at the top of the file is a mistake only where it's used inside the module's methods,** where it would mean both. Why: a top-level `engine` and a Car's `engine` field can live side by side; the mistake shows up only where it would confuse. (0.4)
+- **A module's fields and methods share one set of names,** its own and those it gets with `like`: a field and a method can't have the same name. (0.4)
+- **A module built with `like` can give a field it gets a new starting value** by writing it again in its own `has` with the same type (`int hp: 6;`); the same goes for its state. A different type is a mistake. Why: methods of the same name replace the parent's, and a kind of thing starting differently (a Wizard with less hp) is the common need. (0.4)
+- **A method that replaces one from `like` has the same head:** the same values (names, types and defaults) and the same type given back. Why: a Wizard fits anywhere a Hero is asked for, so a call checked against Hero's method must work on a Wizard's. (0.4)
+- **`like` works between modules and assemblies alike;** a module built on an assembly gets its parts, but can't add parts of its own. (0.4)
+- **A part can't be replaced** (`home.front: new Door;` is a mistake, as is `lock` on a part), but it can be destroyed, leaving `nothing`. Why: parts belong to their assembly. (0.4)
+- **An assembly that would make itself through its parts** (`assembly Tree { has { Tree branch; } }`) is a mistake, pointed out once per loop. Why: it would be made for ever. (0.4)
+- **Only `state: …` inside a module's own methods changes its state.** `front.state: …` is a mistake from anywhere else, even from another Door's method; the message suggests a method that changes it, or how to write one. (0.4)
+- **`==` between two modules where neither is built on the other, and `is x like Y?` when neither is built on the other, are mistakes:** they could never say yes. Why: the same as `==` between an `int` and text (0.2). (0.4)
+- **A module shows as its module's name:** `print(pet)` shows `Dog`, and `nothing` once it's destroyed. Why: short and plain. (0.4)
+- **A module is checked as the type it's held as:** after `is hero like Wizard?`, `hero` is still a `Hero`, so `Wizard w: hero;` is a mistake, and a Wizard's own fields can't be reached through it. Why: the rulebook has no way to turn a Hero into a Wizard; the smallest choice is not to invent one. It may need a rule once games use `like` a lot. (0.4)
+- **A method's type is written with its values' names** (`method int(int n)`), which only explain it: two method types are the same when their values' types and what they give back are. **A method kept as a value has no defaults and no named values:** it's called with every value, in order. Why: the rulebook writes the types with names; defaults belong to a method's own head, and a variable can hold different methods over time. (0.4)
+- **A block made on the spot only goes where a method is wanted** (a method variable, field, value or `return`) and takes exactly the values its type says; `print(int n => n)` is a mistake. A one-line block needs at least one value (`() { return 3; }` has none), and can't go where the method gives nothing back. (0.4)
+- **A module's own method can be kept as a value too** (`pet.bark`, or `bark` inside its methods), and stays with that module. Why: the rulebook says "an existing method", and a module's methods are methods. (0.4)
+- **A method kept as a value can't be shown as text:** `print(rule)` is a mistake saying to call it. (0.4)
+- **`destroy` on `nothing`, or on a module already destroyed, does nothing.** Why: two arrows hitting the same goblin in one frame is common, and stopping the game for it would surprise. (0.4)
+- **A one-of-a-kind module can be destroyed too;** its name then counts as `nothing`. Why: one rule for every module. (0.4)
+- **For 0.5:** the runtime's `V.gone` is how anything asks whether a value is `nothing` or a destroyed module. Arrays must use it for items and keys, so array tools (`find`, `first`, `count` …) never hand back a module that's gone. (0.4)
+- **Words that come later say which version they come in,** and to leave them out for now: "`event` isn't ready yet in this version of Veer: it comes in version 0.7." Why: decision 117, every message offers a way forward. (0.4)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

@@ -1,0 +1,3 @@
+method int(int n) rule: nothing;
+print(rule(3));
+end

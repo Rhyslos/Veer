@@ -2,6 +2,21 @@
 
 What each version of Veer added, newest first.
 
+## 0.4.0: Modules
+
+Modules, from the rulebook's section 13 (data blocks come in 0.6).
+
+- **Modules:** `module Dog { has { string name: "Rex"; } method bark() { … } }`, with fields set with `:` and methods after them. Inside its methods, a module's fields and methods are named on their own.
+- **Templates and one-of-a-kind modules,** decided by whether `new` makes one anywhere in the program (or it's a part of an assembly). `new Dog { name: "Bo" }` sets fields; the rest keep their starting values. Using a template by its name is a mistake at every use, saying how to make one.
+- **`.` for fields and methods:** reading and setting fields (`pet.hp +: 1;`), and calling methods with default and named values (`pet.hit(damage: 3);`).
+- **A module's own state:** `state: DoorState.Locked;` in its `has`, read by anyone, changed only by its own methods with `state: …;`. Changing it from outside is a mistake that suggests a method to call.
+- **`like`:** a module built on another gets its fields, state and methods; methods of the same name replace the other's, and it fits anywhere the other is asked for. `is hero like Wizard?` asks what a module really is.
+- **Methods kept as values:** method types (`method int(int n)`), blocks made on the spot (`(int n) { … }`), one-line blocks with `=>` (`int n => n * 3`), existing methods and a module's methods as values, passed into methods and kept in fields.
+- **Assemblies:** module fields with no value are parts, made with the assembly and owned by it, with parts of their own as deep as needed.
+- **`destroy`:** removes a module and its parts. A destroyed module counts as `nothing` everywhere that asks: `== nothing`, `!=`, `??`, `like`, and text. Living modules cost nothing extra.
+- **Plain messages for what comes later now say which version brings it,** and to leave it out for now: `event`, `link`, `update`, `enter`, `exit` and `async` in modules come in 0.7.
+- **Tests:** test programs for each part, programs that stop on purpose (using a destroyed module, calling a method that's `nothing`), new pieces for the random tests, and two new random tests: modules built on each other in random trees must answer `like` rightly, and destroying random assemblies must leave every part `nothing`.
+
 ## 0.3.0: States
 
 States, from the rulebook's sections 7 and 8, and everything about them that doesn't need modules.

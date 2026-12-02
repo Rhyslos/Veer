@@ -26,7 +26,7 @@ pub const VEER_WORDS: &[&str] = &[
 const BUILT: &[&str] = &[
     "int", "bigInt", "float", "bool", "string", "true", "false", "nothing", "print", "end", "lock",
     "is", "then", "or", "not", "loop", "stop", "skip", "return", "in", "by", "either", "method",
-    "state", "check", "when",
+    "state", "check", "when", "module", "assembly", "has", "new", "like", "destroy",
 ];
 
 /// The types a variable can have in this version.
@@ -56,9 +56,29 @@ pub fn capitals_of_veer_word(word: &str) -> Option<&'static str> {
         .find(|known| known.eq_ignore_ascii_case(word) && *known != word)
 }
 
-/// The plain mistake for a word that comes in a later version.
+/// The plain mistake for a word that comes in a later version, saying which.
 pub fn not_ready(word: &str) -> String {
-    format!("`{word}` isn't ready yet in this version of Veer.")
+    match coming_in(word) {
+        Some(version) => format!(
+            "`{word}` isn't ready yet in this version of Veer: it comes in version {version}. \
+             Leave it out for now."
+        ),
+        None => format!("`{word}` isn't ready yet in this version of Veer. Leave it out for now."),
+    }
+}
+
+/// The version a word that isn't built yet comes in, from the plan in the brief.
+fn coming_in(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "Array" | "key" | "Grid" | "Vector2" | "Vector3" | "Rotation" | "Colour" | "Color"
+        | "Maths" | "Random" => "0.5",
+        "data" | "attach" => "0.6",
+        "Timer" | "Cooldown" | "Task" | "delta" | "dt" | "update" | "enter" | "exit" | "event"
+        | "send" | "link" | "unlink" | "async" | "await" | "wait" | "after" | "every" | "all"
+        | "first" | "tween" | "over" | "ease" | "Ease" => "0.7",
+        "try" | "error" | "assert" | "test" | "export" | "import" | "from" | "Save" => "0.8",
+        _ => return None,
+    })
 }
 
 /// Words other languages use that Veer writes differently, with how Veer says them.

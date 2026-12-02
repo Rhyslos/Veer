@@ -135,6 +135,33 @@ const PIECES: &[&str] = &[
     "m is? Calm: 1 | Angry: 2",
     "m in Mood.Angry",
     "loop (Mood k in Mood) { }",
+    // New in 0.4.
+    "module",
+    "assembly",
+    "has",
+    "new",
+    "like",
+    "destroy",
+    "Dog",
+    "module Dog { has { int hp: 3; } method bark() { print(hp); } }",
+    "module Pup like Dog { method bark() { print(1); } }",
+    "assembly Home { has { Dog dog; int n: 1; } }",
+    "has { int hp: 3; state: Mood.Calm; }",
+    "Dog d: new Dog;",
+    "new Dog { hp: 1 }",
+    "d.hp",
+    "d.hp: 2;",
+    "d.hp +: 1;",
+    "d.bark()",
+    "Dog.bark()",
+    "destroy d;",
+    "d like Pup",
+    "state: Mood.Angry;",
+    "int n => n",
+    "(int n) { return n; }",
+    "method int(int n) f: int n => n * 2;",
+    "f(2)",
+    "method(int n)",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -262,6 +289,16 @@ fn random_value(random: &mut Random, depth: usize) -> String {
         "Mood",
         "(m is? Calm: 1 | Angry: 2)",
         "(m is? Calm: \"a\" | Angry: nothing)",
+        "d",
+        "d.hp",
+        "d.age()",
+        "new Dog",
+        "new Dog { hp: 2 }",
+        "(d like Pup)",
+        "Game.score",
+        "rule(2)",
+        "rule",
+        "d.state",
     ];
     const SIGNS: &[&str] = &[
         "+", "-", "*", "/", "%", "==", "!=", "<", ">=", "&&", "||", "??", "..",
@@ -302,11 +339,18 @@ fn random_values_never_crash() {
         let mut source = String::from(
             "int i: 3; float f: 1.5; string s: \"x\"; bool b: true; bigInt big: 5;\n\
              state Mood = [Calm, Angry [Red]]; Mood m: Mood.Angry.Red;\n\
-             method int g() { return 2; }\nmethod float h(float x) { return x; }\n",
+             method int g() { return 2; }\nmethod float h(float x) { return x; }\n\
+             module Dog { has { int hp: 3; state: Mood.Calm; } method int age() { return hp; } \
+             method calm() { state: Mood.Calm; } }\n\
+             module Pup like Dog { }\nmodule Game { has { int score: 1; } }\n\
+             Dog d: new Pup; method int(int n) rule: int n => n + 1;\n",
         );
         for _ in 0..1 + random.below(3) {
             let value = random_value(&mut random, 3);
-            let statement = match random.below(8) {
+            let statement = match random.below(11) {
+                8 => format!("d.hp: {value};"),
+                9 => "destroy d;".to_string(),
+                10 => format!("Game.score +: {value};"),
                 6 => format!("m: {value};"),
                 7 => format!("check {value} {{ when Calm {{ print(1); }} when Angry {{ }} }}"),
                 0 => format!("int r: {value};"),
@@ -388,4 +432,124 @@ fn random_options(
         }
     }
     written.join(", ")
+}
+
+/// Random modules built on one another with `like`: one of each is made, and `like` must say
+/// yes exactly when the first is the second, or built on it however far back.
+#[test]
+fn random_like_trees_answer_like_rightly() {
+    let mut random = Random(0x11fe_7ee5_0000_0004);
+    for _ in 0..60 {
+        let count = 2 + random.below(7);
+        // Each module after the first may build on an earlier one.
+        let parents: Vec<Option<usize>> = (0..count)
+            .map(|i| (i > 0 && random.below(4) != 0).then(|| random.below(i)))
+            .collect();
+        let mut source = String::new();
+        for (i, parent) in parents.iter().enumerate() {
+            match parent {
+                Some(p) => source.push_str(&format!("module M{i} like M{p} {{ }}\n")),
+                None => source.push_str(&format!(
+                    "module M{i} {{ has {{ int n: {i}; }} method int which() {{ return {i}; }} }}\n"
+                )),
+            }
+        }
+        for i in 0..count {
+            source.push_str(&format!("M{i} m{i}: new M{i};\n"));
+        }
+        let mut expected = String::new();
+        let is_like = |mut a: usize, b: usize| loop {
+            if a == b {
+                return true;
+            }
+            match parents[a] {
+                Some(p) => a = p,
+                None => return false,
+            }
+        };
+        for a in 0..count {
+            for b in 0..count {
+                // Only modules where one could be the other can be asked.
+                if is_like(a, b) || is_like(b, a) {
+                    source.push_str(&format!("print(m{a} like M{b});\n"));
+                    expected.push_str(if is_like(a, b) { "true\n" } else { "false\n" });
+                }
+            }
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Random assemblies with parts inside parts: destroying the outermost makes every part, kept
+/// in a variable beforehand, count as nothing.
+#[test]
+fn random_assemblies_destroy_every_part() {
+    let mut random = Random(0xa55e_b1e5_0000_0005);
+    for _ in 0..60 {
+        let count = 2 + random.below(6);
+        // Each assembly's parts are assemblies made later, so there are no loops.
+        let mut source = String::from("module Leaf { has { int n: 1; } }\n");
+        let mut parts: Vec<Vec<(String, String)>> = Vec::new();
+        for i in 0..count {
+            let mut own = Vec::new();
+            for j in 0..random.below(3) {
+                let ty = if i + 1 < count && random.below(2) == 0 {
+                    format!("A{}", i + 1 + random.below(count - i - 1))
+                } else {
+                    "Leaf".to_string()
+                };
+                own.push((format!("p{j}"), ty));
+            }
+            let fields: Vec<String> = own.iter().map(|(n, t)| format!("{t} {n};")).collect();
+            source.push_str(&format!(
+                "assembly A{i} {{ has {{ {} }} }}\n",
+                fields.join(" ")
+            ));
+            parts.push(own);
+        }
+        source.push_str("A0 root: new A0;\n");
+        // Every path to a part from the root, kept in its own variable.
+        let mut paths = vec![("root".to_string(), 0usize)];
+        let mut at = 0;
+        while at < paths.len() && paths.len() < 200 {
+            let (path, i) = paths[at].clone();
+            for (name, ty) in &parts[i] {
+                if let Some(rest) = ty.strip_prefix('A') {
+                    paths.push((format!("{path}.{name}"), rest.parse().unwrap()));
+                } else {
+                    source.push_str(&format!("Leaf l{at}{name}: {path}.{name};\n"));
+                }
+            }
+            at += 1;
+        }
+        let mut kept = Vec::new();
+        for (k, (path, i)) in paths.iter().enumerate() {
+            source.push_str(&format!("A{i} k{k}: {path};\n"));
+            kept.push(format!("k{k}"));
+        }
+        source.push_str("destroy root;\n");
+        let mut expected = String::new();
+        for k in &kept {
+            source.push_str(&format!("print({k} == nothing);\n"));
+            expected.push_str("true\n");
+        }
+        for line in source.clone().lines() {
+            if let Some(rest) = line.strip_prefix("Leaf ") {
+                let name = rest.split(':').next().unwrap();
+                source.push_str(&format!("print({name} == nothing);\n"));
+                expected.push_str("true\n");
+            }
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
 }

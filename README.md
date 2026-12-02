@@ -6,51 +6,62 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.3)
+## What works today (version 0.4)
 
-Version 0.3 brings states, Veer's central idea, on top of the basics from 0.2.
+Version 0.4 brings modules: the things a game is made of, each with its fields, its methods and a state of its own. They build on the states from 0.3 and the basics from 0.2.
 
 ```
 -- game.vr
-state GameState = [
-    MainMenu,
-    ActiveGame [
-        Exploration,
-        Combat
-    ]
-];
-state Mood = [Calm, Busy, Angry];
+state DoorState = [Locked, Shut, Open];
 
-GameState now: GameState.ActiveGame.Combat;
-Mood mood: Mood.Busy;
+module Door {
+    has {
+        int strength: 3;
+        state: DoorState.Locked;
+    }
 
-check now {
-    when MainMenu { print("In the menu"); }
-    when ActiveGame { print("Exploring"); }
-    when ActiveGame.Combat { print("Fighting!"); }
+    method unlock() {
+        state: DoorState.Shut;
+    }
 }
 
-string feeling: mood is? Calm: "relaxed" | Busy: "busy" | Angry: "furious";
-print("Feeling {feeling}");
+module Alarm {
+    has { int rings: 0; }
+    method ring() { rings +: 1; }
+}
 
-is now in GameState.ActiveGame? then {
-    print("Playing");
+assembly House {
+    has {
+        Door front;
+        Alarm alarm;
+    }
 }
-loop (Mood m in Mood) {
-    print(m);
+
+module Game {
+    has { int score: 0; }
+    method addPoint() { score +: 1; }
 }
+
+House home: new House;          -- makes the house, its door and its alarm
+home.front.unlock();
+print(home.front.state);        -- Shut
+Game.addPoint();
+destroy home;                   -- its parts go too
 end
 ```
 
-**States (new in 0.3):**
+**Modules (new in 0.4):**
 
-- **`state Mood = [Calm, Busy, Angry];`** makes a state, and options can hold options of their own: `ActiveGame [Exploration, Combat]`. A state can be used anywhere in its file, even above the line it's written on.
-- **A state is a type:** `GameState now: GameState.MainMenu;`, then `now: GameState.ActiveGame.Combat;`. Methods take and give back options too: `method Mood calmer(Mood m) { … }`.
-- **`check` and `when`** go through a state's options. Every option must be covered, or the program doesn't run, and the message names what's missing. A `when` for an option covers the options inside it too, unless they have their own `when`: the most precise one wins.
-- **The one-line check** gives a value for each option: `mood is? Calm: "relaxed" | Busy: "busy" | Angry: "furious"`.
-- **`==` asks for exactly that option, and `in` for that option or any inside it:** during `ActiveGame.Combat`, `now == GameState.ActiveGame` says no and `now in GameState.ActiveGame` says yes.
-- **`loop (Mood m in Mood)`** goes through every option, in the order written.
-- **Printed, an option shows its path from the state:** `Calm`, `ActiveGame.Combat`.
+- **`module Dog { has { … } method bark() { … } }`:** fields in `has`, set with `:`, then methods. Inside its methods, a module's fields and methods are named on their own: `hp -: 1;`, `bark();`.
+- **Templates and one-of-a-kind modules:** a module made with `new` anywhere (`new Dog { name: "Bo" }`) is a template; one never made with `new` is one ready-made thing, used by its name (`Game.addPoint();`). Using a template by its name is a mistake, pointed out at every use.
+- **`.` reads and sets fields and calls methods:** `pet.name`, `pet.hp +: 1;`, `pet.bark();`, with default and named values.
+- **A module's own state:** `state: DoorState.Locked;` in its `has`. Anyone can read it (`front.state`); only its own methods change it, with `state: …;`.
+- **`like`:** `module Wizard like Hero` has everything a Hero has; its methods of the same name replace the Hero's, and a Wizard fits anywhere a Hero is asked for. `is hero like Wizard?` asks what something really is.
+- **Methods kept as values:** `method int(int n) triple: int n => n * 3;`, an existing method (`pick: doubleIt;`, `pet.bark`), and blocks made on the spot, `(int n) { return n * 3; }`, passed into methods as rules to follow.
+- **Assemblies:** `assembly House { has { Door front; } }`. A module field with no value is a part, made with the assembly and owned by it; parts can have parts of their own.
+- **`destroy goblin;`** removes a module and its parts. Every variable and field that held it holds `nothing` afterwards: `goblin == nothing` says yes, and `??` gives its fallback.
+
+**States (from 0.3):** `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`, states as types, `check` and `when` covering every option, the one-line check (`mood is? Calm: "relaxed" | Angry: "furious"`), `==` for exactly an option and `in` for an option or any inside it, and loops through a state's options.
 
 **The basics (from 0.2):**
 
@@ -65,7 +76,7 @@ end
 - **`print( … )`** shows any value; a `float` always shows its point (`3.0`), and `nothing` shows as `nothing`.
 - **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words, and each says how to put it right. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0, a `check` on `nothing`) stop the program with the line, a plain message and a way forward: "lives is nothing, so 1 can't be taken from it", then how to ask about it first.
 
-Modules (with a module's own state), arrays, vectors, data blocks (and `attach`), `update`, `enter`, `exit` and the rest of the rulebook come in the next versions, one milestone at a time. Using them now gives a plain message saying they aren't ready yet in this version.
+Arrays, vectors and the game maths (0.5), data blocks and `attach` (0.6), reacting over time with `update`, `enter`, `exit`, events, `link` and `async` (0.7), and saving, `try`, tests and sharing between files (0.8) come in the next versions, one milestone at a time. Using them now gives a plain message saying which version they come in.
 
 ## Using it
 

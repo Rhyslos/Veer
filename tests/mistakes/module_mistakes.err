@@ -1,0 +1,25 @@
+module_mistakes.vr, line 3: A module's `has` comes first, before its methods: move it above `method bark` (line 2).
+module_mistakes.vr, line 7: `Cat` already has a `has` (line 6). Put all its fields in that one.
+module_mistakes.vr, line 8: A module's fields go in its `has`: `has { int age: … }`.
+module_mistakes.vr, line 9: Inside a module go its `has { }` and its methods. To run this, put it in a method, like `method start() { … }`, and call that.
+module_mistakes.vr, line 13: `wings` needs a value to start with: `int wings: …;`. For no value yet, write `int wings: nothing;`.
+module_mistakes.vr, line 14: `friend` has no value, which makes it a part, and only an assembly has parts. Write `assembly Bird` instead of `module Bird`, or give it a value: `Dog friend: nothing;`.
+module_mistakes.vr, line 15: A module's methods go after its `has { }`, not inside it.
+module_mistakes.vr, line 16: Values are set with `:`, not `=`: `int hp: …;`.
+module_mistakes.vr, line 18: `Bird` already has a field called `name` (line 17). Give this one another name.
+module_mistakes.vr, line 21: `Bird` already has a method called `sing` (line 20). Give this one another name.
+module_mistakes.vr, line 22: `Bird` already has a field called `name` (line 17). A name means one thing at a time, so give the method another name.
+module_mistakes.vr, line 24: Veer doesn't know a module called `Shark` to build on. Make it: `module Shark { … }`, or check its spelling.
+module_mistakes.vr, line 25: `Mood` is a state, and `like` builds on a module. Build on a module, or give `Eel` a state of its own: `state: Mood.…;` in its `has`.
+module_mistakes.vr, line 27: `Loop1` is built on itself: Loop1 is like Loop2 is like Loop1. A module can't be built on itself; take out one of these `like`s.
+module_mistakes.vr, line 30: A module is written at the top of the file, not inside a block or method: move `module Inside { … }` out to the top.
+module_mistakes.vr, line 33: `event` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+module_mistakes.vr, line 34: `update` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+module_mistakes.vr, line 35: `link` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+module_mistakes.vr, line 36: `async` isn't ready yet in this version of Veer: it comes in version 0.7. Leave it out for now.
+module_mistakes.vr, line 38: A name is missing after `module`. Give it one, as in `module Dog { … }`.
+module_mistakes.vr, line 42: There's already a field called `score` (line 41). A name means one thing at a time, so give this one another name.
+module_mistakes.vr, line 43: Inside `Scorer`'s methods, `score` could mean its field (line 41) or a variable at the top of the file (line 39). Give one of them another name.
+module_mistakes.vr, line 44: There's already a field called `label` (line 41). A name means one thing at a time, so give this one another name.
+module_mistakes.vr, line 46: The `{` on line 46 isn't closed: the module needs a `}` after its last method.
+Nothing was run.

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use super::values::{joined, to_big};
+use super::values::to_big;
 use super::{Checker, Found};
 use crate::ast::{shown, Branch, Expr, ExprKind, OptionDef, Statement, Type, When};
 use crate::mistake::Pos;
@@ -146,19 +146,35 @@ impl Checker<'_> {
     /// A type written in the program: a name that isn't a built-in type must be a state's.
     /// Otherwise it's pointed out, and becomes `Unknown` so it causes no more mistakes.
     pub(super) fn known_type(&mut self, ty: &mut Type, pos: Pos) {
-        let Type::State(name) = ty else { return };
+        if let Type::Method(m) = ty {
+            let m = std::rc::Rc::make_mut(m);
+            for p in &mut m.params {
+                self.known_type(p, pos);
+            }
+            if let Some(g) = &mut m.gives {
+                self.known_type(g, pos);
+            }
+            return;
+        }
+        let Type::Named(name) = ty else { return };
         if self.states.contains_key(&**name) {
+            *ty = Type::State(name.clone());
+            return;
+        }
+        if self.modules.contains_key(&**name) {
+            *ty = Type::Module(name.clone());
             return;
         }
         let message = match self.found_as_other(name) {
             Some(what) => format!(
                 "`{name}` is {what}, not a type. A type is `int`, `bigInt`, `float`, `bool`, \
-                 `string`, or a state's name."
+                 `string`, or a state's or module's name."
             ),
             None => {
                 let close = self
                     .states
                     .keys()
+                    .chain(self.modules.keys())
                     .find(|known| known.eq_ignore_ascii_case(name));
                 match close {
                     Some(known) => format!(
@@ -167,8 +183,9 @@ impl Checker<'_> {
                     ),
                     None => format!(
                         "Veer doesn't know the type `{name}`. The types so far are `int`, \
-                         `bigInt`, `float`, `bool`, `string`, and states. To make `{name}` a \
-                         state, write `state {name} = [ … ];` with its options in the brackets."
+                         `bigInt`, `float`, `bool`, `string`, states and modules. To make \
+                         `{name}` a state, write `state {name} = [ … ];` with its options in the \
+                         brackets, or a module: `module {name} {{ … }}`."
                     ),
                 }
             }
@@ -210,6 +227,12 @@ impl Checker<'_> {
             }
         }
         self.expr(of, None);
+        if let Some(result) = self.module_field(e, &name, name_pos) {
+            return result;
+        }
+        let ExprKind::Field { of, .. } = &mut e.kind else {
+            unreachable!("still a field");
+        };
         let message = if crate::words::TOOLS.contains(&name.as_str()) {
             format!("`{name}` is a tool, used with brackets: `.{name}()`.")
         } else if let Type::State(state) = &of.ty {
@@ -217,7 +240,7 @@ impl Checker<'_> {
             if name.starts_with(|c: char| c.is_ascii_lowercase()) {
                 format!(
                     "Values on a state's options (`{of_shown}.{name}`) come with `attach`, which \
-                     isn't ready yet in this version of Veer."
+                     isn't ready yet in this version of Veer: it comes in version 0.6. Leave it out for now."
                 )
             } else {
                 format!(
@@ -226,10 +249,22 @@ impl Checker<'_> {
                      use `check {of_shown} {{ … }}`."
                 )
             }
+        } else if of.ty == Type::Unknown {
+            return (Type::Unknown, false);
+        } else if let Type::Method(_) = of.ty {
+            format!(
+                "`{}` is a method, which has no `.{name}` to read. To use what it gives back, \
+                 call it: `{}( … )`.",
+                shown(of),
+                shown(of)
+            )
         } else {
             format!(
-                "Reading `.{name}` from a value comes with modules, vectors and data blocks, \
-                 which aren't ready yet in this version of Veer."
+                "`{}` is {}, which has no `.{name}` to read. Fields are read from modules, like \
+                 `pet.{name}`. Vectors and data blocks have them too, and come in versions 0.5 and \
+                 0.6.",
+                shown(of),
+                of.ty.plain()
             )
         };
         self.mistakes.add(name_pos, message);
@@ -280,7 +315,7 @@ impl Checker<'_> {
         if wrong.starts_with(|c: char| c.is_ascii_lowercase()) && !outer.is_empty() {
             return format!(
                 "Values on a state's options (`{place}.{wrong}`) come with `attach`, which isn't \
-                 ready yet in this version of Veer."
+                 ready yet in this version of Veer: it comes in version 0.6. Leave it out for now."
             );
         }
         if options.is_empty() {
@@ -474,13 +509,14 @@ impl Checker<'_> {
     fn branches_type(&mut self, branches: &mut [Branch]) -> Type {
         let mut together = Type::Nothing;
         for i in 0..branches.len() {
-            match joined(&together, &branches[i].value.ty) {
+            match self.joined(&together, &branches[i].value.ty) {
                 Some(ty) => together = ty,
                 None => {
                     let first = branches
                         .iter()
                         .find(|b| {
-                            joined(&b.value.ty, &together).is_some() && b.value.ty != Type::Nothing
+                            self.joined(&b.value.ty, &together).is_some()
+                                && b.value.ty != Type::Nothing
                         })
                         .map_or_else(|| branches[0].path.join("."), |b| b.path.join("."));
                     let b = &branches[i];
@@ -595,7 +631,7 @@ impl Checker<'_> {
                     format!(
                         "`in` asks about a range (`hp in 1..5`) or a state's option \
                          (`now in GameState.ActiveGame`), but `{}` is {}. Asking about an \
-                         array isn't ready yet in this version of Veer.",
+                         array comes in version 0.5.",
                         shown(outer),
                         outer.ty.plain()
                     ),
@@ -653,7 +689,7 @@ impl Checker<'_> {
             _ => Some(format!(
                 "A loop with `in` goes through a range (`loop (int i in 0..9)`) or a state's \
                  options (`loop (Mood m in Mood)`), but `{s}` is {}. Loops through arrays \
-                 aren't ready yet in this version of Veer.",
+                 come in version 0.5.",
                 over.ty.plain()
             )),
         };

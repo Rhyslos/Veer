@@ -74,7 +74,7 @@ impl Writer {
         asks.join(" or ")
     }
 
-    fn statements(&mut self, statements: &[Statement]) {
+    pub(super) fn statements(&mut self, statements: &[Statement]) {
         for statement in statements {
             self.statement(statement);
         }
@@ -88,6 +88,7 @@ impl Writer {
 
     pub(super) fn statement(&mut self, statement: &Statement) {
         let line = statement.pos().line;
+        self.line = line;
         match statement {
             Statement::Print { values, .. } => {
                 let texts: Vec<String> = values.iter().map(|v| self.text_of(v)).collect();
@@ -101,11 +102,20 @@ impl Writer {
                 let text = self.change(statement);
                 self.put(line, &text);
             }
+            Statement::SetField { target, value, .. } => {
+                let text = self.set_field(target, value);
+                self.put(line, &text);
+            }
+            Statement::Destroy { value, .. } => {
+                let text = format!("V.destroy({});", self.value(value));
+                self.put(line, &text);
+            }
             Statement::Question {
                 asks, otherwise, ..
             } => {
                 let mut close = line;
                 for (i, (question, block)) in asks.iter().enumerate() {
+                    self.line = question.pos.line;
                     let q = self.yes_or_no(question);
                     let word = if i == 0 { "if" } else { "elseif" };
                     self.put(question.pos.line, &format!("{word} {q} then"));
@@ -130,9 +140,9 @@ impl Writer {
                 };
                 self.put(line, &text);
             }
-            // Methods and states are only at the top of a file, written by `method` and
-            // `state` above.
-            Statement::Method(_) | Statement::State(_) => {}
+            // Methods, states and modules are only at the top of a file, written by `method`,
+            // `state` and `module`.
+            Statement::Method(_) | Statement::State(_) | Statement::Module(_) => {}
         }
     }
 
@@ -153,6 +163,8 @@ impl Writer {
                 format!("{} = {};", self.name(name), self.value(value))
             }
             Statement::Call(call) => format!("{};", self.value(call)),
+            // A field changed inside its module's method: `loop (…; …; hp -: 1)`.
+            Statement::SetField { target, value, .. } => self.set_field(target, value),
             _ => unreachable!("change() is only given changes"),
         }
     }

@@ -1,0 +1,76 @@
+state DoorState = [Locked, Shut, Open [Ajar, Wide]];
+
+module Door {
+    has {
+        int strength: 3;
+        state: DoorState.Locked;
+    }
+
+    -- Only a door's own methods change its state.
+    method unlock() {
+        is state == DoorState.Locked? then {
+            state: DoorState.Shut;
+        }
+    }
+
+    method open(bool wide: false) {
+        state: either wide? DoorState.Open.Wide or DoorState.Open.Ajar;
+    }
+
+    method describe() {
+        check state {
+            when Locked { print("locked tight"); }
+            when Shut { print("shut, not locked"); }
+            when Open { print("open"); }
+            when Open.Wide { print("wide open"); }
+        }
+    }
+
+    method bool passable() {
+        return state in DoorState.Open;
+    }
+}
+
+Door front: new Door;
+Door back: new Door { strength: 1 };
+
+-- Anyone can read a module's state.
+print(front.state, back.state);
+front.describe();
+front.unlock();
+front.describe();
+front.open();
+front.describe();
+print(front.state, front.passable(), back.passable());
+back.unlock();
+back.open(wide: true);
+back.describe();
+
+string word: front.state is? Locked: "L" | Shut: "S" | Open: "O";
+print(word);
+is back.state in DoorState.Open? then {
+    print("back is open somehow");
+}
+
+-- A one-of-a-kind module with a state of its own.
+state Phase = [Day, Night];
+module World {
+    has {
+        state: Phase.Day;
+        int days: 1;
+    }
+
+    method nightFalls() {
+        state: Phase.Night;
+    }
+
+    method sunRises() {
+        state: Phase.Day;
+        days +: 1;
+    }
+}
+World.nightFalls();
+print(World.state);
+World.sunRises();
+print(World.state, World.days);
+end

@@ -7,7 +7,7 @@ state_value_mistakes.vr, line 8: `GameState.ActiveGame` has no option called `Fi
 state_value_mistakes.vr, line 9: `GameState.MainMenu` has no options inside it, so `GameState.MainMenu.Settings` isn't one. Write `GameState.MainMenu`, or add `Settings` inside it: `MainMenu [Settings]` in `state GameState`.
 state_value_mistakes.vr, line 10: `Mood` is a state, not a method, so it can't be called with `( )`. Its options are written after a `.`: `Mood.Calm`.
 state_value_mistakes.vr, line 11: `Mood` is a state, so it can't be given a value. To keep one of its options, make a variable: `Mood now: Mood.Calm;`.
-state_value_mistakes.vr, line 12: Veer doesn't know the type `Feeling`. The types so far are `int`, `bigInt`, `float`, `bool`, `string`, and states. To make `Feeling` a state, write `state Feeling = [ … ];` with its options in the brackets.
+state_value_mistakes.vr, line 12: Veer doesn't know the type `Feeling`. The types so far are `int`, `bigInt`, `float`, `bool`, `string`, states and modules. To make `Feeling` a state, write `state Feeling = [ … ];` with its options in the brackets, or a module: `module Feeling { … }`.
 state_value_mistakes.vr, line 13: Veer doesn't know the type `mood`. Capitals matter in names: did you mean `Mood`?
 state_value_mistakes.vr, line 14: `j` is an `int`, but `Mood.Calm` is a `Mood`. Give it an `int` instead, like `3`.
 state_value_mistakes.vr, line 16: A question needs a yes or no (`true` or `false`), but `k` is a `Mood`. To ask about its option, compare it: `k == Mood.Calm`.

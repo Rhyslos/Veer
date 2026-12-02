@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use super::{Checker, Found, Var};
-use crate::ast::{Block, Declare, LoopKind, Method, Statement, Type};
+use crate::ast::{shown, Block, Declare, Expr, ExprKind, LoopKind, Method, Statement, Type};
+use crate::mistake::Pos;
 
 impl Checker<'_> {
     /// Whether the statement being checked is at the top of the file, outside every block.
@@ -12,13 +13,28 @@ impl Checker<'_> {
     }
 
     pub(super) fn statement(&mut self, statement: &mut Statement) {
+        if let Some(field) = self.own_field_set(statement) {
+            // A field set inside one of its module's methods (`hp -: 1;`), or the module's own
+            // state (`state: DoorState.Open;`): checked as a field of the module.
+            *statement = field;
+            return self.statement(statement);
+        }
         match statement {
             Statement::Print { values, .. } => {
                 for value in values {
                     self.expr(value, None);
                     self.not_a_range(value);
+                    self.not_shown(value);
                 }
             }
+            Statement::Module(d) => self.module_statement(d),
+            Statement::SetField {
+                pos,
+                target,
+                value,
+                short,
+            } => self.set_field(*pos, target, value, *short),
+            Statement::Destroy { value, .. } => self.destroy(value),
             Statement::Declare(d) => self.declare(d, false),
             Statement::Set {
                 pos,
@@ -32,7 +48,7 @@ impl Checker<'_> {
                         self.mistakes.add(*pos, too_early(name, var.pos.line));
                         None
                     }
-                    Found::Method => {
+                    Found::Method | Found::OwnMethod(_) => {
                         self.mistakes.add(
                             *pos,
                             format!(
@@ -42,6 +58,19 @@ impl Checker<'_> {
                         );
                         None
                     }
+                    Found::Module => {
+                        self.mistakes.add(
+                            *pos,
+                            format!(
+                                "`{name}` is a module, so it can't be given a value. To change \
+                                 one of its fields, name the field after a `.`: \
+                                 `{name}.field: …;`."
+                            ),
+                        );
+                        None
+                    }
+                    // Made into a `SetField` by `own_field_set`.
+                    Found::Field(_) => None,
                     Found::State => {
                         let example = self.first_option(name);
                         self.mistakes.add(
@@ -51,6 +80,11 @@ impl Checker<'_> {
                                  of its options, make a variable: `{name} now: {example};`."
                             ),
                         );
+                        None
+                    }
+                    Found::Unknown if name == "state" => {
+                        let message = self.state_outside_module();
+                        self.mistakes.add(*pos, message);
                         None
                     }
                     Found::Unknown => {
@@ -170,6 +204,187 @@ impl Checker<'_> {
         }
     }
 
+    /// For a `lives: 2;` that names a field of the module whose method this is: the same
+    /// statement as a `SetField`, so it's checked (and written) like `pet.hp: 2;`.
+    fn own_field_set(&self, statement: &Statement) -> Option<Statement> {
+        let Statement::Set {
+            pos,
+            name,
+            value,
+            short,
+        } = statement
+        else {
+            return None;
+        };
+        if !matches!(self.find(name), Found::Field(_)) {
+            return None;
+        }
+        // For `+:` and `-:` the parser wrote the sum out in full; the field side is made again
+        // by `set_field`, so only the value after the sign is kept.
+        let raw = match (&value.kind, short) {
+            (ExprKind::Binary { right, .. }, Some(_)) => (**right).clone(),
+            _ => value.clone(),
+        };
+        let me = Expr::new(ExprKind::Me, *pos);
+        Some(Statement::SetField {
+            pos: *pos,
+            target: Expr::new(
+                ExprKind::Field {
+                    of: Box::new(me),
+                    name: name.clone(),
+                    name_pos: *pos,
+                },
+                *pos,
+            ),
+            value: raw,
+            short: *short,
+        })
+    }
+
+    /// The mistake for `state` on its own where there's no module's own state to mean.
+    pub(super) fn state_outside_module(&self) -> String {
+        match &self.module {
+            Some(module) => {
+                let example = self
+                    .states
+                    .keys()
+                    .min()
+                    .map_or("DoorState.Locked".to_string(), |s| self.first_option(s));
+                format!(
+                    "`{module}` has no state of its own. Give it one in its `has`, with the \
+                     option it starts in: `state: {example};`."
+                )
+            }
+            None => "`state` on its own means a module's own state, inside one of its methods: \
+                     `method unlock() { state: DoorState.Shut; }`. To read a module's state, \
+                     write `front.state`."
+                .to_string(),
+        }
+    }
+
+    /// `pet.name: "Bo";`, `pet.hp +: 1;`, or a field set inside its module's own method.
+    fn set_field(
+        &mut self,
+        pos: Pos,
+        target: &mut Expr,
+        value: &mut Expr,
+        short: Option<&'static str>,
+    ) {
+        self.expr(target, None);
+        let ExprKind::FieldOf { of, name } = &target.kind else {
+            let s = shown(target);
+            let message = match &target.kind {
+                ExprKind::MethodValue { .. } => Some(format!(
+                    "`{s}` is a method, so it can't be given a value. To keep a method in a \
+                     module, give it a field that holds one: \
+                     `has {{ method int(int n) rule: nothing; }}`."
+                )),
+                ExprKind::StateOption { .. } => Some(format!(
+                    "`{s}` is one of a state's options, which never change. To keep an option, \
+                     make a variable: `{} now: {s};`.",
+                    target.ty.word()
+                )),
+                _ if target.ty == Type::Unknown => None,
+                _ => Some(format!(
+                    "Only a variable or a module's field can be given a value, and `{s}` is \
+                     neither."
+                )),
+            };
+            if let Some(message) = message {
+                self.mistakes.add(pos, message);
+            }
+            self.expr(value, None);
+            return;
+        };
+        let me = matches!(of.kind, ExprKind::Me);
+        let module = match &of.ty {
+            Type::Module(m) => m.to_string(),
+            _ => unreachable!("a field is only read from a module"),
+        };
+        let field = self
+            .field_of(&module, name)
+            .expect("a field read is one the module has");
+        let s = shown(target);
+        if field.state && !me {
+            let fix = match self.state_changer(&module) {
+                Some(method) => format!(
+                    "Call one of its methods instead, like `{}.{method}();`.",
+                    shown(of)
+                ),
+                None => format!(
+                    "Write a method in `{module}` that changes it, like `method change() {{ state: \
+                     {}; }}`, and call that.",
+                    self.example_value(&field.ty).unwrap_or_default()
+                ),
+            };
+            self.mistakes.add(
+                pos,
+                format!(
+                    "Only `{module}`'s own methods change its state, so whatever has to happen \
+                     along with the change can't be skipped. {fix}"
+                ),
+            );
+        } else if field.lock {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`{s}` is locked: it keeps the value it starts with. To change it, take `lock` \
+                     off in `{module}`'s `has` (line {}).",
+                    field.pos.line
+                ),
+            );
+        } else if field.part {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`{s}` is a part of its `{module}`, made with it and owned by it, so it can't \
+                     be replaced. To point at another {}, give `{module}` a field with a value: \
+                     `{} other: nothing;`.",
+                    field.ty.word(),
+                    field.ty.word()
+                ),
+            );
+        }
+        if let Some(sign) = short {
+            let held = Expr {
+                kind: ExprKind::FieldOf {
+                    of: Box::new(Expr {
+                        kind: ExprKind::Held(if me { String::new() } else { shown(of) }),
+                        pos,
+                        ty: of.ty.clone(),
+                        maybe_nothing: false,
+                    }),
+                    name: name.clone(),
+                },
+                pos,
+                ty: field.ty.clone(),
+                maybe_nothing: true,
+            };
+            let right = std::mem::replace(value, Expr::new(ExprKind::Nothing, pos));
+            *value = Expr::new(
+                ExprKind::Binary {
+                    sign: if sign == "+:" { "+" } else { "-" },
+                    left: Box::new(held),
+                    right: Box::new(right),
+                },
+                pos,
+            );
+        }
+        self.expr(value, Some(field.ty.clone()));
+        self.not_a_range(value);
+        if short.is_some() && value.ty == Type::Float && field.ty == Type::Int {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`{s}` is an `int`, but this would make it a `float`. Round the value first: \
+                     `.round()`, `.floor()` or `.ceil()`."
+                ),
+            );
+        } else {
+            self.fit(&field.ty, value, &format!("`{s}`"));
+        }
+    }
+
     fn in_a_loop(&mut self, word: &str, pos: crate::mistake::Pos) {
         if self.loops == 0 {
             let fix = if word == "stop" && self.method.is_some() {
@@ -225,7 +440,10 @@ impl Checker<'_> {
                     format!(" Compare it to make a question: `{shown} > 0`.")
                 }
                 Type::Text => format!(" Compare it to make a question: `{shown} == \"…\"`."),
-                _ => String::new(),
+                Type::Module(_) => {
+                    format!(" To ask whether it's there, write `{shown} != nothing`.")
+                }
+                _ => " Ask a question that gives `true` or `false`, like `hp > 0`.".to_string(),
             };
             self.mistakes.add(
                 question.pos,
@@ -334,7 +552,7 @@ impl Checker<'_> {
         }
     }
 
-    fn method(&mut self, m: &mut Method) {
+    pub(super) fn method(&mut self, m: &mut Method) {
         if !self.at_top() {
             self.mistakes.add(
                 m.pos,
@@ -386,7 +604,7 @@ impl Checker<'_> {
 
 /// Whether statements always end in `return` (or never end at all): then a method can't reach
 /// its end without giving back its value.
-fn always_returns(statements: &[Statement]) -> bool {
+pub(super) fn always_returns(statements: &[Statement]) -> bool {
     statements.iter().any(|s| match s {
         Statement::Return { .. } => true,
         Statement::Question {

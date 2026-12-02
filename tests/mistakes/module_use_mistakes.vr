@@ -1,0 +1,45 @@
+module Dog {
+    has {
+        string name: "Rex";
+        int hp: 10;
+        lock int legs: 4;
+    }
+    method bark(int times: 1) { print(name); }
+    method int age() { return 3; }
+}
+module Cat {
+    has { int lives: 9; }
+}
+Dog pet: new Dog;
+print(pet.nmae);
+print(pet.colour);
+pet.meow();
+pet.bark("loud");
+pet.bark(count: 2);
+pet.hp();
+pet.legs: 3;
+pet.age: 4;
+int years: pet.bark();
+Dog other: new Dgo;
+Dog third: new Dog { nam: "Bo" };
+Dog fourth: new Dog { name: "Bo", name: "Cy" };
+Dog fifth: new Dog { hp: "lots" };
+Dog cat: new Cat;
+print(pet == new Cat);
+int n: pet;
+print(pet + 1);
+is pet? then { print(1); }
+print(pet < pet);
+print(new Mood);
+state Mood = [Calm];
+pet.name.upper: "X";
+new Dog;
+destroy 3;
+destroy nothing;
+print(pet like Cat);
+print(pet like Mood);
+print(3 like Dog);
+Dog() ;
+pet: Dog;
+print(pet.hp.size);
+end

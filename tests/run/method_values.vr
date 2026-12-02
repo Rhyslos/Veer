@@ -1,0 +1,110 @@
+method int doubleIt(int value) {
+    return value * 2;
+}
+
+-- A method kept in a variable: a block made on the spot, or an existing method.
+method int(int n) triple: (int n) { return n * 3; };
+method int(int n) pick: doubleIt;
+print(triple(5), pick(5));
+
+-- Swapping what's inside.
+pick: triple;
+print(pick(5));
+
+-- A one-line block gives back one value with `=>`.
+method int(int n) addOne: int n => n + 1;
+method bool(int a, int b) bigger: int a, int b => a > b;
+print(addOne(1), bigger(3, 2), bigger(1, 2));
+
+-- Passing a rule into a method.
+method int apply(method int(int n) rule, int value) {
+    return rule(value);
+}
+print(apply(triple, 2), apply(int n => n * n, 7), apply(doubleIt, 4));
+
+-- A block in braces over several lines, with its own variables and questions.
+method string(int n) sizeOf: (int n) {
+    string size: "small";
+    is n > 10? then {
+        size: "big";
+    }
+    return size;
+};
+print(sizeOf(3), sizeOf(30));
+
+-- A method that gives nothing back, kept as a value.
+method(string who) greet: (string who) {
+    print("Hello, " + who);
+};
+greet("Ada");
+
+-- A block sees the variables around it, as they are when it runs.
+int bonus: 10;
+method int(int n) withBonus: int n => n + bonus;
+bonus: 20;
+print(withBonus(1));
+
+-- Any method value can hold nothing, and be asked about it.
+method int(int n) maybe: nothing;
+is maybe == nothing? then {
+    print("no rule yet");
+}
+maybe: int n => n - 1;
+print(maybe(10));
+
+-- Methods kept in a module's fields, and a module's own methods as values.
+module Counter {
+    has {
+        int count: 0;
+        method int(int n) step: int n => n + 1;
+    }
+
+    method tick() {
+        count: step(count);
+    }
+
+    method int added(int n) {
+        return count + n;
+    }
+
+    method int useOwn(method int(int n) rule) {
+        return rule(count);
+    }
+
+    method int twiceAdded(int n) {
+        return useOwn(added) + n;
+    }
+}
+
+Counter c: new Counter;
+c.tick();
+c.tick();
+print(c.count);
+c.step: int n => n + 10;
+c.tick();
+print(c.count);
+method int(int n) fromCounter: c.added;
+print(fromCounter(1), c.useOwn(int n => n * 2), c.twiceAdded(0));
+
+-- A block made inside a module's method reads its fields.
+module Scale {
+    has {
+        int factor: 4;
+    }
+
+    method method int(int n) maker() {
+        return int n => n * factor;
+    }
+}
+method int(int n) byFour: Scale.maker();
+print(byFour(3));
+
+-- Named values work in a block's call to a module's method.
+module Spawner {
+    method string at(int x, int y: 0) {
+        return "({x}, {y})";
+    }
+}
+method string(int n) spawnRow: int n => Spawner.at(y: n, x: 1);
+print(spawnRow(5));
+end

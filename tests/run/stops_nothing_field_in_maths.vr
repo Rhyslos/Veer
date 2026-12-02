@@ -1,0 +1,7 @@
+module Hero {
+    has { int hp: nothing; }
+    method heal() { hp +: 1; }
+}
+Hero h: new Hero;
+h.heal();
+end

@@ -12,7 +12,7 @@ method_mistakes.vr, line 20: `add` has no value called `c`: it takes `a` and `b`
 method_mistakes.vr, line 21: `a` is named twice in this call. Name each value once.
 method_mistakes.vr, line 22: `nothingBack` takes no values, but this call gives 1. Give it none: `nothingBack()`.
 method_mistakes.vr, line 23: `nothingBack` gives nothing back, so it can't be used as a value. To have it give one, write the type after `method`: `method int nothingBack( … )`, with a `return …;` inside.
-method_mistakes.vr, line 24: `add` is a method: call it with brackets, as in `add()`.
+method_mistakes.vr, line 24: `add` is a method, which can't be shown as text. To show what it gives back, call it: `add( … )`.
 method_mistakes.vr, line 25: Veer doesn't know a method called `missing`. Check its spelling, or write the method: `method missing() { … }`.
 method_mistakes.vr, line 27: `lives` is a variable, not a method, so it can't be called with `( )`. To use its value, write it without brackets: `lives`.
 method_mistakes.vr, line 28: Values with a default go after the ones without: `times` has none, but comes after `damage`, which has one.
