@@ -1076,7 +1076,7 @@ If anything in the `try` block goes wrong, the rest of it is skipped and the `er
 
 ### assert
 
-`assert` says something must be true at that point. If it isn't, the program stops with the line, or with your own message:
+`assert` says something must be true at that point. If it isn't, that's a problem, shown with the line, or with your own message, like any problem (above):
 
 ```
 assert hp >= 0;
