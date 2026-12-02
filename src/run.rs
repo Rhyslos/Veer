@@ -74,12 +74,15 @@ pub enum Saves {
 const FRAMES_A_SECOND: f64 = 60.0;
 
 /// Runs a program of one file, sending what it prints to `out`. Saves are kept in memory.
+/// A problem shown while the game carries on (a program without `strict;`) is written to `out`
+/// too, as `program.vr, line 3: …`, where it happened among what was printed.
 pub fn run(source: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Stop> {
     let luau = crate::translate(source).map_err(Stop::Mistakes)?;
     run_luau(&luau, out, clock)
 }
 
-/// Runs a program already translated to Luau, of one file. Saves are kept in memory.
+/// Runs a program already translated to Luau, of one file. Saves are kept in memory, and
+/// problems shown while the game carries on are written to `out`, as [`run`] says.
 pub fn run_luau(luau: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Stop> {
     let translated = Translated {
         chunks: vec![luau.to_string()],
@@ -88,26 +91,76 @@ pub fn run_luau(luau: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Sto
         tests: Vec::new(),
         renamed: Vec::new(),
     };
-    run_translated(&translated, out, clock, &Saves::Memory)
+    let out = std::cell::RefCell::new(out);
+    let names = ["program.vr".to_string()];
+    run_translated(
+        &translated,
+        &mut Shared(&out),
+        &mut |stop| {
+            let _ = out
+                .borrow_mut()
+                .write_all(shown_line(&names, &stop).as_bytes());
+        },
+        clock,
+        &Saves::Memory,
+    )
+}
+
+/// Writes to a writer shared with something else that writes to it too.
+pub struct Shared<'a, 'w>(pub &'a std::cell::RefCell<&'w mut dyn Write>);
+
+impl Write for Shared<'_, '_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.0.borrow_mut().flush()
+    }
+}
+
+/// A problem shown while the game carries on, as one line: `hero.vr, line 3: …`.
+pub fn shown_line(names: &[String], stop: &Stop) -> String {
+    match stop {
+        Stop::Problem {
+            file,
+            line: Some(line),
+            message,
+        } => format!("{}, line {line}: {message}\n", name_of(names, *file)),
+        Stop::Problem { file, message, .. } => {
+            format!("{}: {message}\n", name_of(names, *file))
+        }
+        Stop::Mistakes(mistakes) => as_text_in(names, mistakes),
+    }
 }
 
 /// Runs a translated program (of one file or several), keeping saves where `saves` says.
+/// Without `strict;`, a problem stops only the piece of code it happened in, and is given to
+/// `problems` as it happens, while the game carries on; `Ok` then means the program ran to
+/// its end, with or without problems along the way. With `strict;`, the first problem stops
+/// the program, given back as `Err`.
 pub fn run_translated(
     program: &Translated,
     out: &mut dyn Write,
+    problems: &mut dyn FnMut(Stop),
     clock: Clock,
     saves: &Saves,
 ) -> Result<(), Stop> {
     let lua = Lua::new();
+    let renamed = &program.renamed;
     let result = lua.scope(|scope| {
         let write = scope.create_function_mut(|_, text: mlua::String| {
             out.write_all(&text.as_bytes())
                 .map_err(mlua::Error::external)
         })?;
-        let helpers: Table = lua
-            .load(RUNTIME)
-            .set_name("=runtime")
-            .call((write, store(&lua, saves)?))?;
+        let shown = scope.create_function_mut(|_, text: String| {
+            problems(shown_problem(&text, renamed));
+            Ok(())
+        })?;
+        let helpers: Table =
+            lua.load(RUNTIME)
+                .set_name("=runtime")
+                .call((write, store(&lua, saves)?, shown))?;
         load(&lua, &helpers, program)?;
         frames(&helpers, clock, &program.renamed)
     });
@@ -241,7 +294,7 @@ fn frames(
     loop {
         let (state, message): (String, Option<String>) = status.call(())?;
         match state.as_str() {
-            "done" => return Ok(Ok(())),
+            "done" | "quit" => return Ok(Ok(())),
             "stuck" => return Ok(Err(stuck(&message.unwrap_or_default(), renamed))),
             _ => {}
         }
@@ -267,6 +320,16 @@ fn frames(
     }
 }
 
+/// A problem shown while the game carries on, from the runtime's `program:3: …`.
+fn shown_problem(text: &str, renamed: &[(String, String)]) -> Stop {
+    let (file, line, message) = split_line(text);
+    Stop::Problem {
+        file,
+        line,
+        message: as_written(message, renamed),
+    }
+}
+
 /// The problem for waiting code stuck for good, with its file and line taken out of the
 /// message.
 fn stuck(message: &str, renamed: &[(String, String)]) -> Stop {
@@ -286,6 +349,8 @@ pub struct Game {
     frame: Function,
     status: Function,
     renamed: Vec<(String, String)>,
+    /// Problems shown while the game carries on (a program without `strict;`), not yet taken.
+    problems: Rc<RefCell<Vec<Stop>>>,
 }
 
 impl Game {
@@ -312,15 +377,22 @@ impl Game {
     ) -> Result<Game, Stop> {
         let lua = Lua::new();
         let mut write = write;
+        let problems: Rc<RefCell<Vec<Stop>>> = Rc::default();
+        let kept = problems.clone();
+        let renamed = program.renamed.clone();
         let started = (|| {
             let show = lua.create_function_mut(move |_, text: mlua::String| {
                 write(&text.to_str()?);
                 Ok(())
             })?;
-            let helpers: Table = lua
-                .load(RUNTIME)
-                .set_name("=runtime")
-                .call((show, store(&lua, saves)?))?;
+            let shown = lua.create_function(move |_, text: String| {
+                kept.borrow_mut().push(shown_problem(&text, &renamed));
+                Ok(())
+            })?;
+            let helpers: Table =
+                lua.load(RUNTIME)
+                    .set_name("=runtime")
+                    .call((show, store(&lua, saves)?, shown))?;
             load(&lua, &helpers, program)?;
             Ok::<_, mlua::Error>((helpers.get("frame")?, helpers.get("status")?))
         })();
@@ -330,7 +402,15 @@ impl Game {
             frame,
             status,
             renamed: program.renamed.clone(),
+            problems,
         })
+    }
+
+    /// The problems shown since this was last asked, in the order they happened: without
+    /// `strict;`, a problem stops only the piece of code it happened in, and the game carries
+    /// on.
+    pub fn take_problems(&mut self) -> Vec<Stop> {
+        std::mem::take(&mut self.problems.borrow_mut())
     }
 
     /// One frame of the game, `delta` seconds after the last: `update` blocks, timers,
@@ -348,7 +428,7 @@ impl Game {
             .call(())
             .map_err(|e| problem(e, &self.renamed))?;
         match state.as_str() {
-            "done" => Ok(false),
+            "done" | "quit" => Ok(false),
             "stuck" => Err(stuck(&message.unwrap_or_default(), &self.renamed)),
             _ => Ok(true),
         }
@@ -418,6 +498,7 @@ fn run_test(
             .load(RUNTIME)
             .set_name("=runtime")
             .call((show, store(&lua, &Saves::Memory)?))?;
+        // Tests run as strict, so a problem fails the test: none is shown on the way.
         load(&lua, &helpers, program)?;
         let start: Function = helpers.get("start_test")?;
         begun.set(true);
@@ -651,14 +732,21 @@ mod tests {
 
     #[test]
     fn an_engine_hears_of_problems_and_stuck_waits() {
-        let mut game = Game::start(
-            "async method f() { wait 1; int x: nothing; print(x + 1); }\nf();\nend",
-            |_| {},
-        )
-        .unwrap();
+        let source = "async method f() { wait 1; int x: nothing; print(x + 1); }\nf();\nend";
+        // Without `strict;`, the game carries on, and the engine hears of the problem.
+        let mut game = Game::start(source, |_| {}).unwrap();
+        game.frame(1.0).unwrap();
+        let problems = game.take_problems();
+        assert!(
+            matches!(problems.as_slice(), [Stop::Problem { line: Some(1), .. }]),
+            "{problems:?}"
+        );
+        assert!(game.take_problems().is_empty());
+        // With it, the problem stops the game.
+        let mut game = Game::start(&format!("strict;\n{source}"), |_| {}).unwrap();
         let stop = game.frame(1.0).unwrap_err();
         assert!(
-            matches!(stop, Stop::Problem { line: Some(1), .. }),
+            matches!(stop, Stop::Problem { line: Some(2), .. }),
             "{stop:?}"
         );
         let game = Game::start("bool b: false;\nwait { is b? }\nend", |_| {}).unwrap();

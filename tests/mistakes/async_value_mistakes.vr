@@ -1,0 +1,7 @@
+async method later() { wait 1; }
+method now() { print("now"); }
+async method() a: now;
+async method() b: () { print("spot"); };
+method() c: later;
+async method() d: later;
+end

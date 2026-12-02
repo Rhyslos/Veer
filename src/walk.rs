@@ -50,7 +50,7 @@ fn statement(s: &Statement, f: &mut dyn FnMut(&Expr)) {
             }
             block(&body.statements, f);
         }
-        Statement::Stop(_) | Statement::Skip(_) => {}
+        Statement::Stop(_) | Statement::Skip(_) | Statement::Quit(_) | Statement::Strict(_) => {}
         Statement::Return { value, .. } => {
             if let Some(v) = value {
                 expr(v, f);
@@ -134,6 +134,54 @@ fn statement(s: &Statement, f: &mut dyn FnMut(&Expr)) {
             }
         }
         Statement::Test(t) => block(&t.body.statements, f),
+    }
+}
+
+/// Calls `f` on every statement in `statements`, and every statement inside those: in blocks,
+/// and in blocks inside values (blocks made on the spot, timers). Some may be visited twice.
+pub fn each_statement(statements: &[Statement], f: &mut dyn FnMut(&Statement)) {
+    for s in statements {
+        f(s);
+        let inner: Vec<&[Statement]> = match s {
+            Statement::Question {
+                asks, otherwise, ..
+            } => asks
+                .iter()
+                .map(|(_, b)| b.statements.as_slice())
+                .chain(otherwise.iter().map(|b| b.statements.as_slice()))
+                .collect(),
+            Statement::Loop { kind, body, .. } => {
+                if let LoopKind::Count { change, .. } = kind {
+                    f(change);
+                }
+                vec![body.statements.as_slice()]
+            }
+            Statement::Check { whens, .. } => {
+                whens.iter().map(|w| w.body.statements.as_slice()).collect()
+            }
+            Statement::Try(t) => vec![
+                t.body.statements.as_slice(),
+                t.handler.statements.as_slice(),
+            ],
+            Statement::Test(t) => vec![t.body.statements.as_slice()],
+            Statement::Method(m) => vec![m.body.statements.as_slice()],
+            _ => Vec::new(),
+        };
+        for b in inner {
+            each_statement(b, f);
+        }
+        let mut found: Vec<Vec<Statement>> = Vec::new();
+        statement(s, &mut |e| match &e.kind {
+            ExprKind::Block {
+                body: BlockBody::Statements(b),
+                ..
+            }
+            | ExprKind::Timer { body: b, .. } => found.push(b.statements.clone()),
+            _ => {}
+        });
+        for b in &found {
+            each_statement(b, f);
+        }
     }
 }
 

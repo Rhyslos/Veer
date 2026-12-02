@@ -1,3 +1,1 @@
-(didn't run to its end)
 stops_vector_divided_by_zero.vr, line 3: zero is 0, and vectors can't be divided by 0. Ask first: `is zero != 0? then { … }`.
-The program stopped.

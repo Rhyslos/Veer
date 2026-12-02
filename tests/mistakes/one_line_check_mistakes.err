@@ -1,5 +1,5 @@
 one_line_check_mistakes.vr, line 5: This one-line check has no value for `Angry` of `Mood`. Every option needs one: add `| Angry: …`.
-one_line_check_mistakes.vr, line 6: This one-line check has no value for `ActiveGame` of `GameState`. Every option needs one: add `| ActiveGame: …`. An option's value also covers the options inside it that have no value of their own.
+one_line_check_mistakes.vr, line 6: This one-line check has no value for `ActiveGame.Exploration` of `GameState`. Every option needs one: add `| ActiveGame.Exploration: …`.
 one_line_check_mistakes.vr, line 7: A one-line check gives values of one type, but `2` (for `Busy`) is an `int` and the value for `Calm` is text. Make them the same type.
 one_line_check_mistakes.vr, line 8: A one-line check goes through a state's options, but `"I feel " + mood` is text. After a sign, a one-line check goes in brackets: `"You feel " + (mood is? Calm: "fine" | Angry: "cross")`.
 one_line_check_mistakes.vr, line 9: In a one-line check, each option is followed by `:` and its value: `Calm: "…"`.

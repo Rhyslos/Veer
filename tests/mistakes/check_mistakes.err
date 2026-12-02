@@ -1,10 +1,10 @@
 check_mistakes.vr, line 5: This `check` has no `when` for `Busy` or `Angry` of `Mood`. Every option needs one: add `when Busy { … }` and `when Angry { … }`.
-check_mistakes.vr, line 8: This `check` has no `when` for `ActiveGame` of `GameState`. Every option needs one: add `when ActiveGame { … }`. An option's `when` also covers the options inside it that have no `when` of their own.
-check_mistakes.vr, line 14: This `check` already has a `when Calm` (line 13). Put their code together in one `when`.
+check_mistakes.vr, line 8: This `check` has no `when` for `ActiveGame.Exploration` of `GameState`. Every option needs one: add `when ActiveGame.Exploration { … }`.
+check_mistakes.vr, line 14: This `check` already has a `when` for `Calm` (line 13). Put their code together in one `when`.
 check_mistakes.vr, line 19: Write the option without its state's name: `Calm`. The `check` already knows it's a `Mood`.
 check_mistakes.vr, line 22: `Combat` is inside another option, so it's written with its path from the state: `ActiveGame.Combat`.
 check_mistakes.vr, line 25: `Mood` has no option called `Sleepy`. Its options are `Calm`, `Busy` and `Angry`.
-check_mistakes.vr, line 28: A `when` names one option. Give each option its own `when`: `when Calm { … }` and `when Busy { … }`.
+check_mistakes.vr, line 28: `Calm` is named twice here. Name each option once.
 check_mistakes.vr, line 32: A `check` has no `or`: every option gets its own `when`, like `when Angry { … }`.
 check_mistakes.vr, line 35: Inside a `check`, each part starts with `when` and one of the state's options: `when Calm { … }`.
 check_mistakes.vr, line 37: `check` goes through a state's options, but `3` is an `int`. For other values, ask questions: `is 3 == …? then { … } or { … }`.

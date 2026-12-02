@@ -1,13 +1,9 @@
 MainMenu: in the menu
-ActiveGame: playing
 ActiveGame.Exploration: playing
-ActiveGame.Combat: fighting
 ActiveGame.Combat.Boss: fighting
 Paused: paused
 game
 paused
 asked 1 time
-found ActiveGame
 found ActiveGame.Exploration
-found ActiveGame.Combat
 found ActiveGame.Combat.Boss

@@ -69,6 +69,7 @@ impl Writer {
             ("Random", "chance") => format!("V.chance({})", v[0]),
             ("Random", "pick") => format!("V.pick({})", v[0]),
             ("Random", "direction") => "V.direction()".to_string(),
+            ("Random", "seed") => format!("V.seed({})", v[0]),
             ("Rotation", "lookAt") => format!("V.look_at({}, {})", v[0], v[1]),
             ("Grid", "filled") => {
                 let tag = match &e.ty {

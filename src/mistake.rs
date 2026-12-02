@@ -34,10 +34,12 @@ pub struct Mistake {
     pub message: String,
 }
 
-/// The mistakes found so far.
+/// The mistakes found so far, and the hints: things that might be wrong but don't stop the
+/// program from running.
 #[derive(Default)]
 pub struct Mistakes {
     list: Vec<Mistake>,
+    hints: Vec<Mistake>,
 }
 
 impl Mistakes {
@@ -61,6 +63,21 @@ impl Mistakes {
             pos,
             message: message.into(),
         });
+    }
+
+    /// Adds a hint: something that might be wrong, which doesn't stop the program from running.
+    pub fn hint(&mut self, pos: Pos, message: impl Into<String>) {
+        self.hints.push(Mistake {
+            pos,
+            message: message.into(),
+        });
+    }
+
+    /// The hints, in the order they appear.
+    pub fn hints(&self) -> Vec<Mistake> {
+        let mut hints = self.hints.clone();
+        hints.sort_by_key(|m| m.pos);
+        hints
     }
 
     pub fn is_empty(&self) -> bool {
@@ -101,23 +118,53 @@ fn file_name(names: &[String], file: usize) -> &str {
         .unwrap_or_default()
 }
 
+/// Hints as a person reads them: `hello.vr, line 3: Hint: …`, one to a line.
+pub fn hints_as_text(names: &[String], hints: &[Mistake]) -> String {
+    let mut out = String::new();
+    for h in hints {
+        let _ = writeln!(
+            out,
+            "{}, line {}: Hint: {}",
+            file_name(names, h.pos.file),
+            h.pos.line,
+            h.message
+        );
+    }
+    out
+}
+
 /// Mistakes as JSON, for editors such as Ledger: a list of
-/// `{"file": …, "line": …, "column": …, "message": …}`, `[]` when there are none.
+/// `{"kind": "mistake", "file": …, "line": …, "column": …, "message": …}`, `[]` when there are
+/// none.
 pub fn as_json(file: &str, mistakes: &[Mistake]) -> String {
     as_json_in(&[file.to_string()], mistakes)
 }
 
 /// The same, for a program of several files: each mistake names its own file.
 pub fn as_json_in(names: &[String], mistakes: &[Mistake]) -> String {
-    if mistakes.is_empty() {
+    with_hints_as_json(names, mistakes, &[])
+}
+
+/// Mistakes and hints together as JSON, in the order they appear in the files, each with its
+/// `"kind"`: `"mistake"`, or `"hint"` for something that might be wrong but doesn't stop the
+/// program from running.
+pub fn with_hints_as_json(names: &[String], mistakes: &[Mistake], hints: &[Mistake]) -> String {
+    let mut all: Vec<(&Mistake, &str)> = mistakes
+        .iter()
+        .map(|m| (m, "mistake"))
+        .chain(hints.iter().map(|h| (h, "hint")))
+        .collect();
+    all.sort_by_key(|(m, _)| m.pos);
+    if all.is_empty() {
         return "[]\n".to_string();
     }
     let mut out = String::from("[\n");
-    for (i, m) in mistakes.iter().enumerate() {
-        let comma = if i + 1 < mistakes.len() { "," } else { "" };
+    for (i, (m, kind)) in all.iter().enumerate() {
+        let comma = if i + 1 < all.len() { "," } else { "" };
         let _ = writeln!(
             out,
-            "  {{\"file\": {}, \"line\": {}, \"column\": {}, \"message\": {}}}{comma}",
+            "  {{\"kind\": \"{kind}\", \"file\": {}, \"line\": {}, \"column\": {}, \
+             \"message\": {}}}{comma}",
             json_text(file_name(names, m.pos.file)),
             m.pos.line,
             m.pos.column,
@@ -161,8 +208,8 @@ mod tests {
         }];
         assert_eq!(
             as_json("C:\\games\\a.vr", &m),
-            "[\n  {\"file\": \"C:\\\\games\\\\a.vr\", \"line\": 2, \"column\": 5, \
-             \"message\": \"a \\\"quote\\\", a \\\\ and a\\ttab\\u0001\"}\n]\n"
+            "[\n  {\"kind\": \"mistake\", \"file\": \"C:\\\\games\\\\a.vr\", \"line\": 2, \
+             \"column\": 5, \"message\": \"a \\\"quote\\\", a \\\\ and a\\ttab\\u0001\"}\n]\n"
         );
     }
 

@@ -378,7 +378,7 @@ do
 		if getmetatable(j) == OBJECT then
 			local state = V.states[j.map.state]
 			local path = j.map.option
-			if state and type(path) == "string" and type(state[path]) == "table" then
+			if state and type(path) == "string" and type(state[path]) == "table" and not state[path].group then
 				return true, state[path]
 			end
 		end
@@ -445,7 +445,7 @@ do
 				return false
 			end
 			local option = kind.state[j]
-			return type(option) == "table", option
+			return type(option) == "table" and not option.group, option
 		elseif kind.data then
 			if getmetatable(j) ~= OBJECT then
 				return false

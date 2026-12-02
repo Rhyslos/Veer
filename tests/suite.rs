@@ -36,6 +36,8 @@ fn run_programs_print_their_out_files() {
         let mut printed = Vec::new();
         let result = run(source, &mut printed, clock_for(source));
         let printed = String::from_utf8(printed).expect("Veer prints text");
+        // Problems shown while the game carries on name the program as `program.vr`.
+        let printed = printed.replace("program.vr, line ", &format!("{name}, line "));
         match result {
             Ok(()) => printed,
             // What it printed before it stopped, then why it stopped.
@@ -82,10 +84,19 @@ fn projects_print_their_out_files() {
         let built = translate(&shown, "main", &source, &mut disk, false);
         let got = match built.result {
             Ok(program) => {
-                let mut printed = Vec::new();
-                let result =
-                    run_translated(&program, &mut printed, clock_for(&source), &Saves::Memory);
-                let printed = String::from_utf8(printed).unwrap();
+                let printed: Vec<u8> = Vec::new();
+                let printed = std::cell::RefCell::new(printed);
+                let result = run_translated(
+                    &program,
+                    &mut Into(&printed),
+                    &mut |stop| {
+                        let line = veer::run::shown_line(&built.names, &stop);
+                        printed.borrow_mut().extend_from_slice(line.as_bytes());
+                    },
+                    clock_for(&source),
+                    &Saves::Memory,
+                );
+                let printed = String::from_utf8(printed.into_inner()).unwrap();
                 match result {
                     Ok(()) => printed,
                     Err(stop) => format!(
@@ -134,6 +145,21 @@ fn projects_print_their_out_files() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Writes into a buffer that problems are written into too, so both come in the order they
+/// happened.
+struct Into<'a>(&'a std::cell::RefCell<Vec<u8>>);
+
+impl std::io::Write for Into<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.borrow_mut().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// Runs `test` on every `.vr` file in `tests/<folder>` and compares what it gives with the

@@ -67,6 +67,8 @@ use crate::ast::{Program, Statement};
 pub const RUNTIME: &str = concat!(
     include_str!("runtime.luau"),
     "\n",
+    include_str!("letters.luau"),
+    "\n",
     include_str!("arrays.luau"),
     "\n",
     include_str!("maths.luau"),
@@ -106,7 +108,13 @@ pub fn write_with(program: &Program, tests: bool) -> String {
     let top = top_names(&all);
     let modules = modules_of(&all);
     let mut writer = Writer::new(&top, top.len() > MOST_TOP_LOCALS, tests, 0, &all);
+    // Tests always run as strict: a problem fails the test either way.
+    let strict = program.strict || tests;
+    writer.guard = !strict;
     let mut start = String::from("local V = ...;");
+    if strict {
+        start.push_str(" V.strict = true;");
+    }
     if !modules.is_empty() {
         start.push_str(" local C = {};");
     }
@@ -167,10 +175,12 @@ pub fn write_files(
         .iter()
         .map(|(inside, written)| format!("{{{}, {}}}", luau_text(inside), luau_text(written)))
         .collect();
+    let strict = program.strict || tests.is_some();
     chunks.push(format!(
         "local V = ...; local S = {{ C = {{}}, D = {{}}, A = {{}}, T = {{}}, P = {{}} }}; \
-         local D, T = S.D, S.T; V.renamed = {{{}}}; {shapes} return S\n",
-        shown.join(", ")
+         local D, T = S.D, S.T; V.renamed = {{{}}};{} {shapes} return S\n",
+        shown.join(", "),
+        if strict { " V.strict = true;" } else { "" }
     ));
     for &file in order {
         let mine: Vec<&Statement> = all
@@ -180,6 +190,7 @@ pub fn write_files(
             .collect();
         let mut writer = Writer::new(&top, true, tests == Some(file), file, &all);
         writer.renamed = renamed.clone();
+        writer.guard = !strict;
         writer.put(
             1,
             "local V, S = ...; local C, D, A, T = S.C, S.D, S.A, S.T; local P = {}; \
@@ -195,7 +206,8 @@ pub fn write_files(
     for d in modules.iter().filter(|d| d.one_of_a_kind) {
         let _ = write!(last, " {} = V.new(C.{});", finish.name(&d.name), d.name);
     }
-    last.push_str(" for _, P in S.P do for _, p in P do p() end end end)\n");
+    // Each file's top of the file is a piece of its own: a problem in one doesn't stop the next.
+    last.push_str(" for _, P in S.P do V.top(function() for _, p in P do p() end end) end end)\n");
     chunks.push(last);
     chunks
 }
@@ -270,6 +282,12 @@ struct Writer {
     saves: bool,
     /// In a program made of several files: inside names, with the names as written.
     renamed: std::rc::Rc<Vec<(String, String)>>,
+    /// Set just before writing an array kept in a data block that's only read (`bag.items[0]`,
+    /// `bag.items.count()`), so it isn't copied first.
+    no_copy: bool,
+    /// Whether each method that can't wait is guarded (`V.guard`), so a problem inside it
+    /// stops only that method and the game carries on: a program without `strict;`.
+    guard: bool,
 }
 
 impl Writer {
@@ -291,6 +309,8 @@ impl Writer {
             file,
             saves: uses_saves(all),
             renamed: Default::default(),
+            no_copy: false,
+            guard: false,
         }
     }
 
@@ -365,6 +385,8 @@ impl Writer {
             file: self.file,
             saves: self.saves,
             renamed: self.renamed.clone(),
+            no_copy: false,
+            guard: self.guard,
         }
     }
 
@@ -481,10 +503,15 @@ mod tests {
             "{luau}"
         );
         assert!(lines[0].ends_with("end; do local M = V.module(\"Dog\", nil); C.Dog = M;"));
-        assert_eq!(lines[1], "M.__own = function(self) self.v_hp = 3; end;");
+        assert_eq!(
+            lines[1],
+            "M.__own = function(self, g) if g and g.v_hp then self.v_hp = g.v_hp[1] else \
+             self.v_hp = 3; end; end;"
+        );
         assert_eq!(
             lines[2],
-            "M.v_bark = function(self) V.print(V.int_text(self.v_hp)); end;"
+            "M.v_bark = function(self) V.print(V.int_text(self.v_hp)); end; \
+             M.v_bark = V.guard(M.v_bark);"
         );
         assert_eq!(lines[5], "v_d = V.new(C.Dog);");
         assert_eq!(
@@ -554,5 +581,81 @@ mod tests {
         let luau = crate::translate(&source).unwrap();
         assert!(luau.contains("local T = {};"), "{luau}");
         assert!(luau.contains("T.v_n199 = 199;"));
+    }
+
+    /// The runs of letters `letters.luau` changes between capitals and small letters, worked
+    /// out from Rust's own tables, for every letter below U+2000 (Latin, Greek, Cyrillic and
+    /// the rest of the long-settled alphabets). `VEER_BLESS=1` writes them into the file.
+    fn letter_runs() -> String {
+        fn runs(pairs: &[(u32, u32)]) -> Vec<(u32, u32, i64, u32)> {
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < pairs.len() {
+                let (c, m) = pairs[i];
+                let delta = i64::from(m) - i64::from(c);
+                let mut step = 1;
+                if let Some(&(c2, m2)) = pairs.get(i + 1) {
+                    if i64::from(m2) - i64::from(c2) == delta && (c2 == c + 1 || c2 == c + 2) {
+                        step = c2 - c;
+                    }
+                }
+                let (mut end, mut j) = (c, i + 1);
+                while let Some(&(c2, m2)) = pairs.get(j) {
+                    if i64::from(m2) - i64::from(c2) != delta || c2 != end + step {
+                        break;
+                    }
+                    end = c2;
+                    j += 1;
+                }
+                out.push((c, end, delta, step));
+                i = j;
+            }
+            out
+        }
+        let (mut lower, mut upper) = (Vec::new(), Vec::new());
+        for code in 0x80u32..0x2000 {
+            let Some(c) = char::from_u32(code) else {
+                continue;
+            };
+            let l: Vec<char> = c.to_lowercase().collect();
+            if l.len() == 1 && l[0] != c {
+                lower.push((code, l[0] as u32));
+            }
+            let u: Vec<char> = c.to_uppercase().collect();
+            if u.len() == 1 && u[0] != c {
+                upper.push((code, u[0] as u32));
+            }
+        }
+        let mut text = String::new();
+        for (name, pairs) in [("LOWER_RUNS", &lower), ("UPPER_RUNS", &upper)] {
+            text.push_str(&format!("local {name} = {{\n"));
+            for (from, to, delta, step) in runs(pairs) {
+                text.push_str(&format!(
+                    "\t{{ 0x{from:04X}, 0x{to:04X}, {delta}, {step} }},\n"
+                ));
+            }
+            text.push_str("}\n");
+        }
+        text
+    }
+
+    #[test]
+    fn letters_change_case_as_rust_says() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/luau/letters.luau");
+        let file = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        let (begin, end) = ("-- The runs begin.\n", "-- The runs end.\n");
+        let start = file.find(begin).unwrap() + begin.len();
+        let stop = file.find(end).unwrap();
+        let runs = letter_runs();
+        if std::env::var_os("VEER_BLESS").is_some() {
+            let new = format!("{}{runs}{}", &file[..start], &file[stop..]);
+            std::fs::write(path, new).unwrap();
+            return;
+        }
+        assert_eq!(
+            &file[start..stop],
+            runs,
+            "run VEER_BLESS=1 cargo test letters"
+        );
     }
 }

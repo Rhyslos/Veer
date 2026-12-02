@@ -35,7 +35,7 @@ impl Writer {
                     .iter()
                     .map(|p| match p {
                         TextPiece::Text(t) => luau_text(t),
-                        TextPiece::Value(v) => self.text_of(v),
+                        TextPiece::Value(v) => self.joined_text(v),
                     })
                     .collect();
                 format!("({})", parts.join(" .. "))
@@ -50,10 +50,23 @@ impl Writer {
                 callee,
                 alongside: true,
             } => {
-                let (owner, method) = if *callee == Callee::Own {
-                    ("self".to_string(), luau_text(&format!("v_{name}")))
-                } else {
-                    ("nil".to_string(), self.name(name))
+                let (owner, method) = match callee {
+                    Callee::Own => ("self".to_string(), luau_text(&format!("v_{name}"))),
+                    Callee::Value | Callee::OwnValue => {
+                        // An `async` method kept as a value.
+                        let held = if *callee == Callee::Value {
+                            self.name(name)
+                        } else {
+                            format!("self.v_{name}")
+                        };
+                        let message = format!(
+                            "{name} is nothing, so it can't be called. Give it a method first, \
+                             or ask before calling it: `is {name} != nothing? then {{ … }}`."
+                        );
+                        let f = format!("V.n({held}, {})", luau_text(&message));
+                        return self.call_with(None, "V.go_value", vec![f], args, written_order);
+                    }
+                    Callee::Method => ("nil".to_string(), self.name(name)),
                 };
                 self.go(owner, method, args, written_order)
             }
@@ -194,6 +207,33 @@ impl Writer {
         }
     }
 
+    /// A value as text for joining into other text: the same as [`Self::text_of`], except that
+    /// `nothing` (or a destroyed module) gives no text at all.
+    pub(super) fn joined_text(&mut self, e: &Expr) -> String {
+        let module = matches!(e.ty, Type::Module(_));
+        if e.ty == Type::Nothing {
+            return "\"\"".to_string();
+        }
+        if !e.maybe_nothing && !module {
+            return self.text_of(e);
+        }
+        if e.ty == Type::Text {
+            let v = self.value(e);
+            return format!("({v} or \"\")");
+        }
+        let v = self.value(e);
+        let helper = match e.ty {
+            Type::Int => "V.int_text",
+            Type::Float => "V.float_text",
+            Type::Bool => "V.bool_text",
+            Type::BigInt => "V.big_text",
+            Type::State(_) => "V.option_text",
+            Type::Module(_) => "V.module_text",
+            _ => "V.show",
+        };
+        format!("V.join({helper}, {v})")
+    }
+
     /// The start, end and step of a range, checked: none may be `nothing`, and the step can't
     /// be 0.
     pub(super) fn range_parts(&mut self, range: &Expr) -> (String, String, Option<String>) {
@@ -304,8 +344,8 @@ impl Writer {
             "decimals" => format!("V.decimals({v}, {})", arg(self, 0)),
             "padded" => format!("V.padded({v}, {})", arg(self, 0)),
             "count" => format!("V.count({v})"),
-            "upper" => format!("string.upper({v})"),
-            "lower" => format!("string.lower({v})"),
+            "upper" => format!("V.upper({v})"),
+            "lower" => format!("V.lower({v})"),
             "trim" => format!("V.trim({v})"),
             "contains" => format!("V.contains({v}, {})", arg(self, 0)),
             "int" => format!("V.read_int({v})"),
@@ -393,13 +433,15 @@ impl Writer {
                 );
                 if left.ty == Type::BigInt {
                     format!("(V.big_compare({a}, {b}) {sign} 0)")
+                } else if left.ty == Type::Text {
+                    format!("(V.text_compare({a}, {b}) {sign} 0)")
                 } else {
                     format!("({a} {sign} {b})")
                 }
             }
             "+" if e.ty == Type::Text => {
-                let a = self.text_of(left);
-                let b = self.text_of(right);
+                let a = self.joined_text(left);
+                let b = self.joined_text(right);
                 format!("({a} .. {b})")
             }
             _ if e.ty.is_vector() => self.vector_maths(sign, left, right),

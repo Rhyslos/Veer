@@ -1,6 +1,6 @@
 type_mistakes.vr, line 4: `-` works on numbers, and `name` is text. To read text as a number, write `name.int()` or `name.float()`.
 type_mistakes.vr, line 5: `+` adds numbers or joins text, and `alive` is a `bool`. To show it with text, put it in text: `"{alive}"`.
-type_mistakes.vr, line 6: `<` compares numbers, and `name` is text. To compare letters, count them: `name.count() < 3`.
+type_mistakes.vr, line 6: `name` is text and `3` is a number, so `<` can't compare them. To compare how many letters it has, write `name.count() < 3`; to read the text as a number, `name.int()`.
 type_mistakes.vr, line 7: `hp` is an `int` and `name` is text, so they can never be the same. Compare it with an `int`, like `hp == 0`.
 type_mistakes.vr, line 8: `nothing` can't be used with `+`: it means no value at all. Use a number instead, like `0`.
 type_mistakes.vr, line 9: `nothing` can't be compared with `<`: it means no value at all. To ask whether a value is there, write `x != nothing`.

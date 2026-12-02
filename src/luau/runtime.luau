@@ -1,11 +1,16 @@
 -- Veer's runtime: the helpers every translated program uses.
 --
--- Loaded once, before the program. It's given one function, `write`, which shows a piece of
--- text (veer run sends it to the screen; an engine can send it anywhere), and gives back the
--- table of helpers that the program receives as `V`.
+-- Loaded once, before the program. It's given `write`, which shows a piece of text (veer run
+-- sends it to the screen; an engine can send it anywhere), the store `Save` keeps saves in,
+-- and `problem`, which is told of each problem shown while the game carries on (a program
+-- without `strict;`). It gives back the table of helpers that the program receives as `V`.
 
-local write, store = ...
+local write, store, problem = ...
 local V = {}
+
+-- Whether the program starts with `strict;` (and every program `veer test` runs): any problem
+-- stops the whole program. Without it, a problem stops only the piece of code it happened in.
+V.strict = false
 
 -- The biggest whole number an int holds: as far as Luau holds whole numbers exactly.
 local MOST = 9007199254740991
@@ -162,6 +167,15 @@ function V.text(s: string?): string
 		return "nothing"
 	end
 	return s
+end
+
+-- A value joined into text: no text at all for nothing (or a destroyed module), so
+-- "Hi " + name gives "Hi " when there's no name. `print(name)` on its own still shows nothing.
+function V.join(as_text, x): string
+	if V.gone(x) then
+		return ""
+	end
+	return as_text(x)
 end
 
 -- print(…): its values, already text, on one line, split by spaces.
@@ -479,12 +493,24 @@ V.states = {}
 
 function V.state(name: string, paths: { string })
 	local state = {}
-	for i, path in paths do
+	local groups = {}
+	for _, path in paths do
+		local dot = string.find(path, "%.[^%.]*$")
+		if dot then
+			groups[string.sub(path, 1, dot - 1)] = true
+		end
+	end
+	for _, path in paths do
 		local dot = string.find(path, "%.[^%.]*$")
 		local outer = if dot then state[string.sub(path, 1, dot - 1)] else nil
-		local option = table.freeze({ state = name, path = path, outer = outer })
-		state[i] = option
+		local group = groups[path] == true
+		local option = table.freeze({ state = name, path = path, outer = outer, group = group })
 		state[path] = option
+		-- A group (an option with options inside it) is never a value, so loops and saves
+		-- only find the options a value can be in.
+		if not group then
+			table.insert(state, option)
+		end
 	end
 	state = table.freeze(state)
 	V.states[name] = state
@@ -538,26 +564,45 @@ function V.ready(modules)
 	end
 end
 
--- Gives `thing` the fields of `module`: those of the module it's built on first, so its own
--- starting values win.
-local function own_fields(module, thing)
+-- Gives `thing` the fields of `module`, in order: those of the module it's built on first, so
+-- its own starting values win. `given` holds the fields given in `new Dog { … }`.
+local function own_fields(module, thing, given)
 	local parent = rawget(module, "__parent")
 	if parent then
-		own_fields(parent, thing)
+		own_fields(parent, thing, given)
 	end
 	local own = rawget(module, "__own")
 	if own then
-		own(thing)
+		own(thing, given)
 	end
 end
 
--- A new module made from `module`, with fields set: V.new(C.Dog, "v_name", "Bo").
+-- A new module made from `module`, with fields set: V.new(C.Dog, "v_name", "Bo"). Its fields
+-- are worked out in order (a field given here takes the value given instead), then its
+-- `init` runs, then it joins the game.
 function V.new(module, ...)
 	local thing = setmetatable({}, module)
-	own_fields(module, thing)
-	for i = 1, select("#", ...), 2 do
-		local key, value = select(i, ...)
-		thing[key] = value
+	local given = nil
+	local count = select("#", ...)
+	if count > 0 then
+		given = {}
+		for i = 1, count, 2 do
+			local key, value = select(i, ...)
+			given[key] = { value }
+		end
+	end
+	own_fields(module, thing, given)
+	if given then
+		-- A field given that the module only gets with `like` from a module without a `has`.
+		for key, value in given do
+			if rawget(thing, key) == nil then
+				thing[key] = value[1]
+			end
+		end
+	end
+	local init = module.__init
+	if init then
+		init(thing)
 	end
 	-- Its links, its place in the frame loop, and `enter` for the option it starts in.
 	V.made(thing)
@@ -631,12 +676,17 @@ function V.module_text(thing): string
 	return getmetatable(thing).__shown
 end
 
--- One of a module's methods kept as a value, ready to call on it.
+-- One of a module's methods kept as a value, ready to call on it. Each remembers its module
+-- and method, so an `async` one called later runs as the module's own waiting code.
+local bound = setmetatable({}, { __mode = "k" })
 function V.bind(thing, key: string)
-	return function(...)
+	local f = function(...)
 		return thing[key](thing, ...)
 	end
+	bound[f] = { thing, key }
+	return f
 end
+V.bound = bound
 
 -- What a destroyed module becomes: anything done with it stops the program.
 local gone_kinds = {}
@@ -667,6 +717,12 @@ end
 -- `destroy goblin;`: it's emptied and counts as nothing from now on, for everything holding it,
 -- and its parts go with it. Destroying something already gone does nothing.
 function V.destroy(thing)
+	if V.gone(thing) or rawget(thing, "__destroying") then
+		return
+	end
+	-- `exit` runs for the option it's in, the innermost first, while it's still whole.
+	rawset(thing, "__destroying", true)
+	V.leave_all(thing)
 	if V.gone(thing) then
 		return
 	end

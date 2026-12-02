@@ -48,7 +48,6 @@ Hero hero: new Hero;
 hero.go(Phase.Fighting);
 hero.go(Phase.Battle.Melee);
 hero.go(Phase.Battle.Ranged);
-hero.go(Phase.Battle);
 hero.go(Phase.Battle.Melee);
 hero.go(Phase.Calm);
 -- The same option again changes nothing.

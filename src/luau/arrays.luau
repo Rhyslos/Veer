@@ -377,6 +377,8 @@ end
 local function less(a, b): boolean
 	if type(a) == "table" then
 		return V.big_compare(a, b) < 0
+	elseif type(a) == "string" then
+		return V.text_compare(a, b) < 0
 	end
 	return a < b
 end
@@ -425,7 +427,11 @@ local function merge_sort(list, before)
 end
 
 function V.sort(t)
-	return new_list(t, merge_sort(present_items(t), less))
+	local list = present_items(t)
+	if type(list[1]) == "string" then
+		return new_list(t, V.text_sort(list, merge_sort))
+	end
+	return new_list(t, merge_sort(list, less))
 end
 
 function V.sort_by(t, rule)
@@ -612,3 +618,102 @@ function V.grid_each(g)
 		return x, (i - 1 - x) // w, out(v)
 	end
 end
+
+---------------------------------------------------------------------------------------------
+-- Arrays and grids inside data blocks. A data block is copied when handed over, and the
+-- arrays and grids it holds are copied along with it. A data block is never changed once
+-- made, so it can share its arrays with its copies, as long as no array inside one is ever
+-- changed in place: an array is copied as it goes in, as it's taken out to be kept, and
+-- before it's changed (V.changed).
+
+local function is_held(x): boolean
+	if type(x) ~= "table" then
+		return false
+	end
+	local meta = getmetatable(x)
+	return meta ~= nil and (rawget(meta, "__veer") == "Array" or rawget(meta, "__veer") == "Grid")
+end
+
+-- A copy of an array or grid, and of the arrays and grids inside it. Anything else is given
+-- back as it is.
+function V.copy_held(x)
+	if not is_held(x) then
+		return x
+	end
+	local copy = setmetatable(table.clone(x), getmetatable(x))
+	if rawget(getmetatable(x), "__veer") == "Grid" then
+		local cells = table.clone(x.cells)
+		for i, v in cells do
+			cells[i] = V.copy_held(v)
+		end
+		copy.cells = cells
+	elseif x.vs ~= nil then
+		copy.ks, copy.at = table.clone(x.ks), table.clone(x.at)
+		local vs = table.clone(x.vs)
+		for k, v in vs do
+			vs[k] = V.copy_held(v)
+		end
+		copy.vs = vs
+	else
+		for i, v in copy do
+			copy[i] = V.copy_held(v)
+		end
+	end
+	return copy
+end
+
+-- An array or grid kept in a data block, changed: a copy, changed with `f(copy, …)`, so the
+-- data block and its copies keep the one they had.
+function V.changed(old, f, ...)
+	local copy = V.copy_held(old)
+	f(copy, ...)
+	return copy
+end
+
+-- Whether two arrays (or grids) held in data blocks hold the same: the same keys, in the same
+-- order, with items that are the same.
+local function same_value(x, y): boolean
+	if is_held(x) and is_held(y) then
+		return V.same_held(x, y)
+	end
+	return V.equal(x, y)
+end
+
+function V.same_held(a, b): boolean
+	if getmetatable(a) ~= getmetatable(b) then
+		return false
+	end
+	if rawget(getmetatable(a), "__veer") == "Grid" then
+		if a.w ~= b.w or a.h ~= b.h then
+			return false
+		end
+		for i, v in a.cells do
+			if not same_value(out(v), out(b.cells[i])) then
+				return false
+			end
+		end
+		return true
+	end
+	local function both(t)
+		if t.vs == nil then
+			local ks = table.create(#t)
+			for i = 1, #t do
+				ks[i] = i - 1
+			end
+			return ks, t
+		end
+		return keys_and_items(t)
+	end
+	local ka, ia = both(a)
+	local kb, ib = both(b)
+	if #ka ~= #kb then
+		return false
+	end
+	for i, k in ka do
+		if not V.equal(k, kb[i]) or not same_value(out(ia[i]), out(ib[i])) then
+			return false
+		end
+	end
+	return true
+end
+V.is_held = is_held

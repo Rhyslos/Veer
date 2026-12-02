@@ -154,6 +154,8 @@ impl<'t> Parser<'t, '_> {
             exports,
             export_all,
             imported_vars: Default::default(),
+            strict_allowed: false,
+            strict: false,
         };
         loop {
             match self.peek() {
@@ -202,8 +204,18 @@ impl<'t> Parser<'t, '_> {
                         }
                     }
                 }
-                Some(_) => {
+                Some(t) => {
+                    // `strict;` goes before anything else in the file, imports too.
+                    let late = t.is_word("strict") && self.at > 0;
                     if let Some(statement) = self.statement_or_skip() {
+                        if late {
+                            self.mistakes.add(
+                                statement.pos(),
+                                "`strict;` goes at the very top of `main.vr`, before anything \
+                                 else, imports too, so it's seen at once. Move it up to the \
+                                 first line.",
+                            );
+                        }
                         statements.push(statement);
                     }
                 }

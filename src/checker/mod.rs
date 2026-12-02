@@ -64,6 +64,9 @@ impl<'m> Checker<'m> {
             loops: 0,
             tests: HashMap::new(),
             imported_vars: HashMap::new(),
+            group_ok: false,
+            partial_data: false,
+            narrowed: Vec::new(),
         }
     }
 
@@ -83,6 +86,7 @@ impl<'m> Checker<'m> {
         checker.gather_attaches(&program.statements);
         checker.gather(&mut program.statements);
         checker.imported_vars = std::mem::take(&mut program.imported_vars);
+        checker.strict_statements(program);
         let mut file = None;
         for statement in &mut program.statements {
             let here = statement.pos().file;
@@ -95,6 +99,29 @@ impl<'m> Checker<'m> {
             checker.statement(statement);
         }
         checker.finish_modules(program);
+    }
+}
+
+impl Checker<'_> {
+    /// `strict;`: only at the very top of `main.vr`, once. Sets `program.strict`.
+    fn strict_statements(&mut self, program: &mut Program) {
+        for s in &program.statements {
+            let Statement::Strict(pos) = s else { continue };
+            let message = if !program.strict_allowed {
+                "`strict;` goes only at the top of `main.vr`, the file a game starts from, and \
+                 counts for the whole game. Take it out here, and write it on the first line of \
+                 `main.vr` instead."
+            } else if pos.file != 0 {
+                "`strict;` goes only at the top of `main.vr`, and counts for the whole game. Take \
+                 it out of this file, and write it on the first line of `main.vr` instead."
+            } else if program.strict {
+                "`strict;` is written once, at the top of `main.vr`. Take this one out."
+            } else {
+                program.strict = true;
+                continue;
+            };
+            self.mistakes.add(*pos, message);
+        }
     }
 }
 
@@ -159,6 +186,15 @@ struct Checker<'m> {
     /// For a program made of several files: the variables each file imports, which count as
     /// made from that file's first line.
     imported_vars: HashMap<usize, Vec<String>>,
+    /// Set while checking the right side of `in`, the one place a group (an option with
+    /// options inside it) can be written as a value.
+    group_ok: bool,
+    /// Set while checking an `attach`'s values, where an inner option may give only some
+    /// values and take the rest from its outer options.
+    partial_data: bool,
+    /// Variables that count as another module for now, innermost last: after
+    /// `is hero like Wizard? then`, `hero` counts as a Wizard in that block.
+    narrowed: Vec<(String, Type)>,
 }
 
 /// What a name means where it's used.
@@ -353,6 +389,18 @@ impl Checker<'_> {
     }
 
     fn find(&self, name: &str) -> Found {
+        match self.find_unnarrowed(name) {
+            Found::Var(mut var) => {
+                if let Some((_, ty)) = self.narrowed.iter().rev().find(|(n, _)| n == name) {
+                    var.ty = ty.clone();
+                }
+                Found::Var(var)
+            }
+            other => other,
+        }
+    }
+
+    fn find_unnarrowed(&self, name: &str) -> Found {
         if let Some(var) = self.scopes.iter().rev().find_map(|s| s.get(name)) {
             return Found::Var(var.clone());
         }

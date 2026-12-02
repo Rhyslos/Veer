@@ -23,6 +23,8 @@ pub(super) enum Place {
     Block,
     /// A timer's block (`after 2 { … }`).
     Timer,
+    /// A module's `init`, or its fields' starting values: run all at once as it's made.
+    Init,
 }
 
 impl Checker<'_> {
@@ -144,6 +146,14 @@ impl Checker<'_> {
                 format!(
                     "A block made on the spot can't wait, since whatever calls it goes straight \
                      on. Put the `{word}` in an `async` method: `async method later() {{ … }}`."
+                ),
+            ),
+            Place::Init => self.mistakes.add(
+                pos,
+                format!(
+                    "A module's `init` and its fields' starting values run all at once as it's \
+                     made, so they can't wait. Call an `async` method from `init` that does the \
+                     `{word}`, or wait in `enter`."
                 ),
             ),
             Place::Timer => self.mistakes.add(
@@ -380,6 +390,17 @@ impl Checker<'_> {
             } => {
                 let sig = match callee {
                     crate::ast::Callee::Own => self.method_of(self.module.as_deref()?, name)?,
+                    crate::ast::Callee::Value | crate::ast::Callee::OwnValue => {
+                        let held = match self.find(name) {
+                            super::Found::Var(v) => v.ty,
+                            super::Found::Field(f) => f.ty,
+                            _ => return None,
+                        };
+                        return match held {
+                            Type::Method(mt) => Some(mt.gives.clone()),
+                            _ => None,
+                        };
+                    }
                     _ => self.methods.get(name)?.clone(),
                 };
                 Some(sig.gives)
@@ -388,8 +409,13 @@ impl Checker<'_> {
                 of,
                 name,
                 alongside: true,
+                field,
                 ..
             } => match &of.ty {
+                Type::Module(m) if *field => match &self.field_of(m, name)?.ty {
+                    Type::Method(mt) => Some(mt.gives.clone()),
+                    _ => None,
+                },
                 Type::Module(m) => Some(self.method_of(m, name)?.gives),
                 _ => None,
             },
@@ -513,74 +539,98 @@ impl Checker<'_> {
     }
 
     /// `tween hp: 0 over 2 ease Ease.Out;`
+    /// Why a tween can't slide `target` (`s` as written), or `None` when it can: anything that
+    /// can be set with `:` (a variable at the top of the file, a module's field, an array's
+    /// item, a vector's part, a data block's value, or one inside those), except a variable
+    /// inside a block, which is gone when its block ends while the tween goes on.
+    fn tween_problem(&self, target: &Expr, s: &str) -> Option<String> {
+        match &target.kind {
+            ExprKind::Name(name) => match self.find(name) {
+                super::Found::Var(v) if self.scopes.iter().any(|sc| sc.contains_key(name)) => {
+                    let _ = v;
+                    Some(format!(
+                        "`{s}` lives only until its block ends, but a tween goes on sliding \
+                         after that. Tween a variable made at the top of the file, a module's \
+                         field, or an array's item: `tween hero.hp: 0 over 2;`."
+                    ))
+                }
+                super::Found::Var(v) if v.lock => Some(format!(
+                    "`{name}` is locked: it keeps the value it starts with, so it can't slide. \
+                     Take `lock` off where it's made (line {}).",
+                    v.pos.line
+                )),
+                _ => None,
+            },
+            ExprKind::FieldOf { of, name } => match &of.ty {
+                Type::Module(m) => match self.field_of(m, name) {
+                    Some(f) if f.lock => Some(format!(
+                        "`{s}` is locked: it keeps the value it starts with, so it can't slide. \
+                         Take `lock` off in `{m}`'s `has` (line {}).",
+                        f.pos.line
+                    )),
+                    _ => None,
+                },
+                _ => None,
+            },
+            ExprKind::Index { of, .. } => {
+                if crate::ast::owned_by_data(of) {
+                    self.data_array_problem(of)
+                        .or_else(|| self.tween_holder_problem(of, s))
+                } else {
+                    None
+                }
+            }
+            ExprKind::Part { of, name } | ExprKind::DataField { of, name } => {
+                let (noun, part) = if matches!(target.kind, ExprKind::Part { .. }) {
+                    ("a vector", "a part")
+                } else {
+                    ("a data block", "a value")
+                };
+                self.holder_problem(of, s, name, noun, part)
+                    .or_else(|| self.tween_holder_problem(of, s))
+            }
+            ExprKind::Attached { .. } => Some(self.fixed(target)),
+            ExprKind::Held(_) => None,
+            _ if target.ty == Type::Unknown => None,
+            _ => Some(format!(
+                "A tween slides something that can be set with `:`: a variable made at the top \
+                 of the file, a module's field, an array's item, or a part or value inside one. \
+                 `{s}` isn't one: keep it in one first, then slide that."
+            )),
+        }
+    }
+
+    /// The same as [`Self::tween_problem`], for what holds the value sliding.
+    fn tween_holder_problem(&self, holder: &Expr, s: &str) -> Option<String> {
+        match &holder.kind {
+            ExprKind::Part { .. }
+            | ExprKind::DataField { .. }
+            | ExprKind::Index { .. }
+            | ExprKind::Attached { .. } => self.tween_problem(holder, s),
+            ExprKind::Name(name) if self.scopes.iter().any(|sc| sc.contains_key(name)) => {
+                Some(format!(
+                    "`{s}` is inside `{name}`, which lives only until its block ends, but a tween \
+                     goes on sliding after that. Tween something kept at the top of the file, \
+                     in a module's field, or in an array."
+                ))
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn tween(&mut self, t: &mut TweenDef) {
         if t.wait {
             self.waits_here(t.pos, "await tween");
         }
-        let top_variable = match &t.target.kind {
-            ExprKind::Name(name) => {
-                !self.scopes.iter().any(|s| s.contains_key(name)) && self.top.contains_key(name)
-            }
-            _ => false,
-        };
         self.expr(&mut t.target, None);
         let s = shown(&t.target);
-        let mut ok = true;
-        match &t.target.kind {
-            ExprKind::Name(name) if top_variable => {
-                if self.top[name].lock {
-                    self.mistakes.add(
-                        t.target.pos,
-                        format!(
-                            "`{name}` is locked: it keeps the value it starts with, so it can't \
-                             slide. Take `lock` off where it's made (line {}).",
-                            self.top[name].pos.line
-                        ),
-                    );
-                    ok = false;
-                }
+        let mut ok = match self.tween_problem(&t.target, &s) {
+            Some(problem) => {
+                self.mistakes.add(t.target.pos, problem);
+                false
             }
-            ExprKind::FieldOf { of, name } => {
-                if let Type::Module(m) = &of.ty {
-                    if let Some(f) = self.field_of(m, name) {
-                        if f.lock {
-                            self.mistakes.add(
-                                t.target.pos,
-                                format!(
-                                    "`{s}` is locked: it keeps the value it starts with, so it \
-                                     can't slide. Take `lock` off in `{m}`'s `has` (line {}).",
-                                    f.pos.line
-                                ),
-                            );
-                            ok = false;
-                        }
-                    }
-                }
-            }
-            _ if t.target.ty == Type::Unknown => ok = false,
-            ExprKind::Name(_) => {
-                self.mistakes.add(
-                    t.target.pos,
-                    format!(
-                        "`{s}` lives only until its block ends, but a tween goes on sliding \
-                         after that. Tween a variable made at the top of the file, or a \
-                         module's field: `tween hero.hp: 0 over 2;`."
-                    ),
-                );
-                ok = false;
-            }
-            _ => {
-                self.mistakes.add(
-                    t.target.pos,
-                    format!(
-                        "A tween slides a variable made at the top of the file, or a module's \
-                         field, and `{s}` is neither. Slide the whole value instead, like \
-                         `tween at: [0, 5, 0] over 1;`."
-                    ),
-                );
-                ok = false;
-            }
-        }
+            None => t.target.ty != Type::Unknown,
+        };
         let ty = t.target.ty.clone();
         let slides = matches!(
             ty,

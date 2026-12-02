@@ -1,0 +1,34 @@
+-- `async` methods can be kept as values: called, they run alongside; `await` waits.
+async method step(int k) {
+    wait 0.25;
+    print("step", k);
+}
+async method int twice(int n) {
+    wait 0.25;
+    return n * 2;
+}
+
+async method(int k) s: step;
+Array(async method(int k)) steps: [step, step];
+await s(1);
+loop (int i in 0..1) {
+    async method(int k) each: steps[i];
+    await each(i + 2);
+}
+async method int(int n) doubler: twice;
+print(await doubler(21));
+Task t: s(9);
+await t;
+
+-- A module's own async method, kept as a value, stays its own.
+module Door {
+    has { string name: "front"; }
+    async method open() {
+        wait 0.25;
+        print(name, "opens");
+    }
+}
+Door d: new Door;
+async method() later: d.open;
+await later();
+end

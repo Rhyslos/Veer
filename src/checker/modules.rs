@@ -45,6 +45,7 @@ pub(super) struct FieldInfo {
 /// A method's head as a method type: `method int(int n)`.
 pub(super) fn method_type(signature: &Signature) -> Type {
     Type::Method(Rc::new(MethodType {
+        is_async: signature.is_async,
         params: signature.params.iter().map(|(_, t, _)| t.clone()).collect(),
         names: signature.params.iter().map(|(n, _, _)| n.clone()).collect(),
         gives: signature.gives.clone(),
@@ -672,7 +673,6 @@ impl Checker<'_> {
             return Some((f.ty, true));
         }
         if let Some(sig) = self.method_of(&module, name) {
-            self.not_kept_async(name, &sig, name_pos);
             let of = std::mem::replace(of, Box::new(Expr::new(ExprKind::Me, e.pos)));
             e.kind = ExprKind::MethodValue {
                 of: Some(of),
@@ -734,8 +734,14 @@ impl Checker<'_> {
             }
         } else if let Some(f) = self.field_of(&module, &name) {
             if let Type::Method(mt) = &f.ty {
-                let r = self.value_args(pos, &shown_name, mt, &mut args, as_value);
-                (r, true)
+                if mt.is_async {
+                    self.value_args(pos, &shown_name, mt, &mut args, false);
+                    alongside = true;
+                    ((Type::Task, false), true)
+                } else {
+                    let r = self.value_args(pos, &shown_name, mt, &mut args, as_value);
+                    (r, true)
+                }
             } else {
                 for arg in args.iter_mut() {
                     self.expr(&mut arg.value, None);
@@ -1056,43 +1062,30 @@ impl Checker<'_> {
         }
         let outer = self.module.replace(d.name.clone());
         if let Some(has) = &mut d.has {
+            // Starting values are worked out in order as each one is made, like a method's
+            // code: they can use what's at the top of the file, and the fields above them.
+            let outer_method = self
+                .method
+                .replace(("a field's starting value".to_string(), None));
+            let outer_place = std::mem::replace(&mut self.place, super::time::Place::Init);
             for f in &mut has.fields {
                 let Some(value) = &mut f.value else { continue };
-                if self.worked_out(value) {
-                    self.mistakes.add(
-                        value.pos,
-                        format!(
-                            "A field's starting value is written out in full, like `int hp: \
-                             10`: it can't use variables, call methods or make modules with \
-                             `new`. Start it with `nothing`, and set it after making the \
-                             module: `pet.{}: …;`.",
-                            f.name
-                        ),
-                    );
-                    continue;
-                }
                 self.expr(value, Some(f.ty.clone()));
                 self.not_a_range(value);
                 let ty = f.ty.clone();
                 self.fit(&ty, value, &format!("`{}`", f.name));
             }
+            self.place = outer_place;
+            self.method = outer_method;
+        }
+        if let Some((_, body)) = &mut d.init {
+            self.code_block("init", super::time::Place::Init, body);
         }
         for m in &mut d.methods {
             self.method(m);
         }
         self.module_reactions(d);
         self.module = outer;
-    }
-
-    /// Whether a field's starting value is worked out from other things, rather than written
-    /// out in full. Methods can be named, and blocks made on the spot only run later.
-    fn worked_out(&self, e: &Expr) -> bool {
-        match &e.kind {
-            ExprKind::Block { .. } => false,
-            ExprKind::Name(name) => !self.methods.contains_key(name),
-            ExprKind::New { .. } => true,
-            _ => self.uses_names(e),
-        }
     }
 
     /// Inside a module's methods, a name that's both one of its fields or methods and

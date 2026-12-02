@@ -152,7 +152,16 @@ impl Checker<'_> {
             } => {
                 for (question, block) in asks {
                     self.question(question);
+                    // After `is hero like Wizard?`, `hero` counts as a Wizard in the block,
+                    // as long as the block doesn't give it another value.
+                    let narrowed = self.narrowing(question, block);
+                    if let Some(n) = &narrowed {
+                        self.narrowed.push(n.clone());
+                    }
                     self.block(block, &[]);
+                    if narrowed.is_some() {
+                        self.narrowed.pop();
+                    }
                 }
                 if let Some(block) = otherwise {
                     self.block(block, &[]);
@@ -176,6 +185,9 @@ impl Checker<'_> {
                     );
                 }
             }
+            // Checked with the whole program, in `strict_statements`; `quit;` works anywhere
+            // code runs.
+            Statement::Strict(_) | Statement::Quit(_) => {}
             Statement::Stop(pos) => self.in_a_loop("stop", *pos),
             Statement::Skip(pos) => self.in_a_loop("skip", *pos),
             Statement::Return { pos, value } => {
@@ -495,6 +507,32 @@ impl Checker<'_> {
     }
 
     /// A question asked by `is` or `loop ( … )`: it must say yes or no.
+    /// For `is hero like Wizard? then { … }`: the variable and the module it counts as in the
+    /// block, when the question is only that, `hero` is a variable named on its own, and the
+    /// block never gives it another value.
+    fn narrowing(&self, question: &crate::ast::Expr, block: &Block) -> Option<(String, Type)> {
+        let mut q = question;
+        while let ExprKind::Brackets(inner) = &q.kind {
+            q = inner;
+        }
+        let ExprKind::Like { value, module, .. } = &q.kind else {
+            return None;
+        };
+        let ExprKind::Name(name) = &value.kind else {
+            return None;
+        };
+        if !matches!(self.find(name), Found::Var(_)) || !self.modules.contains_key(module) {
+            return None;
+        }
+        let mut changed = false;
+        crate::walk::each_statement(&block.statements, &mut |s| {
+            if matches!(s, Statement::Set { name: n, .. } if n == name) {
+                changed = true;
+            }
+        });
+        (!changed).then(|| (name.clone(), Type::Module(module.as_str().into())))
+    }
+
     fn question(&mut self, question: &mut crate::ast::Expr) {
         self.expr(question, None);
         self.not_a_range(question);

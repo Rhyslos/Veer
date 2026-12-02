@@ -1,0 +1,55 @@
+-- Data blocks can hold arrays and grids, copied along with the data block.
+data Item { string name; int amount; }
+data Bag {
+    Array(int) nums;
+    Array(Item) items;
+    Grid(int) tiles;
+    Array(Array(int)) rows;
+}
+
+Bag a: {
+    nums: [1, 2],
+    items: [{ name: "apple", amount: 1 }],
+    tiles: Grid.filled(2, 2, 0),
+    rows: [[1], [2, 3]]
+};
+Bag b: a;                       -- a copy: changing b never changes a
+b.nums.add(3);
+b.items[0].amount +: 5;
+b.tiles[1, 1]: 9;
+b.rows[1].add(4);
+b.rows[0][0]: 7;
+b.nums.remove(0);
+print(a);
+print(b);
+
+-- Taken out to be kept, it's a copy too.
+Array(int) kept: b.nums;
+kept.add(100);
+print(b.nums, kept, b.nums.count(), b.nums[1]);
+
+-- Put in, it's a copy as well.
+Array(int) xs: [5];
+Bag c: { nums: xs, items: [], tiles: Grid.filled(1, 1, 0), rows: [] };
+xs.add(6);
+c.nums.clear();
+print(c.nums, xs);
+c.nums: xs;
+xs.add(7);
+print(c.nums, xs);
+
+-- `==` compares what's in them, item by item.
+Bag d: a;
+print(a == d, a == b, d.nums == a.nums);
+
+-- In a module's field, and in a save.
+module Shop {
+    has { Bag stock: { nums: [1], items: [], tiles: Grid.filled(1, 1, 0), rows: [] }; }
+}
+Shop shop: new Shop;
+shop.stock.nums.add(2);
+Save.write("bag", shop.stock);
+Bag back: Save.read("bag");
+print(back.nums, back == shop.stock);
+loop (int n in back.nums) { print("item", n); }
+end

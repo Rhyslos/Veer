@@ -1,0 +1,63 @@
+-- Setup when a module is made: starting values worked out in order, then `init`.
+module Sword {
+    has { int sharp: 3; }
+}
+
+state Phase = [Calm, Fighting];
+int made: 0;
+
+module Hero {
+    has {
+        Sword weapon: new Sword;      -- a module made for each hero
+        int hp: 10;
+        int most: hp * 2;             -- the fields above are already set
+        int number: count();
+        state: Phase.Calm;
+    }
+
+    init {
+        print("a hero with", hp, "of", most, "hp, sword", weapon.sharp, "number", number);
+    }
+
+    enter Calm {
+        print("calm");
+    }
+
+    method int count() {
+        made +: 1;
+        return made;
+    }
+}
+
+-- The braces' values are used where the fields are, so `most` follows `hp`.
+Hero a: new Hero;
+Hero b: new Hero { hp: 4 };
+print(a.weapon == b.weapon);
+
+-- A module built on another with `like` gets its fields first; its own `init` replaces the
+-- other's, as a method does.
+module Wizard like Hero {
+    has { int mana: hp + 1; }
+    init { print("a wizard with", mana, "mana"); }
+}
+Wizard w: new Wizard;
+
+-- `init` can choose the option a module starts in; `enter` runs for that one.
+module Guard {
+    has { bool angry: true; state: Phase.Calm; }
+    init {
+        is angry? then { state: Phase.Fighting; }
+    }
+    enter Fighting { print("the guard starts fighting"); }
+}
+Guard g: new Guard;
+
+-- A one-of-a-kind module is set up before the first line runs, so a variable at the top of
+-- the file isn't made yet.
+int start: 5;
+module Game {
+    has { int score: start ?? 100; }
+    init { print("game made with", score); }
+}
+print(Game.score);
+end

@@ -1,0 +1,14 @@
+module Hero {
+    has { int hp: 10; }
+    init { print("one"); }
+    init { print("two"); }
+}
+module Waiter {
+    has { int n: 1; }
+    init { wait 1; }
+}
+module Bad {
+    has { int hp: "lots"; }
+}
+init { print("outside"); }
+end

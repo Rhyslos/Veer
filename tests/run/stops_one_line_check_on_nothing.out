@@ -1,3 +1,1 @@
-(didn't run to its end)
 stops_one_line_check_on_nothing.vr, line 3: mood is nothing, so the one-line check has no option to go to. Give it an option first, or give a value for nothing with `??`: `(mood ?? …) is? …`.
-The program stopped.

@@ -1,6 +1,5 @@
 6.5
 Idle 0.0 idle none 0.0
-Run 6.5 run tap 0.5
 Run.Fast 10.0 sprint tap 0.5
 Run.Sneak 6.5 run tap 0.5
 Fighting 4.0 fight stomp 1.0

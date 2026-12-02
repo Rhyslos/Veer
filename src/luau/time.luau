@@ -188,8 +188,9 @@ do
 		vector = function(a, b, along)
 			return V.vlerp(a, b, along)
 		end,
+		-- A rotation turns the short way round, whatever its degrees say.
 		rotation = function(a, b, along)
-			return V.rot(a.x + (b.x - a.x) * along, a.y + (b.y - a.y) * along, a.z + (b.z - a.z) * along)
+			return V.rot_between(a, b, along)
 		end,
 		colour = function(a, b, along)
 			local function part(x, y)
@@ -214,6 +215,14 @@ do
 
 	-- What holds a variable at the top of the file, when it's a Luau local, for `V.tween`.
 	V.TOP = {}
+
+	-- A key as text, for naming the way to a value a tween slides.
+	function V.key_text(k): string
+		if type(k) == "table" and k.path then
+			return k.state .. "." .. k.path
+		end
+		return tostring(k)
+	end
 
 	-- `tween hp: 0 over 2 ease Ease.Out;`. The value is `holder[key]`, or for a variable at the
 	-- top of the file, read with `get` and set with `set`. `kind` says how to slide it, and
@@ -301,8 +310,20 @@ do
 	-------------------------------------------------------------------------------------------
 	-- The frame loop
 
-	-- One frame of the game, `delta` seconds after the last.
+	local frame
+
+	-- One frame of the game, `delta` seconds after the last. After `quit;`, nothing moves.
 	function V.frame(delta: number)
+		if W.quit then
+			return
+		end
+		local ok, err = pcall(frame, delta)
+		if not ok and err ~= W.QUIT then
+			error(err, 0)
+		end
+	end
+
+	function frame(delta: number)
 		if delta ~= delta or delta < 0 then
 			delta = 0
 		end
@@ -313,11 +334,18 @@ do
 
 		-- Tweens.
 		local tweens = W.tweens
-		count = #tweens
-		for i = 1, count do
+		for i = 1, #tweens do
 			local tw = tweens[i]
 			if not (tw.stopped or tw.done) and tw.seq <= cutoff then
-				slide(tw, delta)
+				local ok, err = pcall(slide, tw, delta)
+				if not ok then
+					if V.strict or err == W.QUIT then
+						error(err, 0)
+					end
+					-- The value it slides can't be reached any more: the tween stops.
+					V.report(err)
+					W.stop(tw)
+				end
 			end
 		end
 		local sliding_now = {}
@@ -373,7 +401,21 @@ do
 			if t.waiting ~= w then
 				continue
 			end
-			if w.seq <= cutoff and (w.question() or (w.due and w.due <= W.now + EPS)) then
+			local yes = false
+			if w.seq <= cutoff then
+				local ok, answer = pcall(w.question)
+				if not ok then
+					if V.strict or answer == W.QUIT then
+						error(answer, 0)
+					end
+					-- The question went wrong: the code waiting for it stops.
+					V.report(answer)
+					W.stop(t)
+					continue
+				end
+				yes = answer or (w.due ~= nil and w.due <= W.now + EPS)
+			end
+			if yes then
 				W.run(t)
 				W.drain()
 			else
@@ -386,6 +428,9 @@ do
 	-- can, and "stuck" (with the message) when code is waiting for something nothing left can
 	-- bring about.
 	function V.status(): (string, string?)
+		if W.quit then
+			return "quit"
+		end
 		for _, m in W.updaters do
 			if not V.gone(m) and W.update_for(m) then
 				return "busy"

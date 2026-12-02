@@ -308,13 +308,73 @@ const PIECES: &[&str] = &[
     "Pr pr: Save.read(\"p\") ?? { n: 1, at: [0, 0, 0] };",
     "Save.write(\"p\", pr);",
     "Save.write(\"bad name\", 1);",
+    // New in 0.10.
+    "strict;",
+    "quit;",
+    "init",
+    "init { print(1); }",
+    "module Hp { has { int hp: 1; int most: hp * 2; } init { print(most); } }",
+    "Hp hp: new Hp { hp: 4 };",
+    "\"a\\nb\"",
+    "Random.seed(7);",
+    "Random.seed(nothing);",
+    "10..1",
+    "loop (int i in 3..-3) { print(i); }",
+    "loop (int i in 1..3 by -1) { }",
+    "state Gs = [A, B [C, D]];",
+    "Gs gs: Gs.B.C;",
+    "Gs bad: Gs.B;",
+    "check gs { when A, B.C { } when B.D { } }",
+    "print(gs is? A, B: 1 | B.D: 2);",
+    "when A, B",
+    "async method wt() { wait 1; }",
+    "async method() av: wt;",
+    "await av();",
+    "data Bg { Array(int) ns; Grid(int) g; }",
+    "Bg bg: { ns: [1], g: Grid.filled(1, 1, 0) };",
+    "bg.ns.add(2);",
+    "bg.ns[0] +: 1;",
+    "bg.g[0, 0]: 3;",
+    "tween bg.ns[0]: 9 over 1;",
+    "tween gs.x: 1 over 1;",
+    "\"Å\" < \"b\"",
+    "\"æøå\".upper()",
+    "is h like Hp? then { h.hp +: 1; }",
+    "destroy hp;",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
 /// message from inside Luau ("attempt to call a nil value") means Veer wrote something wrong.
 fn ran_or_stopped_plainly(source: &str, luau: &str) {
     let mut out = Vec::new();
-    match veer::run::run_luau(luau, &mut out, CLOCK) {
+    let program = veer::project::Translated {
+        chunks: vec![luau.to_string()],
+        several: false,
+        order: vec![0],
+        tests: Vec::new(),
+        renamed: Vec::new(),
+    };
+    // Problems shown while the game carried on must be plain too.
+    let mut shown = Vec::new();
+    let result = veer::run::run_translated(
+        &program,
+        &mut out,
+        &mut |stop| shown.push(stop),
+        CLOCK,
+        &veer::run::Saves::Memory,
+    );
+    for stop in &shown {
+        let veer::run::Stop::Problem { message, .. } = stop else {
+            panic!("{source:?}: {stop:?}");
+        };
+        for inside in ["attempt to", "bug in Veer", "nil", "invalid"] {
+            assert!(
+                !message.contains(inside),
+                "{source:?} showed Luau's own message: {message}\n{luau}"
+            );
+        }
+    }
+    match result {
         Ok(()) => {}
         Err(veer::run::Stop::Problem { message, .. }) => {
             for inside in ["attempt to", "bug in Veer", "nil", "invalid"] {
@@ -584,11 +644,24 @@ fn random_states_pick_the_most_precise_when() {
     for _ in 0..150 {
         let mut paths = Vec::new();
         let options = random_options(&mut random, "", 0, &mut paths);
-        // Every top option has a `when`, so all are covered; inner ones sometimes do.
-        let whens: Vec<&String> = paths
+        // Every top option has a `when`, so all are covered; inner ones sometimes do. A `when`
+        // for a group that every option inside it overrides would never run, which is a
+        // mistake, so such whens are left out.
+        let mut whens: Vec<&String> = paths
             .iter()
             .filter(|p| !p.contains('.') || random.below(2) == 0)
             .collect();
+        let named = whens.clone();
+        whens.retain(|w| {
+            leaves(&paths).iter().any(|leaf| {
+                (leaf == w || leaf.starts_with(&format!("{w}.")))
+                    && named
+                        .iter()
+                        .filter(|o| *leaf == **o || leaf.starts_with(&format!("{o}.")))
+                        .max_by_key(|o| o.len())
+                        == Some(w)
+            })
+        });
         let mut source = format!("state S = [{options}];\nloop (S s in S) {{\n    check s {{\n");
         for w in &whens {
             source.push_str(&format!("        when {w} {{ print(\"{w}\"); }}\n"));
@@ -598,8 +671,9 @@ fn random_states_pick_the_most_precise_when() {
             "    }}\n    print(s is? {});\n}}\nend\n",
             picks.join(" | ")
         ));
+        // Only the options a value can be in: an option with options inside it is a group.
         let mut expected = String::new();
-        for p in &paths {
+        for p in leaves(&paths) {
             let best = whens
                 .iter()
                 .filter(|w| p == **w || p.starts_with(&format!("{w}.")))
@@ -613,6 +687,15 @@ fn random_states_pick_the_most_precise_when() {
         }
         assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
     }
+}
+
+/// The options a value can be in, in the order written: every option that isn't a group (an
+/// option with options inside it).
+fn leaves(paths: &[String]) -> Vec<&String> {
+    paths
+        .iter()
+        .filter(|p| !paths.iter().any(|q| q.starts_with(&format!("{p}."))))
+        .collect()
 }
 
 /// Options for a random state, as written between its `[ ]`, adding each one's path to
@@ -863,34 +946,51 @@ fn random_data_copies_never_share() {
     }
 }
 
-/// Random states with a data block attached, some inner options given values of their own:
-/// every option must read the values of the most precise option given them.
+/// Random states with a data block attached, some inner options given values of their own,
+/// some only some of them: every option must read each value from the most precise option
+/// that gives it.
 #[test]
 fn random_attach_gives_inner_options_the_nearest_values() {
     let mut random = Random(0xa77a_c4ed_0000_0007);
     for _ in 0..120 {
         let mut paths = Vec::new();
         let options = random_options(&mut random, "", 0, &mut paths);
-        // Every top option is given values; inner ones sometimes are.
-        let given: Vec<&String> = paths
-            .iter()
-            .filter(|p| !p.contains('.') || random.below(2) == 0)
-            .collect();
-        let mut source = format!("state S = [{options}];\ndata Tag {{ string name; }}\n");
-        source.push_str("attach Tag: S {\n");
-        for g in &given {
-            source.push_str(&format!("    {g}: {{ name: \"{g}\" }};\n"));
-        }
-        source.push_str("}\nloop (S s in S) {\n    print(s.name);\n}\n");
-        let mut expected = String::new();
+        // Every top option is given both values; inner ones sometimes give both, sometimes
+        // only their name, taking the number from an outer option.
+        let mut given: Vec<(&String, bool)> = Vec::new();
         for p in &paths {
-            let best = given
-                .iter()
-                .filter(|g| p == **g || p.starts_with(&format!("{g}.")))
-                .max_by_key(|g| g.len())
-                .unwrap();
-            expected.push_str(&format!("{best}\n"));
-            source.push_str(&format!("print(S.{p}.name);\n"));
+            if !p.contains('.') {
+                given.push((p, true));
+            } else if random.below(2) == 0 {
+                given.push((p, random.below(2) == 0));
+            }
+        }
+        let mut source = format!("state S = [{options}];\ndata Tag {{ string name; int n; }}\n");
+        source.push_str("attach Tag: S {\n");
+        for (i, (g, both)) in given.iter().enumerate() {
+            if *both {
+                source.push_str(&format!("    {g}: {{ name: \"{g}\", n: {i} }};\n"));
+            } else {
+                source.push_str(&format!("    {g}: {{ name: \"{g}\" }};\n"));
+            }
+        }
+        source.push_str("}\nloop (S s in S) {\n    print(s.name, s.n);\n}\n");
+        let mut expected = String::new();
+        for p in leaves(&paths) {
+            let covering = |need_n: bool| {
+                given
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (g, both))| {
+                        (p == *g || p.starts_with(&format!("{g}."))) && (*both || !need_n)
+                    })
+                    .max_by_key(|(_, (g, _))| g.len())
+                    .unwrap()
+            };
+            let (_, (name, _)) = covering(false);
+            let (n, _) = covering(true);
+            expected.push_str(&format!("{name} {n}\n"));
+            source.push_str(&format!("print(S.{p}.name, S.{p}.n);\n"));
         }
         expected.push_str(&expected.clone());
         source.push_str("end\n");
@@ -979,9 +1079,11 @@ fn random_state_changes_enter_and_exit_in_order() {
     for _ in 0..80 {
         let mut paths = Vec::new();
         let options = random_options(&mut random, "", 0, &mut paths);
+        // A module is always in an option a value can be in, never a group.
+        let places = leaves(&paths);
         let mut source = format!(
             "state S = [{options}];\nmodule M {{\n    has {{ state: S.{}; }}\n",
-            paths[0]
+            places[0]
         );
         for p in &paths {
             source.push_str(&format!(
@@ -993,10 +1095,10 @@ fn random_state_changes_enter_and_exit_in_order() {
             let parts: Vec<&str> = p.split('.').collect();
             (1..=parts.len()).map(|n| parts[..n].join(".")).collect()
         };
-        let mut entered = chain(&paths[0]);
+        let mut entered = chain(places[0]);
         let mut expected: String = entered.iter().map(|p| format!("enter {p}\n")).collect();
         for _ in 0..8 {
-            let to = &paths[random.below(paths.len())];
+            let to = places[random.below(places.len())];
             source.push_str(&format!("m.go(S.{to});\n"));
             let target = chain(to);
             let keep = entered
@@ -1142,12 +1244,24 @@ fn random_projects_never_crash() {
         match built.result {
             Ok(program) => {
                 let mut out = Vec::new();
-                match veer::run::run_translated(
+                let mut shown = Vec::new();
+                let result = veer::run::run_translated(
                     &program,
                     &mut out,
+                    &mut |stop| shown.push(stop),
                     CLOCK,
                     &veer::run::Saves::Memory,
-                ) {
+                );
+                // Problems shown while the game carried on must be plain too.
+                for stop in &shown {
+                    let veer::run::Stop::Problem { message, .. } = stop else {
+                        panic!("{texts:?}: {stop:?}");
+                    };
+                    for inside in ["attempt to", "bug in Veer", "nil", "invalid", "__"] {
+                        assert!(!message.contains(inside), "{texts:?} showed: {message}");
+                    }
+                }
+                match result {
                     Ok(()) => {}
                     Err(veer::run::Stop::Problem { message, .. }) => {
                         for inside in ["attempt to", "bug in Veer", "nil", "invalid", "__"] {

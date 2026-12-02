@@ -1,0 +1,19 @@
+state GameState = [MainMenu, ActiveGame [Exploration, Combat]];
+GameState now: GameState.ActiveGame;
+print(now == GameState.ActiveGame);
+print(now != GameState.ActiveGame);
+method go(GameState to: GameState.ActiveGame) { print(to); }
+Array(int) seen: [GameState.ActiveGame: 1];
+check now {
+    when MainMenu { print("menu"); }
+    when ActiveGame { print("never runs"); }
+    when ActiveGame.Exploration, ActiveGame.Combat { print("playing"); }
+}
+check now {
+    when MainMenu, ActiveGame, ActiveGame.Combat { print("x"); }
+}
+print(GameState.ActiveGame);
+module Hero {
+    has { state: GameState.ActiveGame; }
+}
+end

@@ -1,0 +1,11 @@
+MainMenu false false
+ActiveGame.Exploration true false
+ActiveGame.Combat.Duel true true
+ActiveGame.Combat.Brawl true true
+Paused false false
+fighting: ActiveGame.Combat.Duel
+enter ActiveGame
+enter Combat
+enter Brawl
+exit ActiveGame
+ActiveGame.Combat.Duel

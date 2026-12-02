@@ -15,7 +15,7 @@ pub const VEER_WORDS: &[&str] = &[
     "in", "by", "either", "module", "assembly", "has", "method", "new", "like", "destroy", "data",
     "attach", "update", "enter", "exit", "event", "send", "link", "unlink", "async", "await",
     "wait", "after", "every", "all", "first", "tween", "over", "ease", "try", "error", "assert",
-    "test", "export", "import", "from",
+    "test", "export", "import", "from", "init", "quit", "strict",
     // Ready-made tools.
     "Maths", "Random", "Save", "Ease",
 ];
@@ -35,6 +35,8 @@ const BUILT: &[&str] = &[
     "ease", "Ease",
     // 0.8: the rest.
     "try", "error", "assert", "test", "export", "import", "from", "Save",
+    // 0.10: the project lead's answers.
+    "init", "quit", "strict",
 ];
 
 /// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.

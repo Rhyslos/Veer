@@ -16,7 +16,7 @@ module_use_mistakes.vr, line 28: `pet` is a `Dog` and `new Cat` is a `Cat`, so t
 module_use_mistakes.vr, line 29: `n` is an `int`, but `pet` is a `Dog`. Give it an `int` instead, like `3`.
 module_use_mistakes.vr, line 30: `+` adds numbers or joins text, and `pet` is a `Dog`. To show it with text, put it in text: `"{pet}"`.
 module_use_mistakes.vr, line 31: A question needs a yes or no (`true` or `false`), but `pet` is a `Dog`. To ask whether it's there, write `pet != nothing`.
-module_use_mistakes.vr, line 32: `<` compares numbers, and `pet` is a `Dog`. To ask whether two modules are the very same one, use `==`.
+module_use_mistakes.vr, line 32: `<` compares numbers, or text alphabetically, and `pet` is a `Dog`. To ask whether two modules are the very same one, use `==`.
 module_use_mistakes.vr, line 33: `Mood` is a state, and `new` makes modules. A state's options are written with a `.`: `Mood.Calm`.
 module_use_mistakes.vr, line 35: `upper` is a tool, used with brackets: `.upper()`.
 module_use_mistakes.vr, line 36: `new Dog` makes a `Dog`, but doesn't keep it. To keep it, make a variable: `Dog kept: new Dog;`.

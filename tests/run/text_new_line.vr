@@ -1,0 +1,6 @@
+-- `\n` in text is a new line.
+print("one\ntwo");
+string lines: "a\nb\n";
+print(lines.count(), lines.split("\n"));
+print("{lines}end");
+end

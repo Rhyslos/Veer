@@ -1,0 +1,13 @@
+data Bag { Array(int) nums; }
+method Bag make() { return { nums: [] }; }
+make().nums.add(1);
+lock Bag fixed: { nums: [1] };
+fixed.nums.add(2);
+fixed.nums[0]: 5;
+state Pose = [Idle];
+attach Bag: Pose {
+    Idle: { nums: [1] };
+}
+Pose p: Pose.Idle;
+p.nums.add(3);
+end

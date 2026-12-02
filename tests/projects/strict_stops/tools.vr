@@ -1,0 +1,5 @@
+export method int risky(int n) {
+    int missing: nothing;
+    return missing + n;
+}
+end

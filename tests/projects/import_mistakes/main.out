@@ -4,7 +4,7 @@ main.vr, line 4: vault.vr has nothing called `open` to import. Capitals matter i
 main.vr, line 6: `Gold` is already imported from vault.vr (line 5), so it can't come from levels/one.vr too: a name means one thing. Import it from one file only.
 main.vr, line 7: There's no file called missing.vr in the project folder (<project>). Check its name: files are named from the project folder, without `.vr`, and with their folder in front when they're in one, like `import Path from "tools/paths";`.
 main.vr, line 8: A file is named without its `.vr` ending: write "vault".
-main.vr, line 9: `\o` isn't part of Veer. A backslash takes the sign after it as it is, as in `\{` or `\"`.
+main.vr, line 9: `\o` isn't part of Veer. A backslash takes the sign after it as it is, as in `\{` or `\"`, and `\n` starts a new line.
 main.vr, line 10: A file is named from the project folder, so its name can't go up out of it with `..`. Move the file into the project, and name it from there, like `import Goblin from "enemies";` or `import Path from "tools/paths";`.
 main.vr, line 11: A file can't import from itself: everything in it can already be used here. Take this `import` out.
 main.vr, line 13: This file already has a variable called `Shared` (line 12), so it can't import another from vault.vr. Give one of them another name.

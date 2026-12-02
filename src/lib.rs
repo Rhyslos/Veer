@@ -47,7 +47,8 @@ pub fn check(source: &str) -> Vec<Mistake> {
 /// Luau finds while running names the right Veer line.
 pub fn translate(source: &str) -> Result<String, Vec<Mistake>> {
     let mut none = project::InMemory::default();
-    let built = project::translate("program.vr", "program", source, &mut none, false);
+    // Named `main`, as the file a game starts from, so it may start with `strict;`.
+    let built = project::translate("program.vr", "main", source, &mut none, false);
     built
         .result
         .map(|t| t.chunks.into_iter().next().unwrap_or_default())

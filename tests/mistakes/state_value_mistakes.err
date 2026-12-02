@@ -14,5 +14,5 @@ state_value_mistakes.vr, line 16: A question needs a yes or no (`true` or `false
 state_value_mistakes.vr, line 17: `+` adds numbers or joins text, and `k` is a `Mood`. To show it with text, put it in text: `"{k}"`.
 state_value_mistakes.vr, line 18: `.upper()` works on text, and `k` is a `Mood`. Put it in text first: `"{k}".upper()`.
 state_value_mistakes.vr, line 19: `k` holds one of `Mood`'s options, and has no `.Calm` to read. To ask which option it holds, compare it: `k == Mood.Calm`, or use `check k { … }`.
-state_value_mistakes.vr, line 20: `<` compares numbers, and `k` is a `Mood`. For options, `==` asks for exactly one, and `in` for one or any inside it: `k in Mood.Calm`.
+state_value_mistakes.vr, line 20: `<` compares numbers, or text alphabetically, and `k` is a `Mood`. For options, `==` asks for exactly one, and `in` for one or any inside it: `k in Mood.Calm`.
 Nothing was run.

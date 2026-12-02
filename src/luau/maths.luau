@@ -135,6 +135,53 @@ function V.rot(x: number, y: number, z: number)
 	}, rotation_meta)
 end
 
+-- The rotation a quaternion turns by, in degrees (z, then x, then y, as V.rot makes them).
+local function from_quaternion(w: number, x: number, y: number, z: number)
+	local m12 = 2 * (y * z - w * x)
+	local pitch, yaw, roll
+	if math.abs(m12) < 0.9999999 then
+		pitch = math.asin(-m12)
+		yaw = math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y))
+		roll = math.atan2(2 * (x * y + w * z), 1 - 2 * (x * x + z * z))
+	else
+		pitch = math.asin(math.clamp(-m12, -1, 1))
+		yaw = math.atan2(-2 * (x * z - w * y), 1 - 2 * (y * y + z * z))
+		roll = 0
+	end
+	-- Tidy away a hair's breadth of difference from whole degrees, and never show -0.
+	local function tidy(r: number): number
+		local d = math.deg(r)
+		local whole = math.round(d)
+		if math.abs(d - whole) < 1e-9 then
+			d = whole
+		end
+		return d + 0
+	end
+	return V.rot(tidy(pitch), tidy(yaw), tidy(roll))
+end
+
+-- A rotation `along` of the way from `a` to `b` (0 to 1), turning the short way round.
+function V.rot_between(a, b, along: number)
+	local aw, ax, ay, az = a.qw, a.qx, a.qy, a.qz
+	local bw, bx, by, bz = b.qw, b.qx, b.qy, b.qz
+	local d = aw * bw + ax * bx + ay * by + az * bz
+	if d < 0 then
+		-- The same turn, written the other way: going to it is the shorter way round.
+		bw, bx, by, bz, d = -bw, -bx, -by, -bz, -d
+	end
+	local s, t
+	if d > 0.9995 then
+		s, t = 1 - along, along
+	else
+		local angle = math.acos(math.clamp(d, -1, 1))
+		local sin = math.sin(angle)
+		s, t = math.sin((1 - along) * angle) / sin, math.sin(along * angle) / sin
+	end
+	local w, x, y, z = s * aw + t * bw, s * ax + t * bx, s * ay + t * by, s * az + t * bz
+	local length = math.sqrt(w * w + x * x + y * y + z * z)
+	return from_quaternion(w / length, x / length, y / length, z / length)
+end
+
 -- The direction a rotation faces: forward ([0, 0, 1]) turned by it.
 function V.forward(r)
 	local cx, sx, cy, sy = V.cos(r.x), V.sin(r.x), V.cos(r.y), V.sin(r.y)
@@ -316,5 +363,13 @@ function V.direction()
 end
 
 math.randomseed(os.time() + math.floor(os.clock() * 1000000))
+
+-- Random.seed(42): random numbers repeat from here on, the same on every computer.
+function V.seed(n: number?)
+	if n == nil then
+		stop("The seed is nothing, so random numbers can't start from it. Give it a whole number, like `Random.seed(42);`.")
+	end
+	math.randomseed(n % 2147483647)
+end
 
 V.same_rotation = same_rotation

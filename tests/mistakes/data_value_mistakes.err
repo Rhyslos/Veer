@@ -11,7 +11,7 @@ data_value_mistakes.vr, line 14: `Move` is a data block's shape, not a value. It
 data_value_mistakes.vr, line 16: A `Move` has no value called `size`. Its values are `speed` and `clip`. To add one, write it in `data Move`.
 data_value_mistakes.vr, line 17: `j` is a `Move`, a data block, which holds values and has no methods or tools, so `.speed()` can't be used on it. Its values are read without brackets: `j.speed`.
 data_value_mistakes.vr, line 18: `+` adds numbers or joins text, and `j` is a `Move`. To use one of its values, name it: `j.speed`.
-data_value_mistakes.vr, line 19: `<` compares numbers, and `j` is a `Move`. To ask whether two are the same, use `==`.
+data_value_mistakes.vr, line 19: `<` compares numbers, or text alphabetically, and `j` is a `Move`. To ask whether two are the same, use `==`.
 data_value_mistakes.vr, line 20: `k` is a `Move`, but `j.speed` is a `float`. Give it a `Move`'s values in braces: `{ speed: …, clip: … }`.
 data_value_mistakes.vr, line 21: `l` is a `float`, but `j` is a `Move`. Give it a `float` instead, like `1.5`.
 data_value_mistakes.vr, line 22: `Move` is a data block, not a method, so it can't be called with `( )`. Its values are written in braces: `Move kept: { speed: …, clip: … };`.

@@ -473,6 +473,11 @@ impl<'t> Parser<'t, '_> {
             );
         }
         self.at += 1;
+        // `async method() step: walk;`: an async method kept as a value.
+        if self.method_value_ahead() {
+            self.at -= 1;
+            return self.declare(pos, false).map(Statement::Declare);
+        }
         let start = self.peek()?.pos;
         match self.method(start)? {
             Statement::Method(mut m) => {

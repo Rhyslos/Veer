@@ -14,7 +14,7 @@ maths_mistakes.vr, line 14: A number and a vector only go together with `*`, to 
 maths_mistakes.vr, line 15: `.length()` takes no values: write `at.length()`.
 maths_mistakes.vr, line 16: `.cross()` gives the direction at right angles to two directions, which needs three parts: use `Vector3`s. `aim` is a `Vector2`.
 maths_mistakes.vr, line 17: Veer has no tool called `.size()` for vectors. Their tools: `length`, `normalized`, `distanceTo`, `dot`, `cross`, `lerp`, `moveTowards` and `angleTo`; their parts are `x`, `y` and `z`.
-maths_mistakes.vr, line 18: `<` compares numbers, and `at` is a `Vector3`. To compare how long it is, write `at.length()`.
+maths_mistakes.vr, line 18: `<` compares numbers, or text alphabetically, and `at` is a `Vector3`. To compare how long it is, write `at.length()`.
 maths_mistakes.vr, line 19: A vector's parts are read without brackets: `at.x`.
 maths_mistakes.vr, line 20: The value in `Maths.sqrt()` is a `float`, but `"16"` is text. Give it a `float` instead, like `1.5`.
 maths_mistakes.vr, line 21: `Maths` has no `pie`. It holds `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `moveTowards`, `wrap`, `sin`, `cos`, `atan2` and `pi`.
@@ -48,5 +48,4 @@ maths_mistakes.vr, line 49: The value in `Maths.min()` is a `float`, but `at` is
 maths_mistakes.vr, line 50: `Vector3` is a type. Make a variable with it, like `Vector3 at: [0, 1, 5];`.
 maths_mistakes.vr, line 51: `Vector2` has no ready-made values: write the one you need, like `[0, 1]`.
 maths_mistakes.vr, line 52: A default value is written out in full, like `int sides: 1`: it can't use variables or call methods. To work one out, give `sides` the default `nothing`, and work it out inside the method when it's `nothing`.
-maths_mistakes.vr, line 54: A field's starting value is written out in full, like `int hp: 10`: it can't use variables, call methods or make modules with `new`. Start it with `nothing`, and set it after making the module: `pet.size: …;`.
 Nothing was run.

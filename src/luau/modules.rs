@@ -38,19 +38,32 @@ impl Writer {
             ),
         );
         if let Some(has) = &d.has {
-            self.put(has.pos.line, "M.__own = function(self)");
+            // `g` holds the fields given in `new Dog { … }`, each in a table of its own (it may
+            // be nothing): a field given there doesn't work out its own starting value.
+            self.put(has.pos.line, "M.__own = function(self, g)");
             self.depth += 1;
+            self.in_function = true;
+            let outer = std::mem::replace(&mut self.in_module, true);
             // Each field on its own line, in the order written.
             let mut fields: Vec<(crate::mistake::Pos, String)> = Vec::new();
             for f in &has.fields {
                 self.line = f.pos.line;
-                let value = match (&f.value, &f.ty) {
-                    (Some(value), _) => self.value(value),
-                    (None, Type::Module(part)) => format!("V.part(self, C.{part})"),
+                let key = format!("v_{}", f.name);
+                let text = match (&f.value, &f.ty) {
+                    (Some(value), _) => {
+                        let value = self.value(value);
+                        format!(
+                            "if g and g.{key} then self.{key} = g.{key}[1] else self.{key} = \
+                             {value}; end;"
+                        )
+                    }
+                    (None, Type::Module(part)) => format!("self.{key} = V.part(self, C.{part});"),
                     (None, _) => unreachable!("the checker lets only modules be parts"),
                 };
-                fields.push((f.pos, format!("self.v_{} = {value};", f.name)));
+                fields.push((f.pos, text));
             }
+            self.in_module = outer;
+            self.in_function = false;
             if let Some((at, value)) = &has.state {
                 self.line = at.line;
                 let value = self.value(value);
@@ -64,6 +77,16 @@ impl Writer {
             self.put(has.close.line, "end;");
         }
         let outer = std::mem::replace(&mut self.in_module, true);
+        if let Some((pos, body)) = &d.init {
+            self.put(pos.line, "M.__init = function(self)");
+            self.function_body(pos.line, body.close.line, &body.statements, true);
+            let guard = if self.guard {
+                " M.__init = V.guard(M.__init);"
+            } else {
+                ""
+            };
+            self.put(body.close.line, &format!("end;{guard}"));
+        }
         for m in &d.methods {
             let params: Vec<String> = std::iter::once("self".to_string())
                 .chain(m.params.iter().map(|p| format!("v_{}", p.name)))
@@ -73,7 +96,12 @@ impl Writer {
                 &format!("M.v_{} = function({})", m.name, params.join(", ")),
             );
             self.function_body(m.pos.line, m.body.close.line, &m.body.statements, true);
-            self.put(m.body.close.line, "end;");
+            if self.guard && !m.is_async {
+                let guard = format!("end; M.v_{0} = V.guard(M.v_{0});", m.name);
+                self.put(m.body.close.line, &guard);
+            } else {
+                self.put(m.body.close.line, "end;");
+            }
         }
         for r in &d.reactions {
             self.reaction(r);
@@ -165,7 +193,16 @@ impl Writer {
                 alongside,
             } => {
                 let s = shown(of);
-                if *alongside {
+                if *alongside && *field {
+                    // A field holding an `async` method.
+                    let o = self.module_value(of, &format!("{name}() can't be called on it"));
+                    let message = format!(
+                        "{s}.{name} is nothing, so it can't be called. Give it a method first, \
+                         or ask before calling it: `is {s}.{name} != nothing? then {{ … }}`."
+                    );
+                    let f = format!("V.n({o}.v_{name}, {})", luau_text(&message));
+                    self.call_with(None, "V.go_value", vec![f], args, written_order)
+                } else if *alongside {
                     let o = self.module_value(of, &format!("{name}() can't be called on it"));
                     self.go(o, luau_text(&format!("v_{name}")), args, written_order)
                 } else if *field {

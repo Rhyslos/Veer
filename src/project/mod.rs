@@ -92,6 +92,9 @@ pub struct Built {
     pub names: Vec<String>,
     /// The tests written in the first file, with their lines, even when it has mistakes.
     pub tests: Vec<(String, usize)>,
+    /// Hints: things that might be wrong, which don't stop the program from running (a range
+    /// worked out that might be meant to count down). `veer check` shows them.
+    pub hints: Vec<Mistake>,
     pub result: Result<Translated, Vec<Mistake>>,
 }
 
@@ -109,7 +112,9 @@ pub fn translate(shown: &str, name: &str, text: &str, files: &mut dyn Files, tes
         let facts = link::facts_of(&loaded.files);
         let mut file = loaded.files.into_iter().next().expect("the first file");
         let sources = vec![file.text.clone()];
+        file.program.strict_allowed = name == "main";
         crate::checker::check(&mut file.program, &mut mistakes, sources);
+        let hints = mistakes.hints();
         let result = if mistakes.is_empty() {
             Ok(Translated {
                 chunks: vec![crate::luau::write_with(&file.program, tests)],
@@ -126,13 +131,16 @@ pub fn translate(shown: &str, name: &str, text: &str, files: &mut dyn Files, tes
         return Built {
             names,
             tests: tests_of_first,
+            hints,
             result,
         };
     }
     let sources = loaded.files.iter().map(|f| f.text.clone()).collect();
     let joined = link::join(loaded, &mut mistakes);
     let mut program = joined.program;
+    program.strict_allowed = name == "main";
     crate::checker::check(&mut program, &mut mistakes, sources);
+    let hints = mistakes.hints();
     if !mistakes.is_empty() {
         let mut list = mistakes.into_sorted();
         link::show_as_written(&mut list, &joined.renamed);
@@ -140,6 +148,7 @@ pub fn translate(shown: &str, name: &str, text: &str, files: &mut dyn Files, tes
         return Built {
             names,
             tests: tests_of_first,
+            hints,
             result: Err(list),
         };
     }
@@ -153,6 +162,7 @@ pub fn translate(shown: &str, name: &str, text: &str, files: &mut dyn Files, tes
     Built {
         names,
         tests: tests_of_first,
+        hints,
         result: Ok(Translated {
             chunks,
             several: true,

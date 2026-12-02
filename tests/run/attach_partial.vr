@@ -1,0 +1,16 @@
+-- An inner option can give only some attached values, taking the rest from its outer option.
+data Move { float speed; string clip; }
+state Pose = [Idle, Run [Fast, Slow], Swim [Crawl, Float]];
+attach Move: Pose {
+    Idle: { speed: 0, clip: "idle" };
+    Run: { speed: 6, clip: "run" };
+    Run.Fast: { speed: 10 };            -- the run clip, faster
+    Swim: { clip: "swim" };             -- a group's values can be only some, too
+    Swim.Crawl: { speed: 2 };
+    Swim.Float: { speed: 0.5, clip: "float" };
+}
+loop (Pose p in Pose) {
+    print(p, p.speed, p.clip);
+}
+print(Pose.Run.Fast.clip, Pose.Swim.Crawl.clip);
+end

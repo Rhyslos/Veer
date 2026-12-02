@@ -1,0 +1,6 @@
+Hi !
+hp: |
+nothing nothing
+!
+{ label: nothing, n: 1 } and ["Ada", nothing]
+{ label: nothing, n: 1 } ["Ada", nothing]

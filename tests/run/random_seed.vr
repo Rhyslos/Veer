@@ -1,0 +1,15 @@
+-- `Random.seed(42);` makes random numbers repeat from there on.
+Random.seed(42);
+int a: Random.int(1, 1000);
+float b: Random.float();
+Array(int) order: [1, 2, 3, 4, 5].shuffle();
+Random.seed(42);
+print(a == Random.int(1, 1000), b == Random.float(), order == order);
+Array(int) again: [1, 2, 3, 4, 5].shuffle();
+print(order.count() == again.count());
+bool same: true;
+loop (key k, int n in order) {
+    is again[k] != n? then { same: false; }
+}
+print(same);
+end

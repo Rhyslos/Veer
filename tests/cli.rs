@@ -70,7 +70,7 @@ fn check_json_gives_file_line_column_and_message() {
     let out = veer(&["check", "--json", "mistakes/missing_semicolon.vr"]);
     assert_eq!(out.status.code(), Some(1));
     let printed = text(&out.stdout);
-    assert!(printed.starts_with("[\n  {\"file\": \"mistakes/missing_semicolon.vr\", \"line\": 1, \"column\": 13, \"message\": \"A `;` is missing"), "{printed}");
+    assert!(printed.starts_with("[\n  {\"kind\": \"mistake\", \"file\": \"mistakes/missing_semicolon.vr\", \"line\": 1, \"column\": 13, \"message\": \"A `;` is missing"), "{printed}");
     assert!(printed.ends_with("}\n]\n"), "{printed}");
 }
 
@@ -254,7 +254,10 @@ fn a_file_inside_a_project_is_checked_with_the_project() {
     let out = veer_in(&folder.join("enemies"), &["check", "--json", "goblin.vr"]);
     assert_eq!(out.status.code(), Some(1));
     let json = text(&out.stdout);
-    assert!(json.starts_with("[\n  {\"file\": \""), "{json}");
+    assert!(
+        json.starts_with("[\n  {\"kind\": \"mistake\", \"file\": \""),
+        "{json}"
+    );
     assert!(
         json.contains("paths.vr\", \"line\": 1, \"column\": "),
         "{json}"
@@ -274,7 +277,9 @@ fn a_file_inside_a_project_is_checked_with_the_project() {
     let out = veer_in(&folder.join("enemies"), &["check", "--json", "goblin.vr"]);
     let json = text(&out.stdout);
     assert!(
-        json.starts_with("[\n  {\"file\": \"goblin.vr\", \"line\": 3, \"column\": 7"),
+        json.starts_with(
+            "[\n  {\"kind\": \"mistake\", \"file\": \"goblin.vr\", \"line\": 3, \"column\": 7"
+        ),
         "{json}"
     );
     let out = veer_in(&folder, &["check", "main.vr"]);
@@ -369,4 +374,129 @@ fn veer_test_lists_each_test() {
     let out = veer_in(&folder, &["test", "--frames", "3", "hero.vr"]);
     assert_eq!(out.status.code(), Some(2));
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn hints_are_shown_by_check_but_dont_stop_anything() {
+    let folder = fresh_folder("hints");
+    let file = folder.join("main.vr");
+    std::fs::write(
+        &file,
+        "int n: 3;\nloop (int i in n..0) { print(i); }\nend\n",
+    )
+    .unwrap();
+    let file = file.display().to_string();
+    let out = veer(&["check", &file]);
+    assert!(out.status.success());
+    let printed = text(&out.stdout);
+    assert!(
+        printed.contains("main.vr, line 2: Hint: `n..0` is worked out"),
+        "{printed}"
+    );
+    assert!(
+        printed.ends_with(&format!("No mistakes found in {file}.\n")),
+        "{printed}"
+    );
+    let out = veer(&["check", "--json", &file]);
+    assert!(out.status.success());
+    let json = text(&out.stdout);
+    assert!(
+        json.starts_with("[\n  {\"kind\": \"hint\", \"file\": "),
+        "{json}"
+    );
+    assert!(json.contains("\"line\": 2, \"column\": 16"), "{json}");
+    // Running isn't held up, and shows no hint.
+    let out = veer(&["run", &file]);
+    assert!(out.status.success());
+    assert_eq!(text(&out.stdout), "");
+    assert_eq!(text(&out.stderr), "");
+}
+
+#[test]
+fn without_strict_problems_are_shown_and_the_game_carries_on() {
+    let folder = fresh_folder("carries-on");
+    let file = folder.join("main.vr");
+    std::fs::write(
+        &file,
+        "int x: nothing;\nmethod hit() { print(x + 1); }\nhit();\nhit();\nprint(\"still here\");\nend\n",
+    )
+    .unwrap();
+    let out = veer(&["run", &file.display().to_string()]);
+    // The run still ends with 1, as a problem happened.
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(text(&out.stdout), "still here\n");
+    let errors = text(&out.stderr);
+    assert_eq!(
+        errors.matches("line 2: x is nothing").count(),
+        1,
+        "{errors}"
+    );
+    assert!(!errors.contains("The program stopped."), "{errors}");
+}
+
+#[test]
+fn with_strict_a_problem_stops_the_program() {
+    let folder = fresh_folder("strict");
+    let file = folder.join("main.vr");
+    std::fs::write(
+        &file,
+        "strict;\nint x: nothing;\nmethod hit() { print(x + 1); }\nhit();\nprint(\"never\");\nend\n",
+    )
+    .unwrap();
+    let out = veer(&["run", &file.display().to_string()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(text(&out.stdout), "");
+    let errors = text(&out.stderr);
+    assert!(errors.contains("main.vr, line 3: x is nothing"), "{errors}");
+    assert!(errors.ends_with("The program stopped.\n"), "{errors}");
+    // Anywhere but main.vr, `strict;` is a mistake.
+    let other = folder.join("other.vr");
+    std::fs::write(&other, "strict;\nend\n").unwrap();
+    let out = veer(&["check", &other.display().to_string()]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(text(&out.stdout).contains("goes only at the top of `main.vr`"));
+}
+
+#[test]
+fn quit_ends_the_program() {
+    let folder = fresh_folder("quit");
+    let file = folder.join("main.vr");
+    std::fs::write(
+        &file,
+        "module Spinner { update { print(\"spin\"); quit; } }\nend\n",
+    )
+    .unwrap();
+    let out = veer(&["run", &file.display().to_string()]);
+    assert!(out.status.success());
+    assert_eq!(text(&out.stdout), "spin\n");
+}
+
+#[test]
+fn tests_fail_at_any_problem_and_end_at_quit() {
+    let folder = fresh_folder("test-problems");
+    let file = folder.join("hero.vr");
+    std::fs::write(
+        &file,
+        "int x: nothing;\nmethod bad() { print(x + 1); }\n\
+         test \"a problem in a method fails\" { bad(); print(\"never\"); }\n\
+         test \"quit ends a test\" { print(\"bye\"); wait 0.5; quit; }\nend\n",
+    )
+    .unwrap();
+    let out = veer(&["test", &file.display().to_string()]);
+    assert_eq!(out.status.code(), Some(1));
+    let printed = text(&out.stdout);
+    assert!(
+        printed.contains("failed: a problem in a method fails (line 3)"),
+        "{printed}"
+    );
+    assert!(printed.contains("line 2: x is nothing"), "{printed}");
+    assert!(!printed.contains("never"), "{printed}");
+    assert!(
+        printed.contains("passed: quit ends a test (line 4)\n    | bye\n"),
+        "{printed}"
+    );
+    assert!(
+        printed.ends_with("2 tests: 1 passed, 1 failed.\n"),
+        "{printed}"
+    );
 }

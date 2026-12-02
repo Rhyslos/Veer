@@ -25,7 +25,7 @@ attach Sound: Pose {
     Fighting: { step: "stomp", volume: 1 };
 }
 
-float s: Pose.Run.speed;
+float s: Pose.Run.Sneak.speed;
 print(s);                                   -- 6.5
 
 -- Options inside options take their outer option's values unless given their own.

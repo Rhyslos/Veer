@@ -186,7 +186,7 @@ impl Writer {
                 let o = self.module_value(of, &format!("its {name} can't slide"));
                 (o, format!("\"v_{name}\""), "nil".into(), "nil".into())
             }
-            _ => unreachable!("the checker lets only variables and fields slide"),
+            _ => self.tween_place(&t.target),
         };
         let to = self.value(&t.value);
         let over = self.seconds(&t.over, "the tween can't know how long to take");
@@ -208,6 +208,59 @@ impl Writer {
         } else {
             format!("{call};")
         }
+    }
+
+    /// What a tween slides when it's deeper than a variable or a field (`hero.at.y`,
+    /// `scores[2]`, `bag["apple"].amount`): the thing holding it all and a key naming the way
+    /// in, so a new tween on the same value replaces the old one, then how to read it and how
+    /// to set it, found again each frame as `:` would.
+    fn tween_place(&mut self, target: &Expr) -> (String, String, String, String) {
+        // The way in, from the outermost holder: names, and keys worked out now.
+        let mut way: Vec<String> = Vec::new();
+        let mut at = target;
+        loop {
+            match &at.kind {
+                ExprKind::Part { of, name } | ExprKind::DataField { of, name } => {
+                    way.push(luau_text(&format!(".{name}")));
+                    at = of;
+                }
+                ExprKind::Index { of, keys } => {
+                    let ks = self.keys(of, keys);
+                    let ks: Vec<String> = ks.iter().map(|k| format!("V.key_text({k})")).collect();
+                    way.push(format!("\"[\" .. {} .. \"]\"", ks.join(" .. \",\" .. ")));
+                    if !crate::ast::owned_by_data(of) {
+                        at = of;
+                        break;
+                    }
+                    at = of;
+                }
+                _ => break,
+            }
+        }
+        way.reverse();
+        let (holder, first) = match &at.kind {
+            ExprKind::Name(name) if self.in_table => ("T".to_string(), format!("v_{name}")),
+            ExprKind::Name(name) => ("V.TOP".to_string(), format!("v_{name}")),
+            ExprKind::FieldOf { of, name } => (
+                self.module_value(of, &format!("its {name} can't slide")),
+                format!("v_{name}"),
+            ),
+            _ => {
+                // An item of an array, which holds it all.
+                let message = format!("{} is nothing, so its items can't slide.", shown(at));
+                (self.checked(at, &message), String::new())
+            }
+        };
+        let mut key = luau_text(&first);
+        for step in way {
+            key = format!("{key} .. {step}");
+        }
+        let get = format!("function() return {} end", self.value(target));
+        let set = format!(
+            "function(_x) {} end",
+            self.set_path_with(target, &mut |_, _| "_x".to_string())
+        );
+        (holder, key, get, set)
     }
 
     /// Values to do with time; `None` for every other value.

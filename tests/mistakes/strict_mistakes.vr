@@ -1,0 +1,4 @@
+strict;
+strict;
+print("x");
+end

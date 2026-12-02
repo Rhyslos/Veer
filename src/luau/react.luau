@@ -146,12 +146,17 @@ do
 		end
 	end
 
-	-- `state: Phase.Fighting;` inside one of the module's own methods.
+	-- `state: Phase.Fighting;` inside one of the module's own methods. While a module is being
+	-- destroyed (its `exit` blocks running), its state doesn't change: it's leaving for good.
 	function V.set_state(m, option)
-		if rawget(m, "v_state") == option then
+		if rawget(m, "v_state") == option or rawget(m, "__destroying") then
 			return
 		end
 		rawset(m, "v_state", option)
+		-- In `init`, before it has joined the game: it starts in that option instead.
+		if not rawget(m, "__made") then
+			return
+		end
 		move(m)
 		W.check()
 	end
@@ -159,6 +164,7 @@ do
 	-- A module has just been made, its fields set: the links written in it are made, it joins
 	-- the frame loop if it has `update` blocks, and `enter` runs for the option it starts in.
 	function V.made(m)
+		rawset(m, "__made", true)
 		local module = getmetatable(m)
 		local function linking(at)
 			local parent = rawget(at, "__parent")
@@ -179,8 +185,37 @@ do
 		end
 	end
 
-	-- A module is being destroyed: all its work stops (what it started, its timers and tweens,
-	-- and what was started in its options). `exit` doesn't run: it's gone, not leaving.
+	-- A module is being destroyed: `exit` runs for each option it's in, the innermost first,
+	-- each up to its first wait (its waiting code stops when the module is gone).
+	function V.leave_all(m)
+		local entered = rawget(m, "__path")
+		if entered == nil then
+			return
+		end
+		local module = getmetatable(m)
+		for i = #entered, 1, -1 do
+			local option = entered[i]
+			entered[i] = nil
+			local inside = rawget(m, "__in")
+			local s = inside and inside[option.path]
+			if s then
+				inside[option.path] = nil
+				W.stop(s)
+			end
+			local exit = module["exit:" .. option.path]
+			if exit then
+				local outer = if i > 1 then option_scope(m, entered[i - 1].path) else W.module_scope(m)
+				W.start(outer, m, exit, m)
+			end
+			if V.gone(m) then
+				return
+			end
+		end
+	end
+
+	-- A module is being destroyed, after its `exit` blocks: all its work stops (what it
+	-- started, its timers and tweens, what was started in its options, and its `exit` blocks'
+	-- waiting code).
 	function V.unmade(m)
 		local s = rawget(m, "__scope")
 		if s then

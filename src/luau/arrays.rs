@@ -66,11 +66,20 @@ impl Writer {
         }
     }
 
-    /// The array or grid in `scores[0]`, checked not to be `nothing`.
+    /// The array or grid in `scores[0]`, checked not to be `nothing`. One kept in a data block
+    /// is only read here, never kept, so it isn't copied.
     fn holder(&mut self, of: &Expr, what: &str) -> String {
         let s = shown(of);
         let message = format!("{s} is nothing, so {what}.");
-        self.checked(of, &message)
+        self.no_copy = crate::ast::owned_by_data(of);
+        let a = self.checked(of, &message);
+        self.no_copy = false;
+        a
+    }
+
+    /// A value added to an array, as `add` gives it: the same as any value.
+    fn kept_value(&mut self, e: &Expr) -> String {
+        self.value(e)
     }
 
     /// A key, or a grid's place, checked not to be `nothing`.
@@ -91,11 +100,24 @@ impl Writer {
 
     /// `scores[0]` or `tiles[3, 4]`: the item, or `nil` when there's none.
     pub(super) fn index(&mut self, of: &Expr, keys: &[Expr]) -> String {
+        // An array or grid read out of one kept in a data block is copied, unless it's only read.
+        let copy = !std::mem::take(&mut self.no_copy) && crate::ast::owned_by_data(of) && {
+            let item = match &of.ty {
+                Type::Array(t) | Type::Grid(t) => (**t).clone(),
+                _ => Type::Unknown,
+            };
+            matches!(item, Type::Array(_) | Type::Grid(_))
+        };
         let a = self.holder(of, "its items can't be read");
         let ks = self.keys(of, keys);
-        match of.ty {
+        let read = match of.ty {
             Type::Grid(_) => format!("V.grid_get({a}, {})", ks.join(", ")),
             _ => format!("V.get({a}, {})", ks[0]),
+        };
+        if copy {
+            format!("V.copy_held({read})")
+        } else {
+            read
         }
     }
 
@@ -105,6 +127,9 @@ impl Writer {
         let ExprKind::Index { of, keys } = &target.kind else {
             unreachable!("the checker lets only items through");
         };
+        if crate::ast::owned_by_data(of) {
+            return self.set_path(target, value);
+        }
         let a = self.holder(of, "its items can't be given a value");
         let ks = self.keys(of, keys);
         let h = self.hidden("a");
@@ -134,6 +159,25 @@ impl Writer {
     /// A tool used on an array: `scores.add(40)`, `enemies.find(Enemy e => e.hp < 5)`.
     pub(super) fn array_tool(&mut self, of: &Expr, name: &str, args: &[Arg]) -> String {
         let s = shown(of);
+        if matches!(name, "add" | "remove" | "clear") && crate::ast::owned_by_data(of) {
+            // An array kept in a data block is changed as a copy, given back to the data block.
+            return self.set_path_with(of, &mut |w: &mut Writer, old| match name {
+                "add" => format!("V.changed({old}, V.add, {})", w.kept_value(&args[0].value)),
+                "remove" => {
+                    let message = format!(
+                        "{} is nothing, so it can't be a key in {s}. Ask first: `is {} != \
+                         nothing? then {{ … }}`.",
+                        shown(&args[0].value),
+                        shown(&args[0].value)
+                    );
+                    format!(
+                        "V.changed({old}, V.remove, {})",
+                        w.checked(&args[0].value, &message)
+                    )
+                }
+                _ => format!("V.changed({old}, V.clear)"),
+            });
+        }
         let a = self.holder(of, &format!("{name}() can't be used on it"));
         let item = match &of.ty {
             Type::Array(item) => (**item).clone(),

@@ -3,7 +3,7 @@ time_mistakes.vr, line 17: `update Calm` runs every frame, so it can't wait: a `
 time_mistakes.vr, line 20: `Phase` has no option called `Sleeping`. Its options are `Calm` and `Fighting`.
 time_mistakes.vr, line 22: `enter` runs when the module comes into one of its options, so it names the option: `enter Calm { … }`.
 time_mistakes.vr, line 24: `Gate` already has `update Calm` (line 16). Put all of it in that one.
-time_mistakes.vr, line 27: `later` waits (it's `async`), so it can't be kept as a value. Call it instead: `later( … );` runs it alongside, and `await later( … );` waits for it. To keep a rule, keep a method that doesn't wait.
+time_mistakes.vr, line 27: `later` waits (it's `async`), and `m` holds a method that doesn't. Keep it in an `async method()` instead, so calling it can run it alongside or wait for it with `await`.
 time_mistakes.vr, line 30: `bad` waits (`await` on line 31), so it must be marked `async`: write `async method bad( … ) { … }`. A call then runs it alongside, and `await bad( … );` waits for it.
 time_mistakes.vr, line 35: A block made on the spot can't wait, since whatever calls it goes straight on. Put the `wait` in an `async` method: `async method later() { … }`.
 time_mistakes.vr, line 40: `Plain` has no state of its own, so it never comes into or goes out of `Calm`. Give it a state in its `has`, with the option it starts in, like `state: Phase.Calm;`. To run something every frame whatever happens, write `update { … }` without an option.

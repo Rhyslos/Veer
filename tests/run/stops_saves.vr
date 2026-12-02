@@ -1,6 +1,6 @@
 -- Saving and loading every kind of value that can be saved, and reading it back as the type it
 -- was saved as.
-state Gun = [Pistol, Rifle [Scoped]];
+state Gun = [Pistol, Rifle [Scoped, Plain]];
 data Spot { Vector2 at; string label; }
 data Progress {
     int level;
@@ -29,7 +29,7 @@ print(back);
 print(back == p);
 
 -- Arrays as lists and with keys, and grids.
-Array(int) ammo: [Gun.Pistol: 12, Gun.Rifle: 3];
+Array(int) ammo: [Gun.Pistol: 12, Gun.Rifle.Plain: 3];
 Save.write("ammo", ammo);
 Array(int) ammo2: Save.read("ammo");
 print(ammo2, ammo2[Gun.Pistol]);
