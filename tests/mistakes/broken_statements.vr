@@ -1,0 +1,14 @@
+int x: ;
+x: 3 4;
+print(1 +);
+method f( { }
+print(x.);
+print((1 + 2);
+int y: 3
+int z: 4;
+print("{x}" "a");
+method g() { return 1 }
+lock x: 3;
+print(1 by 2);
+print(nothing.upper());
+end

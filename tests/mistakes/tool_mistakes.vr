@@ -1,0 +1,13 @@
+string name: "Ada";
+float speed: 1.5;
+print(name.shout());
+print(speed.upper());
+print(name.round());
+print(speed.padded(3));
+print(name.contains());
+print(name.upper(1));
+print(speed.decimals("2"));
+print(name.upper);
+name.upper();
+print(speed.colour);
+end

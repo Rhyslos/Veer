@@ -1,0 +1,17 @@
+string name: "  Ada Lovelace ";
+print(name.trim(), name.trim().count(), "é!".count());
+print("Ada".upper(), "Ada".lower(), "Ada".contains("Ad"), "Ada".contains("x"), "Ada".contains(""));
+
+-- Text read as a number, or nothing when it isn't one.
+print("42".int(), "-7".int(), "1.5".int(), "x".int(), "".int(), " 4".int());
+print("1.5".float(), "3".float(), "-0.25".float(), "1.".float(), ".5".float(), "1e5".float());
+print("9007199254740991".int(), "9007199254740992".int());
+int read: "12".int() ?? 0;
+print(read + 1);
+
+-- Numbers as text.
+float speed: 3.14159;
+print(speed.decimals(2), speed.decimals(0), 2.decimals(3), (-0.001).decimals(2));
+int score: 7;
+print(score.padded(3), 1234.padded(2), (-7).padded(3), 0.padded(1));
+end

@@ -1,0 +1,3 @@
+(didn't run to its end)
+stops_method_never_stops.vr, line 2: A method kept calling itself and never stopped, so the program ran out of room.
+The program stopped.

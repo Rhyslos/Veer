@@ -1,0 +1,41 @@
+-- `??` gives a fallback for nothing.
+int bestLap: nothing;
+int best: bestLap ?? 0;
+print(best);
+bestLap: 58;
+print(bestLap ?? 0);
+
+string name: nothing;
+string shown: name ?? "Player";
+print(shown);
+
+-- A fallback can itself be nothing, and `??` can be chained.
+int a: nothing;
+int b: nothing;
+print(a ?? b ?? 7, a ?? b);
+
+-- false isn't nothing.
+bool sure: false;
+print(sure ?? true);
+
+-- A fallback that calls a method only calls it when it's needed.
+int calls: 0;
+method int counted() {
+    calls +: 1;
+    return 5;
+}
+int set: 1;
+print(set ?? counted(), calls);
+print(a ?? counted(), calls);
+print(counted() ?? 9, calls);
+
+-- `either` picks one of two values.
+float hp: 7;
+string mood: either hp > 5? "fine" or "hurt";
+print(mood);
+print("You feel " + (either hp > 50? "fine" or "hurt"));
+int damage: either hp < 10? 2 or 1;
+float mixed: either hp < 10? 1 or 0.5;
+print(damage, mixed);
+print(either false? "a" or either true? "b" or "c");
+end

@@ -1,0 +1,311 @@
+//! Writing values as Luau.
+//!
+//! A value that might be `nothing` is checked where it's used (`V.n(value, message)`), with a
+//! message naming it: "lives is nothing, so 1 can't be taken from it." Values that can't be
+//! `nothing` (written numbers, sums, text) aren't checked, so they cost nothing extra.
+
+use super::{luau_text, Writer};
+use crate::ast::{shown, Expr, ExprKind, TextPiece, Type};
+
+impl Writer {
+    pub(super) fn value(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::Int(digits) => {
+                if e.ty == Type::BigInt {
+                    format!("V.big_written({})", luau_text(digits))
+                } else {
+                    let digits = digits.trim_start_matches('0');
+                    if digits.is_empty() { "0" } else { digits }.to_string()
+                }
+            }
+            // Rust writes a float so it reads back as exactly the same number: `1.5`, `1e20`.
+            ExprKind::Float(f) => format!("{f:?}"),
+            ExprKind::Text(t) => luau_text(t),
+            ExprKind::Template(pieces) => {
+                let parts: Vec<String> = pieces
+                    .iter()
+                    .map(|p| match p {
+                        TextPiece::Text(t) => luau_text(t),
+                        TextPiece::Value(v) => self.text_of(v),
+                    })
+                    .collect();
+                format!("({})", parts.join(" .. "))
+            }
+            ExprKind::Bool(b) => b.to_string(),
+            ExprKind::Nothing => "nil".to_string(),
+            ExprKind::Name(name) => self.name(name),
+            ExprKind::Call {
+                name,
+                args,
+                written_order,
+            } => self.call(name, args, written_order),
+            ExprKind::Tool { of, name, args } => self.tool(of, name, args),
+            ExprKind::Unary { sign: "not", value } => {
+                format!("(not {})", self.yes_or_no(value))
+            }
+            ExprKind::Unary { value, .. } => {
+                let message = format!("{} is nothing, so it can't be made negative.", shown(value));
+                let v = self.checked(value, &message);
+                if value.ty == Type::BigInt {
+                    format!("V.big_negative({v})")
+                } else {
+                    format!("(-{v})")
+                }
+            }
+            ExprKind::Brackets(inner) => format!("({})", self.value(inner)),
+            ExprKind::Binary { sign, left, right } => self.binary(e, sign, left, right),
+            ExprKind::Either { question, yes, no } => {
+                let q = self.yes_or_no(question);
+                let yes = self.value(yes);
+                let no = self.value(no);
+                format!("(if {q} then {yes} else {no})")
+            }
+            ExprKind::In { value, range } => {
+                let message = format!(
+                    "{} is nothing, so it can't be compared with {}.",
+                    shown(value),
+                    shown(range)
+                );
+                let v = self.checked(value, &message);
+                let (from, to, by) = self.range_parts(range);
+                let by = by.unwrap_or_else(|| "1".to_string());
+                format!("V.within({v}, {from}, {to}, {by})")
+            }
+            ExprKind::ToBig(inner) => format!("V.big({})", self.value(inner)),
+            ExprKind::Range { .. } => unreachable!("ranges are written by the loop or `in`"),
+        }
+    }
+
+    /// A value, stopping the program with `message` when it's `nothing`. Only values that
+    /// might be `nothing` are checked.
+    pub(super) fn checked(&mut self, e: &Expr, message: &str) -> String {
+        let v = self.value(e);
+        if e.maybe_nothing {
+            format!("V.n({v}, {})", luau_text(message))
+        } else {
+            v
+        }
+    }
+
+    /// A question's value: `nothing` isn't a yes or a no, so it stops the program.
+    pub(super) fn yes_or_no(&mut self, e: &Expr) -> String {
+        let message = format!("{} is nothing, not true or false.", shown(e));
+        self.checked(e, &message)
+    }
+
+    /// A value as Veer shows it as text: `3.0` for a float, `nothing` for nothing.
+    pub(super) fn text_of(&mut self, e: &Expr) -> String {
+        let v = self.value(e);
+        match e.ty {
+            Type::Int => format!("V.int_text({v})"),
+            Type::Float => format!("V.float_text({v})"),
+            Type::Bool => format!("V.bool_text({v})"),
+            Type::BigInt => format!("V.big_text({v})"),
+            Type::Text if !e.maybe_nothing => v,
+            _ => format!("V.text({v})"),
+        }
+    }
+
+    /// The start, end and step of a range, checked: none may be `nothing`, and the step can't
+    /// be 0.
+    pub(super) fn range_parts(&mut self, range: &Expr) -> (String, String, Option<String>) {
+        let ExprKind::Range { from, to, by } = &range.kind else {
+            unreachable!("the checker lets only ranges through here");
+        };
+        let from_message = format!(
+            "{} is nothing, so the range can't start from it.",
+            shown(from)
+        );
+        let to_message = format!("{} is nothing, so the range can't go up to it.", shown(to));
+        let from = self.checked(from, &from_message);
+        let to = self.checked(to, &to_message);
+        let by = by.as_ref().map(|by| {
+            let message = format!("{} is nothing, so the range can't step by it.", shown(by));
+            format!("V.step({})", self.checked(by, &message))
+        });
+        (from, to, by)
+    }
+
+    /// A call to a method. Its values are already in the method's order; when a call named
+    /// them in another order and they do things (call methods), they're worked out in the
+    /// order written first.
+    fn call(&mut self, name: &str, args: &[crate::ast::Arg], written_order: &[usize]) -> String {
+        let method = self.name(name);
+        let in_order = written_order.windows(2).all(|w| w[0] < w[1]);
+        let calls_inside = args.iter().any(|a| has_call(&a.value));
+        if in_order || !calls_inside {
+            let values: Vec<String> = args.iter().map(|a| self.value(&a.value)).collect();
+            return format!("{method}({})", values.join(", "));
+        }
+        let names: Vec<String> = (0..args.len()).map(|_| self.hidden("a")).collect();
+        let mut out = String::from("(function() ");
+        for &slot in written_order {
+            let v = self.value(&args[slot].value);
+            out.push_str(&format!("local {} = {v}; ", names[slot]));
+        }
+        let values: Vec<String> = args
+            .iter()
+            .enumerate()
+            .map(|(slot, a)| {
+                if written_order.contains(&slot) {
+                    names[slot].clone()
+                } else {
+                    self.value(&a.value)
+                }
+            })
+            .collect();
+        out.push_str(&format!("return {method}({}) end)()", values.join(", ")));
+        out
+    }
+
+    fn tool(&mut self, of: &Expr, name: &str, args: &[Expr]) -> String {
+        let message = format!(
+            "{} is nothing, so .{name}() can't be used on it.",
+            shown(of)
+        );
+        let v = self.checked(of, &message);
+        let arg = |w: &mut Writer, i: usize| {
+            let message = format!("{} is nothing, so .{name}() can't use it.", shown(&args[i]));
+            w.checked(&args[i], &message)
+        };
+        match name {
+            "round" | "floor" | "ceil" if of.ty == Type::Int => v,
+            "round" => format!("V.whole(math.round({v}))"),
+            "floor" => format!("V.whole(math.floor({v}))"),
+            "ceil" => format!("V.whole(math.ceil({v}))"),
+            "decimals" => format!("V.decimals({v}, {})", arg(self, 0)),
+            "padded" => format!("V.padded({v}, {})", arg(self, 0)),
+            "count" => format!("V.count({v})"),
+            "upper" => format!("string.upper({v})"),
+            "lower" => format!("string.lower({v})"),
+            "trim" => format!("V.trim({v})"),
+            "contains" => format!("V.contains({v}, {})", arg(self, 0)),
+            "int" => format!("V.read_int({v})"),
+            "float" => format!("V.read_float({v})"),
+            _ => unreachable!("the checker lets only known tools through"),
+        }
+    }
+
+    fn binary(&mut self, e: &Expr, sign: &str, left: &Expr, right: &Expr) -> String {
+        let (l, r) = (shown(left), shown(right));
+        match sign {
+            "??" => {
+                let a = self.value(left);
+                let b = self.value(right);
+                if matches!(left.kind, ExprKind::Name(_)) {
+                    format!("(if {a} == nil then {b} else {a})")
+                } else if has_call(right) {
+                    format!("V.fallback_later({a}, function() return {b} end)")
+                } else {
+                    format!("V.fallback({a}, {b})")
+                }
+            }
+            "&&" | "||" => {
+                let a = self.yes_or_no(left);
+                let b = self.yes_or_no(right);
+                let word = if sign == "&&" { "and" } else { "or" };
+                format!("({a} {word} {b})")
+            }
+            "==" | "!=" => {
+                let a = self.value(left);
+                let b = self.value(right);
+                let big = left.ty == Type::BigInt || right.ty == Type::BigInt;
+                match (big, sign) {
+                    (true, "==") => format!("V.big_same({a}, {b})"),
+                    (true, _) => format!("(not V.big_same({a}, {b}))"),
+                    (false, "==") => format!("({a} == {b})"),
+                    (false, _) => format!("({a} ~= {b})"),
+                }
+            }
+            "<" | ">" | "<=" | ">=" => {
+                let a = self.checked(
+                    left,
+                    &format!("{l} is nothing, so it can't be compared with {r}."),
+                );
+                let b = self.checked(
+                    right,
+                    &format!("{r} is nothing, so {l} can't be compared with it."),
+                );
+                if left.ty == Type::BigInt {
+                    format!("(V.big_compare({a}, {b}) {sign} 0)")
+                } else {
+                    format!("({a} {sign} {b})")
+                }
+            }
+            "+" if e.ty == Type::Text => {
+                let a = self.text_of(left);
+                let b = self.text_of(right);
+                format!("({a} .. {b})")
+            }
+            _ => {
+                let (left_message, right_message) = nothing_in_maths(sign, &l, &r);
+                let a = self.checked(left, &left_message);
+                let b = self.checked(right, &right_message);
+                let zero = luau_text(&format!("{r} is 0, and numbers can't be divided by 0."));
+                let big = left.ty == Type::BigInt || right.ty == Type::BigInt;
+                match (sign, big, e.ty) {
+                    ("/", true, _) => format!("V.big_divide({a}, {b}, {zero})"),
+                    ("/", false, _) => format!("V.divide({a}, {b}, {zero})"),
+                    ("%", true, _) => format!("V.big_remainder({a}, {b}, {zero})"),
+                    ("%", false, _) => format!("V.remainder({a}, {b}, {zero})"),
+                    ("+", true, _) => format!("V.big_add({a}, {b})"),
+                    ("-", true, _) => format!("V.big_take({a}, {b})"),
+                    ("*", true, _) => format!("V.big_times({a}, {b})"),
+                    (_, false, Type::Int) => format!("V.whole({a} {sign} {b})"),
+                    _ => format!("({a} {sign} {b})"),
+                }
+            }
+        }
+    }
+}
+
+/// What to say when one side of a sum is `nothing`: for the left side, then the right.
+fn nothing_in_maths(sign: &str, l: &str, r: &str) -> (String, String) {
+    match sign {
+        "+" => (
+            format!("{l} is nothing, so {r} can't be added to it."),
+            format!("{r} is nothing, so it can't be added to {l}."),
+        ),
+        "-" => (
+            format!("{l} is nothing, so {r} can't be taken from it."),
+            format!("{r} is nothing, so it can't be taken from {l}."),
+        ),
+        "*" => (
+            format!("{l} is nothing, so it can't be multiplied by {r}."),
+            format!("{r} is nothing, so {l} can't be multiplied by it."),
+        ),
+        _ => (
+            format!("{l} is nothing, so it can't be divided by {r}."),
+            format!("{r} is nothing, so {l} can't be divided by it."),
+        ),
+    }
+}
+
+/// Whether a value calls a method anywhere inside it.
+fn has_call(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Call { .. } => true,
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Text(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Nothing
+        | ExprKind::Name(_) => false,
+        ExprKind::Template(pieces) => pieces.iter().any(|p| match p {
+            TextPiece::Value(v) => has_call(v),
+            TextPiece::Text(_) => false,
+        }),
+        ExprKind::Tool { of, args, .. } => has_call(of) || args.iter().any(has_call),
+        ExprKind::Unary { value, .. } | ExprKind::Brackets(value) | ExprKind::ToBig(value) => {
+            has_call(value)
+        }
+        ExprKind::Binary { left, right, .. } => has_call(left) || has_call(right),
+        ExprKind::Either { question, yes, no } => {
+            has_call(question) || has_call(yes) || has_call(no)
+        }
+        ExprKind::Range { from, to, by } => {
+            has_call(from) || has_call(to) || by.as_deref().is_some_and(has_call)
+        }
+        ExprKind::In { value, range } => has_call(value) || has_call(range),
+    }
+}

@@ -1,0 +1,3 @@
+float huge: 100000000000000000000.0;
+int whole: huge.round();
+end

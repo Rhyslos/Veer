@@ -1,0 +1,4 @@
+bigInt big: 99999999999999999999;
+bigInt none: 0;
+print(big % none);
+end

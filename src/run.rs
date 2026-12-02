@@ -72,6 +72,11 @@ fn problem(error: mlua::Error) -> Stop {
     // Luau adds where in its own workings it was; only the message matters to a Veer user.
     let text = text.split("\nstack traceback:").next().unwrap_or_default();
     let (line, message) = split_line(text);
+    let message = if message.contains("stack overflow") {
+        "A method kept calling itself and never stopped, so the program ran out of room."
+    } else {
+        message
+    };
     Stop::Problem {
         line,
         message: message.to_string(),

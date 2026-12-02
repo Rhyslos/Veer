@@ -1,0 +1,12 @@
+int hp: 3;
+is hp == 0 then { print("a"); }
+is hp == 0? { print("a"); }
+is hp == 0? then print("a");
+is hp = 0? then { print("a"); }
+is hp == 0? then { print("a"); } or print("b");
+or { print("b"); }
+is 0 < hp < 5? then { print("a"); }
+print("x" + either hp > 1? "a" or "b");
+print(either hp > 1 "a" or "b");
+print(either hp > 1? "a" "b");
+end

@@ -1,7 +1,7 @@
 //! The lexer cuts a program's text into tokens, skipping spaces and comments.
 
 use crate::mistake::{Mistakes, Pos};
-use crate::token::{Kind, Token, SIGNS};
+use crate::token::{Kind, Piece, Token, SIGNS};
 
 /// The tokens of a program, in order. Anything that can't be a token is reported and skipped.
 pub fn lex(source: &str, mistakes: &mut Mistakes) -> Vec<Token> {
@@ -140,16 +140,15 @@ impl Lexer<'_> {
             let value = written.parse::<f64>().unwrap_or(f64::INFINITY);
             self.push(Kind::Float(value), pos, last);
         } else {
-            self.push(Kind::Int(written.parse::<u64>().ok()), pos, last);
+            self.push(Kind::Int(written), pos, last);
         }
     }
 
-    /// Text in double quotes, on one line.
+    /// Text in double quotes, on one line, with any values in `{ }` cut into tokens of their own.
     fn text(&mut self, pos: Pos) {
         self.bump();
+        let mut pieces = Vec::new();
         let mut text = String::new();
-        // One brace mistake per text is enough.
-        let mut brace_seen = false;
         loop {
             let here = self.pos();
             match self.peek(0) {
@@ -158,13 +157,11 @@ impl Lexer<'_> {
                         pos,
                         "This text isn't closed: it needs a `\"` at its end, on the same line.",
                     );
-                    self.push(Kind::Text(text), pos, here);
-                    return;
+                    break;
                 }
                 Some('"') => {
                     self.bump();
-                    self.push(Kind::Text(text), pos, here);
-                    return;
+                    break;
                 }
                 Some('\\') => match self.peek(1) {
                     // A backslash at the end of a line: the text isn't closed, said above.
@@ -186,20 +183,111 @@ impl Lexer<'_> {
                         text.push(c);
                     }
                 },
-                Some(c) => {
-                    if (c == '{' || c == '}') && !brace_seen {
-                        brace_seen = true;
-                        self.mistakes.add(
-                            here,
-                            "Values in text, like `{name}`, aren't ready yet in this version \
-                             of Veer. For a plain brace, write `\\{` or `\\}`.",
-                        );
+                Some('{') => {
+                    if !text.is_empty() {
+                        pieces.push(Piece::Text(std::mem::take(&mut text)));
                     }
+                    if !self.value_in_text(here, &mut pieces) {
+                        break;
+                    }
+                }
+                Some('}') => {
+                    self.mistakes.add(
+                        here,
+                        "This `}` in the text has no `{` before it. For a plain brace, write `\\}`.",
+                    );
+                    self.bump();
+                    text.push('}');
+                }
+                Some(c) => {
                     self.bump();
                     text.push(c);
                 }
             }
         }
+        let last = Pos::new(self.line, self.column.saturating_sub(1).max(1));
+        let has_values = pieces.iter().any(|p| matches!(p, Piece::Value(..)));
+        if has_values {
+            if !text.is_empty() {
+                pieces.push(Piece::Text(text));
+            }
+            self.push(Kind::Template(pieces), pos, last);
+        } else {
+            let whole: String = pieces
+                .into_iter()
+                .map(|p| match p {
+                    Piece::Text(t) => t,
+                    Piece::Value(..) => String::new(),
+                })
+                .chain(std::iter::once(text))
+                .collect();
+            self.push(Kind::Text(whole), pos, last);
+        }
+    }
+
+    /// Whether a `"` comes after the one here, before the line ends.
+    fn another_quote_on_the_line(&self) -> bool {
+        self.chars[self.at + 1..]
+            .iter()
+            .take_while(|c| **c != '\n')
+            .any(|c| *c == '"')
+    }
+
+    /// A value in text, `{hp + 1}`, starting at its `{`. Its tokens become a piece of their own.
+    /// False when the line ended before the `}`, which ends the text too.
+    fn value_in_text(&mut self, open: Pos, pieces: &mut Vec<Piece>) -> bool {
+        self.bump();
+        let outer = std::mem::take(&mut self.tokens);
+        let mut depth = 0;
+        let closed = loop {
+            let here = self.pos();
+            match self.peek(0) {
+                None | Some('\n') => {
+                    self.mistakes.add(
+                        open,
+                        "The `{` in this text isn't closed: it needs a `}`, then a `\"` to end \
+                         the text, on the same line.",
+                    );
+                    break false;
+                }
+                Some('}') if depth == 0 => {
+                    self.bump();
+                    break true;
+                }
+                // A `"` with no other after it on the line ends the text, not a text inside
+                // the braces: the `}` was left out.
+                Some('"') if !self.another_quote_on_the_line() => {
+                    self.mistakes.add(
+                        open,
+                        "The `{` in this text isn't closed: it needs a `}` before the text's \
+                         closing `\"`.",
+                    );
+                    self.bump();
+                    break false;
+                }
+                Some(c) => {
+                    if c == '{' {
+                        depth += 1;
+                    } else if c == '}' {
+                        depth -= 1;
+                    }
+                    if !self.next_token(c, here) {
+                        self.mistakes.add(here, unknown_sign(c));
+                        self.bump();
+                    }
+                }
+            }
+        };
+        let inside = std::mem::replace(&mut self.tokens, outer);
+        if closed && inside.is_empty() {
+            self.mistakes.add(
+                open,
+                "There's nothing between `{` and `}` in this text. To write the braces \
+                 themselves, use `\\{` and `\\}`.",
+            );
+        }
+        pieces.push(Piece::Value(inside, open));
+        closed
     }
 }
 
@@ -236,7 +324,7 @@ mod tests {
             vec![
                 Kind::Word("print".into()),
                 Kind::Sign("("),
-                Kind::Int(Some(3)),
+                Kind::Int("3".into()),
                 Kind::Sign(","),
                 Kind::Float(1.5),
                 Kind::Sign(")"),
@@ -249,9 +337,9 @@ mod tests {
     #[test]
     fn a_point_needs_a_digit_after_it() {
         let (k, _) = kinds("1..6 3.round");
-        assert_eq!(k[0], Kind::Int(Some(1)));
+        assert_eq!(k[0], Kind::Int("1".into()));
         assert_eq!(k[1], Kind::Sign(".."));
-        assert_eq!(k[3], Kind::Int(Some(3)));
+        assert_eq!(k[3], Kind::Int("3".into()));
         assert_eq!(k[4], Kind::Sign("."));
     }
 
@@ -286,9 +374,37 @@ mod tests {
     }
 
     #[test]
-    fn too_big_a_whole_number_is_kept_as_none() {
+    fn whole_numbers_keep_every_digit() {
         let (k, _) = kinds("99999999999999999999999");
-        assert_eq!(k, vec![Kind::Int(None)]);
+        assert_eq!(k, vec![Kind::Int("99999999999999999999999".into())]);
+    }
+
+    #[test]
+    fn values_in_text_become_tokens() {
+        let (k, m) = kinds(r#""{name} has {hp + 1} hp""#);
+        assert!(m.is_empty(), "{m:?}");
+        let Kind::Template(pieces) = &k[0] else {
+            panic!("{k:?}")
+        };
+        assert_eq!(pieces.len(), 4);
+        assert!(matches!(&pieces[0], Piece::Value(t, _) if t.len() == 1));
+        assert_eq!(pieces[1], Piece::Text(" has ".into()));
+        assert!(matches!(&pieces[2], Piece::Value(t, _) if t.len() == 3));
+        assert_eq!(pieces[3], Piece::Text(" hp".into()));
+    }
+
+    #[test]
+    fn text_inside_a_value_in_text() {
+        let (k, m) = kinds(r#""{"a" + "b"}!""#);
+        assert!(m.is_empty(), "{m:?}");
+        assert!(matches!(&k[0], Kind::Template(p) if p.len() == 2));
+    }
+
+    #[test]
+    fn braces_in_text_that_dont_match() {
+        assert_eq!(kinds(r#""a } b""#).1.len(), 1);
+        assert_eq!(kinds(r#""a {} b""#).1.len(), 1);
+        assert_eq!(kinds("\"a {b\nend").1.len(), 1);
     }
 
     #[test]

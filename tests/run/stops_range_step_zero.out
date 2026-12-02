@@ -1,0 +1,3 @@
+(didn't run to its end)
+stops_range_step_zero.vr, line 2: A range's step can't be 0: it would never get anywhere.
+The program stopped.

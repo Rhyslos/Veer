@@ -47,6 +47,39 @@ Gaps the rulebook doesn't answer, filled by the smallest, least surprising choic
 - **A file that isn't UTF-8 text** is refused with a plain message; the mark some Windows editors put at a file's start is skipped. (0.1)
 - **`veer` ends with 0** when all went well, **1** for mistakes or a stopped program, and **2** when the command couldn't be carried out (no such file, unknown command). `--json` is only for mistakes; a missing file is said in plain text. (0.1)
 
+### Made in 0.2
+
+- **An `int` fits where a `float` goes,** and then shows as one (`float speed: 3;` shows `3.0`); it fits where a `bigInt` goes too. Why: the rulebook's own examples do this (`{ speed: 9 }` for a `float`), and it's never a loss. (0.2)
+- **A `float` doesn't fit where an `int` goes,** anywhere, not only after `/`: the message says to round it. **A `bigInt` doesn't fit where an `int` goes,** and a `bigInt` and a `float` can't be mixed in maths. Why: each could quietly lose part of the number. (0.2)
+- **`bigInt` is fully built:** `+ - * / %`, comparing, `+:` and `-:`, joining and values in text. A whole number written longer than an `int` holds is a `bigInt` only where a `bigInt` is wanted (`bigInt big: 99999999999999999999;`); anywhere else it's still a mistake, now saying to use a `bigInt`. Why: the rulebook names it as a type; it was small enough to build now. (0.2)
+- **`.round()` sends halves away from 0:** `2.5` → `3`, `-2.5` → `-3`. Rounding an `int` gives it back as it is; rounding a `bigInt` is a mistake. Why: the usual school rounding. (0.2)
+- **`%` takes the sign of the number divided by:** `-1 % 5` is `4`, `7 % -2` is `-1`. Why: counting round in a circle is what games use `%` for, and it's what Luau does. (0.2)
+- **Dividing by 0 stops the program** (`/` and `%`), with the line and the name: "boxes is 0, and numbers can't be divided by 0." A written `0` is a mistake before running. Why: a quiet "infinity" or "not a number" would spread through the game unseen. (0.2)
+- **Without `by`, a range counts up by 1, so `3..1` is empty;** counting down needs `by -1`. Why: with a range worked out from variables (`0..count - 1`), an empty range is what's wanted when `count` is 0, not a surprise countdown. (0.2)
+- **Ranges hold whole numbers only:** their ends and step are `int`s, a range loop's counter is an `int`, and `is x in 1..5?` needs an `int` `x` (a `float` gets a mistake suggesting `.round()` or `x >= 1 && x <= 5`). A step of 0 is a mistake, or stops the program when worked out. Why: the rulebook says a range is "every whole number". (0.2)
+- **A range only goes in a loop or after `in`;** `int r: 1..6;` is a mistake. Why: ranges aren't values of their own in the rulebook. (0.2)
+- **A range loop's counter can't be changed inside the loop;** a counting loop's can. Why: the range sets it each round, so a change would do nothing, which is surprising. (0.2)
+- **In a counting loop, `skip` still makes the change** (`i +: 1`) before the next round. Why: otherwise `skip` would loop forever on the same number. (0.2)
+- **`< > <= >=` compare numbers only,** not text or bools. **`==` between values that can never be the same** (an `int` and text) **is a mistake.** **Comparing three at once** (`0 < hp < 10`) is a mistake saying to join two with `&&`. Why: each is almost always a slip. (0.2)
+- **Which sign goes first,** from the loosest: `either`, `??`, `||`, `&&`, `not`, comparing and `in`, ranges, `+ -`, `* / %`, a `-` in front, then tools after `.`. So `not a == b` is `not (a == b)`, and `a ?? b + 1` is `a ?? (b + 1)`. Why: the usual order in other languages, so nothing reads differently. (0.2)
+- **Joining text with `nothing` shows the word `nothing`,** whichever side it's on: `name +: "!"` when `name` is nothing gives `"nothing!"`. Why: the rulebook says text shows the word `nothing`; stopping would make printing a missing name crash. (0.2)
+- **A variable can't be made without a value:** `int lives;` is a mistake whose message shows `int lives: nothing;`. Why: the rulebook says a variable is declared with its type, its name and a value. (0.2)
+- **A name means one thing at a time:** a new variable can't take the name of one it can see (in a block around it, a method's values, or anything at the top of the file). Blocks side by side can reuse a name. Why: hiding one variable behind another of the same name is a classic hidden mistake. (0.2)
+- **Variables at the top of a file must be made above the lines that use them;** methods can use any of them, and **a method can be called above where it's written.** A method that runs before a variable's line has been reached finds it `nothing`. Why: order matters for the top of a file, read top to bottom; methods are things you look up, not steps. (0.2)
+- **Methods are written at the top of a file,** not inside a block or another method. Why: the rulebook only shows them there; methods inside methods aren't part of Veer. (0.2)
+- **A method that gives back a value must reach a `return` on every way through it,** or it's a mistake. `return;` without a value in one that gives a value, and `return 3;` in one that gives nothing back, are mistakes too, as is `return` outside a method. Why: caught before running, rather than quietly giving back `nothing`. (0.2)
+- **Default values are written out in full** (a number, text, `true`/`false` or `nothing`), not worked out from variables or calls, and **values with a default come after those without.** Why: a default that depends on other things changes without anyone seeing; and with defaults in the middle, a call without names couldn't be read. (0.2)
+- **Named values are worked out in the order they're written,** then handed over in the method's order. Why: code runs in the order it reads. (0.2)
+- **A method that gives nothing back can't be used as a value,** and **only a method call can be a statement on its own:** `name.upper();` is a mistake saying it doesn't change `name`, and how to keep it. Why: both are almost always slips. (0.2)
+- **`stop` and `skip` outside a loop** are mistakes. **`loop n`** with `n` below 1 runs no times. Why: plain, and nothing surprising. (0.2)
+- **`.count()` counts letters** (é is one); **`.upper()` and `.lower()` change only a to z.** Why: Luau's own tools; letters like é stay as they are for now. (0.2)
+- **`"…".int()` reads digits with a `-` in front for minus;** `.float()` also takes one point between digits (`"1.5"`, not `"1."` or `".5"`). Spaces, exponents and anything else give `nothing`, as does a number too big for an `int`. Why: the same numbers Veer reads in a program. (0.2)
+- **`.decimals(n)` takes 0 to 99 decimals,** stopping the program otherwise, and never shows `-0.00`. **`.padded(n)` puts a minus in front of the zeros:** `(-7).padded(3)` is `"-007"`. Why: what a score display expects. (0.2)
+- **`-0` shows as `0`, and `-0.0` as `0.0`.** Why: a minus on nothing is confusing on screen. (0.2)
+- **A method that calls itself without end** stops the program: "A method kept calling itself and never stopped, so the program ran out of room." (0.2)
+- **Words from other languages** (`if`, `while`, `for`, `null`, `var`, `function`, `break`, `continue`) get a message showing how Veer says it. Not a rule: only help with a mistake. (0.2)
+- **Values in text replace the 0.1 choice about braces:** `{` starts a value, and a lone `}`, an empty `{}`, or a `{` with no `}` before the text ends, is a mistake that shows `\{` and `\}`. (0.2)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

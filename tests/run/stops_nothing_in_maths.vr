@@ -1,0 +1,7 @@
+-- Using nothing in maths stops the program, naming the variable and the line.
+int lives: 3;
+print(lives);
+lives: nothing;
+lives -: 1;
+print("never shown");
+end

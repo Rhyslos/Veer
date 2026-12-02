@@ -1,0 +1,101 @@
+-- A method can be called above the line it's written on.
+greet("Ada");
+print(doubleIt(21));
+
+method int doubleIt(int value) {
+    return value * 2;
+}
+
+method greet(string who) {
+    print("Hello, " + who);
+}
+
+-- Default values, used when a call leaves them out.
+method hit(string who, int damage: 1, string how: "hits") {
+    print("{who} {how} for {damage}");
+}
+hit("Bo");
+hit("Bo", 5);
+hit("Bo", 5, "bites");
+
+-- Named values, in any order. A call names all of them or none.
+method spawn(int x, int y) {
+    print("spawn at", x, y);
+}
+spawn(x: 3, y: 5);
+spawn(y: 5, x: 3);
+hit(damage: 9, who: "Cy");
+
+-- Named values are worked out in the order they're written.
+int step: 0;
+method int next() {
+    step +: 1;
+    return step;
+}
+spawn(y: next(), x: next());
+
+-- A method that gives back a float can give back an int.
+method float half(int n) {
+    return n / 2;
+}
+method float same(int n) {
+    return n;
+}
+print(half(3), same(2));
+
+-- Methods see the variables at the top of the file, and can change them.
+int score: 0;
+method addPoint() {
+    score +: 1;
+}
+addPoint();
+addPoint();
+print(score);
+
+-- A method calling itself.
+method int factorial(int n) {
+    is n <= 1? then {
+        return 1;
+    }
+    return n * factorial(n - 1);
+}
+print(factorial(10));
+
+-- A plain `return;` leaves a method that gives nothing back.
+method count(int upTo) {
+    loop (int i in 1..upTo) {
+        is i == 3? then { return; }
+        print("count", i);
+    }
+}
+count(5);
+
+-- Giving back nothing, from a method that gives an int.
+method int find(bool there) {
+    is there? then { return 1; }
+    return nothing;
+}
+print(find(true), find(false));
+
+-- Every way through ends in return, so this needs no return at its end.
+method string sign(int n) {
+    is n < 0? then {
+        return "minus";
+    } or is n == 0? then {
+        return "zero";
+    } or {
+        return "plus";
+    }
+}
+print(sign(-2), sign(0), sign(4));
+
+-- A method that loops forever until it returns.
+method int firstOver(int limit) {
+    int n: 1;
+    loop {
+        n: n * 2;
+        is n > limit? then { return n; }
+    }
+}
+print(firstOver(100));
+end

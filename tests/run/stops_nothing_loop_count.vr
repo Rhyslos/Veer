@@ -1,0 +1,3 @@
+int times: nothing;
+loop times { print("never"); }
+end

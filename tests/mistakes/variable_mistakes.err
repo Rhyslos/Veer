@@ -1,0 +1,18 @@
+variable_mistakes.vr, line 1: `lives` needs a value to start with: `int lives: …;`. For no value yet, write `int lives: nothing;`.
+variable_mistakes.vr, line 2: Values are set with `:`, not `=`: `int speed: …;`.
+variable_mistakes.vr, line 3: `half` is an `int`, but `7 / 2` is a `float` (`/` always gives a `float`). Round it first: `.round()`, `.floor()` or `.ceil()`.
+variable_mistakes.vr, line 4: `rounded` is an `int`, but `2.5` is a `float`. Round it first: `.round()`, `.floor()` or `.ceil()`.
+variable_mistakes.vr, line 5: `name` is text, but `12` is an `int`. To make it text, put it in text: `"{12}"`.
+variable_mistakes.vr, line 6: `alive` is a `bool`, but `1` is an `int`.
+variable_mistakes.vr, line 8: `most` is locked: it keeps the value it starts with.
+variable_mistakes.vr, line 9: `most` is locked: it keeps the value it starts with.
+variable_mistakes.vr, line 10: `score` is used here before it's made, on line 11. Make it above the line that uses it.
+variable_mistakes.vr, line 12: Veer doesn't know `Int`. Capitals matter in names: write `int`.
+variable_mistakes.vr, line 13: Veer doesn't know the type `Dog`. The types so far are `int`, `bigInt`, `float`, `bool` and `string`.
+variable_mistakes.vr, line 14: `loop` is one of Veer's own words, so it can't be used as a name.
+variable_mistakes.vr, line 16: To add to a value, write `+:`: `lives +: 1;`.
+variable_mistakes.vr, line 17: There's already a variable called `lives` (line 15). Give this one another name.
+variable_mistakes.vr, line 19: `count` is an `int`, but this would make it a `float`. Round the value first: `.round()`, `.floor()` or `.ceil()`.
+variable_mistakes.vr, line 20: Veer doesn't know `y`. A variable is made with its type first, as in `int y: 0;`.
+variable_mistakes.vr, line 22: `small` is an `int`, but `big` is a `bigInt`, which can hold more than an `int` can.
+Nothing was run.

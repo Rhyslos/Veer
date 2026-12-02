@@ -1,0 +1,5 @@
+method int down(int n) {
+    return down(n + 1);
+}
+print(down(1));
+end

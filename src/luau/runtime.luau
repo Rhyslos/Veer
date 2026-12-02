@@ -1,0 +1,452 @@
+-- Veer's runtime: the helpers every translated program uses.
+--
+-- Loaded once, before the program. It's given one function, `write`, which shows a piece of
+-- text (veer run sends it to the screen; an engine can send it anywhere), and gives back the
+-- table of helpers that the program receives as `V`.
+
+local write = ...
+local V = {}
+
+-- The biggest whole number an int holds: as far as Luau holds whole numbers exactly.
+local MOST = 9007199254740991
+
+-- Stops the program with a plain message, naming the Veer line it stopped on: the line of the
+-- nearest piece of the program on the way here.
+local function stop(message: string): never
+	local level = 2
+	while true do
+		local source, line = debug.info(level, "sl")
+		if source == nil then
+			break
+		end
+		if source == "program" or source == "=program" then
+			error("program:" .. line .. ": " .. message, 0)
+		end
+		level += 1
+	end
+	error(message, 0)
+end
+V.stop = stop
+
+---------------------------------------------------------------------------------------------
+-- nothing, and whole numbers
+
+-- A value that mustn't be nothing here.
+function V.n(x, message: string)
+	if x == nil then
+		stop(message)
+	end
+	return x
+end
+
+-- An int, checked to still fit in an int after maths.
+function V.whole(x: number): number
+	if x ~= x or x > MOST or x < -MOST then
+		stop(
+			"A whole number went past 9,007,199,254,740,991, the most an int holds. "
+				.. "For bigger numbers, use a bigInt."
+		)
+	end
+	return x
+end
+
+function V.divide(a: number, b: number, message: string): number
+	if b == 0 then
+		stop(message)
+	end
+	return a / b
+end
+
+-- The remainder after dividing. It takes the sign of the number divided by: -1 % 5 is 4.
+function V.remainder(a: number, b: number, message: string): number
+	if b == 0 then
+		stop(message)
+	end
+	return a % b
+end
+
+function V.fallback(a, b)
+	if a == nil then
+		return b
+	end
+	return a
+end
+
+-- The same, working out the fallback only when it's needed (it may call a method).
+function V.fallback_later(a, later)
+	if a == nil then
+		return later()
+	end
+	return a
+end
+
+---------------------------------------------------------------------------------------------
+-- Ranges
+
+function V.step(by: number): number
+	if by == 0 then
+		stop("A range's step can't be 0: it would never get anywhere.")
+	end
+	return by
+end
+
+-- Whether x is one of the whole numbers from `from` to `to`, counting by `by`.
+function V.within(x: number, from: number, to: number, by: number): boolean
+	V.step(by)
+	if x ~= math.floor(x) then
+		return false
+	end
+	if by > 0 then
+		return x >= from and x <= to and (x - from) % by == 0
+	end
+	return x <= from and x >= to and (from - x) % -by == 0
+end
+
+---------------------------------------------------------------------------------------------
+-- Values as text
+
+-- An int as text: every digit, never an exponent.
+function V.int_text(n: number?): string
+	if n == nil then
+		return "nothing"
+	end
+	if n == 0 then
+		return "0" -- never "-0"
+	end
+	return string.format("%.0f", n)
+end
+
+-- A float as text: up to 15 digits, and always with its point, so it can't be taken for an int
+-- (3.0, 0.333333333333333). Very big or very small ones use an exponent: 1.0e+20.
+function V.float_text(x: number?): string
+	if x == nil then
+		return "nothing"
+	end
+	if x == 0 then
+		return "0.0" -- never "-0.0"
+	end
+	local s = string.format("%.15g", x)
+	if string.find(s, ".", 1, true) or string.find(s, "n", 1, true) then
+		return s -- already has a point, or is inf or nan
+	end
+	local e = string.find(s, "e", 1, true)
+	if e then
+		return string.sub(s, 1, e - 1) .. ".0" .. string.sub(s, e)
+	end
+	return s .. ".0"
+end
+
+function V.bool_text(b: boolean?): string
+	if b == nil then
+		return "nothing"
+	end
+	return tostring(b)
+end
+
+function V.text(s: string?): string
+	if s == nil then
+		return "nothing"
+	end
+	return s
+end
+
+-- print(…): its values, already text, on one line, split by spaces.
+function V.print(...: string)
+	write(table.concat({ ... }, " ") .. "\n")
+end
+
+---------------------------------------------------------------------------------------------
+-- Text tools
+
+-- How many letters: é counts as one.
+function V.count(s: string): number
+	return utf8.len(s) or #s
+end
+
+function V.trim(s: string): string
+	return (string.match(s, "^%s*(.-)%s*$"))
+end
+
+function V.contains(s: string, part: string): boolean
+	return string.find(s, part, 1, true) ~= nil
+end
+
+-- Text read as an int: digits, with a - in front for minus. Anything else gives nothing.
+function V.read_int(s: string): number?
+	if not string.match(s, "^%-?%d+$") then
+		return nil
+	end
+	local n = tonumber(s)
+	if n == nil or n > MOST or n < -MOST then
+		return nil
+	end
+	return n + 0 -- "-0" reads as 0
+end
+
+-- Text read as a float: digits, with one point between digits if any, and a - for minus.
+function V.read_float(s: string): number?
+	if string.match(s, "^%-?%d+$") or string.match(s, "^%-?%d+%.%d+$") then
+		return tonumber(s)
+	end
+	return nil
+end
+
+function V.decimals(x: number, places: number): string
+	if places < 0 or places > 99 then
+		stop("decimals takes a number of decimals from 0 to 99, not " .. V.int_text(places) .. ".")
+	end
+	local s = string.format("%." .. places .. "f", x)
+	if string.match(s, "^%-[0.]+$") then
+		s = string.sub(s, 2) -- never "-0.00"
+	end
+	return s
+end
+
+-- A whole number with zeros in front, to at least `width` digits: 7 → "007", -7 → "-007".
+function V.padded(x: number, width: number): string
+	local digits = V.int_text(math.abs(x))
+	if #digits < width then
+		digits = string.rep("0", width - #digits) .. digits
+	end
+	if x < 0 then
+		return "-" .. digits
+	end
+	return digits
+end
+
+---------------------------------------------------------------------------------------------
+-- bigInt: whole numbers of any size.
+--
+-- A bigInt is a table of pieces of 7 digits each, the lowest first, with `minus` set when it's
+-- below 0. Zero has no pieces. Slower than an int, as the rulebook says, but never wrong.
+
+local PIECE = 10000000 -- 7 digits
+local Big = {}
+
+-- Drops pieces of 0 at the top, so every number has one way to be written.
+local function tidy(t)
+	while #t > 0 and t[#t] == 0 do
+		t[#t] = nil
+	end
+	if #t == 0 then
+		t.minus = false
+	end
+	return t
+end
+
+local function make(minus: boolean, pieces)
+	pieces.minus = minus
+	return setmetatable(tidy(pieces), Big)
+end
+
+-- An int made into a bigInt.
+function V.big(n: number?)
+	if n == nil then
+		return nil
+	end
+	local pieces = {}
+	local left = math.abs(n)
+	while left > 0 do
+		pieces[#pieces + 1] = left % PIECE
+		left = left // PIECE
+	end
+	return make(n < 0, pieces)
+end
+
+-- A bigInt written out in the program, from its digits.
+function V.big_written(digits: string)
+	local pieces = {}
+	local last = #digits
+	while last >= 1 do
+		local first = math.max(1, last - 6)
+		pieces[#pieces + 1] = tonumber(string.sub(digits, first, last))
+		last = first - 1
+	end
+	return make(false, pieces)
+end
+
+-- Which is bigger, leaving out signs: -1, 0 or 1.
+local function compare_sizes(a, b): number
+	if #a ~= #b then
+		return if #a < #b then -1 else 1
+	end
+	for i = #a, 1, -1 do
+		if a[i] ~= b[i] then
+			return if a[i] < b[i] then -1 else 1
+		end
+	end
+	return 0
+end
+
+local function add_sizes(a, b)
+	local out, carry = {}, 0
+	for i = 1, math.max(#a, #b) do
+		local sum = (a[i] or 0) + (b[i] or 0) + carry
+		out[i] = sum % PIECE
+		carry = sum // PIECE
+	end
+	if carry > 0 then
+		out[#out + 1] = carry
+	end
+	return out
+end
+
+-- a's size take b's, when a's is the bigger.
+local function take_sizes(a, b)
+	local out, borrow = {}, 0
+	for i = 1, #a do
+		local d = a[i] - (b[i] or 0) - borrow
+		if d < 0 then
+			d += PIECE
+			borrow = 1
+		else
+			borrow = 0
+		end
+		out[i] = d
+	end
+	return tidy(out)
+end
+
+local function add_signed(a_minus: boolean, a, b_minus: boolean, b)
+	if a_minus == b_minus then
+		return make(a_minus, add_sizes(a, b))
+	end
+	local c = compare_sizes(a, b)
+	if c == 0 then
+		return make(false, {})
+	elseif c > 0 then
+		return make(a_minus, take_sizes(a, b))
+	end
+	return make(b_minus, take_sizes(b, a))
+end
+
+function V.big_add(a, b)
+	return add_signed(a.minus, a, b.minus, b)
+end
+
+function V.big_take(a, b)
+	return add_signed(a.minus, a, not b.minus, b)
+end
+
+local function times_sizes(a, b)
+	local out = {}
+	for i = 1, #a + #b do
+		out[i] = 0
+	end
+	for i = 1, #a do
+		local carry, ai = 0, a[i]
+		for j = 1, #b do
+			local sum = out[i + j - 1] + ai * b[j] + carry
+			out[i + j - 1] = sum % PIECE
+			carry = sum // PIECE
+		end
+		local k = i + #b
+		while carry > 0 do
+			local sum = out[k] + carry
+			out[k] = sum % PIECE
+			carry = sum // PIECE
+			k += 1
+		end
+	end
+	return out
+end
+
+function V.big_times(a, b)
+	return make(a.minus ~= b.minus, times_sizes(a, b))
+end
+
+-- A size times a small number (below PIECE).
+local function times_small(a, n: number)
+	local out, carry = {}, 0
+	for i = 1, #a do
+		local sum = a[i] * n + carry
+		out[i] = sum % PIECE
+		carry = sum // PIECE
+	end
+	if carry > 0 then
+		out[#out + 1] = carry
+	end
+	return tidy(out)
+end
+
+-- What's left of a's size after taking b's size out of it as many times as it goes: long
+-- division, one piece at a time, finding each piece of the answer by halving.
+local function remainder_sizes(a, b)
+	local left = {}
+	for i = #a, 1, -1 do
+		table.insert(left, 1, a[i])
+		tidy(left)
+		local low, high = 0, PIECE - 1
+		while low < high do
+			local mid = (low + high + 1) // 2
+			if compare_sizes(times_small(b, mid), left) <= 0 then
+				low = mid
+			else
+				high = mid - 1
+			end
+		end
+		if low > 0 then
+			left = take_sizes(left, times_small(b, low))
+		end
+	end
+	return left
+end
+
+-- The remainder after dividing, with the sign of the number divided by, as for ints.
+function V.big_remainder(a, b, message: string)
+	if #b == 0 then
+		stop(message)
+	end
+	local left = remainder_sizes(a, b)
+	if #left == 0 then
+		return make(false, {})
+	end
+	if a.minus ~= b.minus then
+		left = take_sizes(b, left)
+	end
+	return make(b.minus, left)
+end
+
+function V.big_text(a): string
+	if a == nil then
+		return "nothing"
+	end
+	if #a == 0 then
+		return "0"
+	end
+	local parts = { string.format("%d", a[#a]) }
+	for i = #a - 1, 1, -1 do
+		parts[#parts + 1] = string.format("%07d", a[i])
+	end
+	return (if a.minus then "-" else "") .. table.concat(parts)
+end
+
+-- `/` always gives a float, for bigInts too.
+function V.big_divide(a, b, message: string): number
+	if #b == 0 then
+		stop(message)
+	end
+	return tonumber(V.big_text(a)) / tonumber(V.big_text(b))
+end
+
+function V.big_negative(a)
+	local pieces = table.clone(a)
+	return make(not a.minus, pieces)
+end
+
+function V.big_compare(a, b): number
+	if a.minus ~= b.minus then
+		return if a.minus then -1 else 1
+	end
+	local c = compare_sizes(a, b)
+	return if a.minus then -c else c
+end
+
+function V.big_same(a, b): boolean
+	if a == nil or b == nil then
+		return a == b
+	end
+	return V.big_compare(a, b) == 0
+end
+
+return V

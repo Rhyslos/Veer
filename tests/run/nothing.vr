@@ -1,0 +1,25 @@
+-- Any variable can hold nothing, whatever its type.
+int bestLap: nothing;
+float speed: nothing;
+bool ready: nothing;
+string name: nothing;
+print(bestLap, speed, ready, name, nothing);
+
+is bestLap == nothing? then {
+    print("No lap yet");
+}
+bestLap: 60;
+is bestLap != nothing? then {
+    print("Best lap: {bestLap}");
+}
+
+-- Text shows the word nothing.
+print("name is " + name, "speed is {speed}");
+
+-- A method can give back nothing.
+method int maybe(bool give) {
+    is give? then { return 3; }
+    return nothing;
+}
+print(maybe(true), maybe(false), maybe(false) == nothing);
+end

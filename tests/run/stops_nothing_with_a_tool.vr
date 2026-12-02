@@ -1,0 +1,3 @@
+string name: nothing;
+print(name.upper());
+end

@@ -1,0 +1,23 @@
+int lives;
+int speed = 3;
+int half: 7 / 2;
+int rounded: 2.5;
+string name: 12;
+bool alive: 1;
+lock int most: 3;
+most: 4;
+most +: 1;
+score: 1;
+int score: 0;
+Int big: 3;
+Dog pet: 3;
+int loop: 3;
+int lives: 2;
+lives += 1;
+float lives: 1.5;
+int count: 0;
+count +: 0.5;
+int x: y;
+bigInt big: 99999999999999999999;
+int small: big;
+end
