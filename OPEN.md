@@ -19,6 +19,7 @@ The basics are in the rulebook (section 10). Still to settle:
 - **Reading a key that isn't there:** stop the program, or give "nothing".
 - **Going through keys and values together** (`loop (key, value in prices)`): when keys are mixed, what type is the key?
 - **cArray:** the table type, with rows and columns, built on arrays.
+- **Emptying an array:** if Arrays get a way to remove all their items, it's called `clear`, and removing a module changes from `clear goblin;` to `destroy goblin;` (the project lead, 2026-12-02).
 
 ### 8. A brace in text
 
