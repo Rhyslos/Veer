@@ -6,9 +6,9 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.8)
+## What works today (version 0.9)
 
-Version 0.8 brings the rest of the rulebook: saving and loading with `Save`, catching problems with `try`, `assert`, tests run with `veer test`, and programs made of several files with `export` and `import`. With it, everything in the rulebook is built. It builds on reacting over time from 0.7, the data blocks from 0.6, the arrays and game maths from 0.5, the modules from 0.4, the states from 0.3 and the basics from 0.2.
+Version 0.9 makes Veer ready to download (see [Getting Veer](#getting-veer)); the language is as in 0.8. Version 0.8 brought the rest of the rulebook: saving and loading with `Save`, catching problems with `try`, `assert`, tests run with `veer test`, and programs made of several files with `export` and `import`. With it, everything in the rulebook is built. It builds on reacting over time from 0.7, the data blocks from 0.6, the arrays and game maths from 0.5, the modules from 0.4, the states from 0.3 and the basics from 0.2.
 
 ```
 -- enemies.vr
@@ -109,6 +109,16 @@ end
 - **`print( … )`** shows any value; a `float` always shows its point (`3.0`), and `nothing` shows as `nothing`.
 - **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words, and each says how to put it right. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0, a `check` on `nothing`) stop the program with the line, a plain message and a way forward: "lives is nothing, so 1 can't be taken from it", then how to ask about it first.
 
+## Getting Veer
+
+**The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
+
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.9.0-windows-x64.zip` for Windows, or `veer-0.9.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.9.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+
+Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
+
 ## Using it
 
 ```
@@ -161,9 +171,10 @@ The tests are described in [tests/README.md](tests/README.md), and how the code 
 | [DECISIONS.md](DECISIONS.md) | Every decision in one list, each with its date and reason. |
 | [OPEN.md](OPEN.md) | Questions still to decide, each with a recommendation, and choices made while building. |
 | [CHANGELOG.md](CHANGELOG.md) | What each version added. |
+| [RELEASING.md](RELEASING.md) | How a release of Veer is made. |
 | [src/](src/README.md) | The translator and the `veer` command. |
 | [tests/](tests/README.md) | Test programs and the tests that run them. |
-| [.github/](.github/README.md) | The checks GitHub runs on every change. |
+| [.github/](.github/README.md) | The checks GitHub runs on every change, and the workflow that makes a release. |
 | [CLAUDE.md](CLAUDE.md) | Working notes for Claude sessions. |
 | [LICENSE](LICENSE) | The MIT licence. |
 

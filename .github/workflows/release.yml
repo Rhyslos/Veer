@@ -1,0 +1,163 @@
+# Makes a release of Veer: veer.exe for Windows and veer for Linux, each packed in a zip with the
+# README and the licence, and SHA256SUMS to check the downloads against. Published on GitHub as
+# release v<version>, marked as a pre-release while the version is below 1.0.
+#
+# It runs only when started: by hand (Actions › Release › Run workflow, giving the version), or
+# when a tag such as v0.9.0 is pushed. Never on its own. RELEASING.md says how a release is made.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to release, as written in Cargo.toml (for example 0.9.0)"
+        required: true
+        type: string
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# Two releases at once would trip over each other: the second waits for the first.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Works out the version, and makes sure it's the one in Cargo.toml, so `veer --version` says
+  # exactly what the release is called.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Version
+        id: version
+        env:
+          GIVEN: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+        run: |
+          v="${GIVEN#v}"
+          cargo=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::\"$GIVEN\" isn't a version. Write it as three numbers, like 0.9.0."
+            exit 1
+          fi
+          if [ "$v" != "$cargo" ]; then
+            echo "::error::The release is $v, but Cargo.toml says $cargo. Change the version in Cargo.toml to $v (and add it to CHANGELOG.md), or release $cargo instead."
+            exit 1
+          fi
+          # Below 1.0, or with a test label (like 1.0.0-beta.1): a pre-release.
+          pre=false
+          if [[ "$v" == 0.* || "$v" == *-* ]]; then pre=true; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+          echo "Veer $v (pre-release: $pre)"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+            exe: veer.exe
+          # The oldest Linux GitHub still offers, so the build runs on older Linux too.
+          - os: ubuntu-22.04
+            name: linux-x64
+            exe: veer
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ZIP: veer-${{ needs.version.outputs.version }}-${{ matrix.name }}.zip
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+
+      - name: Build
+        run: cargo build --release --locked
+
+      # The build is tried before it's packed: it must name its version, and run a program.
+      - name: Try it
+        run: |
+          said=$(target/release/${{ matrix.exe }} --version | tr -d '\r')
+          if [ "$said" != "Veer $VERSION" ]; then
+            echo "::error::veer --version says \"$said\", not \"Veer $VERSION\"."
+            exit 1
+          fi
+          mkdir -p try
+          printf 'print("Veer works");\nend\n' > try/hello.vr
+          out=$(target/release/${{ matrix.exe }} run try/hello.vr | tr -d '\r')
+          if [ "$out" != "Veer works" ]; then
+            echo "::error::veer run printed \"$out\", not \"Veer works\"."
+            exit 1
+          fi
+
+      - name: Pack the zip (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path target/release/veer.exe, README.md, LICENSE -DestinationPath "dist/$env:ZIP"
+
+      - name: Pack the zip (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist
+          zip -j "dist/$ZIP" target/release/veer README.md LICENSE
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ env.ZIP }}
+          if-no-files-found: error
+
+  # Only once both builds worked: the sums, then the release itself.
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum veer-*.zip > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish the release
+        working-directory: dist
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::error::Release v$VERSION is out already. A release is never replaced: give the new one a new version."
+            exit 1
+          fi
+          pre=()
+          if [ "$PRERELEASE" = "true" ]; then pre=(--prerelease); fi
+          gh release create "v$VERSION" veer-*.zip SHA256SUMS \
+            --target "$GITHUB_SHA" --title "Veer $VERSION" "${pre[@]}" \
+            --notes "Veer $VERSION. What's new is in [CHANGELOG.md](https://github.com/$GH_REPO/blob/v$VERSION/CHANGELOG.md). Download the zip for your computer, unpack it, and run \`veer\` from inside it; or let Ledger install it for you. SHA256SUMS lists each zip's checksum, to check a download is whole."
