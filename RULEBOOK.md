@@ -507,7 +507,7 @@ print(front.state);
 ### Who can change what
 
 - **Anyone can read and change a module's fields:** `front.strength: 0;` works from anywhere.
-- **Only the module's own methods change its state.** From outside, `front.state` can be read, but `front.state: DoorState.Open;` is a mistake: call a method, like `front.unlock();`. So whatever has to happen when the state changes can't be skipped.
+- **Only the module's own methods change its state.** From outside, `front.state` can be read, but `front.state: DoorState.Shut;` is a mistake: call a method that does it, like `front.unlock();`. So whatever has to happen when the state changes can't be skipped.
 
 ### Building on another module: like
 
