@@ -1,10 +1,10 @@
 3 4
 [Enemy, Enemy, Enemy] 3
 Cat
-[nothing, Enemy, Enemy] 3
+[1: Enemy, 2: Enemy] 2
 true Enemy Bob
 [Enemy, Enemy] Bob
-2 nothing true
+2 Enemy false
 Bob
 Cat
 false true [Enemy]

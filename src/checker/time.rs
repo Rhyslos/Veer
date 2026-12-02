@@ -136,9 +136,10 @@ impl Checker<'_> {
             Place::Update(head) => self.mistakes.add(
                 pos,
                 format!(
-                    "`{head}` runs every frame, so it can't wait: a `{word}` here would pile up \
+                    "`{head}` runs every frame, so it can't wait: {} here would pile up \
                      a paused copy each frame. Wait in an `async` method and call it from here \
-                     (`async method attack() {{ … {word} … }}`), or in `enter`."
+                     (`async method attack() {{ … {word} … }}`), or in `enter`.",
+                    crate::ast::a(word)
                 ),
             ),
             Place::Block => self.mistakes.add(

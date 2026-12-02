@@ -93,6 +93,17 @@ pub const RUNTIME: &str = concat!(
     "\nreturn V\n"
 );
 
+/// Luau keeps the values it's working on in at most 255 places (registers) for each function,
+/// and every value inside another, and every block inside another, takes some. So every this
+/// many values deep, and every [`ROOM_BLOCKS`] blocks deep, the writer starts a function of
+/// its own, with room of its own: `(function() return … end)()`. A sum or joined text longer
+/// than [`ROOM_LINKS`] signs is written a step at a time, keeping its value so far in one local.
+const ROOM_VALUES: usize = 24;
+const ROOM_BLOCKS: usize = 16;
+const ROOM_LINKS: usize = 12;
+/// Past this many values, `print` is handed them in a list.
+const MOST_HANDED: usize = 50;
+
 /// Luau lets a function see at most 200 variables from outside it. Past this many names at
 /// the top of a file, they're kept in a table instead (`T.v_lives`), which has no limit.
 const MOST_TOP_LOCALS: usize = 150;
@@ -276,6 +287,20 @@ struct Writer {
     in_try: bool,
     /// How many loops the code being written is inside, since the nearest `try`.
     try_loops: usize,
+    /// Inside a counting loop (and no loop inside it): the hidden name carrying the counter
+    /// from one round to the next, and the counter's own name. Each round has its own copy of
+    /// the counter, so `skip` hands the round's copy on before going to the next round.
+    count_round: Option<(String, String)>,
+    /// A value already worked out into a hidden local, and that local's name: writing that
+    /// value gives the name. A long sum is written one step at a time this way (see
+    /// `values.rs`).
+    preset: Option<(*const crate::ast::Expr, String)>,
+    /// How many values the value being written is inside, so a deep one can be given room of
+    /// its own (see `values.rs`).
+    value_depth: usize,
+    /// How many blocks the code being written is inside, in this function, so deep ones can
+    /// be given room of their own (see `statements.rs`).
+    block_depth: usize,
     /// Whether tests are written, for `veer test`; `veer run` leaves them out.
     tests: bool,
     /// The number of the file being written, in a program made of several.
@@ -307,6 +332,10 @@ impl Writer {
             in_function: false,
             in_try: false,
             try_loops: 0,
+            count_round: None,
+            preset: None,
+            value_depth: 0,
+            block_depth: 0,
             tests,
             file,
             saves: uses_saves(all),
@@ -383,6 +412,10 @@ impl Writer {
             in_function: true,
             in_try: false,
             try_loops: 0,
+            count_round: None,
+            preset: None,
+            value_depth: 0,
+            block_depth: 0,
             tests: self.tests,
             file: self.file,
             saves: self.saves,

@@ -97,9 +97,10 @@ impl Checker<'_> {
             } else if self.data.contains_key(parent) {
                 Some(format!(
                     "`{parent}` is a data block, and `like` builds on a module. Build on a \
-                     module, or give `{}` a field that holds a `{parent}`: \
+                     module, or give `{}` a field that holds {}: \
                      `has {{ {parent} kept: {}; }}`.",
                     d.name,
+                    crate::ast::a(parent),
                     self.data_example(parent)
                 ))
             } else if self.states.contains_key(parent) {
@@ -399,11 +400,12 @@ impl Checker<'_> {
                             format!(
                                 "`{name}` replaces `{parent}`'s `{name}`, so it takes the same \
                                  values and gives back the same type: write its head as \
-                                 `{}` (line {}). A `{}` must fit anywhere a `{parent}` is \
+                                 `{}` (line {}). {} must fit anywhere {} is \
                                  asked for.",
                                 head(name, &theirs),
                                 theirs.pos.line,
-                                d.name
+                                crate::ast::capital_a(&d.name),
+                                crate::ast::a(&parent)
                             ),
                         ));
                     }
@@ -991,10 +993,13 @@ impl Checker<'_> {
                     self.mistakes.add(
                         value.pos,
                         format!(
-                            "`{}` is a `{has}`, and a `{has}` can never be a `{module}`: neither \
+                            "`{}` is {}, and {} can never be {}: neither \
                              is built on the other. Ask about a module built on `{has}`, or \
                              build `{module}` on it: `module {module} like {has}`.",
-                            shown(value)
+                            shown(value),
+                            crate::ast::a(has),
+                            crate::ast::a(has),
+                            crate::ast::a(module)
                         ),
                     );
                 }

@@ -1,0 +1,61 @@
+-- Each round of a loop has its own copy of the counting variable, and of every variable made
+-- inside it, so a method made in a round, a timer, or waiting code keeps that round's value.
+
+Array(method()) fs: [];
+loop (int i: 0; i < 3; i +: 1) {
+    fs.add(() { print("f", i); });
+}
+loop (method() f in fs) { f(); }
+
+-- Timers keep their round's value too.
+loop (int i: 0; i < 3; i +: 1) {
+    after 0.1 { print("timer", i); }
+}
+
+-- A change made in the round carries on to the next round, as before.
+loop (int i: 0; i < 8; i +: 1) {
+    is i == 1? then { i +: 2; }
+    print("round", i);
+    is i == 4? then { skip; }
+    try {
+        is i == 5? then { skip; }
+    } error (string message) {
+        print(message);
+    }
+    fs.add(() { print("kept", i); });
+}
+
+-- Counting down, with the round's copy changed after the block was made.
+loop (int i: 10; i > 7; i -: 1) {
+    fs.add(() { print("down", i); });
+    i -: 0;
+}
+loop (method() f in fs) { f(); }
+
+-- Plain variables made inside any loop are a copy for each round, too.
+Array(method()) gs: [];
+int hp: 3;
+loop (hp > 0) {
+    int left: hp;
+    gs.add(() { print("hp left", left); });
+    hp -: 1;
+}
+loop 2 {
+    int made: gs.count();
+    gs.add(() { print("made at", made); });
+}
+loop (int n in 0..2) {
+    gs.add(() { print("range", n); });
+}
+loop (method() g in gs) { g(); }
+
+-- Waiting code inside a counting loop keeps its round's value across the wait.
+async method slow() {
+    loop (int i: 0; i < 2; i +: 1) {
+        wait 0.5;
+        print("waited", i);
+        after 0.1 { print("after wait", i); }
+    }
+}
+await slow();
+end

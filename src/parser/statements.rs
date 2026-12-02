@@ -350,6 +350,10 @@ impl<'t> Parser<'t, '_> {
 
     /// A type's word, next: `int`, or a mistake for one that isn't a type (yet).
     pub(super) fn type_word(&mut self, missing: &str) -> Option<(Type, Pos)> {
+        self.nested(|parser| parser.type_word_inside(missing))
+    }
+
+    fn type_word_inside(&mut self, missing: &str) -> Option<(Type, Pos)> {
         let token = self.peek();
         let Some(Token {
             kind: Kind::Word(w),
@@ -496,6 +500,7 @@ impl<'t> Parser<'t, '_> {
                 }
                 params.push(ty);
                 names.push(name);
+                self.most_values(params.len(), "This method's type")?;
                 if self.eat_sign(",") {
                     continue;
                 }
@@ -1012,6 +1017,7 @@ impl<'t> Parser<'t, '_> {
         if !self.eat_sign(")") {
             loop {
                 params.push(self.param()?);
+                self.most_values(params.len(), "This method")?;
                 if self.eat_sign(",") {
                     continue;
                 }

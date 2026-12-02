@@ -50,6 +50,10 @@ impl<'t> Parser<'t, '_> {
 
     /// `[A, B [C, D]]`, with the `[` next. `outer` names what the options are in, for mistakes.
     fn options(&mut self, outer: &str) -> Option<Vec<OptionDef>> {
+        self.nested(|parser| parser.options_inside(outer))
+    }
+
+    fn options_inside(&mut self, outer: &str) -> Option<Vec<OptionDef>> {
         let Some(open) = self.peek().filter(|t| t.is_sign("[")).map(|t| t.pos) else {
             let at = self.here();
             return self.fail(

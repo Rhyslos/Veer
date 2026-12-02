@@ -981,12 +981,12 @@ impl Type {
             Type::Nothing => "`nothing`".to_string(),
             Type::Range => "a range".to_string(),
             Type::State(name) | Type::Named(name) | Type::Module(name) | Type::Data(name) => {
-                format!("a `{name}`")
+                a(name)
             }
             Type::Method(m) => format!("a method (`{}`)", m.word()),
             Type::Any => "a value from a plain `Array`, which could be of any type".to_string(),
             Type::Array(_) => format!("an `{}`", self.word()),
-            other => format!("a `{}`", other.word()),
+            other => a(&other.word()),
         }
     }
 
@@ -1001,6 +1001,39 @@ impl Type {
 
 /// A value written back as Veer, for mistakes and for messages while running:
 /// "lives is nothing, so 1 can't be taken from it."
+/// A word in backticks with "a" or "an" before it, as it's said: "a `Dog`", "an `Owl`",
+/// "an `int`", "a `Unicorn`".
+pub fn a(word: &str) -> String {
+    format!("{} `{word}`", a_or_an(word))
+}
+
+/// "A" or "An" with a word in backticks, to start a sentence: "An `Owl` must fit…".
+pub fn capital_a(word: &str) -> String {
+    let small = a(word);
+    format!("A{}", &small[1..])
+}
+
+/// "a" or "an", for the sound a word starts with: "an" before a vowel's sound ("an `int`",
+/// "an hour"), "a" before a consonant's, even when it's written with a vowel ("a `Unit`",
+/// "a `one`").
+pub fn a_or_an(word: &str) -> &'static str {
+    let lower = word.to_lowercase();
+    const SAID_LIKE_YOU: &[&str] = &[
+        "uni", "use", "usu", "uti", "ure", "uri", "eu", "one", "once",
+    ];
+    const SILENT_H: &[&str] = &["hour", "honest", "honour", "honor", "heir"];
+    if SAID_LIKE_YOU.iter().any(|p| lower.starts_with(p)) {
+        return "a";
+    }
+    if SILENT_H.iter().any(|p| lower.starts_with(p)) {
+        return "an";
+    }
+    match lower.chars().next() {
+        Some('a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    }
+}
+
 pub fn shown(e: &Expr) -> String {
     match &e.kind {
         ExprKind::Int(digits) => digits.clone(),
@@ -1026,16 +1059,16 @@ pub fn shown(e: &Expr) -> String {
         }
         ExprKind::Tool { of, name, args } => {
             let dots = if args.is_empty() { "" } else { "…" };
-            format!("{}.{name}({dots})", shown(of))
+            format!("{}.{name}({dots})", shown_of(of))
         }
         ExprKind::CallValue { of, args, .. } => {
             let dots = if args.is_empty() { "" } else { "…" };
-            format!("{}({dots})", shown(of))
+            format!("{}({dots})", shown_of(of))
         }
         ExprKind::Unary { sign: "not", value } => format!("not {}", shown(value)),
         ExprKind::Unary { sign, value } => format!("{sign}{}", shown(value)),
         ExprKind::Binary { sign, left, right } => {
-            format!("{} {sign} {}", shown(left), shown(right))
+            format!("{} {sign} {}", shown_left(left), shown(right))
         }
         ExprKind::Brackets(inner) => format!("({})", shown(inner)),
         ExprKind::Either { .. } => "the either".to_string(),
@@ -1045,18 +1078,18 @@ pub fn shown(e: &Expr) -> String {
         },
         ExprKind::In { value, range } => format!("{} in {}", shown(value), shown(range)),
         ExprKind::ToBig(inner) => shown(inner),
-        ExprKind::Field { of, name, .. } => format!("{}.{name}", shown(of)),
+        ExprKind::Field { of, name, .. } => format!("{}.{name}", shown_of(of)),
         ExprKind::StateOption { state, path } => format!("{state}.{path}"),
         ExprKind::Pick { subject, .. } => format!("{} is? …", shown(subject)),
         ExprKind::ModuleCall { of, name, args, .. } => {
             let dots = if args.is_empty() { "" } else { "…" };
-            format!("{}.{name}({dots})", shown(of))
+            format!("{}.{name}({dots})", shown_of(of))
         }
         ExprKind::New { module, .. } => format!("new {module}"),
         ExprKind::FieldOf { of, name } => match &of.kind {
             ExprKind::Me => name.clone(),
             ExprKind::Held(written) if written.is_empty() => name.clone(),
-            _ => format!("{}.{name}", shown(of)),
+            _ => format!("{}.{name}", shown_of(of)),
         },
         ExprKind::Me => "it".to_string(),
         ExprKind::Held(written) => written.clone(),
@@ -1074,14 +1107,14 @@ pub fn shown(e: &Expr) -> String {
         ExprKind::List(_) => "[…]".to_string(),
         ExprKind::Index { of, keys } => {
             let keys: Vec<String> = keys.iter().map(shown).collect();
-            format!("{}[{}]", shown(of), keys.join(", "))
+            format!("{}[{}]", shown_of(of), keys.join(", "))
         }
         ExprKind::Library(name) => name.to_string(),
         ExprKind::LibValue { lib, name } => format!("{lib}.{name}"),
         ExprKind::Convert(inner) => shown(inner),
         ExprKind::Part { of, name }
         | ExprKind::DataField { of, name }
-        | ExprKind::Attached { of, name, .. } => format!("{}.{name}", shown(of)),
+        | ExprKind::Attached { of, name, .. } => format!("{}.{name}", shown_of(of)),
         ExprKind::DataValue(_) => "{ … }".to_string(),
         ExprKind::Delta => "delta".to_string(),
         ExprKind::Await(inner) => format!("await {}", shown(inner)),
@@ -1099,6 +1132,59 @@ pub fn shown(e: &Expr) -> String {
     }
 }
 
+/// How many signs a value shows before the rest of a long sum is shown as `…`, and how many
+/// `.`s and `[ ]`s before a long chain of them is: a message names a value so it can be found,
+/// and a whole long line in it would only hide what matters.
+const SHOWN_LINKS: usize = 6;
+
+/// The left side of a sum (or any values joined by signs): in full when short, or its first
+/// value and `…` when long, as in `a + … + y + z`.
+fn shown_left(left: &Expr) -> String {
+    let mut links = 0;
+    let mut first = left;
+    let mut sign = "";
+    while let ExprKind::Binary { left, sign: s, .. } = &first.kind {
+        links += 1;
+        sign = s;
+        first = left;
+    }
+    if links < SHOWN_LINKS {
+        return shown(left);
+    }
+    format!("{} {sign} …", shown(first))
+}
+
+/// What a `.` or `[ ]` comes after: in full when short, or its first value and `…` when it's
+/// a long chain of them, as in `rows.….last[0]`.
+fn shown_of(of: &Expr) -> String {
+    let mut links = 0;
+    let mut first = of;
+    while let Some(inner) = inside_of(first) {
+        links += 1;
+        first = inner;
+    }
+    if links < SHOWN_LINKS {
+        return shown(of);
+    }
+    format!("{}.…", shown(first))
+}
+
+/// The value a `.` or `[ ]` comes after, for the values written with one.
+fn inside_of(e: &Expr) -> Option<&Expr> {
+    match &e.kind {
+        ExprKind::Tool { of, .. }
+        | ExprKind::CallValue { of, .. }
+        | ExprKind::Field { of, .. }
+        | ExprKind::ModuleCall { of, .. }
+        | ExprKind::FieldOf { of, .. }
+        | ExprKind::Index { of, .. }
+        | ExprKind::Part { of, .. }
+        | ExprKind::DataField { of, .. }
+        | ExprKind::Attached { of, .. } => Some(of),
+        _ => None,
+    }
+}
+
 /// Whether a value is an array or grid kept inside a data block (`bag.items`, or an array
 /// inside one, `bag.rows[0]`), or attached to a state's options. Such an array is never changed
 /// in place, since the data block's copies share it: it's copied as it's taken out to be kept,
@@ -1112,5 +1198,26 @@ pub fn owned_by_data(e: &Expr) -> bool {
         ExprKind::Index { of, .. } => owned_by_data(of),
         ExprKind::Brackets(inner) => owned_by_data(inner),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{a, a_or_an, capital_a};
+
+    #[test]
+    fn a_or_an_follows_the_sound() {
+        assert_eq!(a("Owl"), "an `Owl`");
+        assert_eq!(a("int"), "an `int`");
+        assert_eq!(a("Eagle"), "an `Eagle`");
+        assert_eq!(a("Dog"), "a `Dog`");
+        assert_eq!(a("Unicorn"), "a `Unicorn`");
+        assert_eq!(a("Umbrella"), "an `Umbrella`");
+        assert_eq!(a_or_an("hour"), "an");
+        assert_eq!(a_or_an("Hero"), "a");
+        assert_eq!(a_or_an("OneShot"), "a");
+        assert_eq!(a_or_an(""), "a");
+        assert_eq!(capital_a("Inn"), "An `Inn`");
+        assert_eq!(capital_a("Den"), "A `Den`");
     }
 }

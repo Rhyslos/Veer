@@ -40,6 +40,10 @@ pub struct Mistake {
 pub struct Mistakes {
     list: Vec<Mistake>,
     hints: Vec<Mistake>,
+    /// Set when a file is nested too deep, or joins too many values, to be read: the
+    /// program isn't checked any further, since what's missing would only give knock-on
+    /// mistakes.
+    pub too_deep: bool,
 }
 
 impl Mistakes {
@@ -63,6 +67,16 @@ impl Mistakes {
             pos,
             message: message.into(),
         });
+    }
+
+    /// How many mistakes have been found.
+    pub fn count(&self) -> usize {
+        self.list.len()
+    }
+
+    /// Lets go of every mistake after the first `count`.
+    pub fn keep_first(&mut self, count: usize) {
+        self.list.truncate(count);
     }
 
     /// Adds a hint: something that might be wrong, which doesn't stop the program from running.

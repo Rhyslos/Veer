@@ -216,9 +216,9 @@ impl Checker<'_> {
                     .to_string(),
             ),
             Type::Task | Type::Timer | Type::Cooldown => Some(format!(
-                "a save holds values, never what's happening, so a `{}` can't go in one. Save \
+                "a save holds values, never what's happening, so {} can't go in one. Save \
                  the values the game needs to pick up again instead, like the seconds left.",
-                ty.word()
+                crate::ast::a(&ty.word())
             )),
             Type::Any => Some(
                 "a value from a plain `Array` could be anything. Take it out into a variable \

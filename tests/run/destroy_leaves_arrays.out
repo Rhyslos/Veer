@@ -1,0 +1,17 @@
+[0: Enemy, 2: Enemy] 2
+Ann Cat true false
+[1: Enemy] 1 Ann
+["ann": Enemy] false
+[0: 1, 2: "two"] 2
+1 1 Cat
+1 Ann
+true true true
+3 Dan
+[Enemy] 1
+Eve
+destroying 1
+destroying 2
+destroying 3
+[] 0
+2 Ann Ann
+1 Ann

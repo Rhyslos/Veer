@@ -44,6 +44,10 @@ impl<'t> Parser<'t, '_> {
     /// A whole value. `either` can only start one, and a one-line check (`mood is? …`) can only
     /// follow one: after a sign, each needs brackets.
     pub(super) fn expr(&mut self) -> Option<Expr> {
+        self.nested(Self::expr_inside)
+    }
+
+    fn expr_inside(&mut self) -> Option<Expr> {
         if self.at_word("either") {
             return self.either();
         }
@@ -104,6 +108,7 @@ impl<'t> Parser<'t, '_> {
     ) -> Option<Expr> {
         let mut left = next(self)?;
         while let Some(sign) = signs.iter().copied().find(|s| self.at_sign(s)) {
+            self.joined_one_more()?;
             self.at += 1;
             let right = next(self)?;
             let pos = left.pos;
@@ -134,7 +139,7 @@ impl<'t> Parser<'t, '_> {
     fn not(&mut self) -> Option<Expr> {
         if self.at_word("not") {
             let pos = self.next()?.pos;
-            let value = self.not()?;
+            let value = self.nested(Self::not)?;
             return Some(Expr::new(
                 ExprKind::Unary {
                     sign: "not",
@@ -220,9 +225,21 @@ impl<'t> Parser<'t, '_> {
             .peek()
             .filter(|t| SIGNS.iter().any(|s| t.is_sign(s)) || t.is_word("in") || t.is_word("like"))
         {
+            // `1 < x < 5`: shown with the program's own values, `1 < x && x < 5`.
+            let example = match &joined.kind {
+                ExprKind::Binary { sign, left, right } => {
+                    let (a, b) = (crate::ast::shown(left), crate::ast::shown(right));
+                    let next = self.peek_at(1).map_or("…".to_string(), |n| match &n.kind {
+                        Kind::Int(_) | Kind::Float(_) | Kind::Word(_) | Kind::Text(_) => n.shown(),
+                        _ => "…".to_string(),
+                    });
+                    format!("`{a} {sign} {b} && {b} {} {next}`", t.shown())
+                }
+                _ => "`0 < hp && hp < 10`".to_string(),
+            };
             return self.fail(
                 t.pos,
-                "Compare two values at a time, joined with `&&`: `0 < hp && hp < 10`.",
+                format!("Compare two values at a time, joined with `&&`: {example}."),
             );
         }
         Some(joined)
@@ -266,7 +283,7 @@ impl<'t> Parser<'t, '_> {
     fn negative(&mut self) -> Option<Expr> {
         if self.at_sign("-") {
             let pos = self.next()?.pos;
-            let value = self.negative()?;
+            let value = self.nested(Self::negative)?;
             return Some(Expr::new(
                 ExprKind::Unary {
                     sign: "-",
@@ -278,10 +295,20 @@ impl<'t> Parser<'t, '_> {
         self.tools()
     }
 
-    /// A value followed by any number of tools: `name.trim().upper()`.
+    /// A value followed by any number of tools: `name.trim().upper()`. Each `.` or `[ ]` puts
+    /// the value so far inside another, so each counts as one deeper (see
+    /// [`super::MOST_NESTED`]).
     pub(super) fn tools(&mut self) -> Option<Expr> {
+        let nest = self.nest;
+        let value = self.tools_inside();
+        self.nest = nest;
+        value
+    }
+
+    fn tools_inside(&mut self) -> Option<Expr> {
         let mut value = self.single()?;
         while self.at_sign(".") || self.at_sign("[") || self.call_follows(&value) {
+            self.deeper()?;
             if self.at_sign("[") {
                 value = self.index(value)?;
                 continue;
@@ -632,6 +659,7 @@ impl<'t> Parser<'t, '_> {
         if !self.eat_sign(")") {
             loop {
                 params.push(self.param()?);
+                self.most_values(params.len(), "This block")?;
                 if self.eat_sign(",") {
                     continue;
                 }
@@ -708,6 +736,7 @@ impl<'t> Parser<'t, '_> {
                 pos: at,
                 default: None,
             });
+            self.most_values(params.len(), "This block")?;
             if !self.eat_sign(",") {
                 break;
             }
@@ -845,9 +874,21 @@ impl<'t> Parser<'t, '_> {
                         at: 0,
                         mistakes: &mut *self.mistakes,
                         resynced: false,
+                        nest: self.nest,
+                        links: self.links,
+                        gave_up: None,
                     };
-                    let value = inner.expr()?;
-                    if let Some(t) = inner.peek() {
+                    let value = inner.expr();
+                    let left_over = inner.peek();
+                    let (links, gave_up) = (inner.links, inner.gave_up);
+                    self.links = links;
+                    if gave_up.is_some() {
+                        self.gave_up = gave_up;
+                        self.at = self.tokens.len();
+                        return None;
+                    }
+                    let value = value?;
+                    if let Some(t) = left_over {
                         let message = unexpected(t).unwrap_or_else(|| {
                             "Only one value goes between `{` and `}` in text. Give each value its own \
                              braces: `\"{a} and {b}\"`."

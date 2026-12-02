@@ -165,6 +165,7 @@ float half: 7 / 2;         -- 3.5
 
 - **`/` always gives a `float`,** even between two `int`s: `7 / 2` is `3.5`. Putting it in an `int` (`int half: 7 / 2;`) is a mistake, and the message says to round it.
 - Mixing an `int` and a `float` gives a `float`.
+- **`%` with a negative number counts round like a circle,** so the remainder has the sign of the number divided by: `-7 % 3` is `2`.
 
 **Rounding:** `.round()` goes to the nearest whole number, `.floor()` always down and `.ceil()` always up, each giving an `int`:
 
@@ -453,6 +454,7 @@ loop (int i: 0; i < 10; i +: 1) { … }      -- counting
 
 - `stop;` leaves the loop, and `skip;` jumps to the next round.
 - **Counting** has three parts, split by `;`: a new variable to count with, the question that keeps the loop going, and the change after each round.
+- **Each round has its own copy of the counting variable,** as of every variable made inside a loop: a method, timer or waiting code made in a round keeps that round's value. The change at the end of a round is made to the next round's copy.
 - `loop (int s in scores)` goes through each value of an array (section 10). An array of methods is gone through the same way, with the method's type: `loop (method() step in steps) { step(); }` (section 13).
 
 ## 12. print and return
@@ -733,6 +735,7 @@ destroy goblin;
 - **`exit` runs first** for the option it's in, the inner option first, then the outer ones, while it's still whole. Its waiting code stops as it goes.
 - **Everything it owns goes with it:** an assembly's parts, its links (in both directions) and its waiting code.
 - **Every variable and field that held it holds `nothing` afterwards,** so nothing can use a module that's gone by mistake: `is goblin == nothing?` says yes.
+- **It leaves every array that held it,** as if removed with `remove`: the other items keep their keys, and `count()` and loops no longer find it. A grid square that held it holds `nothing`, since a square can't be removed.
 
 ### Data blocks
 
@@ -872,6 +875,7 @@ unlink front.Opened: alarm.ring;    -- not any more
 
 - **Any method can be linked.** It needs nothing special, so the same alarm works with a door, a window or a tripwire.
 - **`:` here means "make this link active".** One event can be linked to several methods: a new `link` adds to the others rather than replacing them. This is a trial, like `:` for values.
+- **Linking the same event to the same method twice links it once,** so the method still runs once each time the event is sent.
 - **Linked methods run right after the code that sent the event has finished,** never in the middle of it, so nothing changes under the sender's feet.
 - **Linking to an event or method that doesn't exist** is a mistake, caught before the program runs.
 

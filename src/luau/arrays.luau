@@ -15,8 +15,10 @@
 --   top    the next whole-number key `add` gives: one more than the largest, or 0
 --   holes  how many HOLEs ks has
 --
--- An item that is nothing is kept as NONE, so it still has its key. A destroyed module stays
--- in the array as it is, and counts as nothing wherever that's asked (V.gone).
+-- An item that is nothing is kept as NONE, so it still has its key. A destroyed module is taken
+-- out of every array holding it, as `remove` would (the other items keep their keys), and a
+-- grid square holding it holds nothing. So that destroying one never looks through every
+-- array, each module that goes into an array or grid notes which ones hold it (`holders`).
 --
 -- Every array's metatable says what its items are (`of`: "int", "Dog", "any" for a plain
 -- Array), so it shows its floats as floats and can be checked when taken out of a plain Array.
@@ -33,6 +35,34 @@ local function keep(x)
 	return x
 end
 V.keep = keep
+
+-- Which arrays and grids each module has gone into, as a set: only noted for modules, and let
+-- go of with the module or the array.
+local holders = setmetatable({}, { __mode = "k" })
+
+-- A value going into array or grid `t`: a module notes that `t` holds it.
+local function hold(t, v)
+	if type(v) == "table" then
+		local meta = getmetatable(v)
+		if meta ~= nil and rawget(meta, "__module") == true then
+			local held = holders[v]
+			if held == nil then
+				held = setmetatable({}, { __mode = "k" })
+				holders[v] = held
+			end
+			held[t] = true
+		end
+	end
+end
+
+-- Every item of a plain list (or the items `vs` of the fuller form), going into `t`.
+local function hold_all(t, list)
+	for _, v in list do
+		if type(v) == "table" then
+			hold(t, v)
+		end
+	end
+end
 
 -- A value coming out of an array.
 local function out(x)
@@ -66,6 +96,7 @@ end
 
 -- An array written as a list: V.list({10, 20, 30}, "int").
 function V.list(items, of: string)
+	hold_all(items, items)
 	return setmetatable(items, array_meta(of))
 end
 
@@ -119,6 +150,7 @@ function V.map(pairs, of: string)
 	local t = setmetatable({}, array_meta(of))
 	for i = 1, #pairs, 2 do
 		put(t, pairs[i], pairs[i + 1])
+		hold(t, pairs[i + 1])
 	end
 	return t
 end
@@ -147,10 +179,12 @@ end
 -- scores[k]: v;
 function V.set(t, k, v)
 	put(t, k, keep(v))
+	hold(t, v)
 end
 
 -- scores.add(v): to the end, with the next whole-number key.
 function V.add(t, v)
+	hold(t, v)
 	if t.vs == nil then
 		t[#t + 1] = keep(v)
 		return
@@ -287,6 +321,7 @@ end
 
 -- A new plain list of the items the tools look at, with the same item type.
 local function new_list(t, list)
+	hold_all(list, list)
 	return setmetatable(list, getmetatable(t))
 end
 
@@ -572,7 +607,9 @@ function V.grid(width: number, height: number, start, of: string)
 		)
 	end
 	local cells = table.create(width * height, keep(start))
-	return setmetatable({ w = width, h = height, cells = cells }, grid_meta(of))
+	local g = setmetatable({ w = width, h = height, cells = cells }, grid_meta(of))
+	hold(g, start)
+	return g
 end
 
 function V.grid_get(g, x: number, y: number)
@@ -602,6 +639,7 @@ function V.grid_set(g, x: number, y: number, v, where: string)
 		)
 	end
 	g.cells[y * g.w + x + 1] = keep(v)
+	hold(g, v)
 end
 
 -- For `loop (int x, int y, int tile in tiles)`: row by row, the top row first.
@@ -616,6 +654,46 @@ function V.grid_each(g)
 		end
 		local x = (i - 1) % w
 		return x, (i - 1 - x) // w, out(v)
+	end
+end
+
+-- `destroy`: the module leaves every array holding it, as `remove` would, and every grid square
+-- holding it holds nothing.
+function V.let_go(thing)
+	local held = holders[thing]
+	if held == nil then
+		return
+	end
+	holders[thing] = nil
+	for t in held do
+		if rawget(getmetatable(t), "__veer") == "Grid" then
+			local cells = t.cells
+			for i, v in cells do
+				if v == thing then
+					cells[i] = NONE
+				end
+			end
+		else
+			-- Its keys first, then each removed, so removing doesn't upset the looking.
+			local keys = {}
+			if t.vs == nil then
+				for i, v in t do
+					if v == thing then
+						keys[#keys + 1] = i - 1
+					end
+				end
+			else
+				for _, k in t.ks do
+					if k ~= HOLE and t.vs[k] == thing then
+						keys[#keys + 1] = k
+					end
+				end
+			end
+			-- From the last, so a plain list stays plain when it can.
+			for i = #keys, 1, -1 do
+				V.remove(t, keys[i])
+			end
+		end
 	end
 end
 
@@ -647,6 +725,7 @@ function V.copy_held(x)
 			cells[i] = V.copy_held(v)
 		end
 		copy.cells = cells
+		hold_all(copy, cells)
 	elseif x.vs ~= nil then
 		copy.ks, copy.at = table.clone(x.ks), table.clone(x.at)
 		local vs = table.clone(x.vs)
@@ -654,10 +733,12 @@ function V.copy_held(x)
 			vs[k] = V.copy_held(v)
 		end
 		copy.vs = vs
+		hold_all(copy, vs)
 	else
 		for i, v in copy do
 			copy[i] = V.copy_held(v)
 		end
+		hold_all(copy, copy)
 	end
 	return copy
 end

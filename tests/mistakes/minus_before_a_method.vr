@@ -1,0 +1,5 @@
+print(-7.padded(3));
+print(-2.5.decimals(1));
+string s: "4";
+print(-s);
+end

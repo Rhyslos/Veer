@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.10.3)
+## What works today (version 0.10.4)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -19,6 +19,8 @@ Version 0.10 builds the project lead's answers to the choices made while buildin
 - **Tweens slide anything that can be set with `:`** (`tween hero.at.y: 2 over 1;`, `tween scores[0]: 100 over 1;`), and rotations turn the short way round.
 - **Text:** `\n` is a new line; `.upper()` and `.lower()` handle every letter; text sorts and compares alphabetically, with æ, ø and å after z; `nothing` joined into text is empty.
 - **`async` methods can be kept as values** (`Array(async method()) steps`), **`Random.seed(42);`** makes random numbers repeat, and **ranges written with plain numbers count either way** (`10..1` counts down), with a hint for a worked-out one that might be meant to.
+
+Version 0.10.4 fixes what a health check of 0.10.3 found: each round of a counting loop has its own copy of its counter, so a method or timer made in a round keeps that round's value; sums and joined text of any length, and values and blocks nested up to 200 deep, run (anything deeper is a plain mistake, never a crash); `destroy` takes a module out of every array holding it (decision 138); and a few mistakes say more plainly how to fix them (`1e3`, `-7.padded(3)`, `1 < x < 5`, "an `Owl`"). See the [changelog](CHANGELOG.md).
 
 Version 0.10.3 makes words from other languages teach the Veer way: `class Pet { }` says Veer has no `class`, a module does that job, and shows `module Pet { … }`; the same for `object`, `struct`, `enum`, `interface`, `extends`, `else`, `switch`, `this`, `void`, `catch`, `===`, `new Pet()` and more (see the [changelog](CHANGELOG.md)). Those words can still be names.
 
@@ -98,7 +100,7 @@ end
 - **Reading and changing:** `scores[0]`, `prices["shield"]: 25;`, `ammo[Gun.Pistol] -: 1;`. A key that isn't there gives `nothing`; `prices.get("pear", 0)` gives a fallback instead.
 - **The array tools:** `add`, `remove`, `count`, `has`, `get`, `clear`, `find`, `first`, `any`, `all`, `count(rule)`, `sort`, `sortBy`, `sum`, `min`, `max`, `first()`, `last()`, `shuffle` and `contains`. Tools that give a list give a new one, numbered from 0.
 - **Loops:** `loop (int s in scores)` and `loop (key k, int price in prices)`, with the `key` type for keys.
-- **Arrays of modules** (`Array(Enemy)`) work like tables of data blocks. **A destroyed module counts as `nothing` inside an array:** tools with a rule skip it, and none hands it back.
+- **Arrays of modules** (`Array(Enemy)`) work like tables of data blocks. **A destroyed module leaves every array holding it** (since 0.10.4), as `remove` would, and a grid square holding it holds `nothing`.
 - **`line.split(",")`** gives the pieces of text as an `Array(string)`.
 - **Grids:** `Grid(int) tiles: Grid.filled(20, 10, 0);`, `tiles[3, 4]`, `tiles.width()`, `tiles.height()`, and `loop (int x, int y, int tile in tiles)`. Outside the grid gives `nothing`.
 
@@ -110,7 +112,7 @@ end
 - **`Maths`:** `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `moveTowards`, `wrap`, `sin`, `cos`, `atan2` (angles in degrees) and `pi`.
 - **`Random`:** `int`, `float`, `chance`, `pick` and `direction`.
 
-**Modules (from 0.4):** `module Dog { has { … } method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names, fields and methods with `.`, a module's own state that only its own methods change, `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere.
+**Modules (from 0.4):** `module Dog { has { … } method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names, fields and methods with `.`, a module's own state that only its own methods change, `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere (and since 0.10.4 leaves every array holding it).
 
 **States (from 0.3):** `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`, states as types, `check` and `when` covering every option, the one-line check (`mood is? Calm: "relaxed" | Angry: "furious"`), `==` for exactly an option and `in` for an option or any inside it, and loops through a state's options.
 
@@ -131,9 +133,9 @@ end
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.10.3-windows-x64.zip` for Windows, or `veer-0.10.3-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.10.4-windows-x64.zip` for Windows, or `veer-0.10.4-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.10.3-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.10.4-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 

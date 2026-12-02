@@ -152,8 +152,10 @@ impl Checker<'_> {
         } else if self.modules.contains_key(&a.data) {
             format!(
                 "`{}` is a module, and only data blocks are attached to states: make it \
-                 `data {} {{ … }}` with plain values, or keep a `{}` in a field.",
-                a.data, a.data, a.data
+                 `data {} {{ … }}` with plain values, or keep {} in a field.",
+                a.data,
+                a.data,
+                crate::ast::a(&a.data)
             )
         } else {
             match self.data.keys().find(|d| d.eq_ignore_ascii_case(&a.data)) {
@@ -799,8 +801,9 @@ fn not_plain(data: &str, name: &str, ty: &Type) -> Option<String> {
     Some(match ty {
         Type::Module(m) => format!(
             "`{m}` is a module, and a data block holds plain values, which are copied when \
-             handed over; modules are shared, not copied. To keep a `{m}`, give a module a field \
-             for it: `has {{ {m} {name}: nothing; }}`."
+             handed over; modules are shared, not copied. To keep {}, give a module a field \
+             for it: `has {{ {m} {name}: nothing; }}`.",
+            crate::ast::a(m)
         ),
         Type::Method(_) => format!(
             "A data block holds plain values, not methods. To keep a method with values, make \
@@ -815,10 +818,10 @@ fn not_plain(data: &str, name: &str, ty: &Type) -> Option<String> {
         ),
         Type::Array(item) | Type::Grid(item) => return not_plain(data, name, item),
         Type::Task | Type::Timer | Type::Cooldown => format!(
-            "A data block holds plain values, and a `{}` keeps time: it's shared, not copied, \
+            "A data block holds plain values, and {} keeps time: it's shared, not copied, \
              and saves never hold one. Keep it in a module's field instead: \
              `has {{ {} {name}: nothing; }}`.",
-            ty.word(),
+            crate::ast::a(&ty.word()),
             ty.word()
         ),
         _ => return None,
