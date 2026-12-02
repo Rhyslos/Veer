@@ -586,13 +586,13 @@ module Enemy {
 }
 ```
 
-### Waiting: wait and start
+### Waiting: wait, async and await
 
-`wait` lets one piece of code pause while the rest of the game carries on:
+`wait` lets one piece of code pause while the rest of the game carries on. A method that waits is marked `async`:
 
 ```
 module Gate {
-    method openForAWhile() {
+    async method openForAWhile() {
         print("Gate opens");
         wait 2;                  -- only this method pauses, for 2 seconds
         print("Gate closes");
@@ -607,8 +607,23 @@ wait { is hp <= 0? }
 wait { is door.state == DoorState.Open? }
 ```
 
-- **Calling a method that waits waits too:** `gate.openForAWhile();` goes on only once the gate has closed, so code happens in the order it's written.
-- **`start` runs it alongside instead:** `start gate.openForAWhile();` goes straight on, while the gate opens and closes by itself.
+**Calling an `async` method:** with `await`, the caller waits for it to finish; without, it runs alongside and the caller goes straight on.
+
+```
+module Lever {
+    async method pull() {
+        await gate.openForAWhile();    -- waits for the gate
+        print("Lever resets");
+    }
+}
+
+lever.pull();                          -- runs alongside
+```
+
+- **A method that waits, or awaits, must be marked `async`.** Leaving the mark out is a mistake, caught before the program runs, and the message names the method and the line that waits. So adding a `wait` to one method points at every method that now needs marking.
+- **`await` only works in an `async` method** (and in `enter` and `exit`, below).
+- **`enter` and `exit` can wait without a mark:** nothing calls them by hand, so Veer runs them alongside by itself.
 - **States stop waiting code.** Code started in `enter Fighting`, and anything it starts, stops waiting for good when the module leaves Fighting. When a module is gone, all its waiting code stops.
-- **`update` can't wait.** It runs every frame, so a `wait` there would pile up a new paused copy each frame; it's a mistake, and the message says to wait in a method, or in `enter`, instead. `wait` works in methods, `enter`, `exit` and linked methods.
+- **`update` can't wait.** It runs every frame, so a `wait` there would pile up a new paused copy each frame; it's a mistake, and the message says to wait in an `async` method, or in `enter`, instead.
+- **A linked method that's `async`** runs alongside when its event is sent.
 
