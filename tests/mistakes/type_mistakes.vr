@@ -1,0 +1,23 @@
+int hp: 3;
+string name: "Ada";
+bool alive: true;
+print(name - 1);
+print(alive + 1);
+print(name < "b");
+print(hp == name);
+print(nothing + 1);
+print(nothing < 1);
+is hp? then { print("x"); }
+loop 2.5 { print("x"); }
+loop (hp) { print("x"); }
+loop alive { print("x"); }
+print(either alive? 1 or "one");
+print(hp ?? "none");
+print(not hp);
+print(alive && 1);
+bigInt big: 5;
+print(big + 1.5);
+print(hp / 0);
+print(hp % 0.0);
+print(-name);
+end

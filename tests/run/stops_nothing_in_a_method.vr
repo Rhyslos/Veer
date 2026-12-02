@@ -1,0 +1,7 @@
+-- A method can run before the top of the file has given a variable its value.
+show();
+lock int most: 3;
+method show() {
+    print(most + 1);
+}
+end

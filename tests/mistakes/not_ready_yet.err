@@ -1,7 +1,13 @@
-not_ready_yet.vr, line 1: `int` isn't ready yet: this version of Veer can only print( … ) so far.
-not_ready_yet.vr, line 2: `+` isn't ready yet: this version of Veer can only print text and numbers.
-not_ready_yet.vr, line 3: `true` can't be printed yet: this version of Veer can only print text and numbers.
-not_ready_yet.vr, line 4: Veer doesn't know `lives`: this version of Veer can only print text and numbers.
-not_ready_yet.vr, line 5: `-` isn't ready yet: this version of Veer can only print text and numbers.
-not_ready_yet.vr, line 6: `loop` isn't ready yet: this version of Veer can only print( … ) so far.
+not_ready_yet.vr, line 1: `Array` isn't ready yet in this version of Veer.
+not_ready_yet.vr, line 2: `state` isn't ready yet in this version of Veer.
+not_ready_yet.vr, line 3: `module` isn't ready yet in this version of Veer.
+not_ready_yet.vr, line 6: `Maths` isn't ready yet in this version of Veer.
+not_ready_yet.vr, line 7: Arrays and vectors, written with `[ ]`, aren't ready yet in this version of Veer.
+not_ready_yet.vr, line 8: This version of Veer can loop through a range, like `0..9`. Loops through arrays and the options of a state aren't ready yet.
+not_ready_yet.vr, line 9: `check` isn't ready yet in this version of Veer.
+not_ready_yet.vr, line 10: `async` isn't ready yet in this version of Veer.
+not_ready_yet.vr, line 11: Methods kept as values aren't ready yet in this version of Veer.
+not_ready_yet.vr, line 12: `.split()` gives an `Array`, and arrays aren't ready yet in this version of Veer.
+not_ready_yet.vr, line 13: `Vector3` isn't ready yet in this version of Veer.
+not_ready_yet.vr, line 14: `new` isn't ready yet in this version of Veer.
 Nothing was run.

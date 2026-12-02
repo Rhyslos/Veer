@@ -1,5 +1,6 @@
 //! Veer's own test programs: every `tests/run/*.vr` must print exactly its `.out`, and every
-//! `tests/mistakes/*.vr` must stop with exactly the mistakes in its `.err`.
+//! `tests/mistakes/*.vr` must stop with exactly the mistakes in its `.err`. A program in `run/`
+//! that stops while running (`stops_….vr`) gives what it printed, then why it stopped.
 //!
 //! `VEER_BLESS=1 cargo test --test suite` writes the `.out` and `.err` files from what Veer does
 //! now, for new tests. Read every one it writes before keeping it.
@@ -13,9 +14,12 @@ use veer::run::{report, run};
 fn run_programs_print_their_out_files() {
     check_folder("run", "out", |name, source| {
         let mut printed = Vec::new();
-        match run(source, &mut printed) {
-            Ok(()) => String::from_utf8(printed).expect("Veer prints text"),
-            Err(stop) => format!("(didn't run to its end)\n{}", report(name, &stop)),
+        let result = run(source, &mut printed);
+        let printed = String::from_utf8(printed).expect("Veer prints text");
+        match result {
+            Ok(()) => printed,
+            // What it printed before it stopped, then why it stopped.
+            Err(stop) => format!("{printed}(didn't run to its end)\n{}", report(name, &stop)),
         }
     });
 }

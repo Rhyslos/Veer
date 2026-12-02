@@ -1,0 +1,7 @@
+int hp: 3;
+is hp > 1? then {
+    print("a");
+loop 3 {
+    print("b");
+}
+end

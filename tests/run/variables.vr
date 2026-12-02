@@ -1,0 +1,42 @@
+-- Variables: a type, a name and a value, set with `:`.
+int lives: 3;
+float speed: 1.5;
+string name: "Ada";
+bool alive: true;
+lock int maxLives: 3;
+print(lives, speed, name, alive, maxLives);
+
+-- Changing them.
+lives: 2;
+speed: 2.25;
+name: "Bo";
+alive: false;
+print(lives, speed, name, alive);
+
+-- An int fits where a float goes, and then shows as a float.
+float whole: 3;
+whole: 4;
+print(whole);
+
+-- Any variable can hold nothing.
+int bestLap: nothing;
+string title: nothing;
+print(bestLap, title);
+bestLap: 61;
+print(bestLap);
+
+-- Blocks have their own variables; the same name can be used again in another block.
+is alive == false? then {
+    int inside: 1;
+    print("inside", inside);
+}
+loop 1 {
+    int inside: 2;
+    print("inside", inside);
+}
+
+-- The biggest and smallest ints.
+int most: 9007199254740991;
+int least: -9007199254740991;
+print(most, least);
+end

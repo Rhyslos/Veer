@@ -1,0 +1,34 @@
+-- A bigInt holds whole numbers of any size.
+bigInt big: 99999999999999999999;
+print(big);
+big +: 1;
+print(big, big * big);
+print(big - 100000000000000000001, -big, big - big);
+
+-- An int fits where a bigInt goes.
+bigInt small: 5;
+bigInt total: small * 3 + 1;
+print(small, total);
+
+-- Comparing.
+print(big > small, big == 100000000000000000000, small == 5, small != 5, big < -big);
+
+-- Remainders take the sign of the number divided by, as for ints.
+bigInt b: 100000000000000000000;
+print(b % 7, b % 99999999999, -b % 7, b % -7, b % b);
+
+-- `/` gives a float.
+print(b / 4, small / 2);
+
+-- Joining and values in text.
+print("big: " + big, "{small * 2}");
+
+-- Past an int's limit, a bigInt keeps going.
+bigInt grows: 9007199254740991;
+grows +: 1;
+grows: grows * grows;
+print(grows);
+
+bigInt gone: nothing;
+print(gone, gone ?? 0, gone == nothing);
+end

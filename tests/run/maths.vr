@@ -1,0 +1,31 @@
+int total: 7 + 2 * 3;      -- 13
+int left: 7 % 2;           -- 1
+float half: 7 / 2;         -- 3.5
+print(total, left, half);
+print((7 + 2) * 3, 10 - 2 - 3, 2 * 3 % 4, -2 * 3, - -4);
+
+-- `/` always gives a float, even between two ints.
+print(6 / 3, 1 / 3, 2 / 4);
+
+-- Mixing an int and a float gives a float.
+print(1 + 0.5, 2 * 1.5, 3 - 1.0);
+
+-- The remainder takes the sign of the number divided by.
+print(-7 % 2, 7 % -2, -1 % 5, 5.5 % 2);
+
+-- Rounding gives an int.
+float hp: 3.6;
+int nearest: hp.round();
+int hearts: hp.floor();
+int boxes: (23 / 10).ceil();
+print(nearest, hearts, boxes);
+print(2.5.round(), (-2.5).round(), (-3.6).floor(), (-3.6).ceil(), 7.round());
+
+-- Short ways to change a value.
+int score: 0;
+score +: 10;
+score -: 3;
+float speed: 1;
+speed +: 0.5;
+print(score, speed);
+end

@@ -1,0 +1,605 @@
+//! Statements: `print`, variables, `is … ? then`, `loop`, `method` and the rest.
+
+use super::Parser;
+use crate::ast::{Declare, Expr, ExprKind, LoopKind, Method, Param, Statement, Type};
+use crate::mistake::Pos;
+use crate::token::{Kind, Token};
+use crate::words::{
+    capitals_of_veer_word, is_later_word, is_veer_word, not_ready, other_languages_word,
+};
+
+impl<'t> Parser<'t, '_> {
+    /// One statement, or `None` after a mistake, with the rest of the statement skipped.
+    pub(super) fn statement_or_skip(&mut self) -> Option<Statement> {
+        let start = self.at;
+        let statement = self.statement();
+        if statement.is_none() && !std::mem::take(&mut self.resynced) {
+            // Always move on, so a mistake can never stop the parser in one place.
+            if self.at == start {
+                self.at += 1;
+            }
+            self.skip_statement();
+        }
+        statement
+    }
+
+    fn statement(&mut self) -> Option<Statement> {
+        let token = self.peek()?;
+        let pos = token.pos;
+        match &token.kind {
+            Kind::Word(w) => self.word_statement(w, pos),
+            Kind::Sign(";") => {
+                self.at += 1;
+                self.resynced = true;
+                self.fail(pos, "There's a `;` with no statement before it.")
+            }
+            Kind::Sign("{") => self.fail(
+                pos,
+                "A block in braces needs something in front of it that runs it, like \
+                 `is … ? then` or `loop`.",
+            ),
+            Kind::Text(_) | Kind::Template(_) => self.fail(
+                pos,
+                "A statement can't start with text. To show it, write print(\"…\");",
+            ),
+            Kind::Int(_) | Kind::Float(_) => self.fail(
+                pos,
+                "A statement can't start with a number. To show it, write print(…);",
+            ),
+            Kind::Sign(s) => self.fail(pos, format!("A statement can't start with `{s}`.")),
+        }
+    }
+
+    fn word_statement(&mut self, word: &str, pos: Pos) -> Option<Statement> {
+        match word {
+            "print" => {
+                self.at += 1;
+                self.print(pos)
+            }
+            "lock" => {
+                self.at += 1;
+                self.declare(pos, true).map(Statement::Declare)
+            }
+            w if Type::from_word(w).is_some() => self.declare(pos, false).map(Statement::Declare),
+            "is" => self.question(pos),
+            "loop" => self.repeat(pos),
+            "stop" | "skip" => {
+                self.at += 1;
+                self.semicolon()?;
+                Some(if word == "stop" {
+                    Statement::Stop(pos)
+                } else {
+                    Statement::Skip(pos)
+                })
+            }
+            "return" => {
+                self.at += 1;
+                let value = if self.at_sign(";") {
+                    None
+                } else {
+                    Some(self.expr()?)
+                };
+                self.semicolon()?;
+                Some(Statement::Return { pos, value })
+            }
+            "method" => self.method(pos),
+            "or" => self.fail(
+                pos,
+                "`or` goes straight after the `}` of a question: `} or is … ? then { … }`, \
+                 and a last `} or { … }`.",
+            ),
+            w if is_later_word(w) => self.fail(pos, not_ready(w)),
+            w if is_veer_word(w) => self.fail(pos, format!("A statement can't start with `{w}`.")),
+            w => {
+                if let Some(right) = capitals_of_veer_word(w) {
+                    return self.fail(
+                        pos,
+                        format!(
+                            "Veer doesn't know `{w}`. Capitals matter in names: write `{right}`."
+                        ),
+                    );
+                }
+                let next = self.peek_at(1);
+                match next.map(|t| &t.kind) {
+                    Some(Kind::Sign(":" | "+:" | "-:")) => self.set(pos),
+                    Some(Kind::Sign("=")) => self.fail(
+                        next.unwrap().pos,
+                        format!("Values are set with `:`, not `=`: write `{w}: …;`."),
+                    ),
+                    Some(Kind::Sign(sign @ ("+" | "-" | "*" | "/")))
+                        if self.peek_at(2).is_some_and(|t| t.is_sign("=")) =>
+                    {
+                        let message = match *sign {
+                            "+" => format!("To add to a value, write `+:`: `{w} +: 1;`."),
+                            "-" => format!("To take from a value, write `-:`: `{w} -: 1;`."),
+                            _ => format!("Veer has no `{sign}=`: write `{w}: {w} {sign} …;`."),
+                        };
+                        self.fail(next.unwrap().pos, message)
+                    }
+                    Some(Kind::Word(_)) => {
+                        let message = match other_languages_word(w) {
+                            Some(hint) => hint.to_string(),
+                            None => format!(
+                                "Veer doesn't know the type `{w}`. The types so far are `int`, \
+                                 `bigInt`, `float`, `bool` and `string`."
+                            ),
+                        };
+                        self.fail(pos, message)
+                    }
+                    _ => {
+                        if let Some(hint) = other_languages_word(w) {
+                            return self.fail(pos, hint);
+                        }
+                        let value = self.expr()?;
+                        self.semicolon()?;
+                        Some(Statement::Call(value))
+                    }
+                }
+            }
+        }
+    }
+
+    /// `print(value, value, …);`, with `print` already read.
+    fn print(&mut self, pos: Pos) -> Option<Statement> {
+        if !self.at_sign("(") {
+            let at = self
+                .peek()
+                .filter(|t| t.pos.line == pos.line)
+                .map_or(pos, |t| t.pos);
+            return self.fail(
+                at,
+                "`print` needs brackets around what it shows: print(\"Hello\");",
+            );
+        }
+        let args = self.arguments("print")?;
+        let mut values = Vec::new();
+        for arg in args {
+            if let Some((name, at)) = arg.name {
+                return self.fail(
+                    at,
+                    format!(
+                        "`print` doesn't take named values: write print({name}) without `{name}:`."
+                    ),
+                );
+            }
+            values.push(arg.value);
+        }
+        self.semicolon()?;
+        Some(Statement::Print { pos, values })
+    }
+
+    /// A type's word, next: `int`, or a mistake for one that isn't a type (yet).
+    fn type_word(&mut self, missing: &str) -> Option<(Type, Pos)> {
+        let token = self.peek();
+        let Some(Token {
+            kind: Kind::Word(w),
+            pos,
+            ..
+        }) = token
+        else {
+            let at = self.here();
+            return self.fail(at, missing);
+        };
+        let pos = *pos;
+        if let Some(ty) = Type::from_word(w) {
+            self.at += 1;
+            return Some((ty, pos));
+        }
+        let message = if is_later_word(w) {
+            not_ready(w)
+        } else if let Some(right) = capitals_of_veer_word(w) {
+            format!("Veer doesn't know the type `{w}`. Capitals matter in names: write `{right}`.")
+        } else if is_veer_word(w) {
+            missing.to_string()
+        } else {
+            format!(
+                "Veer doesn't know the type `{w}`. The types so far are `int`, `bigInt`, \
+                 `float`, `bool` and `string`."
+            )
+        };
+        self.fail(pos, message)
+    }
+
+    /// A new name, next: `lives`. `what` names what's being made, for mistakes.
+    fn new_name(&mut self, after: &str) -> Option<(String, Pos)> {
+        match self.peek() {
+            Some(Token {
+                kind: Kind::Word(w),
+                pos,
+                ..
+            }) => {
+                if is_veer_word(w) {
+                    return self.fail(
+                        *pos,
+                        format!("`{w}` is one of Veer's own words, so it can't be used as a name."),
+                    );
+                }
+                self.at += 1;
+                Some((w.clone(), *pos))
+            }
+            _ => {
+                let at = self.here();
+                self.fail(at, format!("A name is missing after `{after}`."))
+            }
+        }
+    }
+
+    /// `int lives: 3`, with `lock` already read when there is one. No `;`.
+    fn declaration(&mut self, pos: Pos, lock: bool) -> Option<Declare> {
+        if lock && self.peek_at(1).is_some_and(|t| t.is_sign(":")) {
+            let at = self.here();
+            return self.fail(
+                at,
+                "`lock` goes in front of a new variable's type: `lock int maxLives: 3;`. A \
+                 variable can only be locked where it's made.",
+            );
+        }
+        let (ty, _) = self.type_word(if lock {
+            "`lock` goes in front of a variable's type: `lock int maxLives: 3;`."
+        } else {
+            "A type is missing here."
+        })?;
+        let (name, name_pos) = self.new_name(ty.word())?;
+        match self.peek() {
+            Some(t) if t.is_sign(":") => self.at += 1,
+            Some(t) if t.is_sign("=") => {
+                return self.fail(
+                    t.pos,
+                    format!(
+                        "Values are set with `:`, not `=`: `{} {name}: …;`.",
+                        ty.word()
+                    ),
+                );
+            }
+            Some(t) if t.is_sign("(") => {
+                return self.fail(
+                    pos,
+                    format!(
+                        "A method is written with `method` in front: `method {} {name}( … ) {{ … }}`.",
+                        ty.word()
+                    ),
+                );
+            }
+            _ => {
+                let at = self.here();
+                return self.fail(
+                    at,
+                    format!(
+                        "`{name}` needs a value to start with: `{} {name}: …;`. For no value yet, \
+                         write `{} {name}: nothing;`.",
+                        ty.word(),
+                        ty.word()
+                    ),
+                );
+            }
+        }
+        let value = self.expr()?;
+        Some(Declare {
+            pos,
+            lock,
+            ty,
+            name,
+            name_pos,
+            value,
+        })
+    }
+
+    fn declare(&mut self, pos: Pos, lock: bool) -> Option<Declare> {
+        let declare = self.declaration(pos, lock)?;
+        self.semicolon()?;
+        Some(declare)
+    }
+
+    /// `lives: 2;`, `lives +: 1;` or `lives -: 1;`.
+    fn set(&mut self, pos: Pos) -> Option<Statement> {
+        let statement = self.change(pos)?;
+        self.semicolon()?;
+        Some(statement)
+    }
+
+    /// `lives: 2`, `lives +: 1` or a method call, without the `;`: what can change a counting
+    /// loop's variable, and the start of a plain statement.
+    fn change(&mut self, pos: Pos) -> Option<Statement> {
+        let is_set = matches!(self.peek_at(1), Some(t) if t.is_sign(":") || t.is_sign("+:") || t.is_sign("-:"));
+        if !is_set {
+            let value = self.expr()?;
+            return Some(Statement::Call(value));
+        }
+        let Some(Kind::Word(name)) = self.next().map(|t| &t.kind) else {
+            return self.fail(pos, "A name is missing here.");
+        };
+        let sign = self.next().map_or(":", |t| match t.kind {
+            Kind::Sign(s) => s,
+            _ => ":",
+        });
+        let value = self.expr()?;
+        let (value, short) = match sign {
+            ":" => (value, None),
+            sign => {
+                let op = if sign == "+:" { "+" } else { "-" };
+                let left = Expr::new(ExprKind::Name(name.clone()), pos);
+                let whole = Expr::new(
+                    ExprKind::Binary {
+                        sign: op,
+                        left: Box::new(left),
+                        right: Box::new(value),
+                    },
+                    pos,
+                );
+                (whole, Some(sign))
+            }
+        };
+        Some(Statement::Set {
+            pos,
+            name: name.clone(),
+            value,
+            short,
+        })
+    }
+
+    /// `is … ? then { } or is … ? then { } or { }`
+    fn question(&mut self, pos: Pos) -> Option<Statement> {
+        let mut asks = Vec::new();
+        let mut otherwise = None;
+        self.at += 1;
+        loop {
+            let question = self.expr()?;
+            self.question_mark()?;
+            let block = self.block("`then` is followed by a block in braces: `then { … }`.")?;
+            asks.push((question, block));
+            if !self.at_word("or") {
+                break;
+            }
+            self.at += 1;
+            if self.at_word("is") {
+                self.at += 1;
+                continue;
+            }
+            if self.at_sign("{") {
+                otherwise = Some(self.block("")?);
+                break;
+            }
+            let at = self.here();
+            return self.fail(
+                at,
+                "After `or`, write another question (`or is … ? then { … }`), or a block for \
+                 when every question said no (`or { … }`).",
+            );
+        }
+        Some(Statement::Question {
+            pos,
+            asks,
+            otherwise,
+        })
+    }
+
+    /// The `? then` after a question.
+    fn question_mark(&mut self) -> Option<()> {
+        match self.peek() {
+            Some(t) if t.is_sign("?") => self.at += 1,
+            Some(t) if t.is_word("then") => {
+                return self.fail(
+                    t.pos,
+                    "A question ends with `?` before `then`: `is lives == 0? then { … }`.",
+                );
+            }
+            Some(t) if t.pos.line == self.after_last().line => {
+                let message = super::values::unexpected(t).unwrap_or_else(|| {
+                    "A question ends with `?`: `is lives == 0? then { … }`.".to_string()
+                });
+                return self.fail(t.pos, message);
+            }
+            _ => {
+                let at = self.after_last();
+                return self.fail(at, "A question ends with `?`: `is lives == 0? then { … }`.");
+            }
+        }
+        if !self.at_word("then") {
+            let at = self.here();
+            return self.fail(
+                at,
+                "Write `then` after the `?`: `is lives == 0? then { … }`.",
+            );
+        }
+        self.at += 1;
+        Some(())
+    }
+
+    /// Every kind of `loop`.
+    fn repeat(&mut self, pos: Pos) -> Option<Statement> {
+        self.at += 1;
+        let missing = "A loop's block goes in braces: `loop 3 { … }`.";
+        let kind = if self.at_sign("{") {
+            LoopKind::Forever
+        } else if self.at_sign("(") {
+            self.loop_brackets()?
+        } else {
+            LoopKind::Times(self.expr()?)
+        };
+        let body = self.block(missing)?;
+        Some(Statement::Loop { pos, kind, body })
+    }
+
+    /// What's in a loop's brackets: a question, counting, or a range.
+    fn loop_brackets(&mut self) -> Option<LoopKind> {
+        let open = self.next()?.pos;
+        let first = self.peek().and_then(|t| match &t.kind {
+            Kind::Word(w) => Some(w.as_str()),
+            _ => None,
+        });
+        let second_is_name =
+            matches!(self.peek_at(1), Some(Token { kind: Kind::Word(w), .. }) if !is_veer_word(w));
+        let third = self.peek_at(2);
+        let kind = match (first, second_is_name, third) {
+            (Some(_), true, Some(t)) if t.is_sign(",") => {
+                return self.fail(
+                    t.pos,
+                    "Loops through arrays and grids aren't ready yet in this version of Veer.",
+                );
+            }
+            (Some(w), true, Some(t)) if t.is_word("in") => {
+                if Type::from_word(w).is_none() {
+                    return self.fail(
+                        self.peek()?.pos,
+                        "Loops through arrays and the options of a state aren't ready yet in \
+                         this version of Veer.",
+                    );
+                }
+                let (ty, ty_pos) = self.type_word("")?;
+                let (name, name_pos) = self.new_name(ty.word())?;
+                self.at += 1;
+                let range = self.expr()?;
+                LoopKind::Range {
+                    ty,
+                    ty_pos,
+                    name,
+                    name_pos,
+                    range,
+                }
+            }
+            (Some(w), true, Some(t)) if t.is_sign(":") && Type::from_word(w).is_some() => {
+                let start_pos = self.peek()?.pos;
+                let start = self.declaration(start_pos, false)?;
+                self.counting_semicolon()?;
+                let keep_going = self.expr()?;
+                self.counting_semicolon()?;
+                let change_pos = self.peek().map_or(self.after_last(), |t| t.pos);
+                let change = self.change(change_pos)?;
+                LoopKind::Count {
+                    start: Box::new(start),
+                    keep_going,
+                    change: Box::new(change),
+                }
+            }
+            _ => LoopKind::While(self.expr()?),
+        };
+        if !self.eat_sign(")") {
+            let at = self.here();
+            let message = match self.peek() {
+                Some(t) if t.pos.line == at.line => super::values::unexpected(t),
+                _ => None,
+            };
+            return self.fail(
+                at,
+                message.unwrap_or_else(|| {
+                    format!(
+                        "The `(` of the loop on line {} isn't closed: it needs a `)`.",
+                        open.line
+                    )
+                }),
+            );
+        }
+        Some(kind)
+    }
+
+    fn counting_semicolon(&mut self) -> Option<()> {
+        if self.eat_sign(";") {
+            return Some(());
+        }
+        let at = self.here();
+        self.fail(
+            at,
+            "Counting has three parts split by `;`: `loop (int i: 0; i < 10; i +: 1) { … }`.",
+        )
+    }
+
+    /// `method int doubleIt(int value) { … }`
+    fn method(&mut self, pos: Pos) -> Option<Statement> {
+        self.at += 1;
+        let first = self.peek();
+        let second = self.peek_at(1);
+        let gives = match (first.map(|t| &t.kind), second) {
+            (Some(Kind::Word(w)), Some(t)) if t.is_sign("(") && Type::from_word(w).is_some() => {
+                return self.fail(
+                    pos,
+                    "Methods kept as values aren't ready yet in this version of Veer.",
+                );
+            }
+            (
+                Some(Kind::Word(_)),
+                Some(Token {
+                    kind: Kind::Word(_),
+                    ..
+                }),
+            ) => Some(self.type_word("A type is missing here.")?.0),
+            _ => None,
+        };
+        let (name, name_pos) = self.new_name("method")?;
+        if !self.at_sign("(") {
+            let at = self.here();
+            return self.fail(
+                at,
+                format!("A method's values go in brackets after its name, even when it has none: `method {name}() {{ … }}`."),
+            );
+        }
+        let open = self.next()?.pos;
+        let mut params = Vec::new();
+        if !self.eat_sign(")") {
+            loop {
+                params.push(self.param()?);
+                if self.eat_sign(",") {
+                    continue;
+                }
+                if self.eat_sign(")") {
+                    break;
+                }
+                let at = self.here();
+                return self.fail(
+                    at,
+                    format!(
+                        "The `(` of `{name}` on line {} isn't closed: it needs a `)`, with a `,` \
+                         between its values.",
+                        open.line
+                    ),
+                );
+            }
+        }
+        let body = self.block(&format!(
+            "A method's insides go in braces: `method {name}( … ) {{ … }}`."
+        ))?;
+        Some(Statement::Method(Method {
+            pos,
+            name,
+            name_pos,
+            gives,
+            params,
+            body,
+        }))
+    }
+
+    /// One of a method's values: `int damage`, or `int damage: 1` with a default.
+    fn param(&mut self) -> Option<Param> {
+        if let (
+            Some(Token {
+                kind: Kind::Word(w),
+                pos,
+                ..
+            }),
+            Some(next),
+        ) = (self.peek(), self.peek_at(1))
+        {
+            if (next.is_sign(",") || next.is_sign(")") || next.is_sign(":"))
+                && Type::from_word(w).is_none()
+            {
+                return self.fail(
+                    *pos,
+                    format!("Each of a method's values needs its type in front: `int {w}`."),
+                );
+            }
+        }
+        let (ty, _) =
+            self.type_word("Each of a method's values needs its type and name: `int damage`.")?;
+        let (name, pos) = self.new_name(ty.word())?;
+        let default = if self.eat_sign(":") {
+            Some(self.expr()?)
+        } else {
+            None
+        };
+        Some(Param {
+            ty,
+            name,
+            pos,
+            default,
+        })
+    }
+}

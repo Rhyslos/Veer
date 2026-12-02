@@ -1,0 +1,3 @@
+int step: 0;
+loop (int i in 1..5 by step) { print(i); }
+end

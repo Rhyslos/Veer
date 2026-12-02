@@ -1,0 +1,4 @@
+float best: nothing;
+print("before");
+is best < 10? then { print("never"); }
+end

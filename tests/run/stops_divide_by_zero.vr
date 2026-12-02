@@ -1,0 +1,3 @@
+int boxes: 0;
+print(10 / boxes);
+end

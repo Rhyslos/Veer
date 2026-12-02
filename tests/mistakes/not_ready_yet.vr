@@ -1,7 +1,15 @@
-int lives: 3;
-print(1 + 2);
-print(true);
-print(lives);
-print(-"a");
-loop 3 { print("hi"); }
+Array(int) scores: [1, 2];
+state Mood = [Calm, Angry];
+module Dog {
+    has { int hp: 3; }
+}
+print(Maths.pi);
+int x: [1, 2];
+loop (int s in scores) { print(s); }
+check mood { when Calm { print("a"); } }
+async method go() { wait 1; }
+method int(int n) triple: int n => n * 3;
+print("a,b".split(","));
+Vector3 at: [0, 1, 5];
+print(new Dog);
 end

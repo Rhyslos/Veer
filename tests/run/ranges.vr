@@ -1,0 +1,24 @@
+-- Both ends are included.
+loop (int i in 0..3) { print(i); }
+
+-- `by` sets the step.
+loop (int i in 10..0 by -2) { print("down", i); }
+loop (int i in 1..10 by 4) { print("by four", i); }
+
+-- Without `by`, the step is 1, so a range going down is empty.
+loop (int i in 3..1) { print("never"); }
+
+-- One number.
+loop (int i in 5..5) { print("just", i); }
+
+-- The ends can be worked out.
+int count: 3;
+loop (int i in count - 1..count * 2 by count) { print("worked out", i); }
+
+-- `in` asks whether a whole number is in a range.
+int hp: 3;
+is hp in 1..5? then { print("Low"); }
+print(0 in 1..5, 1 in 1..5, 5 in 1..5, 6 in 1..5);
+print(4 in 0..10 by 2, 5 in 0..10 by 2, 6 in 10..0 by -2, 7 in 10..0 by -2);
+print(-3 in -5..-1, 2 in 3..1);
+end

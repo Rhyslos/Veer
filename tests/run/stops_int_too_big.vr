@@ -1,0 +1,6 @@
+int score: 9007199254740990;
+score +: 1;
+print(score);
+score +: 1;
+print("never");
+end

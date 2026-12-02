@@ -10,6 +10,7 @@ pub const VEER_WORDS: &[&str] = &[
     // Values.
     "true", "false", "nothing", "delta", "dt",
     // Statements and the words inside them.
+    "print", "end",
     "lock", "is", "then", "or", "not", "check", "when", "state", "loop", "stop", "skip", "return",
     "in", "by", "either", "module", "assembly", "has", "method", "new", "like", "destroy", "data",
     "attach", "update", "enter", "exit", "event", "send", "link", "unlink", "async", "await",
@@ -19,7 +20,62 @@ pub const VEER_WORDS: &[&str] = &[
     "Maths", "Random", "Save", "Ease",
 ];
 
+/// Words this version of Veer can already use. Every other word in [`VEER_WORDS`] comes in a
+/// later version, and using it says so.
+#[rustfmt::skip]
+const BUILT: &[&str] = &[
+    "int", "bigInt", "float", "bool", "string", "true", "false", "nothing", "print", "end", "lock",
+    "is", "then", "or", "not", "loop", "stop", "skip", "return", "in", "by", "either", "method",
+];
+
+/// The types a variable can have in this version.
+pub const BUILT_TYPES: &[&str] = &["int", "bigInt", "float", "bool", "string"];
+
 /// Whether a word has a job in Veer.
 pub fn is_veer_word(word: &str) -> bool {
     VEER_WORDS.contains(&word)
+}
+
+/// Whether a word has a job in Veer that isn't built yet.
+pub fn is_later_word(word: &str) -> bool {
+    is_veer_word(word) && !BUILT.contains(&word)
+}
+
+/// Veer's word with the same letters in other capitals: `print` for `Print`.
+pub fn capitals_of_veer_word(word: &str) -> Option<&'static str> {
+    VEER_WORDS
+        .iter()
+        .copied()
+        .find(|known| known.eq_ignore_ascii_case(word) && *known != word)
+}
+
+/// The plain mistake for a word that comes in a later version.
+pub fn not_ready(word: &str) -> String {
+    format!("`{word}` isn't ready yet in this version of Veer.")
+}
+
+/// Words other languages use that Veer writes differently, with how Veer says them.
+pub fn other_languages_word(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "if" | "else" | "elif" | "elseif" => {
+            "Veer has no `if`: questions are written `is lives == 0? then { … }`, with more \
+             answers after `or`."
+        }
+        "while" | "for" | "foreach" | "repeat" => {
+            "Veer repeats with `loop`: `loop 3 { … }`, `loop (hp > 0) { … }` or \
+             `loop (int i in 0..9) { … }`."
+        }
+        "break" => "To leave a loop, write `stop;`.",
+        "continue" => "To jump to a loop's next round, write `skip;`.",
+        "function" | "func" | "fn" | "def" => {
+            "Methods are written `method greet(string who) { … }`, with the type they give \
+             back after `method` when they give one."
+        }
+        "null" | "nil" | "None" | "undefined" => "Veer writes \"no value\" as `nothing`.",
+        "var" | "let" | "const" | "local" => {
+            "A variable starts with its type: `int lives: 3;`. For one that never changes, \
+             write `lock` in front."
+        }
+        _ => return None,
+    })
 }

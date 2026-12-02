@@ -1,5 +1,8 @@
 print("not closed);
-print("{name} has hp");
+print("{name has hp");
 print("a\nb");
 print('single');
+print("a } b");
+print("a {} b");
+print("{1 2}");
 end

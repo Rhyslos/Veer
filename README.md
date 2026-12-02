@@ -6,25 +6,48 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.1)
+## What works today (version 0.2)
 
-Version 0.1 lays the groundwork: the `veer` command, and the smallest part of the language.
-
-- **Statements end with `;`,** and **`--` starts a comment** that runs to the end of the line.
-- **Every file ends with `end` on its last line.** A missing `end`, a `;` after it, or anything written after it is pointed out.
-- **`print( … )` shows text and numbers,** several at once split by `,`, which show on one line with spaces between them:
+Version 0.2 brings the basics of the language: everything a small program needs before states and modules arrive.
 
 ```
--- hello.vr
-print("Hello");
-print("hp:", 12, "speed:", 1.5);   -- hp: 12 speed: 1.5
-print(3.0);                        -- a float always shows its point: 3.0
+-- hero.vr
+int lives: 3;
+lock int maxLives: 3;
+string name: "Ada";
+
+method heal(int amount: 1) {
+    lives +: amount;
+    is lives > maxLives? then {
+        lives: maxLives;
+    }
+}
+
+loop (int round in 1..3) {
+    is lives == 1? then {
+        print("{name}: last try!");
+    } or {
+        print("{name} has {lives} lives");
+    }
+    lives -: 1;
+}
+heal(amount: 2);
+print("Healed to " + lives);
 end
 ```
 
-- **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words. Then: "Nothing was run."
+- **Statements end with `;`,** `--` starts a comment, and **every file ends with `end`** on its last line.
+- **Variables** with a type, a name and a value, set with `:`: `int`, `bigInt` (whole numbers of any size), `float`, `bool` and `string`. A variable keeps its type, and `lock` keeps its value. Any variable can hold `nothing`.
+- **Questions:** `is … ? then { }`, with more answers after `or is … ? then { }` and a last `or { }`.
+- **Maths and comparing:** `+ - * / %` (`/` always gives a `float`), `== != < > <= >=`, `&&`, `||` and `not`, rounding with `.round()`, `.floor()` and `.ceil()`, and `+:` and `-:`.
+- **Text:** joining with `+`, values in text (`"{name} has {hp} hp"`), `\{` and `\}` for plain braces, and the text tools: `count`, `upper`, `lower`, `contains`, `trim`, `int`, `float`, `decimals` and `padded`.
+- **`??`** for a fallback when a value is `nothing`, **`either … ? … or …`** to pick one of two values, and **ranges** (`1..6`, `10..0 by -2`) in loops and after `in`.
+- **Loops:** forever, a number of times, while a question says yes, counting, and through a range, with `stop` and `skip`.
+- **Methods on their own:** typed values, the type they give back, `return`, default values (`int damage: 1`), and named values in calls (`spawn(x: 3, y: 5)`).
+- **`print( … )`** shows any value; a `float` always shows its point (`3.0`), and `nothing` shows as `nothing`.
+- **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0) stop the program with the line and a plain message, like `lives is nothing, so 1 can't be taken from it.`
 
-Everything else in the rulebook (variables, questions, states, modules and the rest) comes in the next versions, one milestone at a time. Using it now gives a plain message saying it isn't ready yet.
+States, modules, arrays, vectors and the rest of the rulebook come in the next versions, one milestone at a time. Using them now gives a plain message saying they aren't ready yet in this version.
 
 ## Using it
 

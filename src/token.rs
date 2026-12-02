@@ -6,14 +6,24 @@ use crate::mistake::Pos;
 pub enum Kind {
     /// A name or one of Veer's words: `print`, `end`, `lives`.
     Word(String),
-    /// A whole number, as written. `None` when it's too big to hold at all.
-    Int(Option<u64>),
+    /// A whole number, as its digits were written (`bigInt`s can be longer than any Rust number).
+    Int(String),
     /// A number with a point.
     Float(f64),
-    /// Text in double quotes, with its backslashes already worked out.
+    /// Text in double quotes with no values in it, its backslashes already worked out.
     Text(String),
+    /// Text with values in `{ }`: plain pieces and the tokens of each value, in order.
+    Template(Vec<Piece>),
     /// A sign: `;`, `(`, `+:` and the like.
     Sign(&'static str),
+}
+
+/// A piece of text with values in it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Piece {
+    Text(String),
+    /// The tokens between `{` and `}`, and where the `{` is.
+    Value(Vec<Token>, Pos),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +42,17 @@ impl Token {
 
     pub fn is_word(&self, word: &str) -> bool {
         matches!(&self.kind, Kind::Word(w) if w == word)
+    }
+
+    /// The token as it might be named in a mistake: `print`, `;`, `"…"`.
+    pub fn shown(&self) -> String {
+        match &self.kind {
+            Kind::Word(w) => w.clone(),
+            Kind::Int(digits) => digits.clone(),
+            Kind::Float(f) => format!("{f}"),
+            Kind::Text(_) | Kind::Template(_) => "\"…\"".to_string(),
+            Kind::Sign(s) => s.to_string(),
+        }
     }
 }
 

@@ -1,0 +1,39 @@
+int lives: 1;
+is lives == 0? then {
+    print("Game over");
+} or is lives == 1? then {
+    print("Last try!");
+} or {
+    print("Keep going");
+}
+
+-- Only the first question that says yes runs.
+is lives > 0? then { print("first"); } or is lives == 1? then { print("second"); }
+
+-- No answer says yes, and there's no last `or { }`: nothing runs.
+is lives > 5? then { print("never"); }
+
+bool poisoned: true;
+float hp: 7.5;
+is hp < 5 || poisoned? then {
+    print("Find a healer");
+}
+is hp > 5 && not poisoned? then {
+    print("Fine");
+} or {
+    print("Not fine");
+}
+bool alive: false;
+is not alive? then {
+    print("Game over");
+}
+
+-- Questions inside questions.
+is lives >= 1? then {
+    is hp != 7.5? then { print("changed"); } or { print("same hp"); }
+}
+
+-- `not` turns round a whole comparison, and `&&` is asked before `||`.
+print(not lives == 1, true || false && false, (true || false) && false);
+print(1 == 1.0, 2 <= 2, "a" == "a", "a" != "b", true == false);
+end

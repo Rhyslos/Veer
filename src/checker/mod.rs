@@ -1,0 +1,304 @@
+//! The checker finds mistakes the program's shape alone can't show: names that aren't known,
+//! values of the wrong type, `stop` outside a loop. It works out the type of every value, and
+//! whether it might be `nothing`, which the Luau writer needs.
+//!
+//! `statements.rs` checks statements and methods; `values.rs` checks values.
+
+mod statements;
+mod values;
+
+use std::collections::{HashMap, HashSet};
+
+use crate::ast::{Expr, ExprKind, Param, Program, Statement, Type};
+use crate::mistake::{Mistakes, Pos};
+
+/// The biggest whole number an `int` holds (RULEBOOK section 3): as far as Luau holds whole
+/// numbers exactly.
+pub const INT_MAX: u64 = 9_007_199_254_740_991;
+
+pub fn check(program: &mut Program, mistakes: &mut Mistakes) {
+    let mut checker = Checker {
+        mistakes,
+        top: HashMap::new(),
+        methods: HashMap::new(),
+        made_at_top: HashSet::new(),
+        scopes: Vec::new(),
+        method: None,
+        loops: 0,
+    };
+    checker.gather(&mut program.statements);
+    for statement in &mut program.statements {
+        checker.statement(statement);
+    }
+}
+
+/// A variable, as the checker knows it.
+#[derive(Clone)]
+struct Var {
+    ty: Type,
+    pos: Pos,
+    lock: bool,
+    /// Whether it might hold `nothing` while running.
+    maybe_nothing: bool,
+    /// A range loop's counter, which the loop sets on its own.
+    counter: bool,
+}
+
+/// What a call needs to know about a method.
+#[derive(Clone)]
+struct Signature {
+    pos: Pos,
+    gives: Option<Type>,
+    params: Vec<(String, Type, Option<Expr>)>,
+}
+
+struct Checker<'m> {
+    mistakes: &'m mut Mistakes,
+    /// Variables made at the top of the file, by name.
+    top: HashMap<String, Var>,
+    /// Every method, by name. Methods are only made at the top of a file.
+    methods: HashMap<String, Signature>,
+    /// Top variables whose line has been passed, outside methods: using one before that is a
+    /// mistake.
+    made_at_top: HashSet<String>,
+    /// Variables inside blocks and methods, innermost last.
+    scopes: Vec<HashMap<String, Var>>,
+    /// The method being checked: its name and what it gives back.
+    method: Option<(String, Option<Type>)>,
+    /// How many loops the statement being checked is inside.
+    loops: usize,
+}
+
+/// What a name means where it's used.
+enum Found {
+    Var(Var),
+    Method,
+    /// A variable made at the top of the file further down, used above its line.
+    TooEarly(Var),
+    Unknown,
+}
+
+impl Checker<'_> {
+    /// Before anything else: every variable and method made at the top of the file, so methods
+    /// can use them and calls can come before the method they call.
+    fn gather(&mut self, statements: &mut [Statement]) {
+        for statement in statements.iter_mut() {
+            match statement {
+                Statement::Declare(d) => {
+                    if self.already_named(&d.name, d.name_pos) {
+                        continue;
+                    }
+                    self.top.insert(
+                        d.name.clone(),
+                        Var {
+                            ty: d.ty,
+                            pos: d.name_pos,
+                            lock: d.lock,
+                            maybe_nothing: !d.lock || can_be_nothing(&d.value),
+                            counter: false,
+                        },
+                    );
+                }
+                Statement::Method(m) => {
+                    if self.already_named(&m.name, m.name_pos) {
+                        continue;
+                    }
+                    self.defaults(&mut m.params);
+                    let params = m
+                        .params
+                        .iter()
+                        .map(|p| (p.name.clone(), p.ty, p.default.clone()))
+                        .collect();
+                    self.methods.insert(
+                        m.name.clone(),
+                        Signature {
+                            pos: m.name_pos,
+                            gives: m.gives,
+                            params,
+                        },
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// A method's default values: fixed values that fit, after every value without one.
+    fn defaults(&mut self, params: &mut [Param]) {
+        let mut default_seen: Option<&str> = None;
+        for p in params.iter_mut() {
+            match &mut p.default {
+                Some(value) => {
+                    if uses_names(value) {
+                        self.mistakes.add(
+                            value.pos,
+                            format!(
+                                "A default value is written out in full, like `int {}: 1`: it \
+                                 can't use variables or call methods.",
+                                p.name
+                            ),
+                        );
+                        continue;
+                    }
+                    self.expr(value, Some(p.ty));
+                    self.fit(p.ty, value, &format!("`{}`", p.name));
+                    default_seen.get_or_insert(&p.name);
+                }
+                None => {
+                    if let Some(earlier) = default_seen {
+                        self.mistakes.add(
+                            p.pos,
+                            format!(
+                                "Values with a default go after the ones without: `{}` has none, \
+                                 but comes after `{earlier}`, which has one.",
+                                p.name
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether a name made at the top of the file is taken already, saying so if it is.
+    fn already_named(&mut self, name: &str, pos: Pos) -> bool {
+        let earlier = match (self.top.get(name), self.methods.get(name)) {
+            (Some(v), _) => Some(("a variable", v.pos)),
+            (_, Some(m)) => Some(("a method", m.pos)),
+            _ => None,
+        };
+        if let Some((what, at)) = earlier {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "There's already {what} called `{name}` (line {}). Give this one another name.",
+                    at.line
+                ),
+            );
+        }
+        earlier.is_some()
+    }
+
+    /// Makes a variable inside a block or method, unless its name can already be seen.
+    fn make_var(&mut self, name: &str, var: Var) {
+        let earlier = self
+            .scopes
+            .iter()
+            .rev()
+            .find_map(|s| s.get(name))
+            .map(|v| ("a variable", v.pos))
+            .or_else(|| self.top.get(name).map(|v| ("a variable", v.pos)))
+            .or_else(|| self.methods.get(name).map(|m| ("a method", m.pos)));
+        if let Some((what, at)) = earlier {
+            self.mistakes.add(
+                var.pos,
+                format!(
+                    "There's already {what} called `{name}` (line {}). A name means one thing at \
+                     a time, so give this one another name.",
+                    at.line
+                ),
+            );
+            return;
+        }
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_string(), var);
+        }
+    }
+
+    fn find(&self, name: &str) -> Found {
+        if let Some(var) = self.scopes.iter().rev().find_map(|s| s.get(name)) {
+            return Found::Var(var.clone());
+        }
+        if let Some(var) = self.top.get(name) {
+            if self.method.is_none() && !self.made_at_top.contains(name) {
+                return Found::TooEarly(var.clone());
+            }
+            let mut var = var.clone();
+            // A method can run before the top of the file has reached the variable's line,
+            // so inside a method it might still be nothing.
+            if self.method.is_some() {
+                var.maybe_nothing = true;
+            }
+            return Found::Var(var);
+        }
+        if self.methods.contains_key(name) {
+            return Found::Method;
+        }
+        Found::Unknown
+    }
+
+    /// The mistake for a name Veer doesn't know, with a hint when one helps.
+    fn unknown_name(&self, name: &str, as_method: bool) -> String {
+        if let Some(right) = crate::words::capitals_of_veer_word(name) {
+            return format!(
+                "Veer doesn't know `{name}`. Capitals matter in names: write `{right}`."
+            );
+        }
+        if let Some(hint) = crate::words::other_languages_word(name) {
+            return hint.to_string();
+        }
+        let visible = self
+            .scopes
+            .iter()
+            .flat_map(|s| s.keys())
+            .chain(self.top.keys())
+            .chain(self.methods.keys());
+        for known in visible {
+            if known.eq_ignore_ascii_case(name) {
+                return format!(
+                    "Veer doesn't know `{name}`. Capitals matter in names: did you mean `{known}`?"
+                );
+            }
+        }
+        if as_method {
+            format!("Veer doesn't know a method called `{name}`.")
+        } else {
+            format!(
+                "Veer doesn't know `{name}`. A variable is made with its type first, as in \
+                 `int {name}: 0;`."
+            )
+        }
+    }
+}
+
+/// Whether a value uses a variable or calls a method anywhere inside it.
+fn uses_names(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Name(_) | ExprKind::Call { .. } => true,
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Text(_)
+        | ExprKind::Bool(_)
+        | ExprKind::Nothing => false,
+        ExprKind::Template(pieces) => pieces.iter().any(|p| match p {
+            crate::ast::TextPiece::Value(v) => uses_names(v),
+            crate::ast::TextPiece::Text(_) => false,
+        }),
+        ExprKind::Tool { of, args, .. } => uses_names(of) || args.iter().any(uses_names),
+        ExprKind::Unary { value, .. } | ExprKind::Brackets(value) | ExprKind::ToBig(value) => {
+            uses_names(value)
+        }
+        ExprKind::Binary { left, right, .. } => uses_names(left) || uses_names(right),
+        ExprKind::Either { question, yes, no } => {
+            uses_names(question) || uses_names(yes) || uses_names(no)
+        }
+        ExprKind::Range { from, to, by } => {
+            uses_names(from) || uses_names(to) || by.as_deref().is_some_and(uses_names)
+        }
+        ExprKind::In { value, range } => uses_names(value) || uses_names(range),
+    }
+}
+
+/// Whether a value, as written, might be `nothing`, before the checker has looked at it: only
+/// plain written values are sure not to be.
+fn can_be_nothing(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Int(_)
+        | ExprKind::Float(_)
+        | ExprKind::Text(_)
+        | ExprKind::Template(_)
+        | ExprKind::Bool(_) => false,
+        ExprKind::Unary { value, .. } | ExprKind::Brackets(value) => can_be_nothing(value),
+        _ => true,
+    }
+}

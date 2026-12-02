@@ -63,17 +63,93 @@ const PIECES: &[&str] = &[
     "\"a\"",
     "print(\"hi\");",
     "print(1, 2.0);",
+    // New in 0.2.
+    "is",
+    "?",
+    "then",
+    "or",
+    "loop",
+    "stop;",
+    "skip;",
+    "return",
+    "method",
+    "lock",
+    "float",
+    "string",
+    "bool",
+    "bigInt",
+    "nothing",
+    "either",
+    "??",
+    "by",
+    "in",
+    "not",
+    "&&",
+    "||",
+    ":",
+    "-:",
+    "*",
+    "/",
+    "%",
+    "<",
+    ">=",
+    "!=",
+    "=",
+    "x: 1;",
+    "int x: 1;",
+    "x +: 1;",
+    "\"{x}\"",
+    "\"{\"",
+    "\"}\"",
+    "\"\\{\"",
+    "\"{1 +}\"",
+    "x.round()",
+    ".upper()",
+    "0..3",
+    "f(",
+    "f()",
+    "method f() { }",
+    "method int g(int a: 1) { return a; }",
+    "g(a: 2)",
+    "is x == 1? then { }",
+    "or { }",
+    "Array",
+    "state",
+    "[",
+    "]",
+    "=>",
+    "|",
+    "if",
+    "while",
 ];
+
+/// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
+/// message from inside Luau ("attempt to call a nil value") means Veer wrote something wrong.
+fn ran_or_stopped_plainly(source: &str, luau: &str) {
+    let mut out = Vec::new();
+    match veer::run::run_luau(luau, &mut out) {
+        Ok(()) => {}
+        Err(veer::run::Stop::Problem { message, .. }) => {
+            for inside in ["attempt to", "bug in Veer", "nil", "invalid"] {
+                assert!(
+                    !message.contains(inside),
+                    "{source:?} stopped with Luau's own message: {message}\n{luau}"
+                );
+            }
+        }
+        Err(other) => panic!("{source:?}: {other:?}"),
+    }
+}
 
 fn check_never_panics(source: &str) {
     let mistakes = veer::check(source);
     match veer::translate(source) {
         Ok(luau) => {
             assert!(mistakes.is_empty());
-            let mut out = Vec::new();
-            veer::run::run_luau(&luau, &mut out).unwrap_or_else(|stop| {
-                panic!("{source:?} was translated but didn't run: {stop:?}")
-            });
+            // A loop with no way out would run forever, so programs with loops aren't run.
+            if !source.contains("loop") {
+                ran_or_stopped_plainly(source, &luau);
+            }
         }
         Err(found) => {
             assert!(!found.is_empty());
@@ -144,5 +220,80 @@ fn broken_test_programs_never_crash() {
                 check_never_panics(&chars.iter().collect::<String>());
             }
         }
+    }
+}
+
+/// Random values built from Veer's own pieces, right or wrong, so the checker and the Luau
+/// writer see every mix of types and signs.
+fn random_value(random: &mut Random, depth: usize) -> String {
+    const SINGLE: &[&str] = &[
+        "1",
+        "0",
+        "2.5",
+        "\"a\"",
+        "true",
+        "nothing",
+        "i",
+        "f",
+        "s",
+        "b",
+        "big",
+        "g()",
+        "h(1)",
+        "\"{i}\"",
+        "99999999999999999999",
+    ];
+    const SIGNS: &[&str] = &[
+        "+", "-", "*", "/", "%", "==", "!=", "<", ">=", "&&", "||", "??", "..",
+    ];
+    if depth == 0 || random.below(3) == 0 {
+        return SINGLE[random.below(SINGLE.len())].to_string();
+    }
+    let a = random_value(random, depth - 1);
+    let b = random_value(random, depth - 1);
+    match random.below(8) {
+        0 => format!("-{a}"),
+        1 => format!("not {a}"),
+        2 => format!("({a})"),
+        3 => format!("either {a}? {b} or {a}"),
+        4 => format!("{a} in {b}..{a}"),
+        5 => {
+            const TOOLS: &[&str] = &[
+                "round()",
+                "floor()",
+                "upper()",
+                "count()",
+                "int()",
+                "decimals(1)",
+            ];
+            format!("({a}).{}", TOOLS[random.below(TOOLS.len())])
+        }
+        _ => format!("{a} {} {b}", SIGNS[random.below(SIGNS.len())]),
+    }
+}
+
+#[test]
+fn random_values_never_crash() {
+    let mut random = Random(0x7e57_0f7a_1e00_0002);
+    for _ in 0..3000 {
+        let mut source = String::from(
+            "int i: 3; float f: 1.5; string s: \"x\"; bool b: true; bigInt big: 5;\n\
+             method int g() { return 2; }\nmethod float h(float x) { return x; }\n",
+        );
+        for _ in 0..1 + random.below(3) {
+            let value = random_value(&mut random, 3);
+            let statement = match random.below(6) {
+                0 => format!("int r: {value};"),
+                1 => format!("is {value}? then {{ print(1); }}"),
+                2 => format!("string t: \"{{{value}}}\";"),
+                3 => format!("i: {value};"),
+                4 => format!("big +: {value};"),
+                _ => format!("print({value});"),
+            };
+            source.push_str(&statement);
+            source.push('\n');
+        }
+        source.push_str("end\n");
+        check_never_panics(&source);
     }
 }

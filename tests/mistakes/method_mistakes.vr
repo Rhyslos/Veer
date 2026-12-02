@@ -1,0 +1,33 @@
+method int noReturn(int n) {
+    is n > 0? then { return 1; }
+}
+method nothingBack() {
+    return 3;
+}
+method int needsValue() {
+    return;
+}
+return;
+stop;
+skip;
+method outer() {
+    method inner() { }
+}
+method add(int a, int b) { print(a + b); }
+add(1);
+add(1, 2, 3);
+add(a: 1, 2);
+add(a: 1, c: 2);
+add(a: 1, a: 2);
+nothingBack(1);
+print(nothingBack());
+print(add);
+missing();
+int lives: 3;
+lives();
+method hit(int damage: 1, int times) { }
+method bad(int damage: lives) { }
+method wrong(int damage: "one") { }
+method greet(who) { }
+method add(int a) { }
+end

@@ -1,0 +1,33 @@
+-- `+` joins text, turning the other side into text first.
+string line: "hp: " + 12;
+string done: "alive: " + true;
+print(line, done);
+print("speed: " + 3.0, "half: " + 7 / 2);
+
+-- Joining goes left to right.
+print(1 + 2 + " lives", "lives: " + 1 + 2);
+
+-- Values in text.
+int hp: 12;
+string name: "Ada";
+print("{name} has {hp} hp");
+print("Next level: {hp + 1}");
+print("{hp / 4} {hp > 10} {"in" + "side"} {name.upper()}");
+print("{either hp > 5? "fine" or "hurt"}");
+
+-- Plain braces, and other signs taken as they are.
+print("Use \{ and \} for braces", "a \"quote\" and a \\");
+
+-- `+:` joins text too.
+name +: "!";
+name +: 2;
+print(name);
+
+-- nothing shows as the word nothing.
+string missing: nothing;
+int none: nothing;
+print("missing: " + missing, "{none}", missing + "!");
+
+-- How floats look: always a point, up to 15 digits.
+print(1 / 3, 2 / 3, 0.1 + 0.2, 100.0, 1.0 / 8, -0.0);
+end

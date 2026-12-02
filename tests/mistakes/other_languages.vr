@@ -1,0 +1,8 @@
+if (x > 1) { print("a"); }
+while (true) { print("a"); }
+var x: 3;
+int y: null;
+function go() { }
+for (i in 0..3) { }
+break;
+end

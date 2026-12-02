@@ -1,0 +1,14 @@
+loop (float x in 0..1) { print(x); }
+loop (int i in 0.5..2) { print(i); }
+loop (int i in 0..10 by 0) { print(i); }
+loop (int i in 1..3) { i: 2; }
+int r: 1..6;
+print(1..3);
+float hp: 2.5;
+is hp in 1..5? then { print("x"); }
+is "a" in 1..5? then { print("x"); }
+loop (int i: 0; i < 3) { print(i); }
+loop (int i: 0; i; i +: 1) { print(i); }
+loop 3 print("x");
+loop (int i in 0..3 { print(i); }
+end
