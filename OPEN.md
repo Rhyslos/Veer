@@ -8,6 +8,18 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 
 For example whether `3.0` joins as `"3"` or `"3.0"`, and how many digits `1 / 3` shows.
 
+## Comfort for making games (the project lead, 2026-12-02)
+
+Veer counts as ready for making games when writing one is comfortable, not just possible. These groups are to be designed, in this order:
+
+1. **Time made easy:** timers (`after 2 { }`, `every 0.5 { }`), cooldowns, and tweens (sliding a value smoothly, with easing curves).
+2. **Writing less:** ranges (`0..10`), array tools (`find`, `sort`, `sum`, `min`/`max`, `first`/`last`, `shuffle`, `any`/`all`, counting with a rule), text tools (case, contains, split, decimals and padding), a one-line choice between two values, default values for method values, named values in calls.
+3. **Game data:** records (small copied groups of values), tables (`cArray`), grids, saving and loading.
+4. **Finding problems:** errors and `try`, `assert`, watching values live, built-in tests.
+5. **States doing more:** wanted; the project lead has an idea to discuss first. Lust had values on options, allowed moves and `new … in`.
+
+Things for the engine rather than the language (input, collisions, scenes, sound, animation, camera, particles, pausing, tile maps, pathfinding) are designed when Veer and the engine meet.
+
 ## Next: things games will need
 
 ### 7. Tables: cArray
