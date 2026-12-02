@@ -52,14 +52,15 @@ use crate::ast::{Program, Statement};
 /// The helpers a translated program needs, as Luau. Run it first, giving it a function that
 /// shows text; it gives back the helpers, which the program takes as its one value.
 ///
-/// It's kept in twelve files, joined into one: `runtime.luau` (nothing, numbers, text, states
+/// It's kept in thirteen files, joined into one: `runtime.luau` (nothing, numbers, text, states
 /// and modules), `letters.luau` (capitals, small letters and alphabetical order), `arrays.luau`
 /// (arrays and grids), `maths.luau` (vectors, rotations, colours, `Maths` and `Random`),
 /// `data.luau` (data blocks), `kinds.luau` (showing, comparing and checking values of any type),
 /// `work.luau` (waiting code, where work belongs, problems and `quit;`), `events.luau` (events
 /// and links), `react.luau` (`update`, `enter`, `exit` and state changes), `time.luau` (timers,
 /// cooldowns, tweens and the frame loop), `problems.luau` (`try` and tests) and `saves.luau`
-/// (`Save`). It's given three values: a function that shows text, the store `Save` keeps saves
+/// (`Save`), and `host.luau` (what a host uses: `V.attach` puts a module on one of its things,
+/// and `V.hosted` fills in its library's methods). It's given three values: a function that shows text, the store `Save` keeps saves
 /// in, and a function told of each problem shown while the game carries on; an engine may give
 /// a fourth, `chance`, its own random numbers (`float()` and `seed(n)`), so a game plays the
 /// same every run.
@@ -92,6 +93,8 @@ pub const RUNTIME: &str = concat!(
     include_str!("problems.luau"),
     "\n",
     include_str!("saves.luau"),
+    "\n",
+    include_str!("host.luau"),
     "\nreturn V\n"
 );
 
@@ -182,6 +185,8 @@ pub fn write_files(
     let top = top_names(&all);
     let modules = modules_of(&all);
     let renamed = std::rc::Rc::new(renamed.to_vec());
+    let host_fields: std::rc::Rc<Vec<String>> =
+        std::rc::Rc::new(program.host_fields.iter().map(|(n, _)| n.clone()).collect());
     let mut chunks = Vec::new();
     let mut start = Writer::new(&top, true, false, 0, &all);
     let shapes = start.shapes(&all);
@@ -205,6 +210,7 @@ pub fn write_files(
             .collect();
         let mut writer = Writer::new(&top, true, tests == Some(file), file, &all);
         writer.renamed = renamed.clone();
+        writer.host_fields = host_fields.clone();
         writer.guard = !strict;
         writer.put(
             1,
@@ -317,6 +323,9 @@ struct Writer {
     /// Whether each method that can't wait is guarded (`V.guard`), so a problem inside it
     /// stops only that method and the game carries on: a program without `strict;`.
     guard: bool,
+    /// The fields a host gives every module (section 18), for the messages when one is
+    /// `nothing`.
+    host_fields: std::rc::Rc<Vec<String>>,
 }
 
 impl Writer {
@@ -344,6 +353,7 @@ impl Writer {
             renamed: Default::default(),
             no_copy: false,
             guard: false,
+            host_fields: Default::default(),
         }
     }
 
@@ -424,6 +434,7 @@ impl Writer {
             renamed: self.renamed.clone(),
             no_copy: false,
             guard: self.guard,
+            host_fields: self.host_fields.clone(),
         }
     }
 

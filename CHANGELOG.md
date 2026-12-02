@@ -2,6 +2,18 @@
 
 What each version of Veer added, newest first.
 
+## 0.11.0: Running inside a host
+
+The rulebook's section 18 (decision 144): a host, such as Veer Game Engine, adds what it needs as its own library, and the language stays the same.
+
+- **A host's library:** a Veer file the host gives the translator, brought in with `import` like any other (`import Input, Action from "game";`). It's read even when no file imports it, and runs first.
+- **A host's fields:** every module has the fields the host names, each typed by a module in its library (`entity`, an `Entity`), used like any other field: `entity.position +: [1, 0] * delta;`. The host fills them in when it puts a module on one of its things; until then they're `nothing`, and using one says why. A module whose own code uses one is a template (decision 112). A module can't have a field or method of its own with that name, and code can't give it a value; each says so plainly, and using one outside a module says it's used inside one.
+- **A host's methods:** the host can give its own versions of its library's methods (`V.hosted`), which take the place of the ones written in the library.
+- **For hosts:** `veer::project::translate_hosted` with a `Host` (its library and fields), `V.hosted`, and `V.attach(name, fields)`, which puts a new module of a template on one of the host's things, refusing a one-of-a-kind module or a name that isn't there.
+- **Vectors written out in a sum:** where a vector is wanted, a list written out in a sum is one: `at +: [1, 0] * delta;`, `Vector2 b: [1, 1] * 2 + [1, 0];`. Before, `[1, 0] * delta` asked for a vector variable first.
+- **"An `Alarm` has no method…"**, where it said "A `Alarm`".
+- **Tests:** `tests/host.rs` is a small game engine's side: a library with an `Entity`, `Action` and `Input`, things kept in Rust, modules moving them, the engine's own `Input`, things removed counting as `nothing`, tweens, templates only, the mistakes, and a library missing. A program of vectors written out.
+
 ## 0.10.5: Random numbers from an engine
 
 - **An engine can give Veer its own random numbers,** so a game plays the same every run: the runtime takes a fourth value, `chance` (`float()` and `seed(n)`), and then `Random.int`, `Random.pick`, `Random.chance`, `Random.direction`, `shuffle()` and `Random.seed` all use it. Without it, nothing changes: Luau's own, started from the clock. The runtime then never touches the computer's clock, so it runs in an engine that takes the clock away.

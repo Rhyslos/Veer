@@ -25,6 +25,9 @@ pub struct Program {
     /// Whether the first file starts with `strict;`: any problem while running stops the whole
     /// program. Set by the checker.
     pub strict: bool,
+    /// The fields a host gives every module it puts on its things (section 18), each with its
+    /// type: `entity`, an `Entity` from the host's library. Set before checking.
+    pub host_fields: Vec<(String, Type)>,
 }
 
 /// `import Goblin, Mood from "enemies";` or `import all from "tools/paths";`.

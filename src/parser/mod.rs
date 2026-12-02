@@ -289,6 +289,7 @@ impl<'t> Parser<'t, '_> {
             imported_vars: Default::default(),
             strict_allowed: false,
             strict: false,
+            host_fields: Vec::new(),
         };
         loop {
             if let Some(found) = self.gave_up {

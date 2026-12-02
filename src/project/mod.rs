@@ -99,6 +99,20 @@ pub struct Built {
     pub result: Result<Translated, Vec<Mistake>>,
 }
 
+/// What a host gives a program (RULEBOOK section 18): its library, and the fields it gives
+/// every module it puts on its things. A game engine might give every module `entity`, an
+/// `Entity` from its library `game`.
+#[derive(Debug, Clone, Default)]
+pub struct Host {
+    /// The host's library: a file read through [`Files`] like any other (`"game"`). It's read
+    /// even when no file imports it, and runs first.
+    pub library: String,
+    /// The fields every module gets: each one's name, and the module in the library that is
+    /// its type (`("entity", "Entity")`). The host fills them in when it puts a module on one of
+    /// its things; until then they're `nothing`.
+    pub fields: Vec<(String, String)>,
+}
+
 /// Translates the program whose first file is `text` (shown as `shown`, named `name` from the
 /// project folder), reading the files it imports from `files`. With `tests`, the first file's
 /// tests are written too, for `veer test`.
@@ -107,16 +121,30 @@ pub struct Built {
 /// a long program never runs out of room on a thread with little, like a Windows program's
 /// first thread (1 MB).
 pub fn translate(shown: &str, name: &str, text: &str, files: &mut dyn Files, tests: bool) -> Built {
+    translate_hosted(shown, name, text, files, tests, &Host::default())
+}
+
+/// The same as [`translate`], for a program run inside a host, which gives it `host`.
+pub fn translate_hosted(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    tests: bool,
+    host: &Host,
+) -> Built {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("veer translator".to_string())
             .stack_size(ROOM)
-            .spawn_scoped(scope, || translate_here(shown, name, text, files, tests))
+            .spawn_scoped(scope, || {
+                translate_here(shown, name, text, files, tests, host)
+            })
             .map(|worker| worker.join())
     })
     .unwrap_or_else(|_| {
         // No thread could be started (very rare): translate on this one instead.
-        Ok(translate_here(shown, name, text, files, tests))
+        Ok(translate_here(shown, name, text, files, tests, host))
     })
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
@@ -132,9 +160,13 @@ fn translate_here(
     text: &str,
     files: &mut dyn Files,
     tests: bool,
+    host: &Host,
 ) -> Built {
     let mut mistakes = Mistakes::default();
-    let loaded = link::load(shown, name, text, files, &mut mistakes);
+    let mut loaded = link::load(shown, name, text, files, &mut mistakes);
+    if !host.fields.is_empty() {
+        link::load_host_library(&mut loaded, &host.library, files, &mut mistakes);
+    }
     let names: Vec<String> = loaded.files.iter().map(|f| f.shown.clone()).collect();
     let test_list = tests_in(&loaded.files[0].program);
     let tests_of_first = test_list.clone();
@@ -177,9 +209,13 @@ fn translate_here(
         };
     }
     let sources = loaded.files.iter().map(|f| f.text.clone()).collect();
+    let library = loaded.host_library;
     let joined = link::join(loaded, &mut mistakes);
     let mut program = joined.program;
     program.strict_allowed = name == "main";
+    if let Some(library) = library {
+        program.host_fields = host_fields(&program, library, host, &joined.renamed, &mut mistakes);
+    }
     crate::checker::check(&mut program, &mut mistakes, sources);
     let hints = mistakes.hints();
     if !mistakes.is_empty() {
@@ -212,6 +248,45 @@ fn translate_here(
             renamed: joined.renamed,
         }),
     }
+}
+
+/// The host's fields, each with its type: the module of that name in the host's library
+/// (file number `library`), by its inside name if it has one.
+fn host_fields(
+    program: &Program,
+    library: usize,
+    host: &Host,
+    renamed: &[(String, String)],
+    mistakes: &mut Mistakes,
+) -> Vec<(String, crate::ast::Type)> {
+    let mut fields = Vec::new();
+    for (field, module) in &host.fields {
+        let found = program.statements.iter().find_map(|s| match s {
+            Statement::Module(d) if d.pos.file == library => {
+                let written = renamed
+                    .iter()
+                    .find(|(inside, _)| *inside == d.name)
+                    .map_or(d.name.as_str(), |(_, written)| written.as_str());
+                (written == module).then(|| d.name.clone())
+            }
+            _ => None,
+        });
+        match found {
+            Some(inside) => fields.push((field.clone(), crate::ast::Type::Module(inside.into()))),
+            None => mistakes.add(
+                crate::mistake::Pos {
+                    file: library,
+                    line: 1,
+                    column: 1,
+                },
+                format!(
+                    "The host's library has no module called `{module}` for the field \
+                     `{field}`. This is a mistake in the host, not in your code."
+                ),
+            ),
+        }
+    }
+    fields
 }
 
 /// The tests written in a file, with their lines.

@@ -573,6 +573,10 @@ end
 
 -- Once every module is made: joins each to the module it's built on.
 function V.ready(modules)
+	-- Kept so a host can put modules on its things by name (`V.attach`), and its library's
+	-- methods filled in by the host (`V.hosted`).
+	V.modules = modules
+	V.fill_hosted(modules)
 	for _, module in modules do
 		local parent = module.__parentname
 		if parent then
