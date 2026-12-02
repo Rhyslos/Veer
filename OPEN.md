@@ -25,6 +25,29 @@ From the engine builder's review (2026-12-02). Not rules, but how to build the r
 - **A destroyed module counts as `nothing` everywhere that asks:** `== nothing`, `!= nothing`, `??`, and inside arrays, as an item or as a key. Array tools like `find`, `first` and `count` must skip or report destroyed modules as `nothing`, so they never hand back a module that's gone.
 - **`:` has many jobs** (setting values, keys, named values, fields, one-line checks, `link`), so error messages need care to say which one went wrong. Ledger's messages too.
 
+## Decided 2026-12-02, to build next
+
+The project lead's answers on the choices made while building. Each goes into RULEBOOK.md and DECISIONS.md together with the code that builds it.
+
+1. **Setup when a module is made:** worked-out starting values in `has` (`Sword weapon: new Sword;`, calls, `Random`), run in order when the module is made, and an `init { }` block that runs once right after.
+2. **After `is hero like Wizard?` says yes, `hero` counts as a Wizard in the `then` block,** as long as it isn't changed there.
+3. **`destroy` runs `exit` for the option the module is in,** inner option first, then outer.
+4. **`quit;` ends the program:** ends `veer run`, closes the game in the engine.
+5. **Data blocks can hold arrays (and grids),** copied along with the data block.
+6. **`\n` in text is a new line.**
+7. **Rotation tweens turn the short way round.**
+8. **`Random.seed(42);`** makes random numbers repeat from there on.
+9. **One `when` can name several options:** `when Calm, Busy { }`; the one-line check likewise.
+10. **An option with options inside is a group:** you're always in one of its inner options, so `GameState.ActiveGame` alone isn't a value, and `check` and `attach` don't need lines for it. `update`, `enter`, `exit` and `in` on it still mean "any option inside".
+11. **An inner option can override only some attached values,** taking the rest from its outer option.
+12. **`strict;` at the top of `main.vr`:** any problem stops the whole program and says why. Without it, only the affected piece stops (the method or event that hit it, or that module's `update` for the frame), the message is shown once per line, and the game carries on.
+13. **Tweens slide anything settable with `:`** (vector parts, array items, data values, fields, top-of-file variables), except variables inside a block.
+14. **Text and letters:** `.upper()`/`.lower()` handle every letter (æ, ø, å…); sorting text is alphabetical, ignoring capitals, with æ, ø, å placed as in Norwegian; `<`, `>`, `<=`, `>=` compare text alphabetically.
+15. **`async` methods can be kept as values:** `Array(async method()) steps`, then `await s();`.
+16. **Ranges written with plain numbers count whichever way they're written** (`10..1` counts down); worked-out ranges count up unless they say `by -1`, with a hint when a worked-out range might be meant to count down.
+17. **`nothing` joined into text is empty** (`"Hi " + name` gives `"Hi "`); `print(name)` on its own still shows `nothing`.
+18. **Kept as they are:** methods only at the top of a file, no reusing a visible name, save names ignoring capitals, the 600-second test limit, Run starting `main.vr`.
+
 ## Choices made while building
 
 Gaps the rulebook doesn't answer, filled by the smallest, least surprising choice while building the translator. Each can be changed by the project lead.
