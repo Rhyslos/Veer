@@ -313,6 +313,7 @@ impl Checker<'_> {
         // pointed out twice.
         let (ty, maybe_nothing) = match inner.kind {
             ExprKind::Call { .. } => self.call(inner, false),
+            ExprKind::CallValue { .. } => self.call_value(inner, false),
             ExprKind::Tool { .. } => self.tool(inner, false, None),
             _ => {
                 self.expr(inner, None);
@@ -405,6 +406,14 @@ impl Checker<'_> {
                 };
                 Some(sig.gives)
             }
+            ExprKind::CallValue {
+                of,
+                alongside: true,
+                ..
+            } => match &of.ty {
+                Type::Method(mt) => Some(mt.gives.clone()),
+                _ => None,
+            },
             ExprKind::ModuleCall {
                 of,
                 name,
@@ -440,6 +449,11 @@ impl Checker<'_> {
                     .is_some_and(|m| self.method_of(m, name).is_some()),
                 _ => true,
             },
+            ExprKind::CallValue {
+                of,
+                alongside: false,
+                ..
+            } => matches!(of.ty, Type::Method(_)),
             ExprKind::ModuleCall {
                 of,
                 name,
@@ -686,6 +700,7 @@ pub(super) fn moves_with_time(e: &Expr) -> bool {
         if matches!(
             e.kind,
             ExprKind::Call { .. }
+                | ExprKind::CallValue { .. }
                 | ExprKind::ModuleCall { .. }
                 | ExprKind::Tool { .. }
                 | ExprKind::Delta
@@ -709,7 +724,9 @@ fn visit(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             }
         }
         ExprKind::Call { args, .. } => args.iter().for_each(|a| visit(&a.value, f)),
-        ExprKind::Tool { of, args, .. } | ExprKind::ModuleCall { of, args, .. } => {
+        ExprKind::Tool { of, args, .. }
+        | ExprKind::ModuleCall { of, args, .. }
+        | ExprKind::CallValue { of, args, .. } => {
             visit(of, f);
             args.iter().for_each(|a| visit(&a.value, f));
         }

@@ -265,6 +265,11 @@ The project lead's answers (decisions 118 to 134), filled in where they leave so
 - **Hints:** things that might be wrong but don't stop the program. `veer check` lists them as `hero.vr, line 4: Hint: …`, after any mistakes, and they don't count as mistakes; `veer check --json` gives every entry a `"kind"`: `"mistake"` or `"hint"`. `veer run` doesn't show them. (0.10)
 - **`nothing` joined into text is empty,** a destroyed module too, in `+`, `+:` and `"{…}"`. `print(x)` on its own still shows `nothing`, and so does text made of an array or data block for its missing items (`["Ada", nothing]`), which is how they're written; a problem's or `assert`'s message still says `nothing`. (0.10)
 
+### Made in 0.10.1
+
+- **A `(` straight after an item (`steps[i](…)`) or a call (`pick()(…)`) calls the method it holds,** when it's on the same line; after anything else, or on the next line, it's left to be pointed out as before. Why: a `(` starting the next line is far more often a missing `;` than a call. (0.10.1)
+- **An item called this way is called like any method value:** every value, in order, never named; an `async` one runs alongside and gives its `Task`, or is waited for with `await`. (0.10.1)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

@@ -797,6 +797,7 @@ fn needs_brackets(e: &Expr) -> bool {
             | ExprKind::Float(_)
             | ExprKind::Name(_)
             | ExprKind::Call { .. }
+            | ExprKind::CallValue { .. }
             | ExprKind::Tool { .. }
             | ExprKind::Field { .. }
             | ExprKind::FieldOf { .. }

@@ -147,6 +147,7 @@ impl Checker<'_> {
             ExprKind::StateOption { state, .. } => (Type::State(state.as_str().into()), false),
             ExprKind::Pick { .. } => self.pick(e, expect),
             ExprKind::Call { .. } => self.call(e, true),
+            ExprKind::CallValue { .. } => self.call_value(e, true),
             ExprKind::Tool { .. } => self.tool(e, true, expect),
             ExprKind::List(_) => self.list(e, expect),
             ExprKind::Index { .. } => self.index(e),
@@ -1049,6 +1050,12 @@ impl Checker<'_> {
                 e.maybe_nothing = maybe_nothing;
                 return;
             }
+            ExprKind::CallValue { .. } => {
+                let (ty, maybe_nothing) = self.call_value(e, false);
+                e.ty = ty;
+                e.maybe_nothing = maybe_nothing;
+                return;
+            }
             ExprKind::Tool { .. } => {
                 let (ty, maybe_nothing) = self.tool(e, false, None);
                 e.ty = ty;
@@ -1293,6 +1300,72 @@ impl Checker<'_> {
             return (Type::Task, false);
         }
         self.place_args(pos, &name, &signature, args, written_order, as_value)
+    }
+
+    /// A method held by a value, called: `steps[i]()`. The value must hold a method; one that
+    /// might be `nothing` is checked while running.
+    pub(super) fn call_value(&mut self, e: &mut Expr, as_value: bool) -> (Type, bool) {
+        let pos = e.pos;
+        let ExprKind::CallValue {
+            of,
+            args,
+            alongside,
+        } = &mut e.kind
+        else {
+            unreachable!("call_value() is only given calls of a value");
+        };
+        self.expr(of, None);
+        let s = shown(of);
+        match of.ty.clone() {
+            Type::Method(mt) if mt.is_async => {
+                // Runs alongside, giving its `Task`, or is waited for with `await`.
+                *alongside = true;
+                self.value_args(pos, &s, &mt, args, false);
+                (Type::Task, false)
+            }
+            Type::Method(mt) => self.value_args(pos, &s, &mt, args, as_value),
+            other => {
+                if other != Type::Unknown {
+                    let message = match other {
+                        Type::Nothing => format!(
+                            "`{s}` is `nothing`, so there's no method to call. Put a method \
+                             there first, in an array of methods: \
+                             `Array(method()) steps: [openGate];`."
+                        ),
+                        Type::Any => format!(
+                            "`{s}` comes from a plain `Array`, which can't hold methods, so it \
+                             can't be called with `( )`. Keep methods in an array of their own \
+                             type: `Array(method()) steps: [openGate, closeGate];`."
+                        ),
+                        other
+                            if matches!(
+                                of.kind,
+                                ExprKind::Call { .. }
+                                    | ExprKind::Tool { .. }
+                                    | ExprKind::ModuleCall { .. }
+                                    | ExprKind::CallValue { .. }
+                            ) =>
+                        {
+                            format!(
+                                "`{s}` gives back {}, not a method, so what it gives can't be \
+                                 called with `( )`. Take out the `( … )` after `{s}`.",
+                                other.plain()
+                            )
+                        }
+                        other => format!(
+                            "`{s}` is {}, not a method, so it can't be called with `( )`. To \
+                             use its value, write it without brackets: `{s}`.",
+                            other.plain()
+                        ),
+                    };
+                    self.mistakes.add(pos, message);
+                }
+                for arg in args.iter_mut() {
+                    self.expr(&mut arg.value, None);
+                }
+                (Type::Unknown, true)
+            }
+        }
     }
 
     /// A call's values matched up with a method's: put in the method's order, with any left

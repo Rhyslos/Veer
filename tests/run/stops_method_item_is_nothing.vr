@@ -1,0 +1,25 @@
+-- Calling an item that is nothing stops only the method it's in.
+method hello() {
+    print("hello");
+}
+async method wave() {
+    print("a wave comes");
+}
+Array(method()) greetings: [hello];
+Array(async method()) steps: [wave];
+
+method greetThird() {
+    greetings[0]();
+    greetings[2]();
+    print("not shown");
+}
+async method runSixth() {
+    await steps[0]();
+    await steps[5]();
+    print("not shown");
+}
+
+greetThird();
+await runSixth();
+print("still going");
+end

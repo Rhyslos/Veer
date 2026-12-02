@@ -600,6 +600,16 @@ pub enum ExprKind {
         /// gives a `Task` (or, after `await`, waits for it).
         alongside: bool,
     },
+    /// A method held by a value, called: `steps[i]()`, `actions["jump"](2)`, or `maker()(3)`.
+    /// Methods kept in a variable or a field are called by name instead, as an
+    /// [`ExprKind::Call`] or [`ExprKind::ModuleCall`].
+    CallValue {
+        of: Box<Expr>,
+        args: Vec<Arg>,
+        /// Filled in by the checker: the method is `async`, so the call runs it alongside and
+        /// gives a `Task` (or, after `await`, waits for it).
+        alongside: bool,
+    },
     /// A tool used on a value: `hp.round()`, `name.contains("Ad")`. Also how the parser reads
     /// a module's method called with `.` (`pet.bark()`), which the checker makes into an
     /// [`ExprKind::ModuleCall`].
@@ -1017,6 +1027,10 @@ pub fn shown(e: &Expr) -> String {
         ExprKind::Tool { of, name, args } => {
             let dots = if args.is_empty() { "" } else { "…" };
             format!("{}.{name}({dots})", shown(of))
+        }
+        ExprKind::CallValue { of, args, .. } => {
+            let dots = if args.is_empty() { "" } else { "…" };
+            format!("{}({dots})", shown(of))
         }
         ExprKind::Unary { sign: "not", value } => format!("not {}", shown(value)),
         ExprKind::Unary { sign, value } => format!("{sign}{}", shown(value)),

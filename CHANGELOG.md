@@ -2,6 +2,15 @@
 
 What each version of Veer added, newest first.
 
+## 0.10.1: Methods in arrays
+
+A fix: methods kept in an array (decision 135, the project lead's answer) now work as the rulebook's cutscene example meant them to.
+
+- **A loop's variable can be a method:** `loop (async method() step in steps) { await step(); }`, and `loop (method() greet in greetings) { greet(); }`. 0.10.0 said "`async` can't be used as a value".
+- **An item is called straight from its array:** `steps[i]();`, `await steps[i]();`, `actions["jump"]();`, and a method given back by a call, `pick("double")(21)`. 0.10.0 said a `;` was missing. Methods kept in a module's field were already called by name (`c.step(5)`, or `step(5)` inside its methods).
+- **Mistakes:** calling an item that isn't a method (one of an `Array(int)`, or of a plain `Array`, which can't hold methods), giving it the wrong number of values or naming them, `await` on one that doesn't wait, and using one that gives nothing back as a value are all found before running, each with its fix; a loop's variable missing its name, or a method type's `(` left open, say so plainly. Calling an item that is `nothing` stops that piece of code with a plain message offering the fix.
+- **Tests:** a test program for both ways, one for items that are `nothing`, two files of mistakes, and a new random test calling methods from arrays, right and wrong.
+
 ## 0.10.0: The project lead's answers
 
 The project lead's answers to the choices made while building 0.1 to 0.9 (decisions 118 to 134), built, and written into the rulebook.

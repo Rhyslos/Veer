@@ -408,6 +408,18 @@ impl<'t> Parser<'t, '_> {
                 let (ty, _) = self.type_word(
                     "Each value in a method's type needs its type and a name: `method int(int n)`.",
                 )?;
+                if self.at_word("in") {
+                    // `loop (method( step in steps)`: the bracket was never closed.
+                    let at = self.here();
+                    return self.fail(
+                        at,
+                        format!(
+                            "The `(` on line {} isn't closed: a method's type needs a `)` after \
+                             its values, as in `loop (method() step in steps)`.",
+                            open.line
+                        ),
+                    );
+                }
                 let (name, _) = self.new_name(&ty.word())?;
                 if let Some(t) = self.peek().filter(|t| t.is_sign(":")) {
                     return self.fail(
@@ -761,43 +773,18 @@ impl<'t> Parser<'t, '_> {
         let after = name_at.and_then(|j| self.peek_at(j + 1));
         let first_is_type = matches!(self.peek().map(|t| &t.kind),
             Some(Kind::Word(w)) if Type::from_word(w).is_some());
+        // A method's type can only start a loop's variable, so its mistakes are found there.
+        let method_first = self.at_word("method")
+            || (self.at_word("async") && self.peek_at(1).is_some_and(|t| t.is_word("method")));
         let kind = match after {
+            _ if method_first => self.loop_vars()?,
             // `loop (key k int v in …)`, with a `,` missing, is pointed out on the way.
             Some(t)
                 if t.is_word("in")
                     || t.is_sign(",")
                     || (first_is_type && matches!(t.kind, Kind::Word(_))) =>
             {
-                let mut vars = Vec::new();
-                loop {
-                    let (ty, ty_pos) = self.type_word(
-                        "A loop's variable starts with its type: `loop (int i in 0..9)` or \
-                         `loop (int s in scores)`.",
-                    )?;
-                    let (name, name_pos) = self.new_name(&ty.word())?;
-                    vars.push(LoopVar {
-                        ty,
-                        ty_pos,
-                        name,
-                        name_pos,
-                        checked: false,
-                    });
-                    if self.eat_sign(",") {
-                        continue;
-                    }
-                    if self.at_word("in") {
-                        self.at += 1;
-                        break;
-                    }
-                    let at = self.here();
-                    return self.fail(
-                        at,
-                        "A loop's variables are split by `,`, then `in` and what to go through: \
-                         `loop (key k, int price in prices)`.",
-                    );
-                }
-                let over = self.expr()?;
-                LoopKind::In { vars, over }
+                self.loop_vars()?
             }
             Some(t) if t.is_sign(":") && first_is_type => {
                 let start_pos = self.peek()?.pos;
@@ -832,6 +819,50 @@ impl<'t> Parser<'t, '_> {
             );
         }
         Some(kind)
+    }
+
+    /// A loop's variables, `in`, and what to go through: `key k, int v in prices`.
+    fn loop_vars(&mut self) -> Option<LoopKind> {
+        let mut vars = Vec::new();
+        loop {
+            let (ty, ty_pos) = self.type_word(
+                "A loop's variable starts with its type: `loop (int i in 0..9)` or \
+                 `loop (int s in scores)`.",
+            )?;
+            if self.at_word("in") {
+                let at = self.here();
+                return self.fail(
+                    at,
+                    format!(
+                        "The loop's variable needs a name after its type: `loop ({} item in …)`.",
+                        ty.word()
+                    ),
+                );
+            }
+            let (name, name_pos) = self.new_name(&ty.word())?;
+            vars.push(LoopVar {
+                ty,
+                ty_pos,
+                name,
+                name_pos,
+                checked: false,
+            });
+            if self.eat_sign(",") {
+                continue;
+            }
+            if self.at_word("in") {
+                self.at += 1;
+                break;
+            }
+            let at = self.here();
+            return self.fail(
+                at,
+                "A loop's variables are split by `,`, then `in` and what to go through: \
+                 `loop (key k, int price in prices)`.",
+            );
+        }
+        let over = self.expr()?;
+        Some(LoopKind::In { vars, over })
     }
 
     fn counting_semicolon(&mut self) -> Option<()> {

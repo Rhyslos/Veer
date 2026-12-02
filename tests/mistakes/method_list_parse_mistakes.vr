@@ -1,0 +1,12 @@
+method hello() {
+    print("hello");
+}
+Array(method()) greetings: [hello];
+greetings[0](;
+greetings[0](1 2);
+loop (method( greet in greetings) {
+    greet();
+}
+loop (async method() in greetings) {
+}
+end

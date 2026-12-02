@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.10)
+## What works today (version 0.10.1)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -19,6 +19,8 @@ Version 0.10 builds the project lead's answers to the choices made while buildin
 - **Tweens slide anything that can be set with `:`** (`tween hero.at.y: 2 over 1;`, `tween scores[0]: 100 over 1;`), and rotations turn the short way round.
 - **Text:** `\n` is a new line; `.upper()` and `.lower()` handle every letter; text sorts and compares alphabetically, with æ, ø and å after z; `nothing` joined into text is empty.
 - **`async` methods can be kept as values** (`Array(async method()) steps`), **`Random.seed(42);`** makes random numbers repeat, and **ranges written with plain numbers count either way** (`10..1` counts down), with a hint for a worked-out one that might be meant to.
+
+Version 0.10.1 fixes methods kept in an array: a loop can go through them (`loop (async method() step in steps) { await step(); }`), and an item can be called straight from the array (`await steps[i]();`, `actions["jump"]();`).
 
 Version 0.9.1 makes Veer's mistakes better at offering a fix that works as written, and corrects a few of the rulebook's examples (see the [changelog](CHANGELOG.md)). Version 0.9 makes Veer ready to download (see [Getting Veer](#getting-veer)); the language is as in 0.8. Version 0.8 brought the rest of the rulebook: saving and loading with `Save`, catching problems with `try`, `assert`, tests run with `veer test`, and programs made of several files with `export` and `import`. With it, everything in the rulebook is built. It builds on reacting over time from 0.7, the data blocks from 0.6, the arrays and game maths from 0.5, the modules from 0.4, the states from 0.3 and the basics from 0.2.
 
@@ -125,9 +127,9 @@ end
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.10.0-windows-x64.zip` for Windows, or `veer-0.10.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.10.1-windows-x64.zip` for Windows, or `veer-0.10.1-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.10.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.10.1-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 
