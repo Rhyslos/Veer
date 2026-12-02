@@ -1,0 +1,3 @@
+-- Written by hand, for running outside the engine: the engine makes its own.
+export state Action = [Move, Jump];
+end

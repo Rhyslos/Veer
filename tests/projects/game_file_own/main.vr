@@ -1,0 +1,16 @@
+-- Outside the engine, no action is ever down, and there's no entity.
+import Action from "game";
+
+module Hopper {
+    method hop() {
+        print(Input.isPressed(Action.Jump), Input.isHeld(Action.Jump), Input.isReleased(Action.Jump));
+        print(Input.axis(Action.Move));
+        is entity == nothing? then {
+            print("not on an entity");
+        }
+    }
+}
+
+Hopper h: new Hopper;
+h.hop();
+end

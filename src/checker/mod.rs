@@ -9,10 +9,12 @@
 //! colours, and the `Maths` and `Random` tools; `data.rs` checks data blocks, their values and
 //! `attach`; `time.rs` checks what reacts over time: `update`, `enter` and `exit`, waiting and
 //! the `async` mark, timers and tweens; `events.rs` checks events, `send` and links;
+//! `engine.rs` checks what meets the engine: a module's `entity` and its parts, and `Input`;
 //! `written.rs` finds a statement as it was written, for fixes built from the programmer's own line.
 
 mod arrays;
 mod data;
+mod engine;
 mod events;
 mod maths;
 mod modules;

@@ -17,7 +17,7 @@ pub const VEER_WORDS: &[&str] = &[
     "wait", "after", "every", "all", "first", "tween", "over", "ease", "try", "error", "assert",
     "test", "export", "import", "from", "init", "quit", "strict",
     // Ready-made tools.
-    "Maths", "Random", "Save", "Ease",
+    "Maths", "Random", "Save", "Ease", "Input",
 ];
 
 /// Words this version of Veer can already use. Every other word in [`VEER_WORDS`] comes in a
@@ -37,6 +37,8 @@ const BUILT: &[&str] = &[
     "try", "error", "assert", "test", "export", "import", "from", "Save",
     // 0.10: the project lead's answers.
     "init", "quit", "strict",
+    // 0.11: where Veer meets the engine.
+    "Input",
 ];
 
 /// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.

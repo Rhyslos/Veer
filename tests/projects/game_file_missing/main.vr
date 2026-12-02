@@ -1,0 +1,4 @@
+-- The engine makes game.vr; outside it, a project without one is told how to write its own.
+import Action from "game";
+print("never");
+end

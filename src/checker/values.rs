@@ -76,6 +76,9 @@ impl Checker<'_> {
                 Found::Var(var) => (var.ty, var.maybe_nothing),
                 Found::Field(f) => {
                     self.member_clash(name, pos);
+                    if f.name == super::modules::ENTITY {
+                        self.uses_entity(pos);
+                    }
                     e.kind = ExprKind::FieldOf {
                         of: Box::new(Expr::new(ExprKind::Me, pos)),
                         name: f.name.clone(),
@@ -105,6 +108,15 @@ impl Checker<'_> {
                     }
                     e.kind = ExprKind::ModuleName(name.clone());
                     (Type::Module(name.as_str().into()), false)
+                }
+                Found::Unknown if name == super::modules::ENTITY => {
+                    self.mistakes.add(
+                        pos,
+                        "`entity` is the entity a module is put on in the engine, so it's used \
+                         inside a module: `module Walker { update { entity.position +: [1, 0] * \
+                         delta; } }`.",
+                    );
+                    (Type::Unknown, true)
                 }
                 Found::Unknown if name == "state" => {
                     let message = self.state_outside_module();
@@ -765,9 +777,24 @@ impl Checker<'_> {
                 (Type::Bool, false)
             }
             _ => {
-                self.expr(left, number_expect.clone());
+                // Where a vector is wanted, a list written out in the sum is one:
+                // `entity.position +: [1, 0] * delta;`.
+                let vector_expect = expect.clone().filter(|t| t.is_vector());
+                let may_be_vector = |e: &Expr| {
+                    matches!(
+                        e.kind,
+                        ExprKind::List(_) | ExprKind::Binary { .. } | ExprKind::Brackets(_)
+                    )
+                };
+                let left_expect = match &vector_expect {
+                    Some(v) if may_be_vector(left) => Some(v.clone()),
+                    _ => number_expect.clone(),
+                };
+                self.expr(left, left_expect);
                 let right_expect = if left.ty.is_vector() && (sign == "+" || sign == "-") {
                     Some(left.ty.clone())
+                } else if sign == "*" && left.ty.is_number() && may_be_vector(right) {
+                    vector_expect.or(number_expect)
                 } else {
                     number_expect.or((left.ty == Type::BigInt).then_some(Type::BigInt))
                 };
@@ -1593,6 +1620,9 @@ impl Checker<'_> {
             self.expr(of, None);
         }
         if let Some(result) = self.module_call(e, as_value) {
+            return result;
+        }
+        if let Some(result) = self.entity_tool(e) {
             return result;
         }
         let ExprKind::Tool { of, name, args } = &mut e.kind else {

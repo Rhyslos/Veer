@@ -1,0 +1,12 @@
+engine_input.vr, line 4: Actions are named by the game's `Action`, not by text, so a misspelt one is found before the game runs: write `Input.isHeld(Action.Jump)`, with `import Action from "game";` at the top of the file.
+engine_input.vr, line 5: `Input.isHeld()` takes one of the game's actions, and `Mood.Calm` is a `Mood`. Write `Input.isHeld(Action.Jump)`, with `import Action from "game";` at the top of the file: `Action` holds the actions made in the editor.
+engine_input.vr, line 6: `Input` has no tool called `pressed`. For the one tick an action starts, write `Input.isPressed(Action.Jump)`; for every tick it's down, `Input.isHeld(Action.Jump)`.
+engine_input.vr, line 7: `Input` has no tool called `isheld`. Capitals matter in names: did you mean `Input.isHeld`?
+engine_input.vr, line 8: `Input.isHeld()` takes one of the game's actions: `Input.isHeld(Action.Jump)`.
+engine_input.vr, line 9: `Action` has no option called `Mvoe`. Its options are `Move` and `Jump`.
+engine_input.vr, line 10: `g` is an `int`, but `Input.axis(…)` is a `Vector2`. Give it an `int` instead, like `3`.
+engine_input.vr, line 11: `Input.isReleased()` takes one of the game's actions: `Input.isReleased(Action.Jump)`.
+engine_input.vr, line 12: `Input` has no tool called `wasReleased`: for the one tick an action is let go, write `Input.isReleased(Action.Jump)`.
+engine_input.vr, line 13: `Input.isPressed()` doesn't take named values: leave out `action:`.
+engine_input.vr, line 14: `Input` holds the tools for reading the game's actions, used after a `.`: `Input.isHeld(Action.Jump)`.
+Nothing was run.

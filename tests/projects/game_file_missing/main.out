@@ -1,0 +1,2 @@
+main.vr, line 2: "game" is the file the engine makes for a game, listing its actions as they're named in the editor, so it's there when the game runs in the engine. To run this outside the engine, write a game.vr of your own beside main.vr, listing the actions: `export state Action = [Move, Jump];`, then `end`.
+Nothing was run.

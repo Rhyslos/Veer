@@ -373,6 +373,16 @@ impl Checker<'_> {
             self.expr(value, None);
             return;
         };
+        if of.ty == Type::Entity {
+            let name = name.clone();
+            let target = target.clone();
+            return self.entity_part_set(pos, &target, &name, value, short);
+        }
+        if name == super::modules::ENTITY {
+            self.entity_set(pos);
+            self.expr(value, None);
+            return;
+        }
         let me = matches!(of.kind, ExprKind::Me);
         let module = match &of.ty {
             Type::Module(m) => m.to_string(),

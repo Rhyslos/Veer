@@ -52,17 +52,19 @@ use crate::ast::{Program, Statement};
 /// The helpers a translated program needs, as Luau. Run it first, giving it a function that
 /// shows text; it gives back the helpers, which the program takes as its one value.
 ///
-/// It's kept in twelve files, joined into one: `runtime.luau` (nothing, numbers, text, states
+/// It's kept in thirteen files, joined into one: `runtime.luau` (nothing, numbers, text, states
 /// and modules), `letters.luau` (capitals, small letters and alphabetical order), `arrays.luau`
 /// (arrays and grids), `maths.luau` (vectors, rotations, colours, `Maths` and `Random`),
 /// `data.luau` (data blocks), `kinds.luau` (showing, comparing and checking values of any type),
 /// `work.luau` (waiting code, where work belongs, problems and `quit;`), `events.luau` (events
 /// and links), `react.luau` (`update`, `enter`, `exit` and state changes), `time.luau` (timers,
-/// cooldowns, tweens and the frame loop), `problems.luau` (`try` and tests) and `saves.luau`
-/// (`Save`). It's given three values: a function that shows text, the store `Save` keeps saves
-/// in, and a function told of each problem shown while the game carries on; an engine may give
-/// a fourth, `chance`, its own random numbers (`float()` and `seed(n)`), so a game plays the
-/// same every run.
+/// cooldowns, tweens and the frame loop), `problems.luau` (`try` and tests), `saves.luau`
+/// (`Save`) and `engine.luau` (a module's `entity`, and `Input`). It's given three values: a
+/// function that shows text, the store `Save` keeps saves in, and a function told of each
+/// problem shown while the game carries on; an engine may give a fourth, `chance`, its own
+/// random numbers (`float()` and `seed(n)`), so a game plays the same every run, and a fifth,
+/// `engine`, its calls for entities and input (see `engine.luau`). The engine puts a module on
+/// an entity with `V.attach(name, id)`.
 ///
 /// The program runs its top-level code when called (until that code first waits). After
 /// that, each frame of the game is `V.frame(delta)`, with `delta` the seconds since the last
@@ -92,6 +94,8 @@ pub const RUNTIME: &str = concat!(
     include_str!("problems.luau"),
     "\n",
     include_str!("saves.luau"),
+    "\n",
+    include_str!("engine.luau"),
     "\nreturn V\n"
 );
 

@@ -32,9 +32,15 @@ impl Writer {
         self.put(
             d.pos.line,
             &format!(
-                "end; do local M = V.module({}, {like}{shown}); C.{} = M;",
+                "end; do local M = V.module({}, {like}{shown}); C.{} = M;{}",
                 luau_text(&d.name),
-                d.name
+                d.name,
+                // The engine never puts a one-of-a-kind module on an entity.
+                if d.one_of_a_kind {
+                    " M.__one = true;"
+                } else {
+                    ""
+                }
             ),
         );
         if let Some(has) = &d.has {
@@ -117,6 +123,17 @@ impl Writer {
         match &of.kind {
             ExprKind::Me => "self".to_string(),
             ExprKind::Held(_) => self.held.clone().unwrap_or_else(|| "self".to_string()),
+            _ if of.ty == Type::Entity => {
+                let s = shown(of);
+                // Only what can't be done: the way forward is the entity's own.
+                let what = what.split(". ").next().unwrap_or(what);
+                let message = format!(
+                    "{s} is nothing, so {what}: this module isn't on an entity. The engine puts \
+                     modules on entities as the game starts; outside the engine, or once its \
+                     entity is removed, there's none. Ask first: `is {s} != nothing? then {{ … }}`."
+                );
+                self.checked(of, &message)
+            }
             _ => {
                 let message = format!("{} is nothing, so {what}.", shown(of));
                 self.checked(of, &message)

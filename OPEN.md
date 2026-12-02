@@ -17,7 +17,7 @@ Designed when Veer and the engine meet: input (keys, mouse, controllers, actions
 
 ### The first meeting (answered 2026-12-02)
 
-Answered by the project lead: decisions 139 to 143, in the rulebook's section 18. The engine's word for things is **entity**; it keeps "module" for Veer code. Veer's random numbers come from the engine's seeded ones in the engine (built in 0.10.5).
+Answered by the project lead: decisions 139 to 143, in the rulebook's section 18. The engine's word for things is **entity**; it keeps "module" for Veer code. Veer's random numbers come from the engine's seeded ones in the engine (built in 0.10.5); `entity`, `Input` and `import Action from "game";` are built in 0.11.
 
 ## Notes for building the translator
 
@@ -304,6 +304,22 @@ From the health check of 0.10.3, approved by the project lead on 2026-12-02.
 - **"a" or "an" goes before a name as it's said:** "an `Owl`", "an `int`", "a `Unicorn`", "an `await`". Names starting with a vowel's letter take "an", except those said with a "you" or "w" sound (`Unit`, `User`, `One`); names starting with a silent h (`Hour`, `Honest`) take "an". (0.10.4)
 - **`destroy` and grids:** a grid square holding a destroyed module holds `nothing`, as a square can't be removed (decision 138 covers arrays). (0.10.4)
 - **`print(pet)` still shows only the module's name** (`Dog`); see 0.4 above. (0.10.4)
+
+### Made in 0.11
+
+Building the rulebook's section 18 (decisions 139 to 143).
+
+- **Every module has `entity`,** whether or not it's ever put on an entity: `nothing` until the engine puts it on one, so outside the engine it's always `nothing`. A module can't have a field or method of its own called `entity`. Read from outside, `hopper.entity` is that module's entity. Why: the rulebook calls it "a field the engine fills", so it behaves as one. (0.11)
+- **A module whose own code uses `entity` counts as a template** (decision 112: a module the engine puts on things is one), so a module put on entities is one Veer can see. The engine can only put a template on an entity, and says so for a one-of-a-kind one. A module built on it with `like` decides for itself, as with `new`. Why: the checker can't know which modules a game's level puts on which entities, but using `entity` means it's meant to be on one. (0.11)
+- **The type of `entity` can't be written yet:** there's no `Entity` for variables, values of methods or arrays. `hopper.entity` reaches another module's. Why: nothing in section 18 needs one, and its name is the project lead's to choose. (0.11)
+- **An entity removed from the game counts as `nothing`,** like a destroyed module: `entity == nothing` says yes, and using one says it's `nothing`, with why. The same entity is always the very same value, so `==` asks whether two are the same entity. (0.11)
+- **An entity shows as text as `entity`;** an entity can't be saved, and the mistake says to save its parts. (0.11)
+- **An entity's parts are never `nothing`,** so giving one `nothing` is a mistake; `mirrored` takes no `+:` or `-:`; whole numbers fit `turn` and `size`. (0.11)
+- **`Input`'s tools take an option of a state called `Action`:** the one from `import Action from "game";` (or one written in the program, for trying things outside the engine). Text (`Input.isHeld("Jump")`) is a mistake that shows the `Action.Jump` way. `Input` is now one of Veer's words, like `Maths`, so it can't be a name. (0.11)
+- **Outside the engine, no action is ever down** (`isPressed`, `isHeld` and `isReleased` say `false`) and an axis is `[0.0, 0.0]`. Why: a program then runs the same in `veer run` and `veer test` as a game nobody is playing, instead of stopping. (0.11)
+- **Without a `game.vr`, `import … from "game"` is a mistake saying it's the engine's file,** and that one of your own beside `main.vr` stands in for it outside the engine. (0.11)
+- **The engine's calls reach the runtime as a fifth value,** with the engine's own names and measures (`rotation` in radians, `scale`, `flipped`); the runtime turns degrees into the engine's measure and back. The engine puts a module on an entity with `V.attach(name, id)`, which makes it with `entity` filled in, so its `init` can already use it. Why: the engine's list of calls stays its one fixed list. (0.11)
+- **Where a vector is wanted, a list written out in a sum is one:** `[1, 0] * delta`, `3 * [0, 1]`, `[1, 1] * 2 + [1, 0]`. Before, `*` asked for a vector variable first. Why: the rulebook's own example in section 18, `entity.position +: [1, 0] * delta;`, didn't run. (0.11)
 
 ## Set aside, to bring back if needed
 

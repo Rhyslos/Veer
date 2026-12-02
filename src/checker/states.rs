@@ -275,6 +275,9 @@ impl Checker<'_> {
         if let Some(result) = self.module_field(e, &name, name_pos) {
             return result;
         }
+        if let Some(result) = self.entity_part(e, &name, name_pos) {
+            return result;
+        }
         if let Some(result) = self.vector_part(e, &name, name_pos) {
             return result;
         }

@@ -119,6 +119,16 @@ fn find_file(
             loaded.push(file);
             Some(number)
         }
+        None if name == GAME => {
+            mistakes.add(
+                import.file_pos,
+                "\"game\" is the file the engine makes for a game, listing its actions as they're \
+                 named in the editor, so it's there when the game runs in the engine. To run this \
+                 outside the engine, write a game.vr of your own beside main.vr, listing the \
+                 actions: `export state Action = [Move, Jump];`, then `end`.",
+            );
+            None
+        }
         None => {
             mistakes.add(
                 import.file_pos,
@@ -133,6 +143,9 @@ fn find_file(
         }
     }
 }
+
+/// The file the engine makes for a game, with its actions: `import Action from "game";`.
+pub const GAME: &str = "game";
 
 /// What's wrong with a file's name in an `import`, if anything.
 fn bad_file_name(name: &str) -> Option<String> {

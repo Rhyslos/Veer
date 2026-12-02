@@ -5,10 +5,11 @@
 -- and `problem`, which is told of each problem shown while the game carries on (a program
 -- without `strict;`). An engine may also give `chance`, its own random numbers (a table with
 -- `float()`, a number from 0 up to 1, and `seed(n)`), so a game plays the same every run; without
--- it, Luau's are used, started from the clock. It gives back the table of helpers that the
+-- it, Luau's are used, started from the clock. An engine also gives `engine`, its calls for
+-- entities and input (see `engine.luau`). It gives back the table of helpers that the
 -- program receives as `V`.
 
-local write, store, problem, chance = ...
+local write, store, problem, chance, engine = ...
 local V = {}
 
 -- Random numbers: the engine's when it gives them, Luau's otherwise.
@@ -573,6 +574,8 @@ end
 
 -- Once every module is made: joins each to the module it's built on.
 function V.ready(modules)
+	-- Kept so the engine can put modules on entities by name (`V.attach`).
+	V.modules = modules
 	for _, module in modules do
 		local parent = module.__parentname
 		if parent then

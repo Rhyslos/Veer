@@ -2,6 +2,19 @@
 
 What each version of Veer added, newest first.
 
+## 0.11.0: Where Veer meets the engine
+
+The rulebook's section 18 (decisions 139 to 143), built.
+
+- **`entity`:** every module has it, a field the engine fills with the entity the module is put on. Its parts are fields, read and changed with `:`: `entity.position` (a `Vector2`), `entity.turn` (in degrees, anticlockwise), `entity.size` and `entity.mirrored`. `entity.position.y +: 1;` and `tween entity.turn: 90 over 1;` work like they do on any field. A module whose own code uses `entity` is a template (decision 112): the engine makes one for each entity it's put on. Outside the engine `entity` is `nothing`, and so is an entity removed from the game, so `is entity != nothing?` asks first; the message when it's used anyway says why it's `nothing`.
+- **`Input`:** `Input.isPressed(action)`, `Input.isHeld(action)`, `Input.isReleased(action)` (each a `bool`, for that one tick) and `Input.axis(action)` (a `Vector2`), given one of the game's actions: `Action.Jump`, from `import Action from "game";`. Outside the engine no action is ever down, and an axis is `[0.0, 0.0]`.
+- **`import Action from "game";`:** the engine makes `game.vr` with the game's actions. Run outside the engine without one, the mistake says it's the engine's file and how to write one of your own.
+- **Vectors written out in a sum:** where a vector is wanted, a list written out in a sum is one: `entity.position +: [1, 0] * delta;`, `Vector2 b: [1, 1] * 2 + [1, 0];`. Before, `[1, 0] * delta` asked for a vector variable first, so the rulebook's own example didn't run.
+- **For engines:** the runtime takes a fifth value, `engine`, the engine's calls for entities and input (`src/luau/engine.luau` lists them), and `V.attach("Walker", id)` puts a new module of that template on an entity, with `entity` filled in before its `init` runs. Turns are degrees in Veer and the engine's own measure (radians) underneath.
+- **Plain mistakes:** a part that isn't one (`entity.speed`, `entity.rotation` says Veer calls it `turn`, `entity.Position`), `entity: …;`, a module's own field or method called `entity`, `entity` outside a module, a part given the wrong kind of value or `nothing`, `+:` on `mirrored`, `entity.position()`; `Input.isHeld("Jump")` (actions aren't text), an action from another state, `Input.pressed`, `Input.isheld`, too many or too few actions, named values, `Input` without a `.`; and a misspelt action, which names the game's actions.
+- **`Input` is now one of Veer's words,** like `Maths`, so it can't be a name.
+- **Tests:** `tests/engine_entities.rs` runs programs the way an engine does, with a small engine of its own: walking, turns in degrees and radians, pressed, held and released each on their own tick, several modules each on its own entity, a removed entity counting as `nothing`, tweens, `game.vr` imported, and one-of-a-kind modules refused. Two files of mistakes, two projects (the game file missing, and one written by hand) and a program of vectors written out.
+
 ## 0.10.5: Random numbers from an engine
 
 - **An engine can give Veer its own random numbers,** so a game plays the same every run: the runtime takes a fourth value, `chance` (`float()` and `seed(n)`), and then `Random.int`, `Random.pick`, `Random.chance`, `Random.direction`, `shuffle()` and `Random.seed` all use it. Without it, nothing changes: Luau's own, started from the clock. The runtime then never touches the computer's clock, so it runs in an engine that takes the clock away.

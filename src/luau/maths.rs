@@ -71,6 +71,10 @@ impl Writer {
             ("Random", "direction") => "V.direction()".to_string(),
             ("Random", "seed") => format!("V.seed({})", v[0]),
             ("Rotation", "lookAt") => format!("V.look_at({}, {})", v[0], v[1]),
+            ("Input", "isPressed") => format!("V.input(\"pressed\", {})", v[0]),
+            ("Input", "isHeld") => format!("V.input(\"held\", {})", v[0]),
+            ("Input", "isReleased") => format!("V.input(\"released\", {})", v[0]),
+            ("Input", "axis") => format!("V.input_axis({})", v[0]),
             ("Grid", "filled") => {
                 let tag = match &e.ty {
                     Type::Grid(item) => item.tag(),

@@ -42,6 +42,22 @@ pub(super) struct FieldInfo {
     pub state: bool,
 }
 
+/// The field every module has, which the engine fills with the entity the module is put on
+/// (section 18).
+pub(super) const ENTITY: &str = "entity";
+
+/// The `entity` field, as if written in a module's `has` at `pos`.
+pub(super) fn entity_field(pos: Pos) -> FieldInfo {
+    FieldInfo {
+        name: ENTITY.to_string(),
+        ty: Type::Entity,
+        pos,
+        lock: true,
+        part: false,
+        state: false,
+    }
+}
+
 /// A method's head as a method type: `method int(int n)`.
 pub(super) fn method_type(signature: &Signature) -> Type {
     Type::Method(Rc::new(MethodType {
@@ -198,6 +214,16 @@ impl Checker<'_> {
                     );
                     continue;
                 }
+                if m.name == ENTITY {
+                    self.mistakes.add(
+                        m.name_pos,
+                        format!(
+                            "Every module already has `entity`: the engine fills it with the entity the module is put on, so a method can't be called that. Give it another name, like `{}Entity`.",
+                            d.name[..1].to_lowercase() + &d.name[1..]
+                        ),
+                    );
+                    continue;
+                }
                 if let Some(f) = fields.iter().find(|f| f.name == m.name) {
                     self.mistakes.add(
                         m.name_pos,
@@ -238,6 +264,17 @@ impl Checker<'_> {
         };
         for f in &mut has.fields {
             self.known_type(&mut f.ty, f.ty_pos);
+            if f.name == ENTITY {
+                self.mistakes.add(
+                    f.name_pos,
+                    format!(
+                        "Every module already has `entity`: the engine fills it with the entity the module is put on, so `{}` can't make one of its own. Give this field another name, like `{}`.",
+                        d.name,
+                        entity_other_name(&f.ty)
+                    ),
+                );
+                continue;
+            }
             if let Some(first) = fields.iter().find(|g| g.name == f.name) {
                 self.mistakes.add(
                     f.name_pos,
@@ -522,6 +559,10 @@ impl Checker<'_> {
 
     /// A field a module has, its own or from the modules it's built on.
     pub(super) fn field_of(&self, module: &str, name: &str) -> Option<FieldInfo> {
+        if name == ENTITY {
+            // Every module has `entity`, which the engine fills with the entity it's put on.
+            return self.modules.get(module).map(|m| entity_field(m.pos));
+        }
         self.chain(module).iter().find_map(|m| {
             self.modules
                 .get(m)?
@@ -1093,6 +1134,22 @@ impl Checker<'_> {
         self.module = outer;
     }
 
+    /// A module's own code uses `entity`, so it's one the engine puts on entities, and that
+    /// makes it a template (decision 112), even if the code never says `new` for it.
+    pub(super) fn uses_entity(&mut self, pos: Pos) {
+        let Some(module) = self.module.clone() else {
+            return;
+        };
+        if let Some(info) = self.modules.get_mut(&module) {
+            if info.made.as_ref().is_none_or(|(p, _)| *p > pos) {
+                info.made = Some((
+                    pos,
+                    "it uses `entity` and the engine puts it on entities".to_string(),
+                ));
+            }
+        }
+    }
+
     /// Inside a module's methods, a name that's both one of its fields or methods and
     /// something at the top of the file would mean both: a mistake where it's used.
     pub(super) fn member_clash(&mut self, name: &str, pos: Pos) {
@@ -1149,6 +1206,15 @@ impl Checker<'_> {
                 d.one_of_a_kind = self.modules.get(&d.name).is_some_and(|m| m.made.is_none());
             }
         }
+    }
+}
+
+/// Another name for a field someone tried to call `entity`, from its type: `target` for a
+/// module, `thing` otherwise.
+fn entity_other_name(ty: &Type) -> String {
+    match ty {
+        Type::Module(m) => m[..1].to_lowercase() + &m[1..],
+        _ => "thing".to_string(),
     }
 }
 

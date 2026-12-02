@@ -1,0 +1,23 @@
+-- A module's entity (RULEBOOK section 18): its parts, and what can't be done with it.
+module Walker {
+    has { int entity: 3; }
+    method entity() { }
+}
+module Hopper {
+    update {
+        entity: nothing;
+        entity.speed: 2;
+        entity.Position: [1, 1];
+        entity.rotation: 4;
+        entity.scale: 2;
+        entity.turn: "left";
+        entity.mirrored +: 1;
+        entity.size: nothing;
+        print(entity.position());
+        entity.jump();
+    }
+}
+print(entity.position);
+print(Hopper.entity);
+Save.write("hopper", new Hopper.entity);
+end

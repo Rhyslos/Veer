@@ -19,6 +19,7 @@ fn library_holds(lib: &str) -> &'static str {
         "Vector3" => "the directions `up`, `forward` and `right`",
         "Rotation" => "`lookAt`",
         "Grid" => "`filled`",
+        "Input" => "`isPressed`, `isHeld`, `isReleased` and `axis`",
         _ => "no ready-made values: write the one you need, like `[0, 1]`",
     }
 }
@@ -332,6 +333,9 @@ impl Checker<'_> {
             unreachable!("library_call() is only given tools");
         };
         let name = name.clone();
+        if lib == "Input" {
+            return self.input_call(&name, args, pos);
+        }
         if let Some((arg_name, at)) = args.iter().find_map(|a| a.name.clone()) {
             self.mistakes.add(
                 at,

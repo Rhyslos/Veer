@@ -1,0 +1,16 @@
+engine_entity.vr, line 3: Every module already has `entity`: the engine fills it with the entity the module is put on, so `Walker` can't make one of its own. Give this field another name, like `thing`.
+engine_entity.vr, line 4: Every module already has `entity`: the engine fills it with the entity the module is put on, so a method can't be called that. Give it another name, like `walkerEntity`.
+engine_entity.vr, line 8: `entity` is filled by the engine with the entity this module is put on, so it can't be given a value. Change its parts instead, like `entity.position: [0, 2];`.
+engine_entity.vr, line 9: An entity has no part called `speed`. Its parts are `position` (a `Vector2`), `turn` (in degrees), `size` (1 as made) and `mirrored` (`true` or `false`): `entity.position`.
+engine_entity.vr, line 10: An entity has no part called `Position`. Capitals matter in names: did you mean `entity.position`?
+engine_entity.vr, line 11: An entity has no part called `rotation`: Veer calls it `turn`, so write `entity.turn`.
+engine_entity.vr, line 12: An entity has no part called `scale`: Veer calls it `size`, so write `entity.size`.
+engine_entity.vr, line 13: `entity.turn` is a `float`, but `"left"` is text. Give it a `float` instead, like `1.5`.
+engine_entity.vr, line 14: `entity.mirrored` is `true` or `false`, so nothing can be added to it or taken from it. Give it a value: `entity.mirrored: true;`.
+engine_entity.vr, line 15: An entity's parts always have a value, so `entity.size` can't be `nothing`. Give it one: `entity.size: 2;`.
+engine_entity.vr, line 16: `entity.position` is one of the entity's parts, read without brackets: `entity.position`.
+engine_entity.vr, line 17: An entity has no tools in this version of Veer: it has its parts, `position` (a `Vector2`), `turn` (in degrees), `size` (1 as made) and `mirrored` (`true` or `false`), read and changed with `:`, like `entity.position: [0, 2];`.
+engine_entity.vr, line 20: `entity` is the entity a module is put on in the engine, so it's used inside a module: `module Walker { update { entity.position +: [1, 0] * delta; } }`.
+engine_entity.vr, line 21: `Hopper` is a template, since it uses `entity` and the engine puts it on entities (line 9), so it can't be used by its name. Make one and use that: `Hopper hopper: new Hopper;`, then `hopper.entity`.
+engine_entity.vr, line 22: `new Hopper.entity` can't be saved: an entity lives in the engine's level, and a save holds only values. Save its parts instead, like `entity.position`.
+Nothing was run.

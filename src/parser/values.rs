@@ -37,7 +37,7 @@ pub fn unexpected(t: &Token) -> Option<String> {
 
 /// Veer's ready-made tool boxes, used with a `.` after them: `Maths.sqrt(16)`.
 pub const LIBRARIES: &[&str] = &[
-    "Maths", "Random", "Vector2", "Vector3", "Rotation", "Grid", "Colour", "Color", "Save",
+    "Maths", "Random", "Vector2", "Vector3", "Rotation", "Grid", "Colour", "Color", "Save", "Input",
 ];
 
 impl<'t> Parser<'t, '_> {
@@ -522,6 +522,9 @@ impl<'t> Parser<'t, '_> {
                             .to_string(),
                         "Random" => "`Random` holds the tools for random numbers, used after a \
                                      `.`: `Random.int(1, 6)`."
+                            .to_string(),
+                        "Input" => "`Input` holds the tools for reading the game's actions, \
+                                    used after a `.`: `Input.isHeld(Action.Jump)`."
                             .to_string(),
                         "Save" => "`Save` holds the tools for saving, used after a `.`: \
                                    `Save.write(\"slot1\", progress);`."

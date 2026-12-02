@@ -210,6 +210,11 @@ impl Checker<'_> {
                  values it holds instead, like a data block kept in one of its fields: \
                  `Save.write(\"hero\", hero.stats);`."
             )),
+            Type::Entity => Some(
+                "an entity lives in the engine's level, and a save holds only values. Save its \
+                 parts instead, like `entity.position`."
+                    .to_string(),
+            ),
             Type::Method(_) => Some(
                 "a method is code, and a save holds only values. Save the values it works with \
                  instead."

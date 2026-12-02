@@ -890,6 +890,9 @@ pub enum Type {
     Timer,
     /// A wait-before-again: `Cooldown reload: 0.3;`.
     Cooldown,
+    /// The entity a module is put on in the engine: `entity`, with its parts `position`,
+    /// `turn`, `size` and `mirrored`. Its type can't be written yet.
+    Entity,
 }
 
 impl Type {
@@ -961,6 +964,7 @@ impl Type {
             Type::Task => "Task",
             Type::Timer => "Timer",
             Type::Cooldown => "Cooldown",
+            Type::Entity => "entity",
             Type::Unknown => "value",
             Type::Int => "int",
             Type::BigInt => "bigInt",
@@ -980,6 +984,7 @@ impl Type {
             Type::Text => "text".to_string(),
             Type::Nothing => "`nothing`".to_string(),
             Type::Range => "a range".to_string(),
+            Type::Entity => "an entity".to_string(),
             Type::State(name) | Type::Named(name) | Type::Module(name) | Type::Data(name) => {
                 a(name)
             }

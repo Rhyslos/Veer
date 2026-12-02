@@ -1,0 +1,15 @@
+-- Input, read by the game's own actions (RULEBOOK section 18).
+state Action = [Move, Jump];
+state Mood = [Calm];
+bool a: Input.isHeld("Jump");
+bool b: Input.isHeld(Mood.Calm);
+bool c: Input.pressed(Action.Jump);
+bool d: Input.isheld(Action.Jump);
+bool e: Input.isHeld();
+Vector2 f: Input.axis(Action.Mvoe);
+int g: Input.axis(Action.Move);
+bool h: Input.isReleased(Action.Jump, Action.Move);
+bool i: Input.wasReleased(Action.Jump);
+bool j: Input.isPressed(action: Action.Jump);
+print(Input);
+end

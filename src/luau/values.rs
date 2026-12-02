@@ -246,7 +246,7 @@ impl Writer {
             format!("{message}{}", nothing_fix(e))
         };
         // A module also counts as nothing once it's destroyed.
-        let helper = if matches!(e.ty, Type::Module(_)) {
+        let helper = if matches!(e.ty, Type::Module(_) | Type::Entity) {
             "V.m"
         } else {
             "V.n"
@@ -269,7 +269,7 @@ impl Writer {
             Type::Bool => format!("V.bool_text({v})"),
             Type::BigInt => format!("V.big_text({v})"),
             Type::State(_) => format!("V.option_text({v})"),
-            Type::Module(_) => format!("V.module_text({v})"),
+            Type::Module(_) | Type::Entity => format!("V.module_text({v})"),
             Type::Text if !e.maybe_nothing => v,
             Type::Text => format!("V.text({v})"),
             _ => format!("V.show({v})"),
@@ -279,7 +279,7 @@ impl Writer {
     /// A value as text for joining into other text: the same as [`Self::text_of`], except that
     /// `nothing` (or a destroyed module) gives no text at all.
     pub(super) fn joined_text(&mut self, e: &Expr) -> String {
-        let module = matches!(e.ty, Type::Module(_));
+        let module = matches!(e.ty, Type::Module(_) | Type::Entity);
         if e.ty == Type::Nothing {
             return "\"\"".to_string();
         }
@@ -297,7 +297,7 @@ impl Writer {
             Type::Bool => "V.bool_text",
             Type::BigInt => "V.big_text",
             Type::State(_) => "V.option_text",
-            Type::Module(_) => "V.module_text",
+            Type::Module(_) | Type::Entity => "V.module_text",
             _ => "V.show",
         };
         format!("V.join({helper}, {v})")
@@ -427,7 +427,7 @@ impl Writer {
     fn binary(&mut self, e: &Expr, sign: &str, left: &Expr, right: &Expr) -> String {
         let (l, r) = (shown(left), shown(right));
         match sign {
-            "??" if matches!(left.ty, Type::Module(_) | Type::Any) => {
+            "??" if matches!(left.ty, Type::Module(_) | Type::Entity | Type::Any) => {
                 // A destroyed module counts as nothing here too.
                 let a = self.value(left);
                 let b = self.value(right);
@@ -600,7 +600,8 @@ fn nothing_in_maths(sign: &str, l: &str, r: &str) -> (String, String) {
 
 /// Whether a value is a module (or `nothing` beside one).
 fn is_module(e: &Expr) -> bool {
-    matches!(e.ty, Type::Module(_))
+    // An entity removed from the game counts as nothing too.
+    matches!(e.ty, Type::Module(_) | Type::Entity)
 }
 
 /// Whether `==` compares a value by what's in it, while running: values from a plain `Array`
