@@ -10,16 +10,9 @@ For example whether `3.0` joins as `"3"` or `"3.0"`, and how many digits `1 / 3`
 
 ## Next: things games will need
 
-### 7. Arrays: the rest
+### 7. Tables: cArray
 
-The basics are in the rulebook (section 10). Still to settle:
-
-- **Adding to the end:** the obvious rule is that an item added without a key gets the next whole number after the biggest one so far, as positions do.
-- **Removing an item,** and **counting** how many there are (Lust 2 used `#scores`).
-- **Reading a key that isn't there:** stop the program, or give "nothing".
-- **Going through keys and values together** (`loop (key, value in prices)`): when keys are mixed, what type is the key?
-- **cArray:** the table type, with rows and columns, built on arrays.
-- **Emptying an array:** if Arrays get a way to remove all their items, it's called `clear`, and removing a module changes from `clear goblin;` to `destroy goblin;` (the project lead, 2026-12-02).
+The table type, with rows and columns, built on arrays.
 
 ### 8. A brace in text
 
