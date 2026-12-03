@@ -165,7 +165,8 @@ impl<'t> Parser<'t, '_> {
                 },
                 pos,
             )
-        } else if self.at_word("like") {
+        } else if self.at_word("like") || self.at_word("can") {
+            let can = self.at_word("can");
             self.at += 1;
             match self.peek() {
                 Some(Token {
@@ -179,17 +180,21 @@ impl<'t> Parser<'t, '_> {
                             value: Box::new(left),
                             module: module.clone(),
                             module_pos: *module_pos,
+                            can,
                         },
                         pos,
                     )
                 }
                 _ => {
                     let at = self.here();
-                    return self.fail(
-                        at,
+                    let message = if can {
+                        "`can` asks whether a module has an ability, so the ability's name \
+                         follows it: `is thing can Hittable? then { … }`."
+                    } else {
                         "`like` asks what a module really is, so a module's name follows it: \
-                         `is hero like Wizard? then { … }`.",
-                    );
+                         `is hero like Wizard? then { … }`."
+                    };
+                    return self.fail(at, message);
                 }
             }
         } else if let Some(sign) = SIGNS.iter().copied().find(|s| self.at_sign(s)) {

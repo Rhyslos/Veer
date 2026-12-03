@@ -781,7 +781,7 @@ impl Checker<'_> {
         match (target, ty) {
             (Type::Unknown, _) | (_, Type::Unknown) => true,
             (Type::Float, Type::Int) => true,
-            (Type::Module(want), Type::Module(has)) => self.is_like(has, want),
+            (Type::Module(want), Type::Module(has)) => self.fits_module(has, want),
             _ => loosely_same(target, ty),
         }
     }

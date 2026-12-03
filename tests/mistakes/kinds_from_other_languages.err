@@ -3,11 +3,11 @@ kinds_from_other_languages.vr, line 2: Veer has no `object`: a single module is 
 kinds_from_other_languages.vr, line 3: Veer has no `struct`: a data block holds plain values. Write `data Item { int hp; string name; }`.
 kinds_from_other_languages.vr, line 4: Veer has no `enum`: a state lists the options. Write `state Mood = [Calm, Angry];`.
 kinds_from_other_languages.vr, line 5: Veer has no `enum`: a state lists the options. Write `state Weather = [Calm, Angry];`.
-kinds_from_other_languages.vr, line 6: Veer has no `interface`: a module builds on another with `like`. Write `module Animal { … }`, then `module Dog like Animal { … }` for each module built on it.
-kinds_from_other_languages.vr, line 7: Veer has no `trait`: a module builds on another with `like`. Write `module Walker { … }`, then `module Dog like Walker { … }` for each module built on it.
+kinds_from_other_languages.vr, line 6: Veer has no `interface`: an ability lists the methods a module promises to have. Write `ability Animal { method hit(int damage); }`, then `module Crate can Animal { … }` for each module that has it.
+kinds_from_other_languages.vr, line 7: Veer has no `trait`: an ability lists the methods a module promises to have. Write `ability Walker { method hit(int damage); }`, then `module Crate can Walker { … }` for each module that has it.
 kinds_from_other_languages.vr, line 8: Veer has no `class`: a module does that job. Write `module Cat { … }`, and make one with `new Cat`.
 kinds_from_other_languages.vr, line 9: Veer has no `extends`: a module builds on another with `like`: `module Dog like Animal { … }`.
-kinds_from_other_languages.vr, line 10: Veer has no `implements`: a module builds on another with `like`: `module Fox like Animal { … }`.
+kinds_from_other_languages.vr, line 10: Veer has no `implements`: a module that has an ability says so with `can`: `module Fox can Animal { … }`.
 kinds_from_other_languages.vr, line 11: A module builds on another with `like`, not with `:`: `module Owl like Animal { … }`.
 kinds_from_other_languages.vr, line 12: A module builds on another with `like`, not with `(`: `module Bat like Animal { … }`.
 kinds_from_other_languages.vr, line 13: Veer has no `void`: a method that gives nothing back has no type in front of its name: `method greet() { … }`.

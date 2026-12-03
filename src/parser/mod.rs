@@ -4,10 +4,12 @@
 //!
 //! `statements.rs` reads statements and blocks; `values.rs` reads values (`hp + 1`, `"a"`);
 //! `states.rs` reads states, `check` and the one-line check; `modules.rs` reads modules,
-//! assemblies and `destroy`; `data.rs` reads data blocks, their values in `{ }`, and `attach`;
+//! assemblies and `destroy`; `abilities.rs` reads abilities and the `can` after a module's
+//! name; `data.rs` reads data blocks, their values in `{ }`, and `attach`;
 //! `time.rs` reads what reacts over time: `update`, `enter` and `exit`, events, `link`,
 //! waiting, timers and `tween`.
 
+mod abilities;
 mod data;
 mod modules;
 mod problems;

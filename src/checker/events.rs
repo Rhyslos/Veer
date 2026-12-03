@@ -55,7 +55,7 @@ impl Checker<'_> {
                     let info = self.event_info(d);
                     self.events.insert(d.name.clone(), info);
                 }
-                Statement::Module(m) if self.modules.contains_key(&m.name) => {
+                Statement::Module(m) if self.is_module(&m.name) => {
                     let mut own: HashMap<String, EventInfo> = HashMap::new();
                     for d in &mut m.events {
                         let clash = self

@@ -4,7 +4,7 @@ use super::Parser;
 use std::rc::Rc;
 
 use crate::ast::{
-    Declare, Expr, ExprKind, LoopKind, LoopVar, Method, MethodType, Param, Statement, Type,
+    Block, Declare, Expr, ExprKind, LoopKind, LoopVar, Method, MethodType, Param, Statement, Type,
 };
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
@@ -122,6 +122,7 @@ impl<'t> Parser<'t, '_> {
             "module" => self.module_def(pos, false),
             "assembly" => self.module_def(pos, true),
             "single" => self.single_module(pos),
+            "ability" => self.ability_def(pos),
             "private" | "static" => {
                 // Read what follows all the same, so its own mistakes are found too.
                 self.at += 1;
@@ -643,6 +644,7 @@ impl<'t> Parser<'t, '_> {
                     "method" => "`method greet() { … }`".to_string(),
                     "state" => "`state Mood = [Calm, Angry];`".to_string(),
                     "module" => "`module Dog { … }`".to_string(),
+                    "ability" => "`ability Hittable { … }`".to_string(),
                     "assembly" => "`assembly House { … }`".to_string(),
                     "data" => "`data Move { float speed; }`".to_string(),
                     "event" => "`event Opened();`".to_string(),
@@ -1002,6 +1004,17 @@ impl<'t> Parser<'t, '_> {
 
     /// `method int doubleIt(int value) { … }`
     pub(super) fn method(&mut self, pos: Pos) -> Option<Statement> {
+        let mut m = self.method_head(pos)?;
+        m.body = self.block(&format!(
+            "A method's insides go in braces: `method {}( … ) {{ … }}`.",
+            m.name
+        ))?;
+        Some(Statement::Method(m))
+    }
+
+    /// A method's head, `method int doubleIt(int value)`, with `method` next: everything but its
+    /// body, which is left empty.
+    pub(super) fn method_head(&mut self, pos: Pos) -> Option<Method> {
         self.at += 1;
         let first = self.peek();
         let second = self
@@ -1061,10 +1074,8 @@ impl<'t> Parser<'t, '_> {
                 );
             }
         }
-        let body = self.block(&format!(
-            "A method's insides go in braces: `method {name}( … ) {{ … }}`."
-        ))?;
-        Some(Statement::Method(Method {
+        let close = self.after_last();
+        Some(Method {
             pos,
             is_async: false,
             private: false,
@@ -1073,8 +1084,11 @@ impl<'t> Parser<'t, '_> {
             name_pos,
             gives,
             params,
-            body,
-        }))
+            body: Block {
+                statements: Vec::new(),
+                close,
+            },
+        })
     }
 
     /// One of a method's values: `int damage`, or `int damage: 1` with a default.

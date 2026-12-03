@@ -71,6 +71,10 @@ struct Gather<'c> {
     member_list: HashMap<String, Vec<usize>>,
     /// The module each is built on with `like`.
     likes: HashMap<String, String>,
+    /// The abilities each module, and each ability, names after `can`.
+    cans: HashMap<String, Vec<String>>,
+    /// Every ability's name.
+    abilities: HashSet<String>,
     /// The state a module has of its own.
     module_states: HashMap<String, String>,
     /// A data block's values.
@@ -122,6 +126,8 @@ impl<'c> Gather<'c> {
             members: HashMap::new(),
             member_list: HashMap::new(),
             likes: HashMap::new(),
+            cans: HashMap::new(),
+            abilities: HashSet::new(),
             module_states: HashMap::new(),
             values: HashMap::new(),
             value_list: HashMap::new(),
@@ -195,6 +201,7 @@ impl<'c> Gather<'c> {
             private: false,
             is_static: false,
             single: false,
+            can: Vec::new(),
             path: None,
             members: Vec::new(),
         });
@@ -234,6 +241,12 @@ impl<'c> Gather<'c> {
 
     /// A module's field, method or event, its own or from the module it's built on.
     fn member(&self, module: &str, name: &str) -> Option<usize> {
+        if self.abilities.contains(module) {
+            return self
+                .ability_chain(module)
+                .iter()
+                .find_map(|a| self.members.get(&(a.clone(), name.to_string())).copied());
+        }
         let mut at = module.to_string();
         for _ in 0..=self.likes.len() {
             if let Some(found) = self.members.get(&(at.clone(), name.to_string())) {
@@ -244,8 +257,54 @@ impl<'c> Gather<'c> {
         None
     }
 
+    /// An ability and every ability it builds on, nearest first, each once.
+    fn ability_chain(&self, ability: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut todo = vec![ability.to_string()];
+        while let Some(a) = todo.pop() {
+            if out.contains(&a) {
+                continue;
+            }
+            for parent in self.cans.get(&a).into_iter().flatten().rev() {
+                todo.push(parent.clone());
+            }
+            out.push(a);
+        }
+        out
+    }
+
+    /// Every ability a module has: those it and the modules it's built on name, with those
+    /// they build on.
+    fn abilities_of(&self, module: &str) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let mut at = Some(module.to_string());
+        let mut steps = 0;
+        while let Some(m) = at {
+            for a in self.cans.get(&m).into_iter().flatten() {
+                for b in self.ability_chain(a) {
+                    if !out.contains(&b) {
+                        out.push(b);
+                    }
+                }
+            }
+            steps += 1;
+            at = self
+                .likes
+                .get(&m)
+                .cloned()
+                .filter(|_| steps <= self.likes.len());
+        }
+        out
+    }
+
     /// The module whose method `name` is, for its values: `module` or one it's built on.
     fn method_owner(&self, module: &str, name: &str) -> Option<String> {
+        if self.abilities.contains(module) {
+            return self.ability_chain(module).into_iter().find(|a| {
+                self.params
+                    .contains_key(&(Some(a.clone()), name.to_string()))
+            });
+        }
         let mut at = module.to_string();
         for _ in 0..=self.likes.len() {
             if self
@@ -304,7 +363,10 @@ impl<'c> Gather<'c> {
             }
             if let Kind::Word(w) = &t.kind {
                 let found = self.written_in(from.file, w).filter(|&d| {
-                    matches!(self.defs[d].kind, "module" | "assembly" | "data" | "state")
+                    matches!(
+                        self.defs[d].kind,
+                        "module" | "assembly" | "ability" | "data" | "state"
+                    )
                 });
                 let at = t.pos;
                 self.used(at, found);
@@ -367,6 +429,7 @@ impl<'c> Gather<'c> {
                     self.option_list.insert(st.name.clone(), list);
                 }
                 Statement::Module(m) => self.module_def(m),
+                Statement::Ability(a) => self.ability_def(a),
                 Statement::Data(d) => {
                     let id = self.define(
                         d.name_pos,
@@ -524,6 +587,12 @@ impl<'c> Gather<'c> {
         );
         self.top_name(&m.name, id);
         self.defs[id].single = m.single.is_some();
+        if !m.can.is_empty() {
+            self.cans.insert(
+                m.name.clone(),
+                m.can.iter().map(|(n, _)| n.clone()).collect(),
+            );
+        }
         if let Some((like, _)) = &m.like {
             if *like != m.name {
                 self.likes.insert(m.name.clone(), like.clone());
@@ -576,6 +645,40 @@ impl<'c> Gather<'c> {
             list.push(eid);
         }
         self.member_list.insert(m.name.clone(), list);
+    }
+
+    fn ability_def(&mut self, a: &crate::ast::AbilityDef) {
+        let id = self.define(
+            a.name_pos,
+            &a.name,
+            "ability",
+            "ability".to_string(),
+            self.whole_file(a.pos.file),
+            None,
+        );
+        self.top_name(&a.name, id);
+        self.abilities.insert(a.name.clone());
+        if !a.can.is_empty() {
+            self.cans.insert(
+                a.name.clone(),
+                a.can.iter().map(|(n, _)| n.clone()).collect(),
+            );
+        }
+        let inner = Visible {
+            file: a.pos.file,
+            from: a.pos.line,
+            to: a.close.line,
+        };
+        let mut list = Vec::new();
+        for method in &a.methods {
+            let mid = self.method_def(method, Some(&a.name), Some(id));
+            self.defs[mid].visible = inner;
+            self.members
+                .entry((a.name.clone(), method.name.clone()))
+                .or_insert(mid);
+            list.push(mid);
+        }
+        self.member_list.insert(a.name.clone(), list);
     }
 
     // ----- the second time through: every use -----
@@ -684,6 +787,15 @@ impl<'c> Gather<'c> {
                 }
             }
             Statement::Module(m) => self.module_body(m),
+            Statement::Ability(a) => {
+                for (name, pos) in &a.can {
+                    let found = self.top.get(name).copied();
+                    self.used(*pos, found);
+                }
+                for method in &a.methods {
+                    self.method_body(method, Some(&a.name));
+                }
+            }
             Statement::SetField { target, value, .. }
             | Statement::SetIndex { target, value, .. } => {
                 self.expr(target);
@@ -812,6 +924,10 @@ impl<'c> Gather<'c> {
         let outer = self.module.replace(m.name.clone());
         if let Some((like, pos)) = &m.like {
             let found = self.top.get(like).copied();
+            self.used(*pos, found);
+        }
+        for (name, pos) in &m.can {
+            let found = self.top.get(name).copied();
             self.used(*pos, found);
         }
         if let Some(has) = &m.has {
@@ -1022,6 +1138,7 @@ impl<'c> Gather<'c> {
                 value,
                 module,
                 module_pos,
+                ..
             } => {
                 self.expr(value);
                 let found = self.top.get(module).copied();
@@ -1157,7 +1274,15 @@ impl<'c> Gather<'c> {
         tops.sort_by_key(|(_, d)| *d);
         for (name, id) in tops {
             let members = match self.defs[id].kind {
-                "module" | "assembly" => self.module_members(&name),
+                "module" | "assembly" => {
+                    self.defs[id].can = self.written_names(self.abilities_of(&name));
+                    self.module_members(&name)
+                }
+                "ability" => {
+                    let chain = self.ability_chain(&name);
+                    self.defs[id].can = self.written_names(chain[1..].to_vec());
+                    self.ability_members(&chain)
+                }
                 "data" => self.listed(self.value_list.get(&name), &name),
                 "state" => self.listed(self.option_list.get(&name), &name),
                 _ => continue,
@@ -1182,6 +1307,29 @@ impl<'c> Gather<'c> {
                 is_static: self.defs[d].is_static,
             })
             .collect()
+    }
+
+    fn written_names(&self, names: Vec<String>) -> Vec<String> {
+        names
+            .iter()
+            .filter(|n| self.abilities.contains(*n))
+            .map(|n| as_written(n, &self.c.renamed))
+            .collect()
+    }
+
+    /// An ability's methods, with those of the abilities it builds on (unless it lists one of
+    /// the same name itself).
+    fn ability_members(&self, chain: &[String]) -> Vec<Member> {
+        let mut members: Vec<Member> = Vec::new();
+        let mut names = HashSet::new();
+        for a in chain {
+            for member in self.listed(self.member_list.get(a), a) {
+                if names.insert(member.name.clone()) {
+                    members.push(member);
+                }
+            }
+        }
+        members
     }
 
     /// A module's fields, methods and events, with those it gets through `like` (unless it

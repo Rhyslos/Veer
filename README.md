@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.17.0)
+## What works today (version 0.18.0)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -57,6 +57,31 @@ module Guard {
 }
 end
 ```
+
+Version 0.18 adds abilities (decision 160): an ability lists methods, and a module that says `can` promises to have them, so very different modules can be used the same way:
+
+```
+ability Hittable {
+    method hit(int damage);
+}
+
+module Crate can Hittable {
+    has { int strength: 3; }
+    method hit(int damage) { strength -: 1; }
+}
+
+module Goblin like Enemy can Hittable, Burnable { … }
+
+Array(Hittable) things: [crate, goblin];
+loop (Hittable h in things) { h.hit(3); }
+is x can Hittable? then { x.hit(1); }
+end
+```
+
+- **An ability lists methods' heads only** (with `async` and default values), no insides and no fields; it can build on other abilities (`ability Burnable can Hittable`).
+- **A module that says `can Hittable` must have every method Hittable lists, with the same head,** written itself or got through `like`; each one missing or written differently is a mistake that shows the head to write. A module built on it with `like` can everything it can, and a single module can have abilities too.
+- **An ability is a type,** for variables, fields, arrays, events and methods' values: only its methods can be used through it, and `is x can Hittable?` asks whether something has it, after which `x` can use Hittable's methods in the `then` block.
+- `interface`, `trait`, `protocol` and `implements` from other languages now point to `ability` and `can`; `veer info` lists abilities and what each module can; abilities are shared between files with `export` and `import`; and reloading turns down new code in which a module no longer keeps an ability's promise.
 
 Version 0.17 fills gaps in modules, which stay Veer's one way to describe things (decisions 156 to 159):
 
@@ -197,7 +222,7 @@ end
 - **`Maths`:** `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `inverseLerp` and `remap` (since 0.13), `moveTowards`, `wrap`, `sin`, `cos`, `atan2` (angles in degrees), `noise` (smooth noise, since 0.13) and `pi`.
 - **`Random`:** `int`, `float`, `chance`, `pick`, `weighted` (since 0.13), `direction` and `seed`.
 
-**Modules (from 0.4):** `module Dog { has { … } method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names (written `single module` since 0.17), fields and methods with `.`, a module's own state that only its own methods change (with `stateTime` and `stateOrigin` since 0.13), `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere (and since 0.10.4 leaves every array holding it).
+**Modules (from 0.4):** `module Dog { has { … } method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names (written `single module` since 0.17), fields and methods with `.`, a module's own state that only its own methods change (with `stateTime` and `stateOrigin` since 0.13), `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere (and since 0.10.4 leaves every array holding it). Since 0.18, abilities: `ability Hittable { method hit(int damage); }` and `module Crate can Hittable { … }`.
 
 **States (from 0.3):** `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`, states as types, `check` and `when` covering every option, the one-line check (`mood is? Calm: "relaxed" | Angry: "furious"`), `==` for exactly an option and `in` for an option or any inside it, and loops through a state's options.
 
@@ -218,9 +243,9 @@ end
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.17.0-windows-x64.zip` for Windows, or `veer-0.17.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.18.0-windows-x64.zip` for Windows, or `veer-0.18.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.17.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.18.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 

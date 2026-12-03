@@ -1,0 +1,36 @@
+-- Abilities shared with other files, and one kept to this file.
+export ability Hittable {
+    method hit(int damage: 1);
+}
+
+export ability Burnable can Hittable {
+    method burn();
+}
+
+ability Marked {
+    method string mark();
+}
+
+export module Crate can Hittable, Marked {
+    has {
+        int strength: 3;
+    }
+
+    method hit(int damage: 1) {
+        strength -: damage;
+        print("{mark()} cracks: {strength}");
+    }
+
+    method string mark() {
+        return "crate";
+    }
+}
+
+export method markOf(Hittable thing) {
+    is thing can Marked? then {
+        print("marked", thing.mark());
+    } or {
+        print("not marked");
+    }
+}
+end

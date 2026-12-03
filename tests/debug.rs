@@ -781,6 +781,22 @@ fn static_fields_show_at_the_top_with_their_module() {
 }
 
 #[test]
+fn a_value_kept_as_an_ability_shows_the_module_it_really_is() {
+    let mut s = Session::new("debug/abilities.vr", false);
+    s.breakpoints("debug/abilities.vr", &[14]);
+    s.start();
+    s.until("paused");
+    let values = s.values(Some(0));
+    let what = found(&values, "variables", "what");
+    assert_eq!(text(&what, "type"), "Goblin", "{what:?}");
+    assert!(text(&what, "value").starts_with("Goblin"), "{what:?}");
+    let top = scope(&values, "top");
+    assert_eq!(named(&top, "top").0, "Goblin");
+    let (_, s) = s.finish();
+    assert_eq!(s.printed, "hit Goblin { hp: 8 }\n");
+}
+
+#[test]
 fn a_problem_says_whether_it_stopped_the_whole_program() {
     let mut s = Session::new("debug/problem.vr", false);
     s.start();

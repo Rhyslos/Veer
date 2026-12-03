@@ -1,0 +1,22 @@
+ability Hittable {
+    has { int hp: 1; }
+    method hit(int damage) { print(damage); }
+    event Hit();
+    private method a();
+    static method b();
+    method c()
+    method d();
+    print("no");
+}
+
+ability Burnable like Hittable {
+}
+
+module Box can {
+}
+
+module Crate implements Hittable { }
+
+single ability Lone { }
+ability Hidden
+end

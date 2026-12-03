@@ -33,6 +33,11 @@ pub(super) struct ModuleInfo {
     pub single: bool,
     /// Whether it has an `init` of its own.
     pub has_init: bool,
+    /// An ability (`ability Hittable { … }`), kept with the modules so its name works as a
+    /// type: its `methods` are the heads it lists, with those of the abilities it builds on.
+    pub ability: bool,
+    /// The abilities it names after `can`, once each is known to be one.
+    pub can: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -94,6 +99,8 @@ impl Checker<'_> {
                     by_name: Vec::new(),
                     single: d.single.is_some(),
                     has_init: d.init.is_some(),
+                    ability: false,
+                    can: Vec::new(),
                 },
             );
         }
@@ -104,10 +111,17 @@ impl Checker<'_> {
             let Some((parent, at)) = &d.like else {
                 continue;
             };
-            if !self.modules.contains_key(&d.name) {
+            if !self.is_module(&d.name) {
                 continue;
             }
-            let message = if self.modules.get(parent).is_some_and(|m| m.single) {
+            let message = if self.is_ability(parent) {
+                Some(format!(
+                    "`{parent}` is an ability, a list of methods, and `like` builds on a module. \
+                     To promise its methods, write `can`: `{} {} can {parent} {{ … }}`.",
+                    if d.assembly { "assembly" } else { "module" },
+                    d.name
+                ))
+            } else if self.modules.get(parent).is_some_and(|m| m.single) {
                 Some(format!(
                     "`{parent}` is a single module: there's only one, so nothing can be built on \
                      it. To build on it, make it a template, taking `single` out \
@@ -156,7 +170,7 @@ impl Checker<'_> {
         let names: Vec<String> = statements
             .iter()
             .filter_map(|s| match s {
-                Statement::Module(d) if self.modules.contains_key(&d.name) => Some(d.name.clone()),
+                Statement::Module(d) if self.is_module(&d.name) => Some(d.name.clone()),
                 _ => None,
             })
             .collect();
@@ -197,7 +211,7 @@ impl Checker<'_> {
             let Statement::Module(d) = statement else {
                 continue;
             };
-            if !self.modules.contains_key(&d.name) {
+            if !self.is_module(&d.name) {
                 continue;
             }
             let fields = self.module_fields(d);
@@ -262,6 +276,8 @@ impl Checker<'_> {
             info.state_changers = changers;
         }
         self.check_building_on(statements);
+        self.gather_abilities(statements);
+        self.check_abilities_kept(statements);
         self.check_parts(statements);
     }
 
@@ -295,7 +311,19 @@ impl Checker<'_> {
             let part = f.value.is_none();
             if part {
                 let module = matches!(f.ty, Type::Module(_));
-                let message = if !module {
+                let ability = matches!(&f.ty, Type::Module(m) if self.is_ability(m));
+                let message = if ability {
+                    Some(format!(
+                        "`{}` is an ability, a list of methods, so it can't be a part: there's \
+                         nothing to make. Give `{}` a value to point at a module that can it: \
+                         `{} {}: nothing;`, or make the part a module that can `{}`.",
+                        f.ty.word(),
+                        f.name,
+                        f.ty.word(),
+                        f.name,
+                        f.ty.word()
+                    ))
+                } else if !module {
                     Some(format!(
                         "`{}` needs a value to start with: `{} {}: …;`. For no value yet, write \
                          `{} {}: nothing;`.",
@@ -584,7 +612,7 @@ impl Checker<'_> {
             let Statement::Module(d) = statement else {
                 continue;
             };
-            if !self.modules.contains_key(&d.name) || looped.contains(&d.name) {
+            if !self.is_module(&d.name) || looped.contains(&d.name) {
                 continue;
             }
             for f in self.all_fields(&d.name) {
@@ -658,6 +686,10 @@ impl Checker<'_> {
 
     /// A field a module has, its own or from the modules it's built on.
     pub(super) fn field_of(&self, module: &str, name: &str) -> Option<FieldInfo> {
+        if self.is_ability(module) {
+            // An ability lists only methods.
+            return None;
+        }
         if self.is_host_field(name) {
             // Every module has the host's fields, filled in by the host (section 18).
             let pos = self.modules.get(module)?.pos;
@@ -769,6 +801,9 @@ impl Checker<'_> {
 
     /// The mistake for a field or method a module doesn't have.
     pub(super) fn no_such_member(&self, module: &str, name: &str, call: bool) -> String {
+        if self.is_ability(module) {
+            return self.not_in_ability(module, &lower_first(module), name, call);
+        }
         let what = if call { "method" } else { "field or method" };
         let close = self
             .all_fields(module)
@@ -823,7 +858,13 @@ impl Checker<'_> {
         let ExprKind::Field { of, .. } = &mut e.kind else {
             return None;
         };
-        let module = Self::module_of(&of.ty)?;
+        let mut module = Self::module_of(&of.ty)?;
+        if self.method_of(&module, name).is_none() && self.field_of(&module, name).is_none() {
+            if let Some(ability) = self.also_can_owner(of, name) {
+                of.ty = Type::Module(ability.as_str().into());
+                module = ability;
+            }
+        }
         self.by_name_example(of, &format!(".{name}"));
         if matches!(of.kind, ExprKind::Me) {
             self.member_clash(name, name_pos);
@@ -847,7 +888,9 @@ impl Checker<'_> {
             };
             return Some((method_type(&sig), false));
         }
-        let message = if name == "state" {
+        let message = if self.is_ability(&module) {
+            self.not_in_ability(&module, &shown(of), name, false)
+        } else if name == "state" {
             format!(
                 "{} has no state of its own. To give it one, write `state: …;` in its \
                  `has`, with the option it starts in.",
@@ -1173,8 +1216,15 @@ impl Checker<'_> {
         let ExprKind::Tool { of, name, args } = &mut e.kind else {
             return None;
         };
-        let module = Self::module_of(&of.ty)?;
+        let mut module = Self::module_of(&of.ty)?;
         let name = name.clone();
+        if self.method_of(&module, &name).is_none() && self.field_of(&module, &name).is_none() {
+            if let Some(ability) = self.also_can_owner(of, &name) {
+                // Looked up as the ability here, for `veer info` too.
+                of.ty = Type::Module(ability.as_str().into());
+                module = ability;
+            }
+        }
         self.by_name_example(of, &format!(".{name}()"));
         let shown_name = format!("{}.{name}", shown(of));
         let mut args = std::mem::take(args);
@@ -1225,7 +1275,11 @@ impl Checker<'_> {
             for arg in args.iter_mut() {
                 self.expr(&mut arg.value, None);
             }
-            let message = self.no_such_member(&module, &name, true);
+            let message = if self.is_ability(&module) {
+                self.not_in_ability(&module, &shown(of), &name, true)
+            } else {
+                self.no_such_member(&module, &name, true)
+            };
             self.by_name_handled(of);
             self.mistakes.add(pos, message);
             ((Type::Unknown, true), false)
@@ -1288,6 +1342,24 @@ impl Checker<'_> {
                 self.expr(value, None);
             }
             return (Type::Unknown, false);
+        }
+        if self.is_ability(&module) {
+            let example = match self.module_that_can(&module) {
+                Some(m) => format!("`new {m}`"),
+                None => format!("`module Crate can {module} {{ … }}`, then `new Crate`"),
+            };
+            self.mistakes.add(
+                module_pos,
+                format!(
+                    "`{module}` is an ability: a list of methods a module promises to have, so \
+                     there's nothing in it to make. Make a module that can `{module}`: \
+                     {example}."
+                ),
+            );
+            for (_, _, value) in fields.iter_mut() {
+                self.expr(value, None);
+            }
+            return (Type::Module(module.as_str().into()), false);
         }
         if self.is_single(&module) {
             let example = self.single_example(&module);
@@ -1460,11 +1532,26 @@ impl Checker<'_> {
             value,
             module,
             module_pos,
+            can,
         } = &mut e.kind
         else {
             unreachable!("like() is only given `like`");
         };
         self.expr(value, None);
+        if *can {
+            return self.can_question(value, module, *module_pos);
+        }
+        if self.is_ability(module) {
+            self.mistakes.add(
+                *module_pos,
+                format!(
+                    "`{module}` is an ability, and `like` asks what a module really is. To ask \
+                     whether it has the ability, write `can`: `is {} can {module}? then {{ … }}`.",
+                    shown(value)
+                ),
+            );
+            return (Type::Bool, false);
+        }
         if !self.modules.contains_key(module.as_str()) {
             let message = if self.states.contains_key(module.as_str()) {
                 format!(
@@ -1491,6 +1578,22 @@ impl Checker<'_> {
             return (Type::Bool, false);
         }
         match &value.ty {
+            Type::Module(has) if self.is_ability(has) => {
+                if !self.some_can(module, has) {
+                    self.mistakes.add(
+                        value.pos,
+                        format!(
+                            "`{}` is {}, an ability, and no `{module}` (nor any module built on \
+                             one) can `{has}`, so it can never be {}. Ask about a module that \
+                             can `{has}`, or write `can {has}` after `{module}`'s name: \
+                             `module {module} can {has} {{ … }}`.",
+                            shown(value),
+                            crate::ast::a(has),
+                            crate::ast::a(module)
+                        ),
+                    );
+                }
+            }
             Type::Module(has) => {
                 if !self.is_like(module, has) && !self.is_like(has, module) {
                     self.mistakes.add(
@@ -1514,6 +1617,54 @@ impl Checker<'_> {
                     format!(
                         "`like` asks what a module really is, and `{}` is {}. Ask it about a \
                          module: `is hero like {module}? then {{ … }}`.",
+                        shown(value),
+                        other.plain()
+                    ),
+                );
+            }
+        }
+        (Type::Bool, false)
+    }
+
+    /// `thing can Hittable`: whether a module has an ability.
+    fn can_question(&mut self, value: &Expr, ability: &str, at: Pos) -> (Type, bool) {
+        if !self.is_ability(ability) {
+            let message = if self.modules.contains_key(ability) {
+                format!(
+                    "`{ability}` is a module, and `can` asks about abilities. To ask what a \
+                     module really is, write `like`: `is {} like {ability}? then {{ … }}`.",
+                    shown(value)
+                )
+            } else {
+                let close = self
+                    .modules
+                    .iter()
+                    .filter(|(_, m)| m.ability)
+                    .map(|(n, _)| n)
+                    .find(|n| n.eq_ignore_ascii_case(ability));
+                match close {
+                    Some(close) => format!(
+                        "Veer doesn't know an ability called `{ability}`. Capitals matter in \
+                         names: did you mean `{close}`?"
+                    ),
+                    None => format!(
+                        "Veer doesn't know an ability called `{ability}`. `can` asks whether a \
+                         module has an ability: `is thing can Hittable? then {{ … }}`, with \
+                         `ability Hittable {{ … }}` written at the top of a file."
+                    ),
+                }
+            };
+            self.mistakes.add(at, message);
+            return (Type::Bool, false);
+        }
+        match &value.ty {
+            Type::Module(_) | Type::Unknown => {}
+            other => {
+                self.mistakes.add(
+                    value.pos,
+                    format!(
+                        "`can` asks whether a module has an ability, and `{}` is {}. Ask it \
+                         about a module: `is thing can {ability}? then {{ … }}`.",
                         shown(value),
                         other.plain()
                     ),
@@ -1565,7 +1716,7 @@ impl Checker<'_> {
             );
             return;
         }
-        if !self.modules.contains_key(&d.name) {
+        if !self.is_module(&d.name) {
             return;
         }
         let outer = self.module.replace(d.name.clone());
@@ -1733,7 +1884,7 @@ pub(super) fn signature_of(m: &crate::ast::Method) -> Signature {
 
 /// Whether two methods take the same values (names, types and defaults) and give back the
 /// same type, so one can replace the other.
-fn same_head(a: &Signature, b: &Signature) -> bool {
+pub(super) fn same_head(a: &Signature, b: &Signature) -> bool {
     a.is_async == b.is_async
         && a.private == b.private
         && a.gives == b.gives
@@ -1744,7 +1895,7 @@ fn same_head(a: &Signature, b: &Signature) -> bool {
 }
 
 /// A method's head as written: `method int hit(int damage: 1)`.
-fn head(name: &str, s: &Signature) -> String {
+pub(super) fn head(name: &str, s: &Signature) -> String {
     let params: Vec<String> = s
         .params
         .iter()

@@ -16,9 +16,7 @@ pub const VEER_WORDS: &[&str] = &[
     "attach", "update", "enter", "exit", "event", "send", "link", "unlink", "async", "await",
     "wait", "after", "every", "all", "first", "tween", "over", "ease", "try", "error", "assert",
     "test", "export", "import", "from", "init", "quit", "strict", "single", "private", "static",
-    "base",
-    // Words kept for what's coming: can-do contracts.
-    "can", "ability",
+    "base", "can", "ability",
     // Ready-made tools.
     "Maths", "Random", "Save", "Ease",
 ];
@@ -42,6 +40,8 @@ const BUILT: &[&str] = &[
     "init", "quit", "strict",
     // 0.17: filling modules' gaps.
     "single", "private", "static", "base",
+    // 0.18: abilities.
+    "can", "ability",
 ];
 
 /// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.
@@ -89,13 +89,9 @@ pub fn not_ready(word: &str) -> String {
 }
 
 /// The version a word that isn't built yet comes in, from the plan in the brief. Every word
-/// is built as of 0.8; a word added to the rulebook later gets its version here.
-fn coming_in(word: &str) -> Option<&'static str> {
-    match word {
-        // Can-do contracts: `ability Hittable { … }` and `module Crate can Hittable`.
-        "can" | "ability" => Some("0.18"),
-        _ => None,
-    }
+/// is built as of 0.18; a word added to the rulebook later gets its version here.
+fn coming_in(_word: &str) -> Option<&'static str> {
+    None
 }
 
 /// Words other languages use that Veer writes differently, with how Veer says them. Used where
@@ -157,6 +153,10 @@ pub fn other_languages_word(word: &str) -> Option<String> {
             "Veer has no `{word}`. To stop with a problem of your own when something must be \
              true, write `assert`: `assert hp >= 0, \"hp went below 0\";`."
         ),
+        "implements" | "impl" => "Veer has no `implements`: a module that has an ability says \
+                                   so with `can` after its name: \
+                                   `module Crate can Hittable { … }`."
+            .to_string(),
         "public" | "protected" | "pub" => format!(
             "Veer has no `{word}`: a module's fields and methods can be used by anyone unless \
              they're `private` (`private int rage: 0;`), and `export` in front shares something \
@@ -197,9 +197,9 @@ pub fn other_languages_kind(word: &str, name: &str) -> Option<String> {
              `state {name} = [Calm, Angry];`."
         ),
         "interface" | "trait" | "protocol" => format!(
-            "Veer has no `{word}`: a module builds on another with `like`. Write \
-             `module {name} {{ … }}`, then `module Dog like {name} {{ … }}` for each module \
-             built on it."
+            "Veer has no `{word}`: an ability lists the methods a module promises to have. \
+             Write `ability {name} {{ method hit(int damage); }}`, then \
+             `module Crate can {name} {{ … }}` for each module that has it."
         ),
         _ => return None,
     })
@@ -233,6 +233,7 @@ mod tests {
         "this",
         "self",
         "super",
+        "implements",
         "throw",
         "public",
         "protected",
@@ -270,6 +271,9 @@ mod tests {
             .unwrap()
             .contains("state Mood ="));
         assert!(other_languages_kind("module", "Pet").is_none());
+        assert!(other_languages_kind("interface", "Hittable")
+            .unwrap()
+            .contains("ability Hittable"));
         assert!(is_other_languages_kind("object"));
         assert!(!is_other_languages_kind("Pet"));
     }

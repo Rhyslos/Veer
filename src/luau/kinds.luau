@@ -338,6 +338,13 @@ function V.as_module(x, module, before: string, after: string)
 	return wrong(x, before, after)
 end
 
+function V.as_can(x, ability: string, before: string, after: string)
+	if x == nil or V.gone(x) or V.can(x, ability) then
+		return x
+	end
+	return wrong(x, before, after)
+end
+
 -- A key: text, a state's option or a whole number.
 function V.as_key(x, before: string, after: string)
 	if x == nil or type(x) == "string" or type(x) == "number" or is_option(x) then

@@ -165,6 +165,18 @@ const PIECES: &[&str] = &[
     "private method secret() { }",
     "static method shared() { }",
     "has { private static int n: 1; }",
+    // New in 0.18.
+    "ability Hittable { method hit(int damage: 1); }",
+    "ability Burnable can Hittable { async method burn(); }",
+    "module Box can Hittable { method hit(int damage: 1) { } }",
+    "module Hay like Box can Burnable { async method burn() { wait 1; } }",
+    "Hittable h: new Box;",
+    "Array(Hittable) hs: [new Box, new Hay];",
+    "h.hit(2);",
+    "is h can Burnable? then { h.burn(); }",
+    "h can Hittable",
+    "can Hittable, Burnable",
+    "method hit(int damage);",
     "module",
     "assembly",
     "has",
@@ -1010,6 +1022,139 @@ fn random_base_chains_run_every_version_in_order() {
         }
         assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
     }
+}
+
+/// Random abilities built on one another, and random modules built on one another, each
+/// naming some abilities after `can` and writing every method they need: `can` must answer as
+/// a model in Rust does for every module and ability, and a call through an ability must run
+/// the nearest version of the method; a mistaken program must name a missing method plainly.
+#[test]
+fn random_abilities_answer_can_rightly() {
+    let mut random = Random(0xab11_17e5_0000_0018);
+    let mut mistaken = 0;
+    for round in 0..60 {
+        let abilities = 1 + random.below(5);
+        let builds: Vec<Vec<usize>> = (0..abilities)
+            .map(|j| (0..j).filter(|_| random.below(3) == 0).collect())
+            .collect();
+        fn closure(j: usize, builds: &[Vec<usize>], into: &mut Vec<usize>) {
+            if !into.contains(&j) {
+                into.push(j);
+                for &b in &builds[j] {
+                    closure(b, builds, into);
+                }
+            }
+        }
+        let count = 1 + random.below(6);
+        let parents: Vec<Option<usize>> = (0..count)
+            .map(|i| (i > 0 && random.below(3) != 0).then(|| random.below(i)))
+            .collect();
+        let named: Vec<Vec<usize>> = (0..count)
+            .map(|_| (0..abilities).filter(|_| random.below(3) == 0).collect())
+            .collect();
+        // The methods each module writes: every method of every ability it names.
+        let writes: Vec<Vec<usize>> = named
+            .iter()
+            .map(|n| {
+                let mut all = Vec::new();
+                for &j in n {
+                    closure(j, &builds, &mut all);
+                }
+                all.sort();
+                all
+            })
+            .collect();
+        // Every so often a module leaves one out: a mistake naming it.
+        let left_out = (round % 7 == 3)
+            .then(|| (0..count).find(|&i| !writes[i].is_empty() && parents[i].is_none()))
+            .flatten();
+        let mut source = String::new();
+        for (j, b) in builds.iter().enumerate() {
+            let can = if b.is_empty() {
+                String::new()
+            } else {
+                let names: Vec<String> = b.iter().map(|x| format!("A{x}")).collect();
+                format!(" can {}", names.join(", "))
+            };
+            source.push_str(&format!("ability A{j}{can} {{ method int a{j}(); }}\n"));
+        }
+        for i in 0..count {
+            let like = parents[i].map_or(String::new(), |p| format!(" like M{p}"));
+            let can = if named[i].is_empty() {
+                String::new()
+            } else {
+                let names: Vec<String> = named[i].iter().map(|x| format!("A{x}")).collect();
+                format!(" can {}", names.join(", "))
+            };
+            source.push_str(&format!("module M{i}{like}{can} {{\n"));
+            for &j in &writes[i] {
+                if left_out == Some(i) && j == writes[i][0] {
+                    continue;
+                }
+                source.push_str(&format!(
+                    "    method int a{j}() {{ return {}; }}\n",
+                    i * 10 + j
+                ));
+            }
+            source.push_str("}\n");
+        }
+        if let Some(i) = left_out {
+            source.push_str("end\n");
+            let mistakes = veer::check(&source);
+            let wanted = format!("`M{i}` can `A");
+            assert!(
+                mistakes.iter().any(|m| m.message.starts_with(&wanted)
+                    && m.message
+                        .contains(&format!("method int a{}()", writes[i][0]))),
+                "{source}"
+            );
+            mistaken += 1;
+            continue;
+        }
+        let can = |i: usize, j: usize| {
+            let mut at = Some(i);
+            while let Some(m) = at {
+                let mut all = Vec::new();
+                for &n in &named[m] {
+                    closure(n, &builds, &mut all);
+                }
+                if all.contains(&j) {
+                    return true;
+                }
+                at = parents[m];
+            }
+            false
+        };
+        let nearest = |i: usize, j: usize| {
+            let mut at = Some(i);
+            while let Some(m) = at {
+                if writes[m].contains(&j) {
+                    return m * 10 + j;
+                }
+                at = parents[m];
+            }
+            unreachable!("a module that can A{j} has a{j}")
+        };
+        let mut expected = String::new();
+        for i in 0..count {
+            source.push_str(&format!("M{i} m{i}: new M{i};\n"));
+            for j in 0..abilities {
+                source.push_str(&format!("print(m{i} can A{j});\n"));
+                expected.push_str(if can(i, j) { "true\n" } else { "false\n" });
+                if can(i, j) {
+                    source.push_str(&format!("A{j} x{i}x{j}: m{i};\nprint(x{i}x{j}.a{j}());\n"));
+                    expected.push_str(&format!("{}\n", nearest(i, j)));
+                }
+            }
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+    assert!(mistaken > 2, "only {mistaken} programs left a method out");
 }
 
 /// Random assemblies with parts inside parts: destroying the outermost makes every part, kept

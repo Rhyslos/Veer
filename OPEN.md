@@ -424,13 +424,32 @@ Building the project lead's decisions 156 to 159: `single`, `private`, `static` 
 - **A static method can't use `state`, `stateTime`, `stateOrigin`, the module's own events or `base`,** all of which belong to one module made from it; the message says to give it one to work on. (0.17)
 - **A static method linked by a module's own `link` is linked once,** however many are made, as linking the same event to the same method twice links it once. (0.17)
 - **`base` works for methods and `init`, not `update`, `enter` or `exit`,** which Veer runs by itself; the message says to share their code through a method. **`base.init();` goes only inside `init`.** `base` before a method the module didn't replace runs the one it's built on, the same as calling it; before a static method it's a mistake (static methods are never replaced). (0.17)
-- **`single`, `private`, `static` and `base` are Veer's words now, so they can't be names;** **`can` and `ability` are kept for can-do contracts,** saying they come in version 0.18. `super`, from other languages, says Veer writes it `base`. (0.17)
+- **`single`, `private`, `static` and `base` are Veer's words now, so they can't be names;** **`can` and `ability` were kept for can-do contracts,** saying they came in version 0.18, where they're built. `super`, from other languages, says Veer writes it `base`. (0.17)
 - **Writing it:** a template used by its name stands for a table of its static values (`C.Goblin.__static`), which finds its methods too, so `Goblin.spawnWave()` is a plain call on it. `base.attack()` calls the version in the module it's built on (`C.Hero.v_attack(self, …)`), and an `async` one runs alongside on the same module. (0.17)
 - **`veer info`** marks private members and definitions with `"private": true` and static ones with `"static": true`, and a single module's definition with `"single": true`, each only when it's true, so the JSON's shape is unchanged for everything else (`"format"` stays 1). (0.17)
 - **The debugger shows static fields in the `top` scope** of the file their module is written in, named with it: `Goblin.count`. (0.17)
 - **Reloading keeps static values as it keeps variables at the top of a file:** kept when their type is the same, given their starting value when new or of another type, taken out when gone, each reported as `Goblin.count`. (0.17)
 - **A `problem` message from `veer run --debug` and `--reload` now says `"stopped"`:** `true` when it stopped the whole program (with `strict;`, or when the program couldn't start), `false` when only its piece of code stopped and the game carried on. (0.17)
 - **A host's library that has a module used by its name** (the engine's `Input`) must say `single module` now. (0.17)
+
+### Made in 0.18
+
+Building the project lead's decision 160: abilities.
+
+- **An ability lists only methods' heads,** with `async` and default values allowed: no insides, no fields, no events. A field in an ability would mean each module keeps a value it may not have, and a method giving it back (`method int health();`) does the same job plainly; events stay with each module, which sends them. Either could be added later if they turn out to be missed. (0.18)
+- **A method keeping an ability's promise has the same head, value names and defaults included,** as a method replacing one with `like` does. A call through an ability can name its values (`h.hit(damage: 3)`) and leave out the ones with defaults, so the module's own names and defaults must be the same, or the same call would mean different things through the module and through the ability. (0.18)
+- **A private or static method doesn't keep an ability's promise:** the message says to take `private` or `static` out. An ability's methods are for anyone to call, on each module. (0.18)
+- **`like` comes before `can`;** `module Fox can Hittable like Crate` is a mistake that shows the other order. One order keeps every module's head reading the same way: what it is, then what it can do. (0.18)
+- **Abilities build on other abilities with `can`** (`ability Burnable can Hittable`): the ability lists all their methods too, and a module that can Burnable can Hittable. Two abilities giving the same method with different heads, or an ability built on itself, are mistakes. (0.18)
+- **A single module can have abilities,** and is used where one is asked for by its name (`Hittable h: Ground;`), as a single module already could be kept in a variable of its own type. (0.18)
+- **Only what a module says counts:** a module with a `hit` method but no `can Hittable` doesn't have the ability, so adding a method never changes what fits where by surprise, and a mistake says to write `can Hittable` after its name. (0.18)
+- **In the `then` block of `is x can Hittable?`, `x` keeps its own type and can use Hittable's methods as well,** rather than counting only as a Hittable (which would hide the fields it had), and fits where a Hittable is asked for. A value whose type already has the ability is left as it is. (0.18)
+- **`is x can Hittable?` works on any module or ability,** never a mistake for being always no, since a module built on it later may have the ability. `is h like Goblin?`, on a value kept as an ability, is a mistake when no Goblin (nor any module built on one) can it. (0.18)
+- **Mistakes, each with the fix:** an ability that isn't known, named twice after `can`, or a module named after `can` (pointing to `like`) and the other way round; `new Hittable` and `Hittable.hit()` (pointing to a module that can it); an ability as an assembly's part; a field or other method used through an ability (pointing to `is … like …?`); `is x like Hittable?` and `is x can Goblin?` (each pointing to the other word); an ability inside a block or method. `interface`, `trait` and `protocol` point to `ability`, and `implements` to `can`. (0.18)
+- **Writing it:** an ability writes no Luau of its own. Each module that names abilities keeps them in `M.__can` (with the abilities they build on), and `V.can` looks there and in the modules it's built on, so a call through an ability is a plain method call on the module. (0.18)
+- **`veer info`** gives an ability `"kind": "ability"`, its methods (and those of the abilities it builds on) as its members, and `"can"`: the abilities it builds on; a module's `"can"` lists every ability it has, through `like` too. Each is there only when not empty, so `"format"` stays 1. (0.18)
+- **The debugger shows a value kept as an ability by the module it really is** (`Goblin`, `Goblin { hp: 7 }`), not by the ability's name. (0.18)
+- **Reloading:** new code in which a module no longer keeps an ability's promise is a mistake like any other, so the game goes on with the code it had; a module given a new ability has it from the next frame. (0.18)
 
 ## Set aside, to bring back if needed
 
@@ -440,4 +459,4 @@ Building the project lead's decisions 156 to 159: `single`, `private`, `static` 
 - **Marking values that might be `nothing`** (`Enemy? target`), if `nothing` crashes turn out common in testing (decisions 41 and 77).
 - **`cArray`,** if arrays of data blocks fall short as tables (decision 95).
 - **Kinds of problems** for `try` (Lust's `Problem`).
-- **Classes and objects** (the project lead, 2026-12-03): not in the language; modules stay the one feature (decision 156), with `single`, private parts, values shared by every module of a kind and `base` added in 0.17 (decisions 156 to 159). Can-do contracts (`ability Hittable { … }`, `module Crate can Hittable`) come in 0.18.
+- **Classes and objects** (the project lead, 2026-12-03): not in the language; modules stay the one feature (decision 156), with `single`, private parts, values shared by every module of a kind and `base` added in 0.17 (decisions 156 to 159). Can-do contracts came in 0.18 as abilities (`ability Hittable { … }`, `module Crate can Hittable`, decision 160).

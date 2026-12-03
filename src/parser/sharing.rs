@@ -63,6 +63,7 @@ impl<'t> Parser<'t, '_> {
             Statement::Method(m) => Some(m.name.clone()),
             Statement::State(d) => Some(d.name.clone()),
             Statement::Module(d) => Some(d.name.clone()),
+            Statement::Ability(d) => Some(d.name.clone()),
             Statement::Data(d) => Some(d.name.clone()),
             Statement::Event(d) => Some(d.name.clone()),
             _ => None,
@@ -80,8 +81,8 @@ impl<'t> Parser<'t, '_> {
                                            test`: take `export` out from in front of it."
                         .to_string(),
                     _ => format!(
-                        "Only something with a name can be exported: a module, an assembly, a \
-                         state, a data block, an event, a method or a variable, as in \
+                        "Only something with a name can be exported: a module, an assembly, an \
+                         ability, a state, a data block, an event, a method or a variable, as in \
                          {EXPORT_EXAMPLE}. Take `export` out from in front of this."
                     ),
                 };
