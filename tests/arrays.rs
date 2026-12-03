@@ -209,7 +209,7 @@ fn random_mixes_keep_keys_and_order_in_both_forms() {
                 ));
                 let asks: Vec<String> = watched
                     .iter()
-                    .map(|k| format!("{name}.has(key: {0}), {name}[{0}]", k.written()))
+                    .map(|k| format!("{name}.has(key: {0}), {name}.get({0})", k.written()))
                     .chain(VALUES.iter().map(|v| format!("{name}.has(value: {v})")))
                     .collect();
                 source.push_str(&format!("print({});\n", asks.join(", ")));

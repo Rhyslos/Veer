@@ -56,10 +56,20 @@ bool alive: true;
 | `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
 | `Rotation` | how something is turned in 3D, written in degrees (section 9) |
 | `Colour` or `Color` | a colour: red, green, blue and see-through (section 9) |
+| `Kind`, `Kind(Component)` | a module's name, as a value: any module, or one that fits `Component` (section 13) |
 
 - **An `int` holds whole numbers up to 9,007,199,254,740,991** (about nine quadrillion), and down to minus that. Going past it stops the program with a plain message, never a wrong number. Use `bigInt` for bigger ones.
 - **A `float` holds about 15 to 17 digits.** There's no `double` for now: a `float` already holds as much as one would. `double` may come with a compiled version, if it's needed then.
 - There are no sized number types: no `int8`, `uint32` and the like.
+
+**Names** are made of letters, digits and `_`. Veer's own words can't be names, except those with a job in only one place, which are names everywhere else: `from` (in `import`), `by` (after a range), `over` and `ease` (in a `tween`), `then` (after a question), `when` (in a `check`), `error` (after a `try`), `all` and `first` (after `await`, and `all` after `export` and `import`), `strict` (on its own: `strict;`), `can` (after a module's or ability's name, and in `is x can Hittable?`), and `group` and `has` (inside a module). So `int first: 1;`, `string error: "";` and `method bool has(Kind K)` are fine, and each word still does its job in its own place:
+
+```
+int first: 1;
+string error: "none";
+loop (int i in first..9 by 2) { … }    -- `first` a name, `by` the step
+await first(openA, openB);             -- straight after `await`, waits for the first task
+```
 
 ## 4. lock
 
@@ -408,8 +418,8 @@ scores.clear();                       -- removes every item
 - **`has` and `remove` say whether they mean a key or a value,** by naming it: `key:` or `value:`. In a list the keys are numbers too, so `scores.has(2)` could mean either; leaving the name out is a mistake that shows both ways.
 - **`has(key: 2)`** asks whether there's an item with key 2. **`has(value: 20)`** asks whether any item is 20, compared the same way `==` compares: a module only when it's the same one, a data block when every value is the same. `has(value: nothing)` asks whether any item is `nothing`.
 - **`remove(key: 1)`** removes the item with key 1. **`remove(value: 20)`** removes the first item, in the order added, that is 20, and only that one. Either way, the other items keep their keys, and removing something that isn't there does nothing. To remove every 20: `loop (scores.has(value: 20)) { scores.remove(value: 20); }`.
-- **Reading a key that isn't there gives `nothing`:** `prices["pear"]` is `nothing` when there's no pear.
-- **`get` gives a fallback instead:** `prices.get("pear", 0)` is `0` when there's no pear.
+- **Reading a key that isn't there is a problem:** `prices["pear"]`, when there's no pear, stops that piece of code (section 16) with a message saying how to ask first: "`prices` has no key `\"pear\"`. Use `prices.get(\"pear\")` when it might be missing, or `prices.get(\"pear\", 0)` for a fallback." So a misspelt key shows itself where it's read, not later as a `nothing` far away. `prices["pear"] -: 1;` reads it too, so it's a problem as well; `prices["pear"]: 2;` gives it a value, adding the item.
+- **`get` asks first:** `prices.get("pear")` gives the item, or `nothing` when there's no pear, and `prices.get("pear", 0)` gives `0` instead. An item that holds `nothing` is there: `scores[1]` in `[10, nothing]` is `nothing`, and `??` gives a fallback for it.
 - **Going through keys and values together** uses the `key` type, which holds text, a state's option or a whole number:
 
 ```
@@ -460,7 +470,7 @@ print(tiles.width(), tiles.height());
 loop (int x, int y, int tile in tiles) { … }
 ```
 
-Reading a square outside the grid gives `nothing`.
+Reading a square outside the grid is a problem, as a key that isn't there is: `tiles[25, 3]` in a grid 20 wide stops that piece of code. `tiles.get(x, y)` gives the square, or `nothing` outside the grid, and `tiles.get(x, y, 0)` gives `0` instead.
 
 ## 11. Loops
 
@@ -571,6 +581,28 @@ module Hero {
 ```
 
 - **Values given with `new`** (`new Hero { hp: 5 }`) take the place of the field's own starting value, which then isn't worked out.
+
+### Hints for a Properties panel
+
+An editor's Properties panel shows a module's fields, to see and change them while making a game. **Hints** say how: after a field's starting value, in brackets, a **range** its number should stay in, a **tip** saying what it's for, or both, in that order. **`group "…";`** above fields puts them under a heading, until the next `group` or the end of `has`:
+
+```
+module Hero {
+    has {
+        group "Movement";
+        float speed: 5 (0..10, "How fast it walks");
+        int jumps: 1 (0..3);
+        group "Looks";
+        string name: "Ada" ("Shown above its head");
+    }
+}
+```
+
+- **A range is two plain numbers with `..`,** the smaller first, only for an `int`, `float` or `bigInt` field; an `int`'s and a `bigInt`'s ends are whole numbers. A starting value written plainly must be inside it.
+- **A tip is plain text,** without values in it.
+- **Veer only checks them; it never keeps a value inside its range.** `hero.speed: 50;` is fine: a range is for the panel's slider, and the game's own code decides what happens.
+- **A private field can have hints,** but a Properties panel doesn't show private fields, so Veer gives a hint saying so.
+- Mistakes, each with the fix: a range on text, a `bool` or anything else that isn't a number; a range the wrong way round (`10..0`); a point in a whole number's range (`0.5..2` on an `int`); a starting value outside the range; a tip with values in it; `group` outside a module's `has`, an empty group name, and a group with no fields after it.
 - **`init` can't wait,** and a module built on another with `like` gets its `init`, unless it has one of its own, which replaces it, as methods do. Its own `init` can run the one it replaced first, with `base.init();` (below).
 - A single module is made before the first line of the file runs, so its starting values can't use the file's variables yet.
 
@@ -865,9 +897,53 @@ method int(int n) triple: int n => n * 3;
 
 Anything longer than one value uses a block with `{ }` and `return`.
 
+### Kinds: a module's name as a value
+
+A **`Kind`** holds the name of a module, so a method can be told which kind of thing to look for. In a method's head, a `Kind K` lets `K` stand for that module's type in the rest of the head and inside the method:
+
+```
+ability Component {
+    method string label();
+}
+
+module Health can Component { has { int hp: 10; } method string label() { return "health"; } }
+module Mana can Component { has { int mp: 5; } method string label() { return "mana"; } }
+
+module Entity {
+    has { Array(Component) parts: []; }
+
+    method K get(Kind(Component) K) {
+        loop (Component part in parts) {
+            is part like K? then {
+                return part;
+            }
+        }
+        return nothing;
+    }
+
+    method bool has(Kind(Component) K) {
+        return get(K) != nothing;
+    }
+
+    method Array(K) all(Kind(Component) K) { … }
+}
+
+Health h: other.get(Health);      -- known to be a Health before running
+print(h.hp);
+```
+
+- **`Kind` takes any module; `Kind(Component)` only those that fit `Component`:** for an ability, modules that can it (or are built on one that can); for a module, that module or one built on it with `like`.
+- **Called with a module's name written as it is** (`other.get(Health)`), the call gives exactly that module, a `Health`. Written in quotes, a number, or a module that doesn't fit is a mistake with the fix: "`e.get` takes the name of a module, written as it is, with no quotes: `e.get(Health)`.", "`Rock` can't `Component`, so `e.get` can't take it: … Give `Rock` the ability: `module Rock can Component { … }`."
+- **Kinds can be kept:** `Kind(Component) k: Health;`, `Array(Kind(Component)) kinds: [Health, Mana];`, `k == Health`, `print(k)` shows `Health`. A call given a kept kind gives the broad type, what every module it might name fits: `Component c: other.get(k);` (for a plain `Kind`, a value checked when it's put into a typed place, as one from a plain `Array` is).
+- **What a method gives back may be `nothing`,** as any module value may: `get` finding no Health gives `nothing`, so ask first, `is h != nothing? then { … }`.
+- **Inside the method, `K` is its own type:** its fields and methods are those of what it fits (`Component`'s), and it fits where that's asked for. Only another `K`, `nothing`, or a value asked first with `is part like K? then { … }` fits a `K`, so what a call gives back is always the module it named. `is part like k?` works with a kind kept in a variable too.
+- **Mistakes, each with the fix:** an ability or a single module as a kind (a single module is one thing, used by its name; a kind names a template), `Kind(…)` naming something that isn't a module or ability, a plain `Kind` where a `Kind(Component)` is asked for, a `Component` returned as a `K` without asking first, `K` written outside its method, and `new K`.
+- **A kind isn't saved,** nor kept in a data block: it names one of the program's modules, which only lives while it runs.
+- **In a host,** a method of the host's library receives a kind as the module's template, and a field holding a kind is read and written as the module's name (section 18).
+
 ### nothing
 
-`nothing` means "no value here": a target that's gone, a best time not set yet, a key that isn't in an array. **Any variable or field can hold `nothing`,** whatever its type.
+`nothing` means "no value here": a target that's gone, a best time not set yet. **Any variable or field can hold `nothing`,** whatever its type. A key that isn't in an array is different: reading it is a problem (section 10), and `get` asks first.
 
 ```
 Enemy target: nothing;
@@ -1267,7 +1343,7 @@ Save.delete("slot1");
 
 ### When something goes wrong
 
-A mistake Veer can see before running, like a misspelt name or a `check` missing an option, stops the program from starting, with a message for each. A problem that only shows while running, like using `nothing` or reading the wrong type out of a plain `Array`, shows a message naming the file, the line and what went wrong, and **stops only the piece of code it happened in:** the method, the linked method, that frame's `update`, the timer's block or the waiting code. The message is shown once for each line, and the game carries on.
+A mistake Veer can see before running, like a misspelt name or a `check` missing an option, stops the program from starting, with a message for each. A problem that only shows while running, like using `nothing`, reading a key an array doesn't have, or reading the wrong type out of a plain `Array`, shows a message naming the file, the line and what went wrong, and **stops only the piece of code it happened in:** the method, the linked method, that frame's `update`, the timer's block or the waiting code. The message is shown once for each line, and the game carries on.
 
 **`strict;` at the top of `main.vr`** makes any problem stop the whole program, and say why:
 
@@ -1343,4 +1419,5 @@ Veer stays small: the language is the same wherever it runs. A program that runs
 
 - **A host's library is brought in with `import`,** like any other file: `import Input, Action from "game";`. What it holds (modules, states, methods) is described in the host's own documents, not here.
 - **A host can put modules on its own things,** and give those modules fields of their own, filled by the host and named in its documents. They're used like any other field. Those modules are templates, one for each thing, so a single module can't use a host's fields.
+- **A host's methods can take kinds** (section 13): Veer Game Engine's library writes `method K get(Kind K)`, and the host's own version of it receives the module named, as its template, and gives back one of those modules or `nothing`.
 - **A host can run frames on its own clock,** in steps of the same length, so a game plays the same however fast the screen draws. `delta` is then always one step's length.

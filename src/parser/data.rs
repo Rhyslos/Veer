@@ -5,7 +5,7 @@ use super::Parser;
 use crate::ast::{AttachDef, AttachEntry, DataDef, DataValueDef, Expr, ExprKind, Statement};
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
-use crate::words::is_veer_word;
+use crate::words::is_reserved;
 
 impl<'t> Parser<'t, '_> {
     /// `data Move { float speed; string clip; }`, with `data` next.
@@ -230,7 +230,7 @@ impl<'t> Parser<'t, '_> {
                 kind: Kind::Word(w),
                 pos,
                 ..
-            }) if !is_veer_word(w) => {
+            }) if !is_reserved(w) => {
                 self.at += 1;
                 Some((w.clone(), *pos))
             }
@@ -304,7 +304,7 @@ impl<'t> Parser<'t, '_> {
                         ..
                     }),
                     Some(colon),
-                ) if colon.is_sign(":") && !is_veer_word(w) => Some((w.clone(), *pos)),
+                ) if colon.is_sign(":") && !is_reserved(w) => Some((w.clone(), *pos)),
                 _ => None,
             };
             let Some((name, at)) = named else {

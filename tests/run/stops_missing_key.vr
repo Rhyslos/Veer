@@ -1,0 +1,45 @@
+-- Reading a key that isn't there stops that piece of code (decision 164); `get` asks first.
+state Gun = [Pistol, Rifle];
+
+Array(int) scores: [10, 20, 30];
+Array(int) prices: ["sword": 10];
+Array(int) ammo: [Gun.Pistol: 12];
+Grid(int) tiles: Grid.filled(3, 2, 0);
+
+print(scores.get(9), scores.get(9, 0), prices.get("pear", 1), ammo.get(Gun.Rifle) ?? 0);
+print(tiles.get(5, 5), tiles.get(5, 5, -1));
+
+method readNine() {
+    print(scores[9]);
+    print("not shown");
+}
+method addPear() {
+    prices["pear"] +: 1;
+    print("not shown");
+}
+method fireRifle() {
+    ammo[Gun.Rifle] -: 1;
+    print("not shown");
+}
+method byVariable() {
+    int i: 7;
+    print(scores[i] + 1);
+}
+method outside() {
+    print(tiles[3, 0]);
+}
+
+readNine();
+addPear();
+fireRifle();
+byVariable();
+outside();
+
+-- Setting a new key is still how an item is added.
+prices["pear"]: 2;
+print(prices["pear"], prices);
+-- An item that holds nothing is there: it reads as nothing.
+Array(int) gaps: [1, nothing];
+print(gaps[1], gaps[1] ?? 5);
+print("still going");
+end

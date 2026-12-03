@@ -230,10 +230,11 @@ impl Writer {
                     }
                 }
                 format!(
-                    "{{\"v_{0}\", \"{0}\", {1}, \"{marks}\", {2}}}",
+                    "{{\"v_{0}\", \"{0}\", {1}, \"{marks}\", {2}{3}}}",
                     f.name,
                     self.host_kind(&f.ty),
-                    luau_text(&f.ty.word())
+                    luau_text(&f.ty.word()),
+                    hints_about(f)
                 )
             })
             .collect();
@@ -316,6 +317,8 @@ impl Writer {
                 _ => format!("C.{name}.__static"),
             },
             ExprKind::ModuleName(name) => self.name(name),
+            // A module's name as a kind: the module's template itself (decision 162).
+            ExprKind::KindValue(name) => format!("C.{name}"),
             ExprKind::FieldOf { of, name } => {
                 let o = self.module_value(of, &format!("its {name} can't be read"));
                 if name == "stateTime" {
@@ -346,6 +349,18 @@ impl Writer {
             } => {
                 let v = self.value(value);
                 format!("V.can({v}, {})", luau_text(module))
+            }
+            ExprKind::Like {
+                value,
+                module,
+                kind: true,
+                ..
+            } => {
+                // `is c like K?`: the module `K` names, known only while running.
+                let v = self.value(value);
+                let k = self.name(module);
+                let shown = crate::project::as_written(module, &self.renamed);
+                format!("V.like_kind({v}, {k}, {})", luau_text(&shown))
             }
             ExprKind::Like { value, module, .. } => {
                 let v = self.value(value);
@@ -530,5 +545,31 @@ impl Writer {
             None => out.push_str(&format!("return {method}({}) end)()", values.join(", "))),
         }
         out
+    }
+}
+
+/// A field's hints for a Properties panel (decision 163), as the sixth item of its entry in
+/// `M.__about`: `, { range = { "float", "0", "10" }, tip = "…", group = "…" }`, its range's
+/// ends as written (so a `bigInt`'s keep every digit), or nothing when it has none.
+fn hints_about(f: &crate::ast::FieldDef) -> String {
+    let mut parts = Vec::new();
+    if let Some(range) = &f.hints.range {
+        parts.push(format!(
+            "range = {{ {}, {}, {} }}",
+            luau_text(&f.ty.word()),
+            luau_text(&range.low.text),
+            luau_text(&range.high.text)
+        ));
+    }
+    if let Some((tip, _, false)) = &f.hints.tip {
+        parts.push(format!("tip = {}", luau_text(tip)));
+    }
+    if let Some((group, _)) = &f.group {
+        parts.push(format!("group = {}", luau_text(group)));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(", {{ {} }}", parts.join(", "))
     }
 }

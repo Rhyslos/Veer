@@ -1,0 +1,55 @@
+ability Component {
+    method string label();
+}
+module Health can Component {
+    has { int hp: 10; }
+    method string label() { return "health {hp}"; }
+}
+module Mana can Component {
+    has { int mp: 5; }
+    method string label() { return "mana {mp}"; }
+}
+module Entity {
+    has { Array(Component) parts: []; }
+
+    method K get(Kind(Component) K) {
+        loop (Component c in parts) {
+            is c like K? then {
+                return c;
+            }
+        }
+        return nothing;
+    }
+
+    method bool has(Kind(Component) K) {
+        return get(K) != nothing;
+    }
+
+    method Array(K) all(Kind(Component) K) {
+        Array(K) found: [];
+        loop (Component c in parts) {
+            is c like K? then {
+                found.add(c);
+            }
+        }
+        return found;
+    }
+}
+Entity e: new Entity;
+e.parts.add(new Health);
+e.parts.add(new Mana { mp: 7 });
+e.parts.add(new Health { hp: 3 });
+Health h: e.get(Health);
+print(h.hp, h.label());
+print(e.has(Mana), e.all(Health).count());
+Kind(Component) k: Mana;
+Component got: e.get(k);
+print(got.label(), k);
+Array(Kind(Component)) kinds: [Health, Mana];
+loop (Kind(Component) each in kinds) {
+    print(each, e.get(each).label());
+}
+Mana m: e.get(Mana);
+print(m.mp);
+print(k == Mana, k == Health);
+end

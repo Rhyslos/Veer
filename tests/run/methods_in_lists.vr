@@ -67,7 +67,7 @@ await intro.parts[1]();
 
 -- An item that might be nothing can be asked about first.
 Array(method()) maybe: [hello];
-is maybe[3] == nothing? then {
+is maybe.get(3) == nothing? then {
     print("no method at key 3");
 }
 end

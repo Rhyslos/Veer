@@ -165,12 +165,7 @@ impl Checker<'_> {
     fn ability_methods(&mut self, d: &mut AbilityDef) -> HashMap<String, Signature> {
         let mut methods: HashMap<String, Signature> = HashMap::new();
         for m in &mut d.methods {
-            if let Some((ty, at)) = &mut m.gives {
-                self.known_type(ty, *at);
-            }
-            for p in &mut m.params {
-                self.known_type(&mut p.ty, p.ty_pos);
-            }
+            self.head_types(&mut m.gives, &mut m.params);
             if let Some(first) = methods.get(&m.name) {
                 self.mistakes.add(
                     m.name_pos,

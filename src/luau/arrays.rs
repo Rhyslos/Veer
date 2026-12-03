@@ -110,10 +110,7 @@ impl Writer {
         };
         let a = self.holder(of, "its items can't be read");
         let ks = self.keys(of, keys);
-        let read = match of.ty {
-            Type::Grid(_) => format!("V.grid_get({a}, {})", ks.join(", ")),
-            _ => format!("V.get({a}, {})", ks[0]),
-        };
+        let read = self.item_read(of, keys, &a, &ks);
         if copy {
             format!("V.copy_held({read})")
         } else {
@@ -134,10 +131,7 @@ impl Writer {
         let ks = self.keys(of, keys);
         let h = self.hidden("a");
         let names: Vec<String> = (0..ks.len()).map(|_| self.hidden("k")).collect();
-        let read = match of.ty {
-            Type::Grid(_) => format!("V.grid_get({h}, {})", names.join(", ")),
-            _ => format!("V.get({h}, {})", names[0]),
-        };
+        let read = self.item_read(of, keys, &h, &names);
         self.held = Some(read);
         let v = self.value(value);
         self.held = None;
@@ -210,6 +204,7 @@ impl Writer {
                 format!("V.contains_value({a}, {})", self.value(&args[0].value))
             }
             ("has", _) => format!("V.has({a}, {})", key(self, 0)),
+            ("get", 1) => format!("V.get({a}, {})", key(self, 0)),
             ("get", _) => {
                 let k = key(self, 0);
                 format!("V.get_or({a}, {k}, {})", self.value(&args[1].value))
@@ -329,11 +324,65 @@ impl Writer {
     }
 
     /// A tool used on a grid: `tiles.width()`.
-    pub(super) fn grid_tool(&mut self, of: &Expr, name: &str) -> String {
+    pub(super) fn grid_tool(&mut self, of: &Expr, name: &str, args: &[Arg]) -> String {
         let g = self.holder(of, &format!("{name}() can't be used on it"));
         match name {
             "width" => format!("{g}.w"),
+            "get" => {
+                let s = shown(of);
+                let place: Vec<String> = args
+                    .iter()
+                    .take(2)
+                    .map(|a| {
+                        let message = format!(
+                            "{} is nothing, so it can't be a square's place in {s}.",
+                            shown(&a.value)
+                        );
+                        self.checked(&a.value, &message)
+                    })
+                    .collect();
+                match args.get(2) {
+                    Some(fallback) => format!(
+                        "V.grid_get_or({g}, {}, {})",
+                        place.join(", "),
+                        self.value(&fallback.value)
+                    ),
+                    None => format!("V.grid_get({g}, {})", place.join(", ")),
+                }
+            }
             _ => format!("{g}.h"),
+        }
+    }
+
+    /// Reading an item that must be there (`scores[9]`, `tiles[3, 4]`), from the array or grid
+    /// held in `a` with its keys worked out in `keys`: a key that isn't there, or a square
+    /// outside the grid, is a problem whose message names the array and the way to ask first,
+    /// with `get` (decision 164).
+    pub(super) fn item_read(
+        &self,
+        of: &Expr,
+        written: &[Expr],
+        a: &str,
+        keys: &[String],
+    ) -> String {
+        let s = luau_text(&shown(of));
+        let item = match &of.ty {
+            Type::Array(t) | Type::Grid(t) => (**t).clone(),
+            _ => Type::Unknown,
+        };
+        let fallback = luau_text(&fallback_example(&item));
+        let wk: Vec<String> = written.iter().map(shown).collect();
+        match of.ty {
+            Type::Grid(_) => format!(
+                "V.grid_item({a}, {}, {s}, {}, {fallback})",
+                keys.join(", "),
+                luau_text(&wk.join(", "))
+            ),
+            _ => format!(
+                "V.item({a}, {}, {s}, {}, {fallback})",
+                keys[0],
+                luau_text(&wk.first().cloned().unwrap_or_default())
+            ),
         }
     }
 
@@ -368,6 +417,20 @@ impl Writer {
             "for {key}, {held} in V.each({a}) do local v_{} = {c};",
             v.name
         )
+    }
+}
+
+/// A fallback to show in a message about a missing item, by the items' type: `0` for whole
+/// numbers, `""` for text, `…` when there's no plain one to suggest.
+fn fallback_example(item: &Type) -> String {
+    match item {
+        Type::Int | Type::BigInt => "0".to_string(),
+        Type::Float => "0.0".to_string(),
+        Type::Text => "\"\"".to_string(),
+        Type::Bool => "false".to_string(),
+        Type::Vector2 => "[0, 0]".to_string(),
+        Type::Vector3 | Type::Rotation => "[0, 0, 0]".to_string(),
+        _ => "…".to_string(),
     }
 }
 

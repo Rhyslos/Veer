@@ -174,7 +174,17 @@ impl Checker<'_> {
             self.known_type(Rc::make_mut(item), pos);
             return;
         }
+        if let Type::Kind(Some(of)) = ty {
+            if !self.kind_bound_known(of, pos) {
+                *ty = Type::Kind(None);
+            }
+            return;
+        }
         let Type::Named(name) = ty else { return };
+        if let Some((_, bound)) = self.kind_params.iter().rev().find(|(k, _)| **k == **name) {
+            *ty = Type::kind_of(name.clone(), bound.clone());
+            return;
+        }
         if self.states.contains_key(&**name) {
             *ty = Type::State(name.clone());
             return;
@@ -185,6 +195,18 @@ impl Checker<'_> {
         }
         if self.data.contains_key(&**name) {
             *ty = Type::Data(name.clone());
+            return;
+        }
+        if let Some(at) = self.kind_names.get(&**name) {
+            let message = format!(
+                "`{name}` stands for a module only in the method whose head takes `Kind {name}` \
+                 (line {}): in its head and inside it. Here, write the module's own name, like \
+                 `{}`.",
+                at.line,
+                self.some_template().unwrap_or_else(|| "Health".to_string())
+            );
+            self.mistakes.add(pos, message);
+            *ty = Type::Unknown;
             return;
         }
         let message = match self.found_as_other(name) {

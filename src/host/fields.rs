@@ -58,6 +58,20 @@ pub struct Field {
     /// changed, but it can't be swapped for another.
     pub part: bool,
     pub value: Value,
+    /// Hints for a Properties panel, written after the field's value (decision 163): the
+    /// range its number should stay in (`Int`s for an `int`, `Float`s for a `float`, `BigInt`s
+    /// for a `bigInt`), a tip saying what it's for, and the `group` heading it's under. Veer
+    /// never clamps a value to its range: a host showing a slider keeps it there itself.
+    pub hints: Hints,
+}
+
+/// What a Properties panel shows beside a field: `float speed: 5 (0..10, "How fast it
+/// walks");` under `group "Movement";`. Each is `None` when it isn't written.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Hints {
+    pub range: Option<(Value, Value)>,
+    pub tip: Option<String>,
+    pub group: Option<String>,
 }
 
 /// Everything one module holds, as plain values: its state, every field (private and locked
@@ -258,6 +272,21 @@ impl<'a> Fields<'a> {
 }
 
 /// The fields in a list the runtime gave.
+/// A range's ends, from `{ type, low, high }` with the ends as written.
+fn range_of(r: &Table) -> Result<(Value, Value), Refused> {
+    let ty: String = r.get(1)?;
+    let end = |i: usize| -> Result<Value, Refused> {
+        let text: String = r.get(i)?;
+        let bad = || Refused(format!("A range's end `{text}` isn't a number."));
+        Ok(match ty.as_str() {
+            "int" => Value::Int(text.parse().map_err(|_| bad())?),
+            "bigInt" => Value::BigInt(text),
+            _ => Value::Float(text.parse().map_err(|_| bad())?),
+        })
+    };
+    Ok((end(2)?, end(3)?))
+}
+
 fn fields_of(list: &Table) -> Result<Vec<Field>, Refused> {
     let mut out = Vec::new();
     for entry in list.sequence_values::<Table>() {
@@ -270,6 +299,14 @@ fn fields_of(list: &Table) -> Result<Vec<Field>, Refused> {
             locked: entry.get("lock")?,
             part: entry.get("part")?,
             value: Value::from_plain(&entry.get::<Table>("value")?)?,
+            hints: Hints {
+                range: entry
+                    .get::<Option<Table>>("range")?
+                    .map(|r| range_of(&r))
+                    .transpose()?,
+                tip: entry.get("tip")?,
+                group: entry.get("group")?,
+            },
         });
     }
     Ok(out)

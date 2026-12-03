@@ -859,3 +859,116 @@ fn random_values_never_corrupt_anything() {
     }
     assert!(taken > 100, "only {taken} values fitted");
 }
+
+#[test]
+fn a_fields_hints_reach_the_host_for_its_properties_panel() {
+    let game = start(
+        r#"module Hero {
+    has {
+        group "Movement";
+        float speed: 5 (0..10, "How fast it walks");
+        int jumps: 1 (0..3);
+        bigInt gold: 5 (0..99999999999999999999);
+        group "Looks";
+        string name: "Ada" ("Shown above its head");
+        private int rage: 0 (-5..5);
+        bool brave: true;
+    }
+}
+module Plain {
+    has { int hp: 3; }
+}
+Hero h: new Hero;
+Plain p: new Plain;
+end
+"#,
+    );
+    let fields = game.hosted.fields();
+    let list = fields.list(&game.top("h")).unwrap();
+    let hints: Vec<(&str, &veer::host::Hints)> =
+        list.iter().map(|f| (f.name.as_str(), &f.hints)).collect();
+    let none = veer::host::Hints::default();
+    let movement = Some("Movement".to_string());
+    let looks = Some("Looks".to_string());
+    assert_eq!(
+        hints,
+        vec![
+            (
+                "speed",
+                &veer::host::Hints {
+                    range: Some((Value::Float(0.0), Value::Float(10.0))),
+                    tip: Some("How fast it walks".to_string()),
+                    group: movement.clone(),
+                }
+            ),
+            (
+                "jumps",
+                &veer::host::Hints {
+                    range: Some((Value::Int(0), Value::Int(3))),
+                    tip: None,
+                    group: movement.clone(),
+                }
+            ),
+            (
+                "gold",
+                &veer::host::Hints {
+                    range: Some((
+                        Value::BigInt("0".to_string()),
+                        Value::BigInt("99999999999999999999".to_string())
+                    )),
+                    tip: None,
+                    group: movement,
+                }
+            ),
+            (
+                "name",
+                &veer::host::Hints {
+                    range: None,
+                    tip: Some("Shown above its head".to_string()),
+                    group: looks.clone(),
+                }
+            ),
+            (
+                "rage",
+                &veer::host::Hints {
+                    range: Some((Value::Int(-5), Value::Int(5))),
+                    tip: None,
+                    group: looks.clone(),
+                }
+            ),
+            (
+                "brave",
+                &veer::host::Hints {
+                    range: None,
+                    tip: None,
+                    group: looks,
+                }
+            ),
+        ]
+    );
+    // Veer never clamps to a range: a host may write any number that fits the type.
+    fields
+        .set(&game.top("h"), "speed", &Value::Float(50.0))
+        .unwrap();
+    assert_eq!(
+        fields.get(&game.top("h"), "speed").unwrap(),
+        Value::Float(50.0)
+    );
+    // A module without hints has none.
+    let plain = fields.list(&game.top("p")).unwrap();
+    assert_eq!(plain[0].hints, none);
+    // A host in Luau gets them too, the range as numbers.
+    let out: String = game
+        .hosted
+        .lua()
+        .load(
+            r#"
+            local V, h = ...
+            local f = V.field_list(h)[1]
+            return f.name .. " " .. f.range[1] .. ".." .. f.range[2] .. " " .. f.tip .. " " .. f.group
+        "#,
+        )
+        .call((game.hosted.helpers(), game.top("h").table().clone()))
+        .unwrap();
+    assert_eq!(out, "speed 0..10 How fast it walks Movement");
+}

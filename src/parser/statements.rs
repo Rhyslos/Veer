@@ -9,7 +9,7 @@ use crate::ast::{
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
 use crate::words::{
-    capitals_of_veer_word, is_later_word, is_other_languages_kind, is_veer_word, not_ready,
+    capitals_of_veer_word, is_later_word, is_other_languages_kind, is_reserved, not_ready,
     other_languages_kind, other_languages_word,
 };
 
@@ -78,7 +78,9 @@ impl<'t> Parser<'t, '_> {
             w if Type::from_word(w).is_some() => self.declare(pos, false).map(Statement::Declare),
             "is" => self.question(pos),
             "loop" => self.repeat(pos),
-            "quit" | "strict" => {
+            "quit" | "strict"
+                if word == "quit" || self.peek_at(1).is_some_and(|t| t.is_sign(";")) =>
+            {
                 self.at += 1;
                 self.semicolon()?;
                 Some(if word == "quit" {
@@ -154,7 +156,7 @@ impl<'t> Parser<'t, '_> {
                 self.semicolon()?;
                 Some(Statement::Call(value))
             }
-            "has" => self.fail(
+            "has" if self.peek_at(1).is_some_and(|t| t.is_sign("{")) => self.fail(
                 pos,
                 "`has` goes inside a module, before its methods: \
                  `module Dog { has { int hp: 10; } }`.",
@@ -168,7 +170,7 @@ impl<'t> Parser<'t, '_> {
             "try" => self.try_statement(pos),
             "assert" => self.assert(pos),
             "test" => self.test(pos),
-            "error" => self.fail(
+            "error" if self.try_error_ahead() => self.fail(
                 pos,
                 "`error` goes straight after a `try` block: \
                  `try { … } error (string message) { … }`.",
@@ -202,11 +204,28 @@ impl<'t> Parser<'t, '_> {
                      methods: `module Hero {{ {word} Calm {{ … }} }}`."
                 ),
             ),
-            "when" => self.fail(
-                pos,
-                "`when` goes inside a `check`, one for each option: \
+            "group"
+                if self
+                    .peek_at(1)
+                    .is_some_and(|t| matches!(t.kind, Kind::Text(_) | Kind::Template(_))) =>
+            {
+                self.fail(
+                    pos,
+                    "`group \"…\";` names a heading for the fields after it, so it goes inside a \
+                     module's `has`: `has { group \"Movement\"; float speed: 5; }`.",
+                )
+            }
+            "when"
+                if self
+                    .peek_at(1)
+                    .is_some_and(|t| matches!(t.kind, Kind::Word(_))) =>
+            {
+                self.fail(
+                    pos,
+                    "`when` goes inside a `check`, one for each option: \
                  `check mood { when Calm { … } when Angry { … } }`.",
-            ),
+                )
+            }
             "or" => self.fail(
                 pos,
                 "`or` goes straight after the `}` of a question: `} or is … ? then { … }`, \
@@ -219,7 +238,7 @@ impl<'t> Parser<'t, '_> {
                 self.semicolon()?;
                 Some(Statement::Call(value))
             }
-            w if is_veer_word(w) => self.fail(
+            w if is_reserved(w) => self.fail(
                 pos,
                 format!(
                     "A statement can't start with `{w}`. Statements start with a type \
@@ -260,7 +279,7 @@ impl<'t> Parser<'t, '_> {
                             format!("Veer has no `++`: to add 1, write `{w} +: 1;`."),
                         )
                     }
-                    Some(Kind::Word(second)) if !is_veer_word(second) => {
+                    Some(Kind::Word(second)) if !is_reserved(second) => {
                         if let Some(hint) = self.other_languages_head(w, second) {
                             return self.fail(pos, hint);
                         }
@@ -289,6 +308,26 @@ impl<'t> Parser<'t, '_> {
         }
     }
 
+    /// With `error` next: whether it's shaped like a `try`'s `error (string message) {`, so
+    /// it's the word with that job rather than a name (`error: "";`).
+    fn try_error_ahead(&self) -> bool {
+        if self
+            .peek_at(1)
+            .is_none_or(|t| t.is_sign(";") || t.is_sign("{") || t.is_word("end"))
+        {
+            return true;
+        }
+        if !self.peek_at(1).is_some_and(|t| t.is_sign("(")) {
+            return false;
+        }
+        let Some(j) = self.type_end(2) else {
+            return self.peek_at(2).is_some_and(|t| t.is_sign(")"))
+                && self.peek_at(3).is_some_and(|t| t.is_sign("{"));
+        };
+        matches!(self.peek_at(j).map(|t| &t.kind), Some(Kind::Word(_)))
+            && self.peek_at(j + 1).is_some_and(|t| t.is_sign(")"))
+    }
+
     /// With `word name` next, where neither is Veer's own: the mistake when `word` is another
     /// language's word, as in `class Pet { … }` or `let lives: 3;`. A declaration of a type
     /// the program made (`match m: new match;`) has a `:` after its name, and is left alone
@@ -305,7 +344,7 @@ impl<'t> Parser<'t, '_> {
         // `public class Pet { … }`: the kind of thing matters more than the word in front.
         if is_other_languages_kind(name) && other_languages_word(word).is_some() {
             let real = match self.peek_at(2).map(|t| &t.kind) {
-                Some(Kind::Word(n)) if !is_veer_word(n) => n.as_str(),
+                Some(Kind::Word(n)) if !is_reserved(n) => n.as_str(),
                 _ => "Pet",
             };
             return other_languages_kind(name, real);
@@ -397,6 +436,9 @@ impl<'t> Parser<'t, '_> {
             if w == "Array" || w == "Grid" {
                 return self.items_type(w, ty, pos);
             }
+            if w == "Kind" {
+                return self.kind_type(pos);
+            }
             return Some((ty, pos));
         }
         if w == "method" {
@@ -418,7 +460,7 @@ impl<'t> Parser<'t, '_> {
             not_ready(w)
         } else if let Some(right) = capitals_of_veer_word(w) {
             format!("Veer doesn't know the type `{w}`. Capitals matter in names: write `{right}`.")
-        } else if is_veer_word(w) {
+        } else if is_reserved(w) {
             missing.to_string()
         } else {
             // Any other name may be a state's or a module's: the checker looks for it.
@@ -473,6 +515,42 @@ impl<'t> Parser<'t, '_> {
             Type::Array(inner)
         };
         Some((ty, pos))
+    }
+
+    /// `Kind`, or `Kind(Component)`, with `Kind` already read: the name of a module, any
+    /// module, or one that fits `Component` (built on it, or able to do it).
+    fn kind_type(&mut self, pos: Pos) -> Option<(Type, Pos)> {
+        if !self.at_sign("(") {
+            return Some((Type::Kind(None), pos));
+        }
+        let open = self.next()?.pos;
+        let inner = match self.peek() {
+            Some(Token {
+                kind: Kind::Word(w),
+                ..
+            }) if !is_reserved(w) => w.clone(),
+            _ => {
+                let at = self.here();
+                return self.fail(
+                    at,
+                    "A `Kind`'s brackets hold the module or ability every module it names must \
+                     fit: `Kind(Component)`. Leave out the brackets for any module: `Kind`.",
+                );
+            }
+        };
+        self.at += 1;
+        if !self.eat_sign(")") {
+            let at = self.here();
+            return self.fail(
+                at,
+                format!(
+                    "The `(` on line {} isn't closed: write one module's or ability's name, then \
+                     `)`, as in `Kind({inner})`.",
+                    open.line
+                ),
+            );
+        }
+        Some((Type::Kind(Some(inner.as_str().into())), pos))
     }
 
     /// A method's type, with `method` next: `method int(int n)`, or `method(string who)` for
@@ -588,7 +666,7 @@ impl<'t> Parser<'t, '_> {
             }
             i += 1;
         }
-        matches!(self.peek_at(i + 1), Some(Token { kind: Kind::Word(w), .. }) if !is_veer_word(w))
+        matches!(self.peek_at(i + 1), Some(Token { kind: Kind::Word(w), .. }) if !is_reserved(w))
     }
 
     /// A new name, next: `lives`. `what` names what's being made, for mistakes.
@@ -599,7 +677,7 @@ impl<'t> Parser<'t, '_> {
                 pos,
                 ..
             }) => {
-                if is_veer_word(w) {
+                if is_reserved(w) {
                     return self.fail(
                         *pos,
                         format!(
@@ -627,7 +705,7 @@ impl<'t> Parser<'t, '_> {
                 // The name after `[]` or `<int>`, when there is one.
                 let name_at = if t.is_sign("<") { 3 } else { 2 };
                 let name = match self.peek_at(name_at).map(|n| &n.kind) {
-                    Some(Kind::Word(n)) if !is_veer_word(n) => n.clone(),
+                    Some(Kind::Word(n)) if !is_reserved(n) => n.clone(),
                     _ => "scores".to_string(),
                 };
                 self.fail(
@@ -894,7 +972,7 @@ impl<'t> Parser<'t, '_> {
         let open = self.next()?.pos;
         // A type and a name start a loop's own variable: `int i: 0; …` or `int s in …`.
         let name_at = self.type_end(0).filter(|&j| {
-            matches!(self.peek_at(j), Some(Token { kind: Kind::Word(w), .. }) if !is_veer_word(w))
+            matches!(self.peek_at(j), Some(Token { kind: Kind::Word(w), .. }) if !is_reserved(w))
         });
         let after = name_at.and_then(|j| self.peek_at(j + 1));
         let first_is_type = matches!(self.peek().map(|t| &t.kind),

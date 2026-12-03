@@ -818,6 +818,12 @@ fn not_plain(data: &str, name: &str, ty: &Type) -> Option<String> {
              Give it the type of its items: `Array(int) {name};`."
         ),
         Type::Array(item) | Type::Grid(item) => return not_plain(data, name, item),
+        Type::Kind(_) => format!(
+            "A data block holds plain values, and a `Kind` names one of the program's modules, \
+             which only lives while it runs, so saves can't hold it. Keep it in a module's \
+             field instead: `has {{ {} {name}: nothing; }}`.",
+            ty.word()
+        ),
         Type::Task | Type::Timer | Type::Cooldown => format!(
             "A data block holds plain values, and {} keeps time: it's shared, not copied, \
              and saves never hold one. Keep it in a module's field instead: \

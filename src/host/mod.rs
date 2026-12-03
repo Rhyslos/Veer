@@ -14,7 +14,7 @@
 mod fields;
 mod value;
 
-pub use fields::{Field, Fields, Refused, Snapshot};
+pub use fields::{Field, Fields, Hints, Refused, Snapshot};
 pub use value::{Module, Value};
 
 use std::cell::RefCell;

@@ -1,0 +1,14 @@
+10 health 10
+true true 2 1
+2 0
+poison 3
+mana 7 Mana
+health 10 true false
+Mana true
+Health true
+Poison true
+7 nothing
+the first part is a Health
+nothing false
+kinds.vr, line 112: which is nothing, so there's no module to ask about. Give it a module's name first, or ask first: `is which != nothing? then { … }`.
+still going

@@ -697,6 +697,20 @@ function V.like(thing, module): boolean
 	return false
 end
 
+-- `thing like K`, where K holds a kind (a module's template, decision 162): whether it's that
+-- module, or built on it. A kind that is nothing can't be asked about.
+function V.like_kind(thing, kind, shown: string): boolean
+	if kind == nil then
+		stop(
+			shown
+				.. " is nothing, so there's no module to ask about. Give it a module's name first, or ask first: `is "
+				.. shown
+				.. " != nothing? then { … }`."
+		)
+	end
+	return V.like(thing, kind)
+end
+
 -- `thing can Hittable`: whether it has the ability, named by it or a module it's built on.
 -- Each module keeps the abilities it names (with those they build on) in `__can`.
 function V.can(thing, ability: string): boolean

@@ -205,6 +205,7 @@ impl<'c> Gather<'c> {
             path: None,
             members: Vec::new(),
             start: None,
+            hints: super::FieldHints::default(),
         });
         id
     }
@@ -363,11 +364,23 @@ impl<'c> Gather<'c> {
                 break;
             }
             if let Kind::Word(w) = &t.kind {
-                let found = self.written_in(from.file, w).filter(|&d| {
-                    matches!(
-                        self.defs[d].kind,
-                        "module" | "assembly" | "ability" | "data" | "state"
-                    )
+                // A method's `Kind K`, written as a type in its head or inside it.
+                let kind_param = self
+                    .scopes
+                    .iter()
+                    .rev()
+                    .find_map(|s| s.get(w.as_str()))
+                    .copied()
+                    .filter(|&d| {
+                        self.defs[d].kind == "parameter" && self.defs[d].ty.starts_with("Kind")
+                    });
+                let found = kind_param.or_else(|| {
+                    self.written_in(from.file, w).filter(|&d| {
+                        matches!(
+                            self.defs[d].kind,
+                            "module" | "assembly" | "ability" | "data" | "state"
+                        )
+                    })
                 });
                 let at = t.pos;
                 self.used(at, found);
@@ -625,6 +638,7 @@ impl<'c> Gather<'c> {
                         .as_ref()
                         .and_then(|v| super::start::start_of(&f.ty, v, &self.c.renamed)),
                 );
+                self.defs[field].hints = field_hints(f);
                 self.members.insert((m.name.clone(), f.name.clone()), field);
                 list.push(field);
             }
@@ -902,9 +916,6 @@ impl<'c> Gather<'c> {
     }
 
     fn method_body(&mut self, m: &Method, module: Option<&str>) {
-        if let Some((_, at)) = &m.gives {
-            self.type_uses(*at, m.name_pos);
-        }
         let ids = self
             .params
             .get(&(module.map(str::to_string), m.name.clone()))
@@ -912,15 +923,22 @@ impl<'c> Gather<'c> {
             .unwrap_or_default();
         self.scopes.push(HashMap::new());
         self.ends.push(m.body.close.line);
+        // Its values first, so a `Kind K` it takes is found where `K` is written as a type in
+        // its head, before or after it (decision 162).
         for (p, id) in m.params.iter().zip(&ids) {
-            self.type_uses(p.ty_pos, p.pos);
-            if let Some(d) = &p.default {
-                self.expr(d);
-            }
             if self.defs[*id].at == p.pos {
                 if let Some(scope) = self.scopes.last_mut() {
                     scope.insert(p.name.clone(), *id);
                 }
+            }
+        }
+        if let Some((_, at)) = &m.gives {
+            self.type_uses(*at, m.name_pos);
+        }
+        for p in &m.params {
+            self.type_uses(p.ty_pos, p.pos);
+            if let Some(d) = &p.default {
+                self.expr(d);
             }
         }
         self.block(&m.body);
@@ -1126,7 +1144,7 @@ impl<'c> Gather<'c> {
                 };
                 self.used(e.name_at, found);
             }
-            ExprKind::ModuleName(name) => {
+            ExprKind::ModuleName(name) | ExprKind::KindValue(name) => {
                 let found = self.top.get(name).copied();
                 self.used(e.pos, found);
             }
@@ -1146,10 +1164,21 @@ impl<'c> Gather<'c> {
                 value,
                 module,
                 module_pos,
+                kind,
                 ..
             } => {
                 self.expr(value);
-                let found = self.top.get(module).copied();
+                // `is c like K?` names a value holding a kind; otherwise a module.
+                let found = if *kind {
+                    self.scopes
+                        .iter()
+                        .rev()
+                        .find_map(|s| s.get(module.as_str()))
+                        .copied()
+                        .or_else(|| self.top.get(module).copied())
+                } else {
+                    self.top.get(module).copied()
+                };
                 self.used(*module_pos, found);
             }
             ExprKind::Block { params, body } => {
@@ -1424,4 +1453,22 @@ fn last_line(e: &Expr) -> usize {
         last = last.max(inner.pos.line).max(inner.name_at.line);
     });
     last
+}
+
+/// A field's hints for the JSON: a range's ends as the field's type writes numbers (an `int`'s
+/// digits, a `float` always with its point, a `bigInt`'s digits as text).
+fn field_hints(f: &crate::ast::FieldDef) -> super::FieldHints {
+    let end = |n: &crate::ast::HintNumber| match &f.ty {
+        Type::BigInt => format!("\"{}\"", n.text),
+        Type::Float if n.whole => format!("{}.0", n.text),
+        _ => n.text.clone(),
+    };
+    super::FieldHints {
+        range: f.hints.range.as_ref().map(|r| (end(&r.low), end(&r.high))),
+        tip: match &f.hints.tip {
+            Some((tip, _, false)) => Some(tip.clone()),
+            _ => None,
+        },
+        group: f.group.as_ref().map(|(g, _)| g.clone()),
+    }
 }

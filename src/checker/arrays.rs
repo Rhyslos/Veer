@@ -339,8 +339,8 @@ impl Checker<'_> {
         let (takes, example): (&[usize], String) = match name {
             "add" => (&[1], format!("`{s}.add(…)`")),
             "get" => (
-                &[2],
-                format!("`{s}.get(\"pear\", …)`, with a key and a fallback"),
+                &[1, 2],
+                format!("`{s}.get(\"pear\")` or `{s}.get(\"pear\", …)`"),
             ),
             "count" | "first" => (&[0, 1], format!("`{s}.{name}()`, or with a rule")),
             "find" | "any" | "all" => (&[1], format!("`{s}.{name}(int x => x > 5)`")),
@@ -374,6 +374,9 @@ impl Checker<'_> {
                 [0] => format!("`.{name}()` takes no values: write {example}."),
                 [1] => format!("`.{name}()` takes one value, as in {example}."),
                 [0, 1] => format!("`.{name}()` takes no values or a rule: {example}."),
+                [1, 2] => {
+                    format!("`.{name}()` takes a key, and a fallback if you like: {example}.")
+                }
                 _ => format!("`.{name}()` takes two values: {example}."),
             };
             self.mistakes.add(pos, message);
@@ -391,6 +394,11 @@ impl Checker<'_> {
                 let inside = if name == "clear" { "" } else { "…" };
                 self.changes_array(of, name, inside, pos, as_value);
                 return (Type::Unknown, false);
+            }
+            // `get(k)` gives the item or nothing; `get(k, fallback)` the fallback instead.
+            "get" if args.len() == 1 => {
+                self.key_value(&mut args[0]);
+                (item.clone(), true)
             }
             "get" => {
                 self.key_value(&mut args[0]);
@@ -640,10 +648,41 @@ impl Checker<'_> {
         args: &mut [Expr],
         pos: Pos,
     ) -> (Type, bool) {
+        let s = shown(of);
+        let item = match &of.ty {
+            Type::Grid(item) => (**item).clone(),
+            _ => Type::Unknown,
+        };
+        if name == "get" {
+            // `tiles.get(x, y)` gives the square or nothing; with a third value, that instead
+            // when the place is outside the grid or the square holds nothing.
+            if args.len() != 2 && args.len() != 3 {
+                for arg in args.iter_mut() {
+                    self.expr(arg, None);
+                }
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`.get()` on a grid takes the square's place, across then down, and a \
+                         fallback if you like: `{s}.get(x, y)` or `{s}.get(x, y, 0)`."
+                    ),
+                );
+                return (item, true);
+            }
+            for arg in args.iter_mut().take(2) {
+                self.expr(arg, Some(Type::Int));
+                self.not_a_range(arg);
+                self.fit(&Type::Int, arg, "A square's place");
+            }
+            if let Some(fallback) = args.get_mut(2) {
+                self.item_value(&item, fallback, name);
+                return (item, fallback.maybe_nothing);
+            }
+            return (item, true);
+        }
         for arg in args.iter_mut() {
             self.expr(arg, None);
         }
-        let s = shown(of);
         match name {
             "width" | "height" if args.is_empty() => (Type::Int, false),
             "width" | "height" => {
@@ -658,7 +697,8 @@ impl Checker<'_> {
                     pos,
                     format!(
                         "Veer has no tool called `.{name}()` for grids. A grid's tools are \
-                         `width()` and `height()`, and its squares are read with `{s}[x, y]`."
+                         `width()`, `height()` and `get(x, y)`, and its squares are read with \
+                         `{s}[x, y]`."
                     ),
                 );
                 (Type::Unknown, false)

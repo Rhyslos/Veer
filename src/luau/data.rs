@@ -192,7 +192,7 @@ impl Writer {
             };
             let from = match holders.last() {
                 None => read.clone(),
-                Some(outer) => step_read(&steps[i - 1].0, outer, &keys[i - 1]),
+                Some(outer) => self.step_read(&steps[i - 1], outer, &keys[i - 1]),
             };
             let held = self.hidden("h");
             let _ = write!(
@@ -213,7 +213,7 @@ impl Writer {
             keys.push(ks);
         }
         let old = match (steps.last(), holders.last()) {
-            (Some((step, _)), Some(held)) => step_read(step, held, keys.last().unwrap()),
+            (Some(step), Some(held)) => self.step_read(step, held, keys.last().unwrap()),
             _ => read.clone(),
         };
         self.held = match steps.last() {
@@ -280,7 +280,7 @@ impl Writer {
                 match of.ty {
                     Type::Grid(_) => {
                         let at = names.join(", ");
-                        let read = format!("V.grid_get({arr}, {at})");
+                        let read = self.item_read(of, keys, &arr, &names);
                         let shown_as = luau_text(&shown(of));
                         (
                             read,
@@ -291,7 +291,7 @@ impl Writer {
                     }
                     _ => {
                         let key = names[0].clone();
-                        let read = format!("V.get({arr}, {key})");
+                        let read = self.item_read(of, keys, &arr, &names);
                         (
                             read,
                             Box::new(move |new| format!("V.set({arr}, {key}, {new});")),
@@ -312,12 +312,14 @@ enum Step<'e> {
     Item(&'e [Expr]),
 }
 
-/// How a step reads what it changes from `held`, with its keys already in locals.
-fn step_read(step: &Step, held: &str, keys: &[String]) -> String {
-    match step {
-        Step::Part(name) => format!("{held}.{name}"),
-        Step::Value(name) => format!("{held}.v_{name}"),
-        Step::Item(_) if keys.len() == 2 => format!("V.grid_get({held}, {}, {})", keys[0], keys[1]),
-        Step::Item(_) => format!("V.get({held}, {})", keys[0]),
+impl Writer {
+    /// How a step reads what it changes from `held` (the value `holder` holds), with its keys
+    /// already in locals.
+    fn step_read(&self, (step, holder): &(Step, &Expr), held: &str, keys: &[String]) -> String {
+        match step {
+            Step::Part(name) => format!("{held}.{name}"),
+            Step::Value(name) => format!("{held}.v_{name}"),
+            Step::Item(written) => self.item_read(holder, written, held, keys),
+        }
     }
 }

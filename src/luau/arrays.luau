@@ -167,6 +167,47 @@ function V.get(t, k)
 	return out(vs[k])
 end
 
+-- A key as it's written in Veer, for messages: text in quotes, an option by its path.
+local function key_written(k): string
+	if type(k) == "string" then
+		return '"' .. k .. '"'
+	elseif type(k) == "table" and k.path then
+		return k.state .. "." .. k.path
+	end
+	return V.int_text(k)
+end
+
+-- scores[k], where the key must be there (decision 164): the item, which may be nothing, or a
+-- problem when there's no such key. `where` is the array as written, `wk` the key as written,
+-- and `fallback` a fallback to suggest.
+function V.item(t, k, where: string, wk: string, fallback: string)
+	local vs = t.vs
+	if vs == nil then
+		if type(k) == "number" and k >= 0 and k < #t then
+			return out(t[k + 1])
+		end
+	elseif vs[k] ~= nil then
+		return out(vs[k])
+	end
+	stop(
+		"`"
+			.. where
+			.. "` has no key `"
+			.. key_written(k)
+			.. "`. Use `"
+			.. where
+			.. ".get("
+			.. wk
+			.. ")` when it might be missing, or `"
+			.. where
+			.. ".get("
+			.. wk
+			.. ", "
+			.. fallback
+			.. ")` for a fallback."
+	)
+end
+
 -- prices.get(k, fallback): the fallback when there's no such key, or it holds nothing.
 function V.get_or(t, k, fallback)
 	local v = V.get(t, k)
@@ -685,6 +726,47 @@ end
 function V.grid_get(g, x: number, y: number)
 	if x < 0 or y < 0 or x >= g.w or y >= g.h then
 		return nil
+	end
+	return out(g.cells[y * g.w + x + 1])
+end
+
+-- tiles.get(x, y, fallback): the fallback when the place is outside the grid, or the square
+-- holds nothing.
+function V.grid_get_or(g, x: number, y: number, fallback)
+	local v = V.grid_get(g, x, y)
+	if v == nil or (type(v) == "table" and v.__gone == true) then
+		return fallback
+	end
+	return v
+end
+
+-- tiles[x, y], where the square must be in the grid (decision 164): the square, or a problem
+-- when the place is outside it.
+function V.grid_item(g, x: number, y: number, where: string, wk: string, fallback: string)
+	if x < 0 or y < 0 or x >= g.w or y >= g.h then
+		stop(
+			"`"
+				.. where
+				.. "` has no square at "
+				.. V.int_text(x)
+				.. ", "
+				.. V.int_text(y)
+				.. ": it's "
+				.. V.int_text(g.w)
+				.. " wide and "
+				.. V.int_text(g.h)
+				.. " high, counted from 0. Use `"
+				.. where
+				.. ".get("
+				.. wk
+				.. ")` when it might be outside, or `"
+				.. where
+				.. ".get("
+				.. wk
+				.. ", "
+				.. fallback
+				.. ")` for a fallback."
+		)
 	end
 	return out(g.cells[y * g.w + x + 1])
 end

@@ -65,18 +65,21 @@ pub fn format(source: &str) -> Result<Formatted, Vec<Mistake>> {
 
 fn format_here(source: &str) -> Result<Formatted, Vec<Mistake>> {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let tokens = read(source)?;
+    let (tokens, hints) = read(source)?;
     let lines: Vec<Vec<char>> = source
         .split('\n')
         .map(|l| l.strip_suffix('\r').unwrap_or(l).chars().collect())
         .collect();
     let crlf = source.contains("\r\n");
-    let written = Layout::new(&lines, &tokens)
+    let written = Layout::new(&lines, &tokens, &hints)
         .and_then(|layout| layout.write(crlf))
         .ok_or_else(veer_went_wrong)?;
-    // Read it again: anything but the same tokens, without mistakes, and it's left alone.
+    // Read it again: anything but the same tokens, read the same way, without mistakes, and
+    // it's left alone.
     match read(&written.text) {
-        Ok(again) if same_tokens(&tokens, &again) => Ok(written),
+        Ok((again, again_hints)) if same_tokens(&tokens, &again) && hints == again_hints => {
+            Ok(written)
+        }
         _ => Err(veer_went_wrong()),
     }
 }
@@ -94,15 +97,36 @@ fn veer_went_wrong() -> Vec<Mistake> {
 }
 
 /// The program's tokens, if it can be read without mistakes.
-fn read(source: &str) -> Result<Vec<Token>, Vec<Mistake>> {
+fn read(source: &str) -> Result<(Vec<Token>, Vec<usize>), Vec<Mistake>> {
     let mut mistakes = Mistakes::default();
     let tokens = lex(source, &mut mistakes);
-    crate::parser::parse(&tokens, &mut mistakes);
+    let program = crate::parser::parse(&tokens, &mut mistakes);
     if mistakes.is_empty() && !mistakes.too_deep {
-        Ok(tokens)
+        let hints = hint_opens(&program, &tokens);
+        Ok((tokens, hints))
     } else {
         Err(mistakes.into_sorted())
     }
+}
+
+/// The tokens that open a field's hints (`5 (0..10)`): a space always goes before them, since
+/// brackets holding only a tip straight after a name would be a call (decision 163).
+fn hint_opens(program: &crate::ast::Program, tokens: &[Token]) -> Vec<usize> {
+    let mut opens = Vec::new();
+    for statement in &program.statements {
+        let crate::ast::Statement::Module(m) = statement else {
+            continue;
+        };
+        for f in m.has.iter().flat_map(|h| &h.fields) {
+            if let Some(at) = f.hints.pos {
+                if let Ok(i) = tokens.binary_search_by_key(&at, |t| t.pos) {
+                    opens.push(i);
+                }
+            }
+        }
+    }
+    opens.sort_unstable();
+    opens
 }
 
 /// Whether two lists of tokens are the same, wherever they are.
@@ -151,12 +175,14 @@ struct Layout<'a> {
     lines: Vec<Line>,
     /// How many lines the original had.
     original: usize,
+    /// The tokens opening a field's hints, which always get a space before them.
+    hints: &'a [usize],
 }
 
 impl<'a> Layout<'a> {
     /// Cuts the original into lines of tokens and comments. `None` if anything can't be
     /// placed, which never happens with a file the lexer read without mistakes.
-    fn new(source: &[Vec<char>], tokens: &'a [Token]) -> Option<Layout<'a>> {
+    fn new(source: &[Vec<char>], tokens: &'a [Token], hints: &'a [usize]) -> Option<Layout<'a>> {
         let mut written = Vec::with_capacity(tokens.len());
         for t in tokens {
             if t.pos.line != t.last.line {
@@ -201,6 +227,7 @@ impl<'a> Layout<'a> {
             written,
             lines,
             original: source.len(),
+            hints,
         };
         layout.join_braces();
         layout.split_statements();
@@ -515,6 +542,9 @@ impl<'a> Layout<'a> {
         }
         if matches!(sb, Some(")" | "]" | "," | ";" | "." | ".." | ":" | "?")) {
             return false;
+        }
+        if self.hints.binary_search(&b).is_ok() {
+            return true;
         }
         if matches!(sb, Some("(" | "[")) {
             let in_state_list = open.last().is_some_and(|o| o.state_list);

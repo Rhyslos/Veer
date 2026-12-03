@@ -410,6 +410,43 @@ pub struct FieldDef {
     pub name_pos: Pos,
     /// `None` for a part.
     pub value: Option<Expr>,
+    /// What a Properties panel shows beside it, in brackets after its value:
+    /// `(0..10, "How fast it walks")`. Veer only checks them (decision 163).
+    pub hints: Hints,
+    /// The `group "Movement";` heading above it in its `has`, if any, and where that's written.
+    pub group: Option<(String, Pos)>,
+}
+
+/// A field's hints for a Properties panel, both optional, in this order: a range its number
+/// stays in, and a tip saying what it's for. Veer checks them before running and never clamps.
+#[derive(Clone, Default)]
+pub struct Hints {
+    /// Where the `(` is.
+    pub pos: Option<Pos>,
+    /// `0..10`.
+    pub range: Option<HintRange>,
+    /// `"How fast it walks"`. `true` when it was written with values in it (`"{x}"`), which a
+    /// tip can't have.
+    pub tip: Option<(String, Pos, bool)>,
+}
+
+/// A hint's range, its ends written out as plain numbers.
+#[derive(Clone)]
+pub struct HintRange {
+    pub pos: Pos,
+    pub low: HintNumber,
+    pub high: HintNumber,
+}
+
+/// One end of a hint's range: `0`, `-5`, `2.5`.
+#[derive(Clone)]
+pub struct HintNumber {
+    pub pos: Pos,
+    /// As written, with `-` in front for one below 0: `"10"`, `"-0.5"`.
+    pub text: String,
+    pub value: f64,
+    /// Written as a whole number, without a point.
+    pub whole: bool,
 }
 
 /// Who a call goes to, worked out by the checker.
@@ -705,6 +742,9 @@ pub enum ExprKind {
     /// A module used by its name: a single module (`Game`), or a template whose static field
     /// or method follows (`Goblin` in `Goblin.count`). Made by the checker.
     ModuleName(String),
+    /// A module's name written where a `Kind` goes (`get(Health)`): the module itself, as a
+    /// value. Made by the checker.
+    KindValue(String),
     /// An existing method used as a value: `doubleIt`, `pet.bark`, or `bark` inside one of the
     /// module's own methods. Made by the checker.
     MethodValue {
@@ -718,6 +758,9 @@ pub enum ExprKind {
         module: String,
         module_pos: Pos,
         can: bool,
+        /// `is c like K?`: `module` is a value holding a kind (decision 162), filled in by the
+        /// checker, rather than a module's name.
+        kind: bool,
     },
     /// A block made on the spot, kept as a value: `(int n) { return n * 3; }`, or the one-line
     /// `int n => n * 3`.
@@ -947,9 +990,30 @@ pub enum Type {
     Timer,
     /// A wait-before-again: `Cooldown reload: 0.3;`.
     Cooldown,
+    /// The name of a module, as a value: `Kind` for any module, `Kind(Component)` for one that
+    /// fits `Component` (built on it with `like`, or, for an ability, able to do it). A module's
+    /// name written where a kind goes (`get(Health)`) is a `Kind(Health)`, its exact kind.
+    Kind(Option<Rc<str>>),
+    /// Inside a method whose head takes a `Kind K`: the module `K` names, whichever it is
+    /// when the method is called, with what every such module fits (`Component` for a
+    /// `Kind(Component) K`). A call works out which module it is from the kind given.
+    KindOf(Rc<KindParam>),
+}
+
+/// The `K` of a method's `Kind K` (see [`Type::KindOf`]): its name, and what every module it
+/// names fits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KindParam {
+    pub name: Rc<str>,
+    pub bound: Option<Rc<str>>,
 }
 
 impl Type {
+    /// The `K` of a method's `Kind K`, fitting `bound`.
+    pub fn kind_of(name: Rc<str>, bound: Option<Rc<str>>) -> Type {
+        Type::KindOf(Rc::new(KindParam { name, bound }))
+    }
+
     /// From a type's word: `int` → `Int`.
     pub fn from_word(word: &str) -> Option<Type> {
         Some(match word {
@@ -968,6 +1032,7 @@ impl Type {
             "Task" => Type::Task,
             "Timer" => Type::Timer,
             "Cooldown" => Type::Cooldown,
+            "Kind" => Type::Kind(None),
             _ => return None,
         })
     }
@@ -977,6 +1042,7 @@ impl Type {
     pub fn tag(&self) -> String {
         match self {
             Type::Any => "any".to_string(),
+            Type::KindOf(k) => k.bound.as_deref().unwrap_or("any").to_string(),
             other => other.word(),
         }
     }
@@ -996,6 +1062,8 @@ impl Type {
             Type::Array(of) if **of == Type::Any => "Array".to_string(),
             Type::Array(of) => format!("Array({})", of.word()),
             Type::Grid(of) => format!("Grid({})", of.word()),
+            Type::Kind(Some(of)) => format!("Kind({of})"),
+            Type::KindOf(k) => k.name.to_string(),
             other => other.builtin_word().to_string(),
         }
     }
@@ -1018,6 +1086,8 @@ impl Type {
             Type::Task => "Task",
             Type::Timer => "Timer",
             Type::Cooldown => "Cooldown",
+            Type::Kind(_) => "Kind",
+            Type::KindOf(..) => "module",
             Type::Unknown => "value",
             Type::Int => "int",
             Type::BigInt => "bigInt",
@@ -1043,6 +1113,11 @@ impl Type {
             Type::Method(m) => format!("a method (`{}`)", m.word()),
             Type::Any => "a value from a plain `Array`, which could be of any type".to_string(),
             Type::Array(_) => format!("an `{}`", self.word()),
+            Type::Kind(None) => "a `Kind`, a module's name".to_string(),
+            Type::Kind(Some(of)) => {
+                format!("a `Kind({of})`, the name of a module that fits `{of}`")
+            }
+            Type::KindOf(k) => format!("the module `{}` names", k.name),
             other => a(&other.word()),
         }
     }
@@ -1150,7 +1225,7 @@ pub fn shown(e: &Expr) -> String {
         },
         ExprKind::Me => "it".to_string(),
         ExprKind::Held(written) => written.clone(),
-        ExprKind::ModuleName(name) => name.clone(),
+        ExprKind::ModuleName(name) | ExprKind::KindValue(name) => name.clone(),
         ExprKind::MethodValue { of, name } => match of.as_deref() {
             Some(Expr {
                 kind: ExprKind::Me, ..

@@ -1,0 +1,5 @@
+export int from: 3;
+export method int first(int all) {
+    return all + 1;
+}
+end

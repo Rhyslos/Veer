@@ -4,6 +4,6 @@ module Enemy {
 Enemy e: new Enemy;
 Array(Enemy) enemies: [e];
 destroy e;
-print(enemies[0] == nothing);
+print(enemies.get(0) == nothing);
 print(enemies[0].hp);
 end

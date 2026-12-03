@@ -21,7 +21,7 @@ print(n, s, b, f, g, m, missing, d.name, inner);
 
 -- Values from a plain Array can be printed, compared and joined as they are.
 print(stuff[3], stuff[1] == "sword", stuff[0] == 10, stuff[3] == 1.5, "first: " + stuff[0]);
-print(stuff[9] ?? "none", stuff.has(value: 1.5), stuff.has(value: "sword"), stuff.has(value: nothing));
+print(stuff.get(9) ?? "none", stuff.has(value: 1.5), stuff.has(value: "sword"), stuff.has(value: nothing));
 
 -- Loops and rules say the type they take.
 Array numbers: [3, 1, 2];

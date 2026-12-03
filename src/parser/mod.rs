@@ -137,12 +137,14 @@ impl<'t> Parser<'t, '_> {
             _ => return None,
         };
         let is_type =
-            crate::ast::Type::from_word(word).is_some() || (!crate::words::is_veer_word(word));
+            crate::ast::Type::from_word(word).is_some() || (!crate::words::is_reserved(word));
         if !is_type {
             return None;
         }
         let mut at = ahead + 1;
-        if (word == "Array" || word == "Grid") && self.peek_at(at).is_some_and(|t| t.is_sign("(")) {
+        if (word == "Array" || word == "Grid" || word == "Kind")
+            && self.peek_at(at).is_some_and(|t| t.is_sign("("))
+        {
             let mut depth = 0usize;
             loop {
                 match self.peek_at(at) {

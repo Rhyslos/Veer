@@ -9,7 +9,7 @@ use super::Parser;
 use crate::ast::{Arg, BlockBody, Expr, ExprKind, ListItem, Param, TextPiece};
 use crate::mistake::Pos;
 use crate::token::{Kind, Piece, Token};
-use crate::words::{is_later_word, is_veer_word, not_ready};
+use crate::words::{is_later_word, is_reserved, not_ready};
 
 /// What to say about a token that doesn't fit where it is, when there's something more
 /// useful to say than the general mistake.
@@ -173,7 +173,7 @@ impl<'t> Parser<'t, '_> {
                     kind: Kind::Word(module),
                     pos: module_pos,
                     ..
-                }) if !is_veer_word(module) => {
+                }) if !is_reserved(module) => {
                     self.at += 1;
                     Expr::new(
                         ExprKind::Like {
@@ -181,6 +181,7 @@ impl<'t> Parser<'t, '_> {
                             module: module.clone(),
                             module_pos: *module_pos,
                             can,
+                            kind: false,
                         },
                         pos,
                     )
@@ -559,7 +560,18 @@ impl<'t> Parser<'t, '_> {
                 }
                 "delta" | "dt" => ExprKind::Delta,
                 "await" => return self.await_value(),
-                "all" | "first" => return self.together(w == "first"),
+                // Straight after `await`, `all(…)` and `first(…)` wait for several tasks;
+                // anywhere else they're names, and a call is to a method of that name.
+                "all" | "first"
+                    if self.peek_at(1).is_some_and(|t| t.is_sign("("))
+                        && self
+                            .at
+                            .checked_sub(1)
+                            .and_then(|i| self.tokens.get(i))
+                            .is_some_and(|t| t.is_word("await")) =>
+                {
+                    return self.together(w == "first")
+                }
                 "after" | "every" => return self.timer(w == "every"),
                 "Ease" => {
                     return self.fail(
@@ -576,7 +588,7 @@ impl<'t> Parser<'t, '_> {
                     );
                 }
                 w if is_later_word(w) => return self.fail(pos, not_ready(w)),
-                w if is_veer_word(w) => {
+                w if is_reserved(w) => {
                     let at = if token.pos.line == self.after_last().line || self.at == 0 {
                         pos
                     } else {
@@ -656,7 +668,7 @@ impl<'t> Parser<'t, '_> {
                 .is_some_and(|t| t.is_sign("{") || t.is_sign("=>")),
             Some(Kind::Word(w)) if w == "method" => true,
             _ => self.type_end(1).is_some_and(|j| {
-                matches!(self.peek_at(j), Some(Token { kind: Kind::Word(n), .. }) if !is_veer_word(n))
+                matches!(self.peek_at(j), Some(Token { kind: Kind::Word(n), .. }) if !is_reserved(n))
             }),
         }
     }
@@ -718,7 +730,7 @@ impl<'t> Parser<'t, '_> {
                 return false;
             };
             let name = matches!(self.peek_at(j), Some(Token { kind: Kind::Word(w), .. })
-                if !is_veer_word(w));
+                if !is_reserved(w));
             if !name {
                 return false;
             }
@@ -770,7 +782,7 @@ impl<'t> Parser<'t, '_> {
                 kind: Kind::Word(w),
                 pos,
                 ..
-            }) if !is_veer_word(w) => (w.clone(), *pos),
+            }) if !is_reserved(w) => (w.clone(), *pos),
             _ => {
                 let at = self.here();
                 return self.fail(

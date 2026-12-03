@@ -206,6 +206,7 @@ pub fn expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
         | ExprKind::Me
         | ExprKind::Held(_)
         | ExprKind::ModuleName(_)
+        | ExprKind::KindValue(_)
         | ExprKind::StateOption { .. }
         | ExprKind::Library(_)
         | ExprKind::LibValue { .. }

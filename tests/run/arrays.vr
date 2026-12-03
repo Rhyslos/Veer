@@ -17,7 +17,7 @@ print(stuff, scores, prices, ammo, levels);
 Array(int) three: [10, 20, 30];
 three.remove(key: 1);
 print(three);               -- [0: 10, 2: 30]
-print(three[1], three[2]);
+print(three.get(1), three[2]);
 
 -- Working with an array.
 scores.add(40);
@@ -25,7 +25,7 @@ print(scores);
 scores.remove(key: 1);
 print(scores.count());      -- 3
 print(scores.has(key: 2), scores.has(key: 1));
-print(prices["pear"], prices.get("pear", 0), prices.get("apple", 0));
+print(prices.get("pear"), prices.get("pear", 0), prices.get("apple", 0));
 loop (key k, int price in prices) {
     print("{k} costs {price}");
 }

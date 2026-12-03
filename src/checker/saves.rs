@@ -220,6 +220,12 @@ impl Checker<'_> {
                  the values the game needs to pick up again instead, like the seconds left.",
                 crate::ast::a(&ty.word())
             )),
+            Type::Kind(_) | Type::KindOf(..) => Some(
+                "a `Kind` names one of the program's modules, and a save holds only plain \
+                 values. Save a state's option for each kind instead, and pick the kind from it \
+                 with a one-line check when loading."
+                    .to_string(),
+            ),
             Type::Any => Some(
                 "a value from a plain `Array` could be anything. Take it out into a variable \
                  of its type first."

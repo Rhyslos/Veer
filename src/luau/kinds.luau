@@ -35,6 +35,9 @@ local function kind(x): string
 	if is_option(x) then
 		return x.state
 	end
+	if rawget(x, "__module") == true then
+		return "Kind"
+	end
 	local meta = getmetatable(x)
 	if meta == float_box then
 		return "float"
@@ -134,6 +137,10 @@ function show(x, float: boolean?, inside: boolean?, seen): string
 	end
 	if is_option(x) then
 		return x.path
+	end
+	if rawget(x, "__module") == true then
+		-- A module's template, held as a kind (decision 162): its name.
+		return rawget(x, "__shown") or x.__name
 	end
 	if V.gone(x) then
 		return "nothing"

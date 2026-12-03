@@ -5,7 +5,7 @@ use super::Parser;
 use crate::ast::{Branch, Expr, ExprKind, OptionDef, StateDef, Statement, When};
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
-use crate::words::is_veer_word;
+use crate::words::is_reserved;
 
 impl<'t> Parser<'t, '_> {
     /// `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`
@@ -79,7 +79,7 @@ impl<'t> Parser<'t, '_> {
                     kind: Kind::Word(w),
                     pos,
                     ..
-                }) if !is_veer_word(w) => (w.clone(), *pos),
+                }) if !is_reserved(w) => (w.clone(), *pos),
                 Some(Token {
                     kind: Kind::Word(w),
                     pos,
@@ -155,7 +155,7 @@ impl<'t> Parser<'t, '_> {
             let at = self.here();
             return self.fail(at, missing);
         };
-        if is_veer_word(first) {
+        if is_reserved(first) {
             return self.fail(*pos, missing);
         }
         let pos = *pos;
@@ -167,7 +167,7 @@ impl<'t> Parser<'t, '_> {
                 Some(Token {
                     kind: Kind::Word(w),
                     ..
-                }) if !is_veer_word(w) => {
+                }) if !is_reserved(w) => {
                     path.push(w.clone());
                     self.at += 1;
                 }

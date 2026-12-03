@@ -10,7 +10,9 @@
 //! colours, and the `Maths` and `Random` tools; `data.rs` checks data blocks, their values and
 //! `attach`; `time.rs` checks what reacts over time: `update`, `enter` and `exit`, waiting and
 //! the `async` mark, timers and tweens; `events.rs` checks events, `send` and links;
-//! `host.rs` gives every module the fields a host gives modules (section 18); `kept.rs` has
+//! `hints.rs` checks a field's hints for a Properties panel (`(0..10, "How fast")`);
+//! `kinds.rs` checks `Kind`, a module's name as a value, and the `K` a method's head makes of
+//! one; `host.rs` gives every module the fields a host gives modules (section 18); `kept.rs` has
 //! the mistakes for `stateTime` and `stateOrigin`, which Veer keeps for a module's state;
 //! `written.rs` finds a statement as it was written, for fixes built from the programmer's own line.
 
@@ -18,8 +20,10 @@ mod abilities;
 mod arrays;
 mod data;
 mod events;
+mod hints;
 mod host;
 mod kept;
+mod kinds;
 mod maths;
 mod modules;
 pub mod problems;
@@ -76,6 +80,8 @@ impl<'m> Checker<'m> {
             also_can: Vec::new(),
             host_fields: Vec::new(),
             in_static: None,
+            kind_params: Vec::new(),
+            kind_names: HashMap::new(),
         }
     }
 
@@ -220,6 +226,12 @@ struct Checker<'m> {
     /// template: there's no copy whose fields or methods could be used by name alone.
     /// Holds what's being checked: whether it's a method, and its name.
     in_static: Option<(bool, String)>,
+    /// In the head and insides of a method taking a `Kind K`: each such value's name, which
+    /// stands for a type there, and what every module it names fits (decision 162).
+    kind_params: Vec<(String, Option<std::rc::Rc<str>>)>,
+    /// Every name a method's head gives to a `Kind`, and where: `K` written as a type outside
+    /// its method gets a mistake saying where it can be used.
+    kind_names: HashMap<String, Pos>,
 }
 
 /// What a name means where it's used.
@@ -264,12 +276,7 @@ impl Checker<'_> {
                     );
                 }
                 Statement::Method(m) => {
-                    if let Some((ty, at)) = &mut m.gives {
-                        self.known_type(ty, *at);
-                    }
-                    for p in &mut m.params {
-                        self.known_type(&mut p.ty, p.ty_pos);
-                    }
+                    self.head_types(&mut m.gives, &mut m.params);
                     if self.already_named(&m.name, m.name_pos, "a method") {
                         continue;
                     }
@@ -478,6 +485,14 @@ impl Checker<'_> {
         if let Some(hint) = crate::words::other_languages_word(name) {
             return hint;
         }
+        if name == "all" || name == "first" {
+            let what = if name == "all" { "all" } else { "the first" };
+            return format!(
+                "Veer doesn't know `{name}`. To wait for {what} of several tasks, name them in \
+                 brackets after `await`: `await {name}(openA, openB);`. As a name, `{name}` is \
+                 made with its type first, as in `int {name}: 0;`."
+            );
+        }
         let visible = self
             .scopes
             .iter()
@@ -547,6 +562,7 @@ fn uses_names(e: &Expr, is_state: &dyn Fn(&str) -> bool) -> bool {
         | ExprKind::ModuleCall { .. }
         | ExprKind::New { .. }
         | ExprKind::FieldOf { .. }
+        | ExprKind::KindValue(_)
         | ExprKind::Me
         | ExprKind::Held(_)
         | ExprKind::ModuleName(_)

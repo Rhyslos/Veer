@@ -1,2 +1,2 @@
 true
-stops_destroyed_module_in_array.vr, line 8: enemies[0] is nothing, so its hp can't be read. Give enemies[0] a value first, or ask before using it: `is enemies[0] != nothing? then { … }`.
+stops_destroyed_module_in_array.vr, line 8: `enemies` has no key `0`. Use `enemies.get(0)` when it might be missing, or `enemies.get(0, …)` for a fallback.
