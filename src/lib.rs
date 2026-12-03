@@ -14,6 +14,8 @@
 
 pub mod ast;
 pub mod checker;
+pub mod format;
+pub mod info;
 pub mod lexer;
 pub mod luau;
 pub mod mistake;

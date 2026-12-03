@@ -1,0 +1,121 @@
+# What `veer info` writes, for editors
+
+`veer info hero.vr` writes, as JSON, what every name in a program is: where each name is defined, every place it's used, what can follow a `.`, and Veer's ready-made tools. Editors such as Ledger use it to jump to a definition, show a value's type when the mouse rests on it, rename a name everywhere, and suggest what can come after `goblin.` or `scores.`.
+
+```
+veer info hero.vr                  what every name in hero.vr, and the files it imports, is
+veer info --stdin hero.vr          the same, with hero.vr's text given on standard input
+```
+
+With `--stdin`, the text of the file comes from standard input: what's in the editor, even before it's saved. The files it imports are read from the disk, from the same project folder `veer check` would use. `--json` may be written too, as with `veer check`; it changes nothing.
+
+It works even when the program has mistakes: it gives everything it could work out, and lists the mistakes in the same JSON. It always ends with 0, unless the command itself couldn't be carried out (no such file: 2).
+
+## Its shape
+
+The shape is versioned by `"format"`. **It's 1 now, and it only goes up when something is taken away or changes meaning.** New fields may be added at any time without it changing, so an editor should pass over fields it doesn't know.
+
+```json
+{
+  "format": 1,
+  "veer": "0.14.0",
+  "file": "hero.vr",
+  "files": ["hero.vr", "enemies.vr"],
+  "definitions": [ … ],
+  "uses": [ … ],
+  "mistakes": [ … ],
+  "tools": [ … ]
+}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `format` | The shape's version: 1. |
+| `veer` | The version of Veer that wrote it. |
+| `file` | The file given, as it was written. |
+| `files` | Every file of the program: the one given first, then each file it imports (and the files those import), by its path from the project folder. Every `file` below is one of these. |
+| `definitions` | Every name defined, in the order they're found (see below). |
+| `uses` | Every place a name is used, in the order they're written, each pointing at its definition. |
+| `mistakes` | The program's mistakes and hints, exactly as `veer check --json` gives them. |
+| `tools` | Veer's ready-made tools, by the type they're used on. The same for every program. |
+
+Lines and columns are counted from 1, and a column counts letters, not bytes, as everywhere in Veer.
+
+### A definition
+
+```json
+{"id": 9, "name": "hp", "kind": "field", "type": "int", "file": "hero.vr", "line": 5, "column": 13,
+ "endColumn": 15, "visible": {"file": "hero.vr", "from": 3, "to": 13}, "inside": 8,
+ "exported": false, "locked": false}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `id` | Its number, which uses point at. It's its place in `definitions`, and only lasts for this run of `veer info`. |
+| `name` | The name, as written. |
+| `kind` | What it is: `variable` (made with a type, in a block or at the top of a file, a loop's own variables and a `try`'s message among them), `parameter` (a method's value, an event's value, or a value of a block made on the spot), `field`, `method`, `event`, `module`, `assembly`, `state`, `option` (one of a state's options), `data` (a data block) or `value` (one of a data block's values). |
+| `type` | Its type as Veer writes it: `int`, `Array(Goblin)`, `method int(int a, int b)` (with `async` in front for an `async` method), `event(int damage)`, the state's name for an option (`Mood`), and the kind itself for a module (`module`), an assembly, a state and a data block. A `variable` holding a method has the method's type. |
+| `file`, `line`, `column`, `endColumn` | Where its name is written: `endColumn` is the column just after it. |
+| `visible` | Where it can be used by its name alone: a file, and the lines `from` and `to`. For a name made at the top of a file, the whole file (and other files that import it, when it's exported); for a module's field, method or event, the module's lines; for a method's values, the method's lines; for a variable made in a block, from its line to the block's end. A field or method is still used from anywhere with a `.` (`goblin.hp`). |
+| `inside` | The `id` of what it belongs to: a field's, method's or event's module, a method's or event's value's method or event, an option's state, a data block's value's data block. `null` for the rest. |
+| `exported` | Whether another file can import it. |
+| `locked` | Whether it's made with `lock`, so it can't be given a new value. |
+| `path` | Only for an option: its path from its state, as `when` and `update` write it (`Awake.Alert`). |
+| `members` | Only for a module, assembly, data block or state: what can follow its `.` (see below). |
+
+### Members: what can follow a `.`
+
+```json
+"members": [
+  {"name": "hp", "kind": "field", "type": "int", "definition": 9, "from": "Hero"},
+  {"name": "cast", "kind": "method", "type": "method()", "definition": 12, "from": "Wizard"},
+  {"name": "state", "kind": "kept", "type": "Mood", "definition": null, "from": "Wizard"}
+]
+```
+
+- **A module's members** are its fields, methods and events, then those it gets through `like` (unless it has its own of the same name), each with `from`, the module it's written in. A module with a state of its own also has `state`, `stateTime` and `stateOrigin`, of kind `kept`, which Veer keeps for it: they have no definition (`null`).
+- **A data block's members** are its values.
+- **A state's members** are its options, every one, by its path: `Calm`, `Awake`, `Awake.Alert`.
+
+To suggest what follows `goblin.`, an editor finds the use under `goblin`, its definition's `type` (`Goblin`), the definition named `Goblin`, and its `members`; for `scores.`, whose type is `Array(int)`, it offers the `tools` whose `type` is `Array`.
+
+### A use
+
+```json
+{"file": "hero.vr", "line": 16, "column": 9, "length": 2, "definition": 9}
+```
+
+`length` is how many letters the name is, and `definition` the `id` of what it means. Every use of a name a program defines is listed: variables and values read or given a value, methods called or kept as values, fields and methods after a `.`, a call's named values (`hit(damage: 2)`), fields given with `new` (`new Goblin { hp: 3 }`), a data block's values in braces (`{ speed: 9 }`), options in `when`, `update`, `enter`, `exit`, one-line checks and `attach`, modules, data blocks and states named in types (`Array(Goblin)`), events in `send` and `link`, names in values inside text (`"{goblin.hp}"`), and names in `import` (a use of the definition in the other file).
+
+**Renaming** a name means changing its definition's name and every use pointing at it: Veer's own tests do this for every name in every test program, all at once, and check that each program still does exactly the same. A use of an exported name in a file that imports it is listed only when that file is part of the program `veer info` was given: to rename across a whole project, give it `main.vr`, which (usually) imports every file.
+
+Names Veer makes itself are never listed as definitions or uses: its words, the ready-made tools, `state`, `stateTime` and `stateOrigin`, and a host's fields. Nor are the names written in a method's type to explain it (`n` in `method int(int n) triple: …`), which are only labels.
+
+### A mistake
+
+Exactly as `veer check --json` writes each one:
+
+```json
+{"kind": "mistake", "file": "hero.vr", "line": 8, "column": 14, "message": "Veer doesn't know `nope`. …"}
+```
+
+`kind` is `"mistake"`, or `"hint"` for something that might be wrong but doesn't stop the program from running.
+
+### A tool
+
+```json
+{"type": "Array", "name": "find", "signature": "method Array(T) find(method bool(T item) rule)",
+ "help": "a new list of the items the rule says yes to", "box": false}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `type` | What it's used on: `int`, `float`, `string`, `Array` (any array), `Grid`, `Vector2`, `Vector3`, `Rotation`, `Timer`, `Cooldown`, `Task`, or one of the tool boxes `Maths`, `Random`, `Save`, `Ease`, `Vector3`, `Rotation` and `Grid`. |
+| `name` | Its name. |
+| `signature` | How it's written, as a method's head: `T` stands for an array's or grid's items' type, `V` for the vector's own type. A ready-made value (`Maths.pi`, `Vector3.up`, `at.x`) is written as its type and name. |
+| `help` | What it gives, in a few words. |
+| `box` | `true` when it's used on the tool box by its name (`Maths.sqrt(16)`, `Vector3.up`, `Grid.filled(…)`), `false` when it's used on a value (`scores.find(…)`). |
+
+## How quick it is
+
+For a program of about 5,000 lines, `veer info` takes about 25 milliseconds (reading, checking and writing the JSON), and a few for a file of a few hundred lines, so an editor can ask again after every pause in typing.

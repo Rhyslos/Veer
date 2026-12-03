@@ -1,0 +1,22 @@
+state GameState = [
+    MainMenu,
+    ActiveGame [
+        Exploration,
+        Combat
+    ]
+];
+state Mood = [Asleep, Awake [Alert, Angry]];
+data Move { float speed; string clip; }
+attach Move: Mood {
+    Asleep:      { speed: 0,   clip: "sleep" };
+    Awake:       { speed: 6.5, clip: "walk" };
+    Awake.Angry: { speed: 10 };   -- faster
+}
+Mood m: Mood.Awake.Alert;
+check m {
+    when Asleep { print("zzz"); }
+    when Awake.Alert, Awake.Angry {
+        print(m.speed);
+    }
+}
+end

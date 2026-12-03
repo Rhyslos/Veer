@@ -346,6 +346,29 @@ Building the project lead's decisions of 2026-12-03 (146 to 152).
 - **Two small maths tools were missing and are added:** `Maths.inverseLerp(a, b, x)` (how far along, the other way round from `lerp`) and `Maths.remap(x, fromLow, fromHigh, toLow, toHigh)`, for turning hp into a bar's width and the like. Neither keeps its answer between the ends; `Maths.clamp` does that. Ends that are the same stop the program, as dividing by 0 does. (0.13)
 - **`Random.float()` now uses the engine's random numbers** inside an engine, as every other `Random` tool already did. (0.13)
 
+### Made in 0.14
+
+Building decision 153, `veer format` and `veer info` for Ledger.
+
+- **The layout comes from the rulebook's own examples:** 4 spaces for each block; `{` on the line it belongs to (a `{` starting a line moves up, unless the line before ends a statement or an item, or has a comment); `} or {` and `} error (…) {` together; one statement per line, split after a `;` or a block's `}`; a space after `:`, `,`, `?` and a `;` inside a line, around signs (`+`, `==`, `&&`, `??`, `=`, `=>`, `|`, `+:` and the rest); none inside brackets, around `.` and `..` (`1..6`), before the `(` of a call or the `[` of an item (`scores[0]`), or after a `-` in front of a value (`-1`, `by -2`); a space before an inner option's `[` in a state (`Awake [Alert, Angry]`), as the rulebook writes it. (0.14)
+- **A short block written on one line stays on one line** (`is hp in 1..5? then { print("Low"); }`, `data Move { float speed; string clip; }`), as the rulebook writes many; a block over several lines gets one statement per line. Why: both are the rulebook's own style, and joining or splitting blocks would move comments. (0.14)
+- **A statement carried on to the next line gets 4 more spaces** (`int total: 1 +` then `    2;`); lines inside brackets get 4 more for each line that left a bracket open, so `foo({` indents once, not twice. (0.14)
+- **An empty block is `{ }`,** as the rulebook writes `or { }`. (0.14)
+- **An `attach`'s values are lined up in columns,** one option to a line, as the rulebook writes them (`Idle:     { speed: 0,   clip: "idle" };`). Nothing else is lined up. (0.14)
+- **Comments keep the spaces before them, as written,** so comments lined up by hand stay lined up as long as their lines don't change; a comment on a line of its own takes the indent of the code around it. Trailing spaces go, inside comments too. (0.14)
+- **Blank lines are kept, but never two in a row,** and none at the start or end of a file. (0.14)
+- **A file ends with a new line after `end`,** and any comments written after `end` stay after it. Windows line ends (`\r\n`) are kept when a file has them; the mark some Windows editors put at a file's start is dropped. (0.14)
+- **Long lines aren't wrapped.** Why: where to break a long line is a matter of taste, and breaking it inside a value could only be done safely in some places; for now it's left to the writer. (0.14)
+- **Text is never touched,** values in braces included (`"{hp+1}"` stays as written). Why: text is the programmer's, and a value in text is short. (0.14)
+- **A file with any mistake the lexer or parser finds is left as it is,** with its mistakes; mistakes only the checker finds (a wrong type, an unknown name) don't stop it being laid out. As a safety net, the laid-out text is read again and must have exactly the same tokens and no mistakes, or the file is left alone with a message saying it's Veer's fault. (0.14)
+- **`veer format --stdin` with mistakes writes nothing to standard output,** only the mistakes to the error output, and ends with 1, so an editor keeps its text. (0.14)
+- **`veer info`, not `veer names`:** it says more than names (types, members, tools, mistakes). It takes `--json` too, which changes nothing, so it reads like `veer check --json`. (0.14)
+- **`veer info` covers the file given and the files it imports,** as `veer check` does. Renaming an exported name across a whole project means asking about `main.vr`, which imports the rest. (0.14)
+- **An `import` is a use, not a definition:** `import Goblin from "enemies";` points at `Goblin` in enemies.vr, so jumping from it goes there and renaming `Goblin` renames the import too. (0.14)
+- **Ids are numbers that last for one run,** places in the `definitions` list. Why: simple to follow; an editor asks again after every change anyway. (0.14)
+- **Names Veer makes itself aren't listed** (`state`, `stateTime`, `stateOrigin`, its tools, a host's fields), though `state`, `stateTime` and `stateOrigin` show as a module's members, of kind `kept`; nor are the names in a method's type (`n` in `method int(int n)`), which are only labels. (0.14)
+- **A method's `visible` lines** are those it can be called from by its name alone: the whole file for a method at the top, its module for a module's method. A field or method is reached from anywhere with a `.`. (0.14)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

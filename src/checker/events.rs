@@ -282,6 +282,7 @@ impl Checker<'_> {
                             pos: e.pos,
                             ty: Type::Module(module.as_str().into()),
                             maybe_nothing: false,
+                            name_at: e.pos,
                         };
                         return Some((Some(me), name, info));
                     }
@@ -364,6 +365,7 @@ impl Checker<'_> {
                             pos: e.pos,
                             ty: Type::Module(module.as_str().into()),
                             maybe_nothing: false,
+                            name_at: e.pos,
                         };
                         Some((Some(me), name, sig))
                     }

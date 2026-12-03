@@ -1,4 +1,5 @@
-//! The `veer` command: `veer run`, `veer check`, `veer test` and `veer --version`.
+//! The `veer` command: `veer run`, `veer check`, `veer test`, `veer format`, `veer info` and
+//! `veer --version`.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -17,6 +18,12 @@ Veer, a game-first scripting language.
   veer check --json <file.vr>   the same, written as JSON for editors
   veer test <file.vr or folder> runs the tests in a file, or in every file in a folder
   veer test --step 0.1 <file>   every frame of a test takes 0.1 seconds (1/64 unless given)
+  veer format <file or folder>  lays out Veer code in the standard way, without changing
+                                what it does
+  veer format --check <place>   lists the files that would change, without changing them
+  veer format --stdin           lays out the code given on standard input, onto standard output
+  veer info <file.vr>           what every name in a program is, as JSON for editors
+  veer info --stdin <file.vr>   the same, with the file's text given on standard input
   veer --version                shows which version of Veer this is
 ";
 
@@ -48,6 +55,8 @@ fn main() -> ExitCode {
                 ExitCode::from(TROUBLE)
             }
         },
+        ["format", rest @ ..] => format_command(rest),
+        ["info", rest @ ..] => info_command(rest),
         ["check", file] => check_file(file, false),
         ["check", "--json", file] | ["check", file, "--json"] => check_file(file, true),
         ["test", rest @ ..] => {
@@ -185,6 +194,173 @@ fn check_file(file: &str, json: bool) -> ExitCode {
     } else {
         ExitCode::from(MISTAKES)
     }
+}
+
+/// `veer format`: on files and folders, `--check` to only list what would change, or
+/// `--stdin` for an editor, which hands the text over and takes it back laid out.
+fn format_command(args: &[&str]) -> ExitCode {
+    let check = args.contains(&"--check");
+    let stdin = args.contains(&"--stdin");
+    let places: Vec<&str> = args
+        .iter()
+        .copied()
+        .filter(|a| !a.starts_with("--"))
+        .collect();
+    if let Some(unknown) = args
+        .iter()
+        .find(|a| a.starts_with("--") && **a != "--check" && **a != "--stdin")
+    {
+        eprintln!("Veer doesn't know `{unknown}` after `veer format`.\n\n{HELP}");
+        return ExitCode::from(TROUBLE);
+    }
+    if stdin {
+        if !places.is_empty() || check {
+            eprintln!(
+                "`veer format --stdin` reads the code from standard input, so it takes no file \
+                 and no `--check`.\n\n{HELP}"
+            );
+            return ExitCode::from(TROUBLE);
+        }
+        return format_stdin();
+    }
+    if places.is_empty() {
+        eprintln!(
+            "`veer format` needs a file or a folder to lay out: `veer format game.vr`.\n\n{HELP}"
+        );
+        return ExitCode::from(TROUBLE);
+    }
+    let mut files = Vec::new();
+    for place in &places {
+        let path = Path::new(place);
+        if path.is_dir() {
+            let mut found = Vec::new();
+            vr_files_in(path, &mut found);
+            found.sort();
+            files.extend(found);
+        } else {
+            files.push(place.to_string());
+        }
+    }
+    let mut changed = 0;
+    let mut broken = 0;
+    for file in &files {
+        let source = match read(file) {
+            Ok(source) => source,
+            Err(code) => return code,
+        };
+        match veer::format::format(&source) {
+            Ok(formatted) if formatted.text == source => {}
+            Ok(formatted) => {
+                changed += 1;
+                if check {
+                    println!("{file} would change.");
+                } else if let Err(e) = std::fs::write(file, &formatted.text) {
+                    eprintln!("{file} couldn't be written: {e}.");
+                    return ExitCode::from(TROUBLE);
+                } else {
+                    println!("{file} laid out.");
+                }
+            }
+            Err(mistakes) => {
+                broken += 1;
+                print!("{}", as_text_in(std::slice::from_ref(file), &mistakes));
+                println!("{file} has mistakes, so it was left as it is.");
+            }
+        }
+    }
+    let files_word = |n: usize| if n == 1 { "file" } else { "files" };
+    if check && changed > 0 {
+        println!(
+            "{changed} {} would change. `veer format` without `--check` lays them out.",
+            files_word(changed)
+        );
+    } else if changed == 0 && broken == 0 {
+        println!("Every file is laid out already.");
+    }
+    if (check && changed > 0) || broken > 0 {
+        ExitCode::from(MISTAKES)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// `veer format --stdin`: the code laid out on standard output, or its mistakes on standard
+/// error (and nothing on standard output) when it can't be read.
+fn format_stdin() -> ExitCode {
+    use std::io::{Read as _, Write as _};
+    let mut bytes = Vec::new();
+    if std::io::stdin().read_to_end(&mut bytes).is_err() {
+        eprintln!("Standard input couldn't be read.");
+        return ExitCode::from(TROUBLE);
+    }
+    let Ok(source) = String::from_utf8(bytes) else {
+        eprintln!("The code given couldn't be read as text. Give it as UTF-8 text.");
+        return ExitCode::from(TROUBLE);
+    };
+    match veer::format::format(&source) {
+        Ok(formatted) => {
+            let mut out = std::io::stdout().lock();
+            let _ = out.write_all(formatted.text.as_bytes());
+            let _ = out.flush();
+            ExitCode::SUCCESS
+        }
+        Err(mistakes) => {
+            eprint!(
+                "{}",
+                as_text_in(&["(standard input)".to_string()], &mistakes)
+            );
+            eprintln!("It has mistakes, so it was left as it is.");
+            ExitCode::from(MISTAKES)
+        }
+    }
+}
+
+/// `veer info <file>`: every name in the program the file starts, as JSON for an editor.
+/// `--json` may be written, as with `veer check`, and changes nothing: it's always JSON. With
+/// `--stdin`, the file's text comes from standard input (what's in the editor, not yet
+/// saved), and the files it imports from the disk.
+fn info_command(args: &[&str]) -> ExitCode {
+    let stdin = args.contains(&"--stdin");
+    if let Some(unknown) = args
+        .iter()
+        .find(|a| a.starts_with("--") && **a != "--json" && **a != "--stdin")
+    {
+        eprintln!("Veer doesn't know `{unknown}` after `veer info`.\n\n{HELP}");
+        return ExitCode::from(TROUBLE);
+    }
+    let files: Vec<&str> = args
+        .iter()
+        .copied()
+        .filter(|a| !a.starts_with("--"))
+        .collect();
+    let [file] = files.as_slice() else {
+        eprintln!("`veer info` needs one Veer file: `veer info game.vr`.\n\n{HELP}");
+        return ExitCode::from(TROUBLE);
+    };
+    let source = if stdin {
+        use std::io::Read as _;
+        let mut bytes = Vec::new();
+        if std::io::stdin().read_to_end(&mut bytes).is_err() {
+            eprintln!("Standard input couldn't be read.");
+            return ExitCode::from(TROUBLE);
+        }
+        match String::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(_) => {
+                eprintln!("The code given couldn't be read as text. Give it as UTF-8 text.");
+                return ExitCode::from(TROUBLE);
+            }
+        }
+    } else {
+        match read(file) {
+            Ok(source) => source,
+            Err(code) => return code,
+        }
+    };
+    let (folder, name) = project_folder(Path::new(file));
+    let mut disk = Disk { folder };
+    print!("{}", veer::info::info(file, &name, &source, &mut disk));
+    ExitCode::SUCCESS
 }
 
 /// `veer test` on a file, or on every Veer file in a folder (and the folders in it) that has

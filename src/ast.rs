@@ -558,6 +558,10 @@ pub struct Expr {
     pub ty: Type,
     /// Whether it might be `nothing` while running. Filled in by the checker.
     pub maybe_nothing: bool,
+    /// Where the name it ends with is written: the field, tool or method after its last `.`
+    /// (`bark` in `pet.bark()`), or else where it starts. For editors (`veer info`), which
+    /// point at each name.
+    pub name_at: Pos,
 }
 
 impl Expr {
@@ -567,6 +571,15 @@ impl Expr {
             pos,
             ty: Type::Unknown,
             maybe_nothing: false,
+            name_at: pos,
+        }
+    }
+
+    /// The same, for a value ending with a name written at `name_at`: `pet.bark()`.
+    pub fn named(kind: ExprKind, pos: Pos, name_at: Pos) -> Expr {
+        Expr {
+            name_at,
+            ..Expr::new(kind, pos)
         }
     }
 }
@@ -576,6 +589,9 @@ impl Expr {
 pub struct Arg {
     pub name: Option<(String, Pos)>,
     pub value: Expr,
+    /// The name it was written with, kept for editors (`veer info`) after the checker has put
+    /// the values in the method's order and let go of `name`.
+    pub written_name: Option<(String, Pos)>,
 }
 
 #[derive(Clone)]

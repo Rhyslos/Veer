@@ -428,12 +428,14 @@ impl Checker<'_> {
                         pos,
                         ty: of.ty.clone(),
                         maybe_nothing: false,
+                        name_at: pos,
                     }),
                     name: name.clone(),
                 },
                 pos,
                 ty: field.ty.clone(),
                 maybe_nothing: true,
+                name_at: pos,
             };
             let right = std::mem::replace(value, Expr::new(ExprKind::Nothing, pos));
             *value = Expr::new(

@@ -1,0 +1,16 @@
+-- Data blocks, their values in braces, and data attached to a state.
+data Move {
+    float speed;
+    string clip;
+}
+state Pose = [Idle, Run [Fast]];
+attach Move: Pose {
+    Idle:     { speed: 0, clip: "idle" };
+    Run:      { speed: 6, clip: "run" };
+    Run.Fast: { speed: 10 };
+}
+Move sprint: { speed: 9, clip: "sprint" };
+sprint.speed +: 1;
+Pose pose: Pose.Run.Fast;
+print(sprint.clip, pose.speed, Pose.Idle.clip);
+end

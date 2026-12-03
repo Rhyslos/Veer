@@ -1,0 +1,16 @@
+-- Variables, methods, their values, blocks and loops.
+int lives: 3;
+lock int most: 5;
+
+method int add(int a, int b: 1) {
+    int sum: a + b;
+    return sum;
+}
+
+lives: add(a: lives, b: 2);
+loop (int i in 0..2) {
+    print(i, "{lives + i}");
+}
+method int(int n) twice: int n => n * 2;
+print(twice(most));
+end

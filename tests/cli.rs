@@ -500,3 +500,122 @@ fn tests_fail_at_any_problem_and_end_at_quit() {
         "{printed}"
     );
 }
+
+/// `veer` with `input` on standard input.
+fn veer_with_input(args: &[&str], input: &str) -> Output {
+    use std::io::Write as _;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_veer"))
+        .args(args)
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("veer runs");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn format_lays_out_files_and_folders() {
+    let folder = fresh_folder("format");
+    std::fs::create_dir_all(folder.join("inner")).unwrap();
+    std::fs::write(folder.join("a.vr"), "int x:1;print(x);\nend").unwrap();
+    std::fs::write(folder.join("inner/b.vr"), "print(1);\nend\n").unwrap();
+    std::fs::write(folder.join("broken.vr"), "print(1)\nend\n").unwrap();
+    let f = folder.to_string_lossy().into_owned();
+
+    // --check lists what would change, and changes nothing.
+    let out = veer_in(&folder, &["format", "--check", &f]);
+    assert_eq!(out.status.code(), Some(1));
+    let printed = text(&out.stdout);
+    assert!(printed.contains("a.vr would change."), "{printed}");
+    assert!(!printed.contains("b.vr would change."), "{printed}");
+    assert!(
+        printed.contains("broken.vr has mistakes, so it was left as it is."),
+        "{printed}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("a.vr")).unwrap(),
+        "int x:1;print(x);\nend"
+    );
+
+    // Without it, files are laid out, and a file with mistakes is left alone.
+    let out = veer_in(&folder, &["format", &f]);
+    assert_eq!(out.status.code(), Some(1), "the broken file still counts");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("a.vr")).unwrap(),
+        "int x: 1;\nprint(x);\nend\n"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("broken.vr")).unwrap(),
+        "print(1)\nend\n"
+    );
+
+    // One file that's laid out already.
+    let a = folder.join("a.vr").to_string_lossy().into_owned();
+    let out = veer_in(&folder, &["format", "--check", &a]);
+    assert!(out.status.success());
+    assert_eq!(text(&out.stdout), "Every file is laid out already.\n");
+}
+
+#[test]
+fn format_stdin_writes_the_layout_out() {
+    let out = veer_with_input(&["format", "--stdin"], "print( 1 ) ;\nend");
+    assert!(out.status.success());
+    assert_eq!(text(&out.stdout), "print(1);\nend\n");
+
+    let out = veer_with_input(&["format", "--stdin"], "print(1)\nend");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    let err = text(&out.stderr);
+    assert!(
+        err.starts_with("(standard input), line 1: A `;` is missing"),
+        "{err}"
+    );
+
+    let out = veer(&["format"]);
+    assert_eq!(out.status.code(), Some(2));
+    let out = veer(&["format", "--stdin", "run/hello.vr"]);
+    assert_eq!(out.status.code(), Some(2));
+    let out = veer(&["format", "--sideways", "run/hello.vr"]);
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn info_gives_json_for_editors() {
+    let out = veer(&["info", "run/hello.vr"]);
+    assert!(out.status.success());
+    let json = text(&out.stdout);
+    assert!(json.starts_with("{\n  \"format\": 1,\n"), "{json}");
+    assert!(json.contains("\"file\": \"run/hello.vr\""), "{json}");
+    assert!(json.contains("\"tools\": ["), "{json}");
+
+    // --json is allowed, as with `veer check`, and a program with mistakes still gives JSON.
+    let out = veer(&["info", "--json", "mistakes/after_end.vr"]);
+    assert!(out.status.success());
+    assert!(text(&out.stdout).contains("\"kind\": \"mistake\""));
+
+    // --stdin: what's in the editor, not yet saved.
+    let out = veer_with_input(
+        &["info", "--stdin", "run/hello.vr"],
+        "int lives: 3;\nprint(lives);\nend",
+    );
+    assert!(out.status.success());
+    let json = text(&out.stdout);
+    assert!(json.contains("\"name\": \"lives\", \"kind\": \"variable\", \"type\": \"int\""));
+    assert!(json.contains(
+        "{\"file\": \"run/hello.vr\", \"line\": 2, \"column\": 7, \"length\": 5, \"definition\": 0}"
+    ));
+
+    let out = veer(&["info"]);
+    assert_eq!(out.status.code(), Some(2));
+    let out = veer(&["info", "nowhere.vr"]);
+    assert_eq!(out.status.code(), Some(2));
+}

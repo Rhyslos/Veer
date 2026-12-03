@@ -297,6 +297,7 @@ impl Checker<'_> {
                 pos,
                 ty: target.ty.clone(),
                 maybe_nothing: true,
+                name_at: pos,
             };
             let right = std::mem::replace(value, Expr::new(ExprKind::Nothing, pos));
             *value = Expr::new(
