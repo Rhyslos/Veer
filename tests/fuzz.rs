@@ -439,6 +439,30 @@ const PIECES: &[&str] = &[
     "int[] xs: [1];",
     "Array<int> xs: [1];",
     "try { } catch (e) { }",
+    // 0.20: kinds, field hints, words freed outside their place, and keys that must be there.
+    "Kind",
+    "Kind(",
+    "Kind(Pet) k: Pet;",
+    "method K get(Kind K) { return nothing; }",
+    "module Pet { has { int hp: 1 (0..3, \"tip\"); } }",
+    "group \"g\";",
+    "has",
+    "(0..10)",
+    "(\"tip\")",
+    "from",
+    "by",
+    "then",
+    "when",
+    "error",
+    "all",
+    "first",
+    "strict",
+    "can",
+    "int first: 1;",
+    "Array(int) xs: [1];",
+    "xs[9]",
+    "xs.get(9)",
+    "xs.get(9, 0)",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -1951,5 +1975,138 @@ fn random_noise_stays_in_range_smooth_and_repeatable() {
             let again: f64 = lines[calls.len() + 1 + i].parse().unwrap();
             assert_eq!(again, pair[0], "not repeatable\n{source}");
         }
+    }
+}
+
+/// Random hints on random fields: a mistake comes exactly when a model in Rust says one must
+/// (a range on something that isn't a number, a point in a whole number's range, the ends the
+/// wrong way round, or a start written outside the range), and a program without one runs.
+#[test]
+fn random_field_hints_are_checked_as_a_model_says() {
+    let mut random = Random(0x4147_5e00_0020_0001);
+    let types = ["int", "float", "bigInt", "string", "bool"];
+    let ends = ["0", "-3", "10", "2.5", "-0.5", "7"];
+    for _ in 0..300 {
+        let ty = types[random.below(types.len())];
+        let (low, high) = (
+            ends[random.below(ends.len())],
+            ends[random.below(ends.len())],
+        );
+        let start = match ty {
+            "string" => "\"a\"".to_string(),
+            "bool" => "true".to_string(),
+            "float" => ["1.5", "-2", "8", "0"][random.below(4)].to_string(),
+            _ => ["1", "-2", "8", "0"][random.below(4)].to_string(),
+        };
+        let tip = if random.below(2) == 0 {
+            ", \"a tip\""
+        } else {
+            ""
+        };
+        let source = format!(
+            "module M {{\n    has {{\n        group \"G\";\n        {ty} v: {start} ({low}..{high}{tip});\n    }}\n}}\nM m: new M;\nprint(m.v);\nend\n"
+        );
+        let number = |s: &str| s.parse::<f64>().unwrap();
+        let whole = |s: &str| !s.contains('.');
+        let wrong = !matches!(ty, "int" | "float" | "bigInt")
+            || (ty != "float" && (!whole(low) || !whole(high)))
+            || number(low) > number(high)
+            || number(&start) < number(low)
+            || number(&start) > number(high);
+        let mistakes = veer::check(&source);
+        assert_eq!(!mistakes.is_empty(), wrong, "{source}{mistakes:?}");
+        if !wrong {
+            let mut out = Vec::new();
+            veer::run::run(&source, &mut out, CLOCK).unwrap_or_else(|e| panic!("{source}{e:?}"));
+        }
+    }
+}
+
+/// Random reads of keys that may not be there: a key that's there gives its item, one that
+/// isn't stops that piece of code with a plain message naming the array and `get`, and `get`
+/// gives the item or its fallback, as a model in Rust says.
+#[test]
+fn random_missing_keys_stop_or_get_as_a_model_says() {
+    let mut random = Random(0x6e7e_0000_0020_0002);
+    for _ in 0..60 {
+        let count = random.below(5);
+        let items: Vec<i64> = (0..count).map(|i| (i as i64 + 1) * 10).collect();
+        let listed: Vec<String> = items.iter().map(i64::to_string).collect();
+        let mut source = format!(
+            "Array(int) xs: [{}];\nmethod read(int k) {{ print(xs[k]); }}\n",
+            listed.join(", ")
+        );
+        let mut expected = String::new();
+        // A problem is shown once for each line: later ones on the same line stop quietly.
+        let mut problem_shown = false;
+        for _ in 0..6 {
+            let k = random.below(7);
+            let item = items.get(k);
+            match random.below(3) {
+                0 => {
+                    source.push_str(&format!("read({k});\n"));
+                    match item {
+                        Some(v) => expected.push_str(&format!("{v}\n")),
+                        None if problem_shown => {}
+                        None => {
+                            problem_shown = true;
+                            expected.push_str(&format!(
+                                "line X: `xs` has no key `{k}`. Use `xs.get(k)` when it might be \
+                                 missing, or `xs.get(k, 0)` for a fallback.\n"
+                            ));
+                        }
+                    }
+                }
+                1 => {
+                    source.push_str(&format!("print(xs.get({k}, -1));\n"));
+                    expected.push_str(&format!("{}\n", item.copied().unwrap_or(-1)));
+                }
+                _ => {
+                    source.push_str(&format!("print(xs.get({k}));\n"));
+                    match item {
+                        Some(v) => expected.push_str(&format!("{v}\n")),
+                        None => expected.push_str("nothing\n"),
+                    }
+                }
+            }
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        let mut shown = Vec::new();
+        let luau = veer::translate(&source).unwrap_or_else(|m| panic!("{source}{m:?}"));
+        let program = veer::project::Translated {
+            chunks: vec![luau],
+            several: false,
+            order: vec![0],
+            tests: Vec::new(),
+            renamed: Vec::new(),
+            debug: None,
+            shape: None,
+        };
+        veer::run::run_translated(
+            &program,
+            &mut out,
+            &mut |stop| shown.push(stop),
+            CLOCK,
+            &veer::run::Saves::Memory,
+        )
+        .unwrap_or_else(|e| panic!("{source}{e:?}"));
+        // Problems are shown apart from what's printed: put each back in its place by order.
+        let printed = String::from_utf8(out).unwrap();
+        let mut got = String::new();
+        let mut problems = shown.into_iter();
+        let mut lines = printed.lines();
+        for want in expected.lines() {
+            if want.starts_with("line X: ") {
+                let Some(veer::run::Stop::Problem { message, .. }) = problems.next() else {
+                    panic!("{source}: a problem was due");
+                };
+                got.push_str(&format!("line X: {message}\n"));
+            } else {
+                got.push_str(lines.next().unwrap_or("(missing)"));
+                got.push('\n');
+            }
+        }
+        assert_eq!(got, expected, "{source}");
     }
 }

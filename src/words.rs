@@ -6,7 +6,7 @@
 pub const VEER_WORDS: &[&str] = &[
     // Types.
     "int", "bigInt", "float", "bool", "string", "Array", "key", "Timer", "Cooldown", "Task",
-    "Grid", "Vector2", "Vector3", "Rotation", "Colour", "Color",
+    "Grid", "Vector2", "Vector3", "Rotation", "Colour", "Color", "Kind",
     // Values.
     "true", "false", "nothing", "delta", "dt",
     // Statements and the words inside them.
@@ -16,7 +16,7 @@ pub const VEER_WORDS: &[&str] = &[
     "attach", "update", "enter", "exit", "event", "send", "link", "unlink", "async", "await",
     "wait", "after", "every", "all", "first", "tween", "over", "ease", "try", "error", "assert",
     "test", "export", "import", "from", "init", "quit", "strict", "single", "private", "static",
-    "base", "can", "ability",
+    "base", "can", "ability", "group",
     // Ready-made tools.
     "Maths", "Random", "Save", "Ease",
 ];
@@ -42,6 +42,22 @@ const BUILT: &[&str] = &[
     "single", "private", "static", "base",
     // 0.18: abilities.
     "can", "ability",
+    // 0.20: kinds, and field hints.
+    "Kind", "group",
+];
+
+/// Veer's words that have a job in only one place, and are names everywhere else (decision
+/// 165): `int first: 1;`, `string error: "";`, `bool can: true;`. Each is read as Veer's word
+/// only where its job is: `from` in an `import`, `by` after a range, `over` and `ease` in a
+/// `tween`, `then` after a question, `when` in a `check`, `error` after a `try`, `all` and
+/// `first` after `await` (and `all` after `export` and `import`), `strict` on its own as a
+/// statement, `can` after a module's or ability's name or a value in a question, `group`
+/// inside a `has`, and `has` before a module's `{ … }` of fields, so a method can be called
+/// `has` (`method bool has(Kind K)`, decision 162).
+#[rustfmt::skip]
+pub const PLACE_WORDS: &[&str] = &[
+    "from", "by", "over", "ease", "then", "when", "error", "all", "first", "strict", "can",
+    "group", "has",
 ];
 
 /// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.
@@ -62,6 +78,12 @@ pub const TOOLS: &[&str] = &[
 /// Whether a word has a job in Veer.
 pub fn is_veer_word(word: &str) -> bool {
     VEER_WORDS.contains(&word)
+}
+
+/// Whether a word is kept for Veer everywhere, so it can never be a name: one of Veer's words
+/// that isn't in [`PLACE_WORDS`].
+pub fn is_reserved(word: &str) -> bool {
+    is_veer_word(word) && !PLACE_WORDS.contains(&word)
 }
 
 /// Whether a word has a job in Veer that isn't built yet.

@@ -1,0 +1,46 @@
+ability Component {
+    method string label();
+}
+module Health can Component {
+    has { int hp: 10; }
+    method string label() { return "health"; }
+}
+module Rock {
+    has { int weight: 3; }
+}
+single module Game {
+    has { int score: 0; }
+}
+module Entity {
+    has { Array(Component) parts: []; }
+
+    method K get(Kind(Component) K) {
+        loop (Component c in parts) {
+            return c;
+        }
+        return nothing;
+    }
+
+    method K make(Kind(Component) K) {
+        return new K;
+    }
+}
+Entity e: new Entity;
+Health a: e.get(5);
+Health b: e.get("Health");
+Component rc: e.get(Rock);
+Component gc: e.get(Game);
+Component cc: e.get(Component);
+K g: e.get(Health);
+Kind(Nope) n: Health;
+Kind(Game) m: Health;
+Kind(Component) k: Rock;
+Kind plain: Health;
+Kind(Component) narrow: plain;
+Health h: e.get(Health);
+Rock r: e.get(Health);
+data Spawn {
+    Kind what;
+}
+Save.write("k", k);
+end

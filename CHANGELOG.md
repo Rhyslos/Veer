@@ -2,6 +2,31 @@
 
 What each version of Veer added, newest first.
 
+## 0.20.0: Kinds, field hints, keys that must be there, and freed words
+
+The project lead's decisions 162 to 165 (2026-12-03), before Veer Game Engine plugs Veer in for real. Choices made while building are in OPEN.md, "Made in 0.20".
+
+- **`Kind`: a module's name as a value** (decision 162). A method's head can take a `Kind K` (any module) or a `Kind(Component) K` (modules that can the ability `Component`, or are, or are built on, the module `Component`), and `K` is then a type in the rest of the head and inside the method: `method K get(Kind(Component) K)`, `method bool has(Kind(Component) K)`, `method Array(K) all(Kind(Component) K)`. Called with a module's name written as it is, the call gives exactly that module, known before running: `Health h: other.get(Health);`. Kinds can be kept (`Kind(Component) k: Health;`, `Array(Kind(Component))`), compared with `==` and printed (`Health`); a call given a kept kind gives the broad type (`Component`). What such a method gives back may be `nothing`. Inside, `is part like K? then { return part; }` is how a value becomes a `K`; `is part like k?` works with any kind kept in a variable.
+- **Mistakes for kinds, each with the fix:** "`e.get` takes the name of a module, written as it is, with no quotes: `e.get(Health)`. `\"Health\"` is text."; "`Rock` can't `Component`, so `e.get` can't take it: it takes modules that can `Component`. Give `Rock` the ability: `module Rock can Component { … }`."; an ability or a single module as a kind; `Kind(…)` naming something that isn't a module or ability, or a single module; a plain `Kind` where a `Kind(Component)` goes; a value returned as a `K` without asking first ("Ask first: `is c like K? then { … }`, and use it inside."); `K` written outside its method ("`K` stands for a module only in the method whose head takes `Kind K` (line 17) …"); `new K`; a kind in a data block or a save.
+- **Field hints for a Properties panel** (decision 163): `float speed: 5 (0..10, "How fast it walks");` gives a range and a tip, either alone or both, and `group "Movement";` in `has` puts the fields after it under a heading. Veer checks them before running and never clamps a value. Mistakes, each with the fix: a range on something that isn't a number, a range the wrong way round ("Write `0..3`."), a point in a whole number's range, a start outside the range ("Start it inside the range, or widen the range: `0..12`."), a tip with values in it, `group` outside `has`, an empty group and a group with no fields after it; a hint on a private field says a Properties panel won't show it.
+- **`veer info`** gives each field's `"range"`, `"tip"` and `"group"`, beside 0.19's `"start"`, shows kinds' types (`Kind(Component)`, and `K` inside its method, each use of `K` pointing at the method's value so renaming works), and lists Veer's words under `"words"`: `"kept"` (never names) and `"inPlace"` (names outside their place), for Ledger's colours and renaming. `"format"` stays 1.
+- **Hosts:** `veer::host::Field` has `hints` (`range`, `tip`, `group`), and `V.field_list` gives them in Luau; a field holding a kind is `Value::Kind("Health")`, read and written by name and checked against what it must fit; a host's own version of a library method receives a kind as the module's template, and `V.attach` takes a template as well as a name (docs/host-api.md).
+- **A key that isn't there is a problem while running** (decision 164): `scores[9]` with no key 9 stops that piece of code, or the whole program under `strict;`: "`scores` has no key `9`. Use `scores.get(9)` when it might be missing, or `scores.get(9, 0)` for a fallback." A grid square outside the grid too: "`tiles` has no square at 25, 3: it's 20 wide and 10 high, counted from 0. Use `tiles.get(25, 3)` when it might be outside, or `tiles.get(25, 3, 0)` for a fallback." **`get(k)`** gives the item or `nothing`, `get(k, fallback)` the fallback, and grids have `get(x, y)` and `get(x, y, fallback)`. `prices["pear"] ?? 0` gets a hint showing `prices.get("pear", 0)`.
+- **Words with a job in only one place are names everywhere else** (decision 165): `from`, `by`, `over`, `ease`, `then`, `when`, `error`, `all`, `first`, `strict` and `can`, and `group` and `has`: `int first: 1;`, `string error: "";`, `method bool has(Kind K)`. Each still does its job in its place; `await all(…)` and `await first(…)` always wait for tasks. `Kind` is a new word, kept everywhere.
+
+**Changing your code.** Reading a key that isn't there, or a grid square outside the grid, used to give `nothing`; now it stops that piece of code. Where a key might be missing, ask with `get`:
+
+| 0.19 | 0.20 |
+| --- | --- |
+| `int price: prices["pear"] ?? 0;` | `int price: prices.get("pear", 0);` |
+| `is enemies[3] == nothing? then { … }` | `is enemies.get(3) == nothing? then { … }` |
+| `Enemy target: enemies[i];` (might be missing) | `Enemy target: enemies.get(i);` |
+| `int tile: tiles[x, y] ?? 0;` (might be outside) | `int tile: tiles.get(x, y, 0);` |
+
+`prices["pear"]: 2;` still adds the item, and reading a key that's there, even one holding `nothing`, is as before. A module or data block called `Kind` needs another name. `all(…)` and `first(…)` written without `await` in front are now calls to a method of that name.
+
+- **Tests:** programs for kinds (written and kept, arrays of them, `like` with a kind, a plain `Kind`, a kind that is `nothing`), field hints, freed words and missing keys (in methods, with `+:`, text and option keys, grids, and `strict;` in a project); mistakes for kinds, hints and freed words; `veer info` for kinds and hints, renaming `K` with the rest; `veer format` keeping a space before hints; the host's field API giving hints and reading, writing, refusing and restoring kinds, and a host's library methods taking kinds; random hints checked against a model in Rust, random reads of missing keys against a model, and the new words and forms added to the random pieces. Every test that read a key that isn't there now asks with `get`.
+
 ## 0.19.0: Tools for hosts
 
 Decision 161 (2026-12-03), filled in by Claude at the project lead's request, so Veer Game Engine can plug Veer in for real. No change to the language. See [docs/host-api.md](docs/host-api.md).

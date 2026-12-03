@@ -413,6 +413,38 @@ fn hints_are_shown_by_check_but_dont_stop_anything() {
 }
 
 #[test]
+fn hints_for_a_missing_keys_fallback_and_a_private_fields_hints() {
+    let folder = fresh_folder("hints-020");
+    let file = folder.join("main.vr");
+    std::fs::write(
+        &file,
+        "module Goblin {\n    has {\n        private int rage: 0 (0..9);\n    }\n}\n\
+         Array(int) prices: [\"sword\": 10];\nprint(prices[\"pear\"] ?? 0);\nend\n",
+    )
+    .unwrap();
+    let file = file.display().to_string();
+    let out = veer(&["check", &file]);
+    assert!(out.status.success());
+    let printed = text(&out.stdout);
+    assert!(
+        printed.contains(
+            "main.vr, line 3: Hint: `rage` is private, so a Properties panel doesn't show it"
+        ),
+        "{printed}"
+    );
+    assert!(
+        printed.contains(
+            "main.vr, line 7: Hint: `prices[\"pear\"]` stops this piece of code when it's \
+             missing: `??` only gives the fallback for an item that holds `nothing`, not for a \
+             key that isn't there. Write `prices.get(\"pear\", 0)` to get the fallback either \
+             way."
+        ),
+        "{printed}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn without_strict_problems_are_shown_and_the_game_carries_on() {
     let folder = fresh_folder("carries-on");
     let file = folder.join("main.vr");

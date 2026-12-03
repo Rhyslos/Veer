@@ -224,6 +224,11 @@ impl Writer {
                 format!("{{ can = {} }}", luau_text(name))
             }
             Type::Module(name) => format!("{{ module = C.{name} }}"),
+            Type::Kind(Some(name)) if self.is_ability(name) => {
+                format!("{{ named = true, can = {} }}", luau_text(name))
+            }
+            Type::Kind(Some(name)) => format!("{{ named = true, module = C.{name} }}"),
+            Type::Kind(None) => "{ named = true }".to_string(),
             Type::Array(item) => format!(
                 "{{ array = {}, tag = {} }}",
                 self.host_kind(item),

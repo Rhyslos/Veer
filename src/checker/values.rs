@@ -24,6 +24,7 @@ impl Checker<'_> {
             ExprKind::FieldOf { .. }
             | ExprKind::Held(_)
             | ExprKind::ModuleName(_)
+            | ExprKind::KindValue(_)
             | ExprKind::MethodValue { .. }
             | ExprKind::ModuleCall { .. } => known,
             ExprKind::Me => match &self.module {
@@ -109,6 +110,10 @@ impl Checker<'_> {
                         name: name.clone(),
                     };
                     (method_type(&sig), false)
+                }
+                Found::Module if matches!(&expect, Some(Type::Kind(_))) => {
+                    let name = name.clone();
+                    self.kind_value(e, &name)
                 }
                 Found::Module if self.is_ability(name) => {
                     let module = self
@@ -654,6 +659,7 @@ impl Checker<'_> {
                 self.expr(right, expect.or(Some(left.ty.clone())));
                 self.not_a_range(left);
                 self.not_a_range(right);
+                self.missing_key_fallback(left, right);
                 match self.unify(left, right) {
                     Some(ty) => (ty, right.maybe_nothing),
                     None => {
@@ -697,6 +703,7 @@ impl Checker<'_> {
                     | Type::Vector3
                     | Type::Rotation
                     | Type::Colour
+                    | Type::Kind(_)
                     | Type::Data(_) => Some(left.ty.clone()),
                     _ => None,
                 };
@@ -870,6 +877,40 @@ impl Checker<'_> {
         }
     }
 
+    /// `prices["pear"] ?? 0`: since 0.20 a key that isn't there stops that piece of code
+    /// rather than giving `nothing` (decision 164), so `??` only catches an item that holds
+    /// `nothing`. A hint shows `get`, which gives the fallback for a missing key too.
+    fn missing_key_fallback(&mut self, left: &Expr, right: &Expr) {
+        let mut inner = left;
+        while let ExprKind::Brackets(e) = &inner.kind {
+            inner = e;
+        }
+        let ExprKind::Index { of, keys } = &inner.kind else {
+            return;
+        };
+        if !matches!(of.ty, Type::Array(_) | Type::Grid(_)) {
+            return;
+        }
+        let keys: Vec<String> = keys.iter().map(shown).collect();
+        let (what, missing) = if matches!(of.ty, Type::Grid(_)) {
+            ("a place outside the grid", "outside")
+        } else {
+            ("a key that isn't there", "missing")
+        };
+        self.mistakes.hint(
+            left.pos,
+            format!(
+                "`{}` stops this piece of code when it's {missing}: `??` only gives the fallback \
+                 for an item that holds `nothing`, not for {what}. Write `{}.get({}, {})` to get \
+                 the fallback either way.",
+                shown(inner),
+                shown(of),
+                keys.join(", "),
+                shown(right)
+            ),
+        );
+    }
+
     /// Whether a value fits where a value of type `target` goes, pointing it out if not. An
     /// `int` fits where a `float` or a `bigInt` goes, and is made into one.
     pub(super) fn fit(&mut self, target: &Type, e: &mut Expr, subject: &str) {
@@ -914,6 +955,30 @@ impl Checker<'_> {
             // A `float` keeps showing as one inside a plain `Array`.
             (Type::Any, Type::Float) => convert(e, Type::Any),
             (Type::Any, _) => {}
+            (Type::Kind(want), _) => {
+                let want = want.clone();
+                self.fit_kind(&want, e, subject);
+            }
+            // Inside a method taking a `Kind K`: a `K` fits where what every module it names
+            // fits is asked for, but only another `K` fits a `K` (see kinds.rs).
+            (Type::Module(want), Type::KindOf(has))
+                if has
+                    .bound
+                    .as_ref()
+                    .is_some_and(|b| self.fits_module(b, want)) => {}
+            (Type::KindOf(k), _) => {
+                let k = k.name.clone();
+                let s = shown(e);
+                self.mistakes.add(
+                    e.pos,
+                    format!(
+                        "{subject} is the module `{k}` names, whichever the call gives, and `{s}` \
+                         is {}, which might be another. Ask first: \
+                         `is {s} like {k}? then {{ … }}`, and use it inside.",
+                        ty.plain()
+                    ),
+                );
+            }
             (Type::Key, Type::Int | Type::Text | Type::State(_)) => {}
             // Taken out of a plain `Array`, or out of a `key`: checked while running.
             (_, Type::Any) | (Type::Int | Type::Text | Type::State(_), Type::Key) => {
@@ -1534,7 +1599,11 @@ impl Checker<'_> {
             );
             ok = false;
         }
-        for (i, mut arg) in written.into_iter().enumerate() {
+        // Each value with the slot it goes in, found first: the kinds a call gives decide the
+        // types of the method's other values (decision 162), so they're checked before them.
+        let mut slotted: Vec<(Arg, Option<usize>)> = Vec::with_capacity(written.len());
+        let mut named_already = vec![false; params.len()];
+        for (i, arg) in written.into_iter().enumerate() {
             let slot = match &arg.name {
                 None => Some(i),
                 Some((arg_name, at)) => {
@@ -1554,7 +1623,7 @@ impl Checker<'_> {
                             );
                             ok = false;
                         }
-                        Some(s) if placed[s].is_some() => {
+                        Some(s) if named_already[s] => {
                             self.mistakes.add(
                                 *at,
                                 format!(
@@ -1566,15 +1635,47 @@ impl Checker<'_> {
                         }
                         _ => {}
                     }
+                    if let Some(s) = slot {
+                        named_already[s] = true;
+                    }
                     slot
                 }
             };
-            let expect = slot.and_then(|s| params.get(s)).map(|(_, t, _)| t.clone());
-            self.expr(&mut arg.value, expect);
-            self.not_a_range(&arg.value);
-            if let Some((p, ty, _)) = slot.and_then(|s| params.get(s)) {
-                self.fit(ty, &mut arg.value, &format!("`{p}` in {name}( … )"));
+            slotted.push((arg, slot));
+        }
+        let is_kind = |slot: Option<usize>| {
+            matches!(
+                slot.and_then(|s| params.get(s)),
+                Some((_, Type::Kind(_), _))
+            )
+        };
+        let takes_kinds = params.iter().any(|(_, t, _)| matches!(t, Type::Kind(_)));
+        let mut kinds: Vec<(String, Type)> = Vec::new();
+        for kinds_first in [true, false] {
+            if kinds_first && !takes_kinds {
+                continue;
             }
+            for (arg, slot) in slotted.iter_mut() {
+                if takes_kinds && is_kind(*slot) != kinds_first {
+                    continue;
+                }
+                let param = slot.and_then(|s| params.get(s));
+                let ty = param.map(|(_, t, _)| super::kinds::with_kinds(t, &kinds));
+                self.expr(&mut arg.value, ty.clone());
+                self.not_a_range(&arg.value);
+                if let (Some((p, _, _)), Some(ty)) = (param, &ty) {
+                    self.fit(ty, &mut arg.value, &format!("`{p}` in {name}( … )"));
+                }
+            }
+            if kinds_first {
+                let given: Vec<(usize, &Expr)> = slotted
+                    .iter()
+                    .filter_map(|(a, slot)| slot.map(|s| (s, &a.value)))
+                    .collect();
+                kinds = self.kinds_given(params, &given);
+            }
+        }
+        for (mut arg, slot) in slotted {
             if let Some(s) = slot.filter(|s| *s < placed.len() && placed[*s].is_none()) {
                 order.push(s);
                 arg.name = None;
@@ -1606,8 +1707,8 @@ impl Checker<'_> {
         }
         *args = filled;
         *written_order = order;
-        match signature.gives.clone() {
-            Some(ty) => (ty, true),
+        match signature.gives.as_ref() {
+            Some(ty) => (super::kinds::with_kinds(ty, &kinds), true),
             None => {
                 if as_value {
                     let bare = name.rsplit('.').next().unwrap_or(name);
@@ -1947,6 +2048,19 @@ impl Checker<'_> {
             (Type::Grid(x), Type::Grid(y)) if loosely_same(x, y) => Some(a.clone()),
             (Type::Int, Type::Float) | (Type::Float, Type::Int) => Some(Type::Float),
             (Type::Int, Type::BigInt) | (Type::BigInt, Type::Int) => Some(Type::BigInt),
+            (Type::Kind(Some(x)), Type::Kind(Some(y))) if self.fits_module(x, y) => Some(b.clone()),
+            (Type::Kind(Some(x)), Type::Kind(Some(y))) if self.fits_module(y, x) => Some(a.clone()),
+            (Type::Kind(_), Type::Kind(_)) => Some(Type::Kind(None)),
+            (Type::KindOf(x), Type::Module(y))
+                if x.bound.as_ref().is_some_and(|x| self.fits_module(x, y)) =>
+            {
+                Some(b.clone())
+            }
+            (Type::Module(x), Type::KindOf(y))
+                if y.bound.as_ref().is_some_and(|y| self.fits_module(y, x)) =>
+            {
+                Some(a.clone())
+            }
             (Type::Module(x), Type::Module(y)) if self.fits_module(x, y) => Some(b.clone()),
             (Type::Module(x), Type::Module(y)) if self.fits_module(y, x) => Some(a.clone()),
             _ => None,

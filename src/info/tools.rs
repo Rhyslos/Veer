@@ -50,7 +50,7 @@ pub const TOOLS: &[Tool] = &[
     tool("Array", "add", "method add(T value)", "adds to the end, with the next whole-number key"),
     tool("Array", "remove", "method remove(key k) or remove(T value)", "removes the item with that key (key:) or the first that is that value (value:)"),
     tool("Array", "has", "method bool has(key k) or has(T value)", "whether there's that key (key:) or that value (value:)"),
-    tool("Array", "get", "method T get(key k, T fallback)", "the item with that key, or the fallback"),
+    tool("Array", "get", "method T get(key k, T fallback: nothing)", "the item with that key, or the fallback (nothing when left out) when there's none"),
     tool("Array", "count", "method int count(method bool(T item) rule)", "how many items (with a rule: how many it says yes to)"),
     tool("Array", "clear", "method clear()", "removes every item"),
     tool("Array", "find", "method Array(T) find(method bool(T item) rule)", "a new list of the items the rule says yes to"),
@@ -67,6 +67,7 @@ pub const TOOLS: &[Tool] = &[
     // Grids.
     tool("Grid", "width", "method int width()", "how many squares across"),
     tool("Grid", "height", "method int height()", "how many squares down"),
+    tool("Grid", "get", "method T get(int x, int y, T fallback: nothing)", "the square at that place, or the fallback (nothing when left out) when it's outside the grid"),
     // Vectors.
     tool("Vector2", "x", "float x", "the first part"),
     tool("Vector2", "y", "float y", "the second part"),

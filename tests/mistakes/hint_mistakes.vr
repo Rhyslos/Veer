@@ -1,0 +1,16 @@
+module Hero {
+    has {
+        group "Movement";
+        string name: "Ada" (0..10, "Shown above its head");
+        bool brave: true (0..1);
+        int jumps: 1 (3..0);
+        float speed: 12 (0..10);
+        int lives: 3 (0.5..2);
+        int hp: 10 ("hp {x}");
+        group "";
+        float slow: -3 (-2..2);
+        group "Empty";
+    }
+}
+group "Outside";
+end

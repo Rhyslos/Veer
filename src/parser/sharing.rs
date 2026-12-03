@@ -20,7 +20,7 @@ impl<'t> Parser<'t, '_> {
         export_all: &mut Option<Pos>,
     ) -> Option<Statement> {
         let pos = self.next()?.pos;
-        if self.at_word("all") {
+        if self.at_word("all") && self.peek_at(1).is_some_and(|t| t.is_sign(";")) {
             self.at += 1;
             self.semicolon()?;
             if let Some(first) = export_all {
@@ -97,13 +97,20 @@ impl<'t> Parser<'t, '_> {
         let pos = self.next()?.pos;
         let mut names = Vec::new();
         let mut all = false;
-        if self.at_word("all") {
+        // `all` brings in everything only when `from` follows it; otherwise it's a name.
+        if self.at_word("all") && self.peek_at(1).is_some_and(|t| t.is_word("from")) {
             self.at += 1;
             all = true;
         } else {
             loop {
                 match self.peek().map(|t| (&t.kind, t.pos)) {
-                    Some((Kind::Word(w), at)) if w != "from" => {
+                    // `from` before the file's name ends the list; anywhere else it's a name.
+                    Some((Kind::Word(w), at))
+                        if !(w == "from"
+                            && self.peek_at(1).is_some_and(|t| {
+                                matches!(t.kind, Kind::Text(_) | Kind::Template(_))
+                            })) =>
+                    {
                         if names.iter().any(|(n, _)| n == w) {
                             self.mistakes.add(
                                 at,

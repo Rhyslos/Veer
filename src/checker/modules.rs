@@ -62,11 +62,14 @@ pub(super) struct FieldInfo {
 
 /// A method's head as a method type: `method int(int n)`.
 pub(super) fn method_type(signature: &Signature) -> Type {
+    // Kept as a value, a method taking a `Kind K` gives what every module `K` names fits:
+    // only a call by its name knows which module it is (decision 162).
+    let erased = |t: &Type| super::kinds::with_kinds(t, &[]);
     Type::Method(Rc::new(MethodType {
         is_async: signature.is_async,
-        params: signature.params.iter().map(|(_, t, _)| t.clone()).collect(),
+        params: signature.params.iter().map(|(_, t, _)| erased(t)).collect(),
         names: signature.params.iter().map(|(n, _, _)| n.clone()).collect(),
-        gives: signature.gives.clone(),
+        gives: signature.gives.as_ref().map(erased),
     }))
 }
 
@@ -218,12 +221,7 @@ impl Checker<'_> {
             let mut methods = HashMap::new();
             let mut changers = Vec::new();
             for m in &mut d.methods {
-                if let Some((ty, at)) = &mut m.gives {
-                    self.known_type(ty, *at);
-                }
-                for p in &mut m.params {
-                    self.known_type(&mut p.ty, p.ty_pos);
-                }
+                self.head_types(&mut m.gives, &mut m.params);
                 if let Some(first) = methods.get(&m.name).map(|s: &Signature| s.pos) {
                     self.mistakes.add(
                         m.name_pos,
@@ -843,6 +841,8 @@ impl Checker<'_> {
     fn module_of(ty: &Type) -> Option<String> {
         match ty {
             Type::Module(m) => Some(m.to_string()),
+            // A `K`: whatever it names fits its bound, so the bound's fields and methods work.
+            Type::KindOf(k) => k.bound.as_ref().map(|b| b.to_string()),
             _ => None,
         }
     }
@@ -1321,6 +1321,12 @@ impl Checker<'_> {
                      are written in braces, without `new`: `{module} kept: {};`.",
                     self.data_example(&module)
                 )
+            } else if self.kind_params.iter().any(|(k, _)| *k == module) {
+                format!(
+                    "`{module}` stands for whichever module the call names, and `new` makes a \
+                     module from its own name: `new {}`. Veer can't make one from a kind.",
+                    self.some_template().unwrap_or_else(|| "Health".to_string())
+                )
             } else {
                 match self
                     .modules
@@ -1533,6 +1539,7 @@ impl Checker<'_> {
             module,
             module_pos,
             can,
+            kind,
         } = &mut e.kind
         else {
             unreachable!("like() is only given `like`");
@@ -1540,6 +1547,13 @@ impl Checker<'_> {
         self.expr(value, None);
         if *can {
             return self.can_question(value, module, *module_pos);
+        }
+        if !self.modules.contains_key(module.as_str())
+            && self.like_kind(value, module, *module_pos).is_some()
+        {
+            // `is c like K?`: K holds a kind, worked out while running.
+            *kind = true;
+            return (Type::Bool, false);
         }
         if self.is_ability(module) {
             self.mistakes.add(
@@ -1735,6 +1749,7 @@ impl Checker<'_> {
                 self.not_a_range(value);
                 let ty = f.ty.clone();
                 self.fit(&ty, value, &format!("`{}`", f.name));
+                self.field_hints(f);
             }
             self.place = outer_place;
             self.method = outer_method;

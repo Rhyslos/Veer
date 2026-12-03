@@ -22,5 +22,5 @@ module Door {
     unlink Paused: ring;
     method ring() { }
 }
-x: all;
+await all;
 end

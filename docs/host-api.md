@@ -95,7 +95,7 @@ game.debugger(|d| d.set_breakpoints("main.vr", &[12, 30]));
 
 ```rust
 let fields = game.fields();
-for field in fields.list(&goblin)? {            // name, type, private, static, locked, part, value
+for field in fields.list(&goblin)? {            // name, type, private, static, locked, part, value, hints
     println!("{}: {} = {:?}", field.name, field.ty, field.value);
 }
 fields.set(&goblin, "hp", &Value::Int(12))?;
@@ -117,7 +117,10 @@ fields.set_static("Goblin", "count", &Value::Int(0))?;
 | an array | `Array(vec![(key, item), …])`, keys `Int` (0, 1, 2… for a list), `Text` or `Option` |
 | a grid | `Grid { width, height, squares }`, row by row |
 | a module | `Module(Module)`, by reference: the very one the game holds |
+| a `Kind` (since 0.20) | `Kind("Health")`: the module's name, as written; checked, when written, to be a module that fits the field's `Kind(…)` |
 | a method kept as a value, `Task`, `Timer`, `Cooldown` | `Other { kind, text }`: read only |
+
+**Hints for a Properties panel** (since 0.20). A field written with hints (`float speed: 5 (0..10, "How fast it walks");` under `group "Movement";`) has them in `field.hints`, a `Hints`: `range`, two `Value`s of the field's type (`Float(0.0)` and `Float(10.0)` here; `Int`s for an `int`, `BigInt`s for a `bigInt`), `tip` and `group`, each `None` when it isn't written. Veer never keeps a value inside its range: a host showing a slider keeps it there itself, and `set` takes any value that fits the type. A Properties panel usually leaves out private fields (`field.private`). A host in Luau gets `range` (two numbers), `tip` and `group` in `V.field_list`.
 
 **Writing checks first, and changes nothing when the value doesn't fit.** The `Refused` says why in plain words, and what to give instead:
 
@@ -155,8 +158,22 @@ A host's own Luau gets the same calls on `V`, with Veer's own Luau values (an op
 | `V.state_get(m)`, `V.state_set(m, option)`, `V.state_load(m, option)` | the module's own state: `state_set` runs `exit` and `enter`, `state_load` doesn't |
 | `V.static_list(name)`, `V.static_get(name, field)`, `V.static_set(name, field, value)` | static fields, by the module's name |
 
+### Kinds in a host's library
+
+Veer Game Engine's library reaches a thing's components with kinds (since 0.20, the rulebook's section 13):
+
+```
+export module Entity {
+    method K get(Kind(Component) K) { return nothing; }
+    method bool has(Kind(Component) K) { return false; }
+    method Array(K) all(Kind(Component) K) { return []; }
+}
+```
+
+A game writes `Health h: entity.get(Health);`, known to be a Health before running. The host's own versions, in `V.hosted`, receive the kind as the module's template (`C.Health`, a table whose `__shown` is its name as written): `V.like(m, kind)` asks whether a module is one, `V.attach(kind, fields)` makes one, and the host gives back a module of that kind or `nil` (`nothing`). For `all`, it gives an array made with `V.list({ … }, kind.__shown)`. Only modules of that kind may be given back: Veer checks the game's own code, but trusts the host's.
+
 A number given for an `int` must be whole; one for a `float` may be any.
 
 ## The example host
 
-`tests/host_session.rs` is a small host, as a game engine would be: a library giving every module `entity`, its own Luau putting modules on things, a frame loop that stops calling frames while paused, new code put in between frames, and a `Steer` stepping through an `update`. `tests/host_fields.rs` reads and writes every type, checks every refusal's message (`tests/host/refusals.txt`), saves a goblin and loads it into another, and writes thousands of random values, none of which may break anything.
+`tests/host_session.rs` is a small host, as a game engine would be: a library giving every module `entity`, its own Luau putting modules on things, a frame loop that stops calling frames while paused, new code put in between frames, a `Steer` stepping through an `update`, and a library whose `get`, `has` and `all` take kinds, filled in by the host. `tests/host_fields.rs` reads and writes every type, gives a field's hints, checks every refusal's message (`tests/host/refusals.txt`), saves a goblin and loads it into another, and writes thousands of random values, none of which may break anything.

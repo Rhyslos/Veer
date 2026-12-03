@@ -551,16 +551,22 @@ impl Checker<'_> {
         let ExprKind::Name(name) = &value.kind else {
             return None;
         };
-        if !matches!(self.find(name), Found::Var(_)) || !self.is_module(module) {
+        if !matches!(self.find(name), Found::Var(_)) {
             return None;
         }
+        // `is c like K?`, where `K` holds a kind: `c` counts as the module `K` names.
+        let counts_as = match &q.kind {
+            ExprKind::Like { kind: true, .. } => self.kind_narrowing(module)?,
+            _ if self.is_module(module) => Type::Module(module.as_str().into()),
+            _ => return None,
+        };
         let mut changed = false;
         crate::walk::each_statement(&block.statements, &mut |s| {
             if matches!(s, Statement::Set { name: n, .. } if n == name) {
                 changed = true;
             }
         });
-        (!changed).then(|| (name.clone(), Type::Module(module.as_str().into())))
+        (!changed).then(|| (name.clone(), counts_as))
     }
 
     /// For `is thing can Hittable? then { … }`: the variable and the ability it has too in the
@@ -775,6 +781,9 @@ impl Checker<'_> {
             })
             .collect();
         self.method = Some((m.name.clone(), m.gives.as_ref().map(|(ty, _)| ty.clone())));
+        // A `Kind K` it takes stands for a type inside it too.
+        let kinds = super::kinds::kinds_taken(&m.params);
+        let outer_kinds = std::mem::replace(&mut self.kind_params, kinds);
         let loops = std::mem::take(&mut self.loops);
         let place = super::time::Place::Method {
             name: m.name.clone(),
@@ -788,6 +797,7 @@ impl Checker<'_> {
         self.place = outer_place;
         self.loops = loops;
         self.method = None;
+        self.kind_params = outer_kinds;
         if let Some((ty, _)) = &m.gives {
             if !always_returns(&m.body.statements) {
                 self.mistakes.add(

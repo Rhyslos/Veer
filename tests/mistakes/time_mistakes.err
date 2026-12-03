@@ -12,7 +12,7 @@ time_mistakes.vr, line 45: `wait { }` waits for a yes, but `3` is an `int`. Ask 
 time_mistakes.vr, line 46: `g.open()` doesn't wait, so there's nothing to `await`: leave out `await` and call it, `g.open();`. To make a method wait, mark it `async`: `async method …`.
 time_mistakes.vr, line 47: `await g.later()` waits, but gives no value, so it can't be used as one. Write it on a line of its own: `await g.later();`.
 time_mistakes.vr, line 49: `all` waits for tasks, and `1` is an `int`. Give it a `Task`, or a call to an `async` method: `await all(gate.open(), door.open());`.
-time_mistakes.vr, line 50: `all( … )` only goes after `await`, which waits for it: `await all(openA, openB);`.
+time_mistakes.vr, line 50: Veer doesn't know `all`. To wait for all of several tasks, name them in brackets after `await`: `await all(openA, openB);`. As a name, `all` is made with its type first, as in `int all: 0;`.
 time_mistakes.vr, line 51: A timer's block can't wait: it runs all at once when its time comes. For something later, make another timer inside it (`after 1 { … }`), or call an `async` method that does the `wait`.
 time_mistakes.vr, line 52: `every 0` would run its block again and again without end. Give it a number of seconds above 0: `every 0.5 { … }`.
 time_mistakes.vr, line 53: `wait` takes a number of seconds, and `-1` is below 0. Give it 0 or more: `wait 2;`.

@@ -1,0 +1,119 @@
+-- A module's name as a value: `Kind` (decision 162).
+ability Component {
+    method string label();
+}
+module Health can Component {
+    has { int hp: 10; }
+    method string label() { return "health {hp}"; }
+}
+module Poison like Health {
+    method string label() { return "poison {hp}"; }
+}
+module Mana can Component {
+    has { int mp: 5; }
+    method string label() { return "mana {mp}"; }
+}
+module Rock {
+    has { int weight: 3; }
+}
+
+module Entity {
+    has { Array(Component) parts: []; }
+
+    -- K stands for the module the call names, in the head and inside.
+    method K get(Kind(Component) K) {
+        loop (Component part in parts) {
+            is part like K? then {
+                return part;
+            }
+        }
+        return nothing;
+    }
+
+    method bool has(Kind(Component) K) {
+        return get(K) != nothing;
+    }
+
+    method Array(K) all(Kind(Component) K) {
+        Array(K) found: [];
+        loop (Component part in parts) {
+            is part like K? then {
+                found.add(part);
+            }
+        }
+        return found;
+    }
+
+    -- Any module at all: a plain `Kind`.
+    method K pick(Kind K) {
+        loop (Component part in parts) {
+            is part like K? then {
+                return part;
+            }
+        }
+        return nothing;
+    }
+
+    method int count(Kind K) {
+        int n: 0;
+        loop (Component part in parts) {
+            is part like K? then {
+                n +: 1;
+            }
+        }
+        return n;
+    }
+}
+
+Entity e: new Entity;
+e.parts.add(new Health);
+e.parts.add(new Mana { mp: 7 });
+e.parts.add(new Poison { hp: 3 });
+
+-- Written directly, the call gives the exact module: a Health, known before running.
+Health h: e.get(Health);
+print(h.hp, h.label());
+print(e.has(Mana), e.has(Poison), e.all(Health).count(), e.all(Poison).count());
+print(e.count(Health), e.count(Rock));
+print(e.get(Poison).label());
+
+-- Kept in a variable, it gives the broad type: a Component.
+Kind(Component) k: Mana;
+Component got: e.get(k);
+print(got.label(), k);
+k: Health;
+print(e.get(k).label(), k == Health, k == Mana);
+
+-- Arrays of kinds.
+Array(Kind(Component)) kinds: [Mana, Health, Poison];
+loop (Kind(Component) each in kinds) {
+    print(each, e.has(each));
+}
+
+-- A plain Kind kept: the result is checked as it goes into a typed place.
+Kind any: Mana;
+Mana m: e.pick(any);
+Rock r: e.pick(Rock);
+print(m.mp, r);
+
+-- Asking with a kind kept in a variable.
+Component first: e.parts[0];
+is first like k? then {
+    print("the first part is a", k);
+}
+
+-- Nothing found is nothing.
+Entity empty: new Entity;
+print(empty.get(Health), empty.has(Health));
+
+-- A kind that is nothing can't be asked about.
+Kind(Component) none: nothing;
+method ask(Component part, Kind(Component) which) {
+    is part like which? then {
+        print("yes");
+    }
+    print("not shown");
+}
+ask(first, none);
+print("still going");
+end

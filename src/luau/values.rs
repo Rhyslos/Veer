@@ -390,7 +390,7 @@ impl Writer {
         }
         match of.ty {
             Type::Array(_) => return self.array_tool(of, name, args),
-            Type::Grid(_) => return self.grid_tool(of, name),
+            Type::Grid(_) => return self.grid_tool(of, name, args),
             Type::Vector2 | Type::Vector3 | Type::Rotation => {
                 return self.vector_tool(of, name, args)
             }
@@ -633,6 +633,7 @@ pub(super) fn has_call(e: &Expr) -> bool {
         ExprKind::Me
         | ExprKind::Held(_)
         | ExprKind::ModuleName(_)
+        | ExprKind::KindValue(_)
         | ExprKind::Block { .. }
         | ExprKind::MethodValue { of: None, .. } => false,
         ExprKind::MethodValue { of: Some(of), .. } | ExprKind::FieldOf { of, .. } => has_call(of),

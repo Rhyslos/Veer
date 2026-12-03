@@ -49,10 +49,15 @@ local function template(name: string)
 	return module
 end
 
-function V.attach(name: string, fields)
-	local module = template(name)
+-- A module to put on a host's thing: by its name, or a kind (the module's template, as a
+-- Veer `Kind` holds it, decision 162).
+function V.attach(name, fields)
+	local module = if type(name) == "table" and rawget(name, "__module") == true then name else template(name)
+	if type(name) == "table" then
+		name = rawget(name, "__shown") or name.__name
+	end
 	if module == nil then
-		error("There's no module called `" .. name .. "` to put on this.", 0)
+		error("There's no module called `" .. tostring(name) .. "` to put on this.", 0)
 	end
 	if rawget(module, "__one") then
 		error(
@@ -82,7 +87,9 @@ end
 --
 -- Each module says what its fields are in `M.__about`, written by the translator: a function
 -- (so the states, modules and data blocks it names are made by the time it's called) giving
--- { fields = { { key, name, kind, marks, type }, … }, state = the state its own `state` is of }.
+-- { fields = { { key, name, kind, marks, type, hints }, … }, state = the state its own `state` is
+-- of }, where `hints` (or nil) holds what a Properties panel shows beside a field (decision 163):
+-- `range` ({ type, low, high }, the ends as written), `tip` and `group`.
 -- A kind is as Save's (saves.luau), with { module = C.Goblin } for a module, { can = "Hittable" }
 -- for an ability, "any" for a plain Array's items, and "method", "Task", "Timer" and "Cooldown"
 -- for what only the program's own code can make. `marks` holds "p" for private, "s" for
@@ -182,6 +189,14 @@ do
 			return if kind.tag == "any" then "Array" else "Array(" .. kind_word(kind.array) .. ")"
 		elseif kind.grid then
 			return "Grid(" .. kind_word(kind.grid) .. ")"
+		elseif kind.named then
+			-- A `Kind`: the name of a module (decision 162).
+			if kind.module then
+				return "Kind(" .. (rawget(kind.module, "__shown") or kind.module.__name) .. ")"
+			elseif kind.can then
+				return "Kind(" .. shown_name(kind.can) .. ")"
+			end
+			return "Kind"
 		elseif kind.module then
 			return rawget(kind.module, "__shown") or kind.module.__name
 		elseif kind.can then
@@ -217,6 +232,8 @@ do
 			end
 			local meta = getmetatable(p.v)
 			return an(if meta then (rawget(meta, "__shown") or meta.__name or "module") else "module")
+		elseif t == "kind" then
+			return "the kind `" .. tostring(p.v) .. "`"
 		elseif t == "other" then
 			return an(tostring(p.kind))
 		end
@@ -255,6 +272,12 @@ do
 			return "an array whose items are each " .. example(kind.array)
 		elseif kind.grid then
 			return "a grid whose squares are each " .. example(kind.grid)
+		elseif kind.named and kind.module then
+			return "the name of a module built on `" .. (rawget(kind.module, "__shown") or kind.module.__name) .. "`"
+		elseif kind.named and kind.can then
+			return "the name of a module that can `" .. shown_name(kind.can) .. "`"
+		elseif kind.named then
+			return "the name of a module"
 		elseif kind.module then
 			return an(kind_word(kind)) .. ", or a module built on one"
 		elseif kind.can then
@@ -488,6 +511,24 @@ do
 				V.grid_set(g, x, y, v, where)
 			end
 			return g
+		elseif kind.named then
+			-- A `Kind`: a module's name, kept as its template (decision 162).
+			if t ~= "kind" then
+				wrong(where, kind, p)
+			end
+			local module = if type(p.v) == "string" then template(p.v) else nil
+			if module == nil or rawget(module, "__module") ~= true then
+				error("There's no module called `" .. tostring(p.v) .. "`, so " .. where .. " can't name it. Check its name as it's written in the program.", 0)
+			end
+			if rawget(module, "__one") then
+				error("`" .. tostring(p.v) .. "` is a single module, used by its name, so it isn't a kind: " .. where .. " can't name it. Give it the name of a module made with `new`.", 0)
+			end
+			-- Something made from it, as far as asking what it is goes.
+			local one = setmetatable({}, module)
+			if (kind.module and not V.like(one, kind.module)) or (kind.can and not V.can(one, kind.can)) then
+				wrong(where, kind, p)
+			end
+			return module
 		elseif kind.module ~= nil or kind.can then
 			if t ~= "module" then
 				wrong(where, kind, p)
@@ -532,6 +573,10 @@ do
 		end
 		if is_option(x) then
 			return { t = "option", state = shown_name(x.state), v = x.path }
+		end
+		if rawget(x, "__module") == true then
+			-- A module's template, held as a kind: its name.
+			return { t = "kind", v = rawget(x, "__shown") or x.__name }
 		end
 		local meta = getmetatable(x)
 		if meta == float_box then
@@ -634,6 +679,7 @@ do
 							kind = field[3],
 							marks = field[4],
 							type = field[5],
+							hints = field[6],
 							owner = m,
 						})
 					end
@@ -700,6 +746,12 @@ do
 		for _, field in (about(module)) do
 			if is_static(field) == static then
 				local value = rawget(holder_of(field), field.key)
+				local hints = field.hints or {}
+				local range = nil
+				if hints.range then
+					-- For Rust, the ends as written, with the field's type; for Luau, numbers.
+					range = if as_plain then hints.range else { tonumber(hints.range[2]), tonumber(hints.range[3]) }
+				end
 				table.insert(out, {
 					name = field.name,
 					type = written(field.type),
@@ -708,6 +760,9 @@ do
 					lock = string.find(field.marks, "l", 1, true) ~= nil,
 					part = string.find(field.marks, "a", 1, true) ~= nil,
 					value = if as_plain then plain(value, field.kind) else value,
+					range = range,
+					tip = hints.tip,
+					group = hints.group,
 				})
 			end
 		end

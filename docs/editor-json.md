@@ -24,7 +24,8 @@ The shape is versioned by `"format"`. **It's 1 now, and it only goes up when som
   "definitions": [ … ],
   "uses": [ … ],
   "mistakes": [ … ],
-  "tools": [ … ]
+  "tools": [ … ],
+  "words": { … }
 }
 ```
 
@@ -38,6 +39,7 @@ The shape is versioned by `"format"`. **It's 1 now, and it only goes up when som
 | `uses` | Every place a name is used, in the order they're written, each pointing at its definition. |
 | `mistakes` | The program's mistakes and hints, exactly as `veer check --json` gives them. |
 | `tools` | Veer's ready-made tools, by the type they're used on. The same for every program. |
+| `words` | Veer's own words (since 0.20): `"kept"`, which can never be names, and `"inPlace"`, which have a job in only one place and are names everywhere else (`first`, `error`, `from` …). The same for every program. See below. |
 
 Lines and columns are counted from 1, and a column counts letters, not bytes, as everywhere in Veer.
 
@@ -66,6 +68,7 @@ Lines and columns are counted from 1, and a column counts letters, not bytes, as
 | `single` | Only for a module written `single module`, and then always `true`: it's one of a kind, used by its name. |
 | `can` | Only for a module, assembly or ability that has abilities (since 0.18): for a module, every ability it has, named after `can` by it or by a module it's built on with `like`, with the abilities those build on (`["Burnable", "Hittable"]`); for an ability, the abilities it builds on. Left out when there are none. |
 | `members` | Only for a module, assembly, ability, data block or state: what can follow its `.` (see below). |
+| `range`, `tip`, `group` | Only for a module's field with hints for a Properties panel (since 0.20), each only when it's written: see below. |
 | `start` | Only for a module's field and a variable at the top of a file (since 0.19): its starting value, when it's written out plainly, for a Properties panel to show; `null` when it's worked out from other values (`lives * 2`, `new Sword`, text with values in it, an array), and for an assembly's part. See below. |
 
 ### Starting values
@@ -88,7 +91,33 @@ A field's or top-level variable's `start` is `{"kind": …, "value": …}`, the 
 {"id": 12, "name": "speed", "kind": "field", "type": "float", …, "start": {"kind": "float", "value": 1.5}}
 ```
 
-Hints for a Properties panel (a range a number stays in, a label) are planned for a later version; they'll be added beside `start` without changing anything here.
+### Hints for a Properties panel
+
+Since 0.20, a field written with hints (`float speed: 5 (0..10, "How fast it walks");`, under `group "Movement";`) has them beside its `start`, each only when it's there:
+
+| Field | What it holds |
+| --- | --- |
+| `range` | `[low, high]`, the range its number should stay in: whole numbers for an `int` (`[0, 3]`), numbers with their point for a `float` (`[0.0, 10.0]`), and the digits as text for a `bigInt` (`["0", "99999999999999999999"]`). Veer never keeps a value inside it: it's for a slider. |
+| `tip` | What the field is for, in a few words, to show beside it. |
+| `group` | The heading it's under: the `group "…";` above it in its module's `has`. |
+
+```json
+{"id": 12, "name": "speed", "kind": "field", "type": "float", …, "start": {"kind": "float", "value": 5.0}, "range": [0.0, 10.0], "tip": "How fast it walks", "group": "Movement"}
+```
+
+A private field can have hints too; Veer gives a hint that a Properties panel doesn't show it.
+
+### Kinds
+
+A `Kind` (since 0.20) is a module's name as a value. Its type is written `Kind` or `Kind(Component)`. A method's value `Kind K` is a `parameter` with that type, and inside the method (and in its head) `K` is a type: a variable `K found` has the type `K`, a method `method K get(Kind(Component) K)` has the type `method K(Kind(Component) K)`, and every place `K` is written as a type is a use pointing at that parameter, so renaming `K` renames them all.
+
+### Words
+
+```json
+"words": {"kept": ["int", "bigInt", …, "Kind", …], "inPlace": ["from", "by", "over", "ease", "then", "when", "error", "all", "first", "strict", "can", "group", "has"]}
+```
+
+A word in `kept` can never be a name. A word in `inPlace` has a job in only one place (decision 165) and is a name everywhere else, so an editor colours it as Veer's word only where it does its job, and lets a name be renamed to it.
 
 ### Members: what can follow a `.`
 

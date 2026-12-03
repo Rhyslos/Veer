@@ -25,7 +25,7 @@ print(enemies.sortBy(Enemy x, Enemy y => x.hp < y.hp)[0].name);
 -- A destroyed module leaves the array, as `remove` would: the others keep their keys.
 destroy a;
 print(enemies, enemies.count());
-print(enemies[0] == nothing, enemies[0] ?? c, enemies.get(0, b).name);
+print(enemies.get(0) == nothing, enemies.get(0) ?? c, enemies.get(0, b).name);
 print(enemies.find(Enemy e => e.hp < 5), enemies.first(Enemy e => e.hp > 0).name);
 print(enemies.count(Enemy e => e.hp > 0), enemies.first(), enemies.has(value: nothing));
 loop (Enemy e in enemies) {

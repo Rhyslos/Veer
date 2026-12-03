@@ -1,0 +1,4 @@
+-- Words with a job in only one place can be shared between files as names (decision 165).
+import from, first from "words";
+print(from, first(from));
+end

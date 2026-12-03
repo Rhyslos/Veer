@@ -1,2 +1,2 @@
 4
-stops_missing_row.vr, line 10: bag["pear"] is nothing, so its amount can't be changed. Give it a value first, or ask before changing it: `is bag["pear"] != nothing? then { … }`.
+stops_missing_row.vr, line 10: `bag` has no key `"pear"`. Use `bag.get("pear")` when it might be missing, or `bag.get("pear", …)` for a fallback.

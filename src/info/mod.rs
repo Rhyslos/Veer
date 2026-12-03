@@ -80,6 +80,18 @@ pub struct Definition {
     /// written out plainly (`Some(Some(…))`), or `Some(None)` when it's worked out from other
     /// values (or it's an assembly's part); `None` for everything else.
     pub start: Option<Option<start::Start>>,
+    /// For a module's field: its hints for a Properties panel (decision 163), each written in
+    /// the JSON only when it's there.
+    pub hints: FieldHints,
+}
+
+/// A field's hints, ready for the JSON: its range's ends as JSON values (numbers, or text for a
+/// `bigInt`'s digits), its tip and its group's heading.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FieldHints {
+    pub range: Option<(String, String)>,
+    pub tip: Option<String>,
+    pub group: Option<String>,
 }
 
 /// Something that can follow a `.`.
@@ -158,6 +170,15 @@ pub fn as_json(info: &Info) -> String {
                 .as_ref()
                 .map_or("null".to_string(), |s| start::as_json(s, text));
             let _ = write!(out, ", \"start\": {json}");
+        }
+        if let Some((low, high)) = &d.hints.range {
+            let _ = write!(out, ", \"range\": [{low}, {high}]");
+        }
+        if let Some(tip) = &d.hints.tip {
+            let _ = write!(out, ", \"tip\": {}", text(tip));
+        }
+        if let Some(group) = &d.hints.group {
+            let _ = write!(out, ", \"group\": {}", text(group));
         }
         marks(&mut out, d.private, d.is_static);
         if d.single {
@@ -252,7 +273,22 @@ pub fn as_json(info: &Info) -> String {
             tools::on_a_box(t)
         );
     }
-    out.push_str("\n  ]\n}\n");
+    out.push_str("\n  ],\n");
+    // Veer's own words, for an editor's colours and its renaming: those kept everywhere, and
+    // those with a job in only one place, which are names everywhere else (decision 165).
+    let listed = |words: &mut dyn Iterator<Item = &&str>| {
+        words.map(|w| text(w)).collect::<Vec<_>>().join(", ")
+    };
+    let _ = write!(
+        out,
+        "  \"words\": {{\"kept\": [{}], \"inPlace\": [{}]}}\n}}\n",
+        listed(
+            &mut crate::words::VEER_WORDS
+                .iter()
+                .filter(|w| crate::words::is_reserved(w))
+        ),
+        listed(&mut crate::words::PLACE_WORDS.iter())
+    );
     out
 }
 

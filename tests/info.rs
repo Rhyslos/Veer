@@ -98,6 +98,11 @@ fn the_json_has_its_format_and_the_tools() {
     assert!(json.contains("{\"type\": \"Array\", \"name\": \"add\""));
     assert!(json.contains("{\"type\": \"Maths\", \"name\": \"sqrt\""));
     assert!(json.contains("\"box\": true"));
+    // Veer's words: those kept everywhere, and those that are names outside their place.
+    assert!(json.contains("\"words\": {\"kept\": [\"int\","));
+    assert!(json.contains("\"inPlace\": [\"from\", \"by\""));
+    assert!(!json.contains("\"kept\": [\"from\""));
+    assert!(json.trim_end().ends_with('}'));
 }
 
 /// The text of `source` with each `(line, column, length)` replaced by `to`.

@@ -22,7 +22,7 @@ Enemy kept: b;
 
 destroy b;
 print(everyone, everyone.count());
-print(everyone[0].name, everyone[2].name, everyone[1] == nothing, everyone.has(key: 1));
+print(everyone[0].name, everyone[2].name, everyone.get(1) == nothing, everyone.has(key: 1));
 print(twice, twice.count(), twice[1].name);
 print(byName, byName.has(key: "bob"));
 print(plain, plain.count());

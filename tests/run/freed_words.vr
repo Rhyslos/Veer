@@ -1,0 +1,71 @@
+-- Words with a job in only one place are names everywhere else (decision 165).
+int from: 2;
+int by: 3;
+float over: 1.5;
+string ease: "gently";
+bool then: true;
+string when: "now";
+string error: "none";
+bool strict: false;
+bool can: true;
+string group: "red";
+
+print(from, by, over, ease, then, when, error, strict, can, group);
+
+-- Each still does its job in its own place.
+loop (int i in from..9 by by) {
+    print(i);
+}
+is then && can? then {
+    print("then and can");
+}
+state Mood = [Calm, Angry];
+Mood m: Mood.Angry;
+check m {
+    when Calm {
+        print("calm");
+    }
+    when Angry {
+        print("angry, " + when);
+    }
+}
+try {
+    assert by > 5, "by is not above 5";
+} error (string message) {
+    print("caught: " + message);
+}
+error +: "!";
+print(error);
+
+module Box {
+    has {
+        int first: 1;
+        int all: 2;
+    }
+
+    method int twice(int start) {
+        return start * all + first;
+    }
+}
+
+Box b: new Box;
+print(b.twice(4), b.first, b.all);
+
+float hp: 10;
+tween hp: 0 over over ease Ease.Linear;
+
+async method rest() {
+    wait 1;
+}
+
+async method go() {
+    Task one: rest();
+    Task two: rest();
+    await all(one, two);
+    await first(one, two);
+    print("both rested");
+}
+
+await go();
+print(hp);
+end

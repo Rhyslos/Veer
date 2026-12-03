@@ -29,7 +29,7 @@ maths_mistakes.vr, line 29: `Vector2` has no ready-made values: write the one yo
 maths_mistakes.vr, line 30: What every square starts with is an `int`, but `"x"` is text. Give it an `int` instead, like `3`.
 maths_mistakes.vr, line 31: A grid's width is an `int`, but `2.5` is a `float`. Round it first: `.round()`, `.floor()` or `.ceil()`.
 maths_mistakes.vr, line 32: A grid's square is read with two whole numbers, across then down: `tiles[3, 4]`.
-maths_mistakes.vr, line 33: Veer has no tool called `.size()` for grids. A grid's tools are `width()` and `height()`, and its squares are read with `tiles[x, y]`.
+maths_mistakes.vr, line 33: Veer has no tool called `.size()` for grids. A grid's tools are `width()`, `height()` and `get(x, y)`, and its squares are read with `tiles[x, y]`.
 maths_mistakes.vr, line 34: `count` is a tool, used with brackets: `.count()`.
 maths_mistakes.vr, line 35: A loop through a grid has three variables, across, down and the square: `loop (int x, int y, int tile in tiles)`.
 maths_mistakes.vr, line 36: A grid's type says what its squares hold, in brackets: `Grid(int)`.

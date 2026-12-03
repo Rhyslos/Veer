@@ -6,7 +6,14 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.19.0)
+## What works today (version 0.20.0)
+
+Version 0.20 readies the language for Veer Game Engine (decisions 162 to 165, and the [changelog](CHANGELOG.md)):
+
+- **`Kind`, a module's name as a value:** `method K get(Kind(Component) K)` takes the name of a module, and `K` is that module's type in the method's head and insides, so `Health h: other.get(Health);` is known to be a Health before running. Kinds can be kept (`Kind(Component) k: Health;`, `Array(Kind(Component))`) and asked about (`is part like K?`), and a host's methods receive them.
+- **Field hints for a Properties panel:** `float speed: 5 (0..10, "How fast it walks");` and `group "Movement";`, checked before running, never clamping; `veer info` and the host's field API give them.
+- **A key that isn't there is a problem while running:** `scores[9]` stops that piece of code with a message offering `scores.get(9)` (the item or `nothing`) and `scores.get(9, 0)` (a fallback); a square outside a grid too, with `tiles.get(x, y)`.
+- **Words with a job in only one place are names everywhere else:** `int first: 1;`, `string error: "";`, `method bool has(Kind K)`; `from`, `by`, `over`, `ease`, `then`, `when`, `error`, `all`, `first`, `strict`, `can`, `group` and `has`.
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -207,12 +214,12 @@ end
 
 - **One type, `Array`, for lists and maps.** `Array(int)` holds only `int`s, checked before running; a plain `Array` holds anything, and what's taken out of it is checked while running (`int x: stuff[1];` stops with a plain message if it isn't an `int`).
 - **Every item has a key:** positions from 0 when written as a list (`[10, 20, 30]`), or keys you choose with `:` (`["sword": 10]`, `[Gun.Pistol: 12]`, `[1: 100, 50: 900]`), mixed freely. **Keys never change by themselves**, and items stay in the order they were added.
-- **Reading and changing:** `scores[0]`, `prices["shield"]: 25;`, `ammo[Gun.Pistol] -: 1;`. A key that isn't there gives `nothing`; `prices.get("pear", 0)` gives a fallback instead.
+- **Reading and changing:** `scores[0]`, `prices["shield"]: 25;`, `ammo[Gun.Pistol] -: 1;`. Reading a key that isn't there stops that piece of code (since 0.20); `prices.get("pear")` gives the item or `nothing`, and `prices.get("pear", 0)` a fallback.
 - **The array tools:** `add`, `remove` and `has` (each naming a `key:` or a `value:`, since 0.12), `count`, `get`, `clear`, `find`, `first`, `any`, `all`, `count(rule)`, `sort`, `sortBy`, `sum`, `min`, `max`, `first()`, `last()` and `shuffle`. Tools that give a list give a new one, numbered from 0.
 - **Loops:** `loop (int s in scores)` and `loop (key k, int price in prices)`, with the `key` type for keys.
 - **Arrays of modules** (`Array(Enemy)`) work like tables of data blocks. **A destroyed module leaves every array holding it** (since 0.10.4), as `remove` would, and a grid square holding it holds `nothing`.
 - **`line.split(",")`** gives the pieces of text as an `Array(string)`.
-- **Grids:** `Grid(int) tiles: Grid.filled(20, 10, 0);`, `tiles[3, 4]`, `tiles.width()`, `tiles.height()`, and `loop (int x, int y, int tile in tiles)`. Outside the grid gives `nothing`.
+- **Grids:** `Grid(int) tiles: Grid.filled(20, 10, 0);`, `tiles[3, 4]`, `tiles.width()`, `tiles.height()`, and `loop (int x, int y, int tile in tiles)`. Reading outside the grid stops that piece of code (since 0.20); `tiles.get(x, y)` gives `nothing` there, and `tiles.get(x, y, 0)` a fallback.
 
 **Game maths (from 0.5):**
 
@@ -245,9 +252,9 @@ Version 0.19 gives hosts, such as Veer Game Engine, tools of their own, with no 
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.19.0-windows-x64.zip` for Windows, or `veer-0.19.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.20.0-windows-x64.zip` for Windows, or `veer-0.20.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.19.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.20.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 

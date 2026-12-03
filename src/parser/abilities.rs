@@ -5,7 +5,7 @@ use super::Parser;
 use crate::ast::{AbilityDef, Method, Statement};
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
-use crate::words::is_veer_word;
+use crate::words::is_reserved;
 
 impl<'t> Parser<'t, '_> {
     /// `can Hittable, Burnable`, with `can` next: the abilities named, and where each is
@@ -19,7 +19,7 @@ impl<'t> Parser<'t, '_> {
                     kind: Kind::Word(w),
                     pos,
                     ..
-                }) if !is_veer_word(w) => {
+                }) if !is_reserved(w) => {
                     self.at += 1;
                     names.push((w.clone(), *pos));
                 }

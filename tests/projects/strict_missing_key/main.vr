@@ -1,0 +1,7 @@
+strict;
+-- With `strict;`, a key that isn't there stops the whole program.
+import scores from "scores";
+print(scores.get(5, 0));
+print(scores[5]);
+print("never");
+end

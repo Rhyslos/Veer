@@ -1,0 +1,12 @@
+module Hero {
+    has {
+        group   "Movement";
+        float speed: 5(0..10,"How fast it walks");
+        int jumps: 1    (0..3) ;
+        string name: "Ada"("Shown above its head");
+        string title: name ("Its title");
+        int x: -5(-10..-1);
+    }
+}
+method K made(Kind(Hero)   K) { return nothing; }
+end

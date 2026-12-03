@@ -5,8 +5,8 @@ method hello() {
 async method wave() {
     print("a wave comes");
 }
-Array(method()) greetings: [hello];
-Array(async method()) steps: [wave];
+Array(method()) greetings: [hello, hello, nothing];
+Array(async method()) steps: [wave, nothing];
 
 method greetThird() {
     greetings[0]();
@@ -15,7 +15,7 @@ method greetThird() {
 }
 async method runSixth() {
     await steps[0]();
-    await steps[5]();
+    await steps[1]();
     print("not shown");
 }
 

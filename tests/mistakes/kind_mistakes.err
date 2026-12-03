@@ -1,0 +1,16 @@
+kind_mistakes.vr, line 19: What `get` gives back is the module `K` names, whichever the call gives, and `c` is a `Component`, which might be another. Ask first: `is c like K? then { … }`, and use it inside.
+kind_mistakes.vr, line 25: `K` stands for whichever module the call names, and `new` makes a module from its own name: `new Entity`. Veer can't make one from a kind.
+kind_mistakes.vr, line 29: `e.get` takes the name of a module, written as it is: `e.get(Health)`. `5` is an `int`.
+kind_mistakes.vr, line 30: `e.get` takes the name of a module, written as it is, with no quotes: `e.get(Health)`. `"Health"` is text.
+kind_mistakes.vr, line 31: `Rock` can't `Component`, so `e.get` can't take it: it takes modules that can `Component`. Give `Rock` the ability: `module Rock can Component { … }`.
+kind_mistakes.vr, line 32: `Game` is a single module: there's only one, used by its name, so it isn't a kind of thing to look for. Use `Game` itself where it's needed, or take out `single` to make it a template.
+kind_mistakes.vr, line 33: `Component` is an ability, and a `Kind` names a module, one that can be made with `new`. Give it a module that can `Component`, like `Health`. To take any module that can `Component`, write `Kind(Component)` in the method's head.
+kind_mistakes.vr, line 34: `K` stands for a module only in the method whose head takes `Kind K` (line 17): in its head and inside it. Here, write the module's own name, like `Entity`.
+kind_mistakes.vr, line 35: Veer doesn't know a module or ability called `Nope`. A `Kind`'s brackets hold the module or ability every module it names must fit, like `Kind(Component)`, or leave them out for any module: `Kind`.
+kind_mistakes.vr, line 36: `Game` is a single module: there's only one, and nothing is built on it, so no kind of module fits it. Write the module or ability the kinds must fit, like `Kind(Entity)`, or `Kind` for any module.
+kind_mistakes.vr, line 37: `Rock` can't `Component`, so `k` can't take it: it takes modules that can `Component`. Give `Rock` the ability: `module Rock can Component { … }`.
+kind_mistakes.vr, line 39: `narrow` takes modules that fit `Component`, but `plain` is a plain `Kind`, which could name any module. Keep it in a `Kind(Component)` instead.
+kind_mistakes.vr, line 41: `r` is a `Rock`, but `e.get(…)` is a `Health`. Give it a `Rock`, or a module built on one with `like`, such as `new Rock`.
+kind_mistakes.vr, line 43: A data block holds plain values, and a `Kind` names one of the program's modules, which only lives while it runs, so saves can't hold it. Keep it in a module's field instead: `has { Kind what: nothing; }`.
+kind_mistakes.vr, line 45: `k` can't be saved: a `Kind` names one of the program's modules, and a save holds only plain values. Save a state's option for each kind instead, and pick the kind from it with a one-line check when loading.
+Nothing was run.

@@ -2,11 +2,12 @@
 
 use super::Parser;
 use crate::ast::{
-    EventDef, FieldDef, Has, LinkDef, Method, ModuleDef, Reaction, ReactionKind, Statement,
+    EventDef, Expr, ExprKind, FieldDef, Has, HintNumber, HintRange, Hints, LinkDef, Method,
+    ModuleDef, Reaction, ReactionKind, Statement,
 };
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
-use crate::words::is_veer_word;
+use crate::words::is_reserved;
 
 impl<'t> Parser<'t, '_> {
     /// `single module Game { … }`, with `single` next: a module that's one of a kind.
@@ -79,7 +80,7 @@ impl<'t> Parser<'t, '_> {
                     kind: Kind::Word(w),
                     pos,
                     ..
-                }) if !is_veer_word(w) => {
+                }) if !is_reserved(w) => {
                     self.at += 1;
                     Some((w.clone(), *pos))
                 }
@@ -110,7 +111,7 @@ impl<'t> Parser<'t, '_> {
                 Some(Token {
                     kind: Kind::Word(w),
                     ..
-                }) if !is_veer_word(w) => {
+                }) if !is_reserved(w) => {
                     self.at += 1;
                     w.clone()
                 }
@@ -130,7 +131,7 @@ impl<'t> Parser<'t, '_> {
             if let Some(Kind::Word(w)) = self.peek().map(|t| &t.kind) {
                 if w == "implements" || w == "conforms" {
                     let ability = match self.peek_at(1).map(|t| &t.kind) {
-                        Some(Kind::Word(b)) if !is_veer_word(b) => b.clone(),
+                        Some(Kind::Word(b)) if !is_reserved(b) => b.clone(),
                         _ => "Hittable".to_string(),
                     };
                     return self.fail(
@@ -163,7 +164,7 @@ impl<'t> Parser<'t, '_> {
             };
             if let Some(start) = other {
                 let base = match self.peek_at(1).map(|t| &t.kind) {
-                    Some(Kind::Word(b)) if !is_veer_word(b) => b.clone(),
+                    Some(Kind::Word(b)) if !is_reserved(b) => b.clone(),
                     _ => "Pet".to_string(),
                 };
                 return self.fail(at, format!("{start}: `{word} {name} like {base} {{ … }}`."));
@@ -441,8 +442,11 @@ impl<'t> Parser<'t, '_> {
             );
         };
         self.at += 1;
-        let mut fields = Vec::new();
+        let mut fields: Vec<FieldDef> = Vec::new();
         let mut state: Option<(Pos, crate::ast::Expr)> = None;
+        // The `group "…";` heading the next fields go under, and how many fields came before
+        // it, to find a heading with no field after it.
+        let mut group: Option<(String, Pos, usize)> = None;
         let close = loop {
             match self.peek() {
                 None => break self.module_unclosed(open),
@@ -451,6 +455,22 @@ impl<'t> Parser<'t, '_> {
                 Some(t) if t.is_sign("}") => {
                     self.at += 1;
                     break t.pos;
+                }
+                Some(t)
+                    if t.is_word("group")
+                        && self.peek_at(1).is_some_and(|n| {
+                            matches!(n.kind, Kind::Text(_) | Kind::Template(_))
+                        }) =>
+                {
+                    let at = t.pos;
+                    let start = self.at;
+                    match self.group_heading() {
+                        Some(name) => {
+                            self.empty_group(&group, fields.len());
+                            group = Some((name, at, fields.len()));
+                        }
+                        None => self.skip_after(start),
+                    }
                 }
                 Some(t)
                     if t.is_word("state") && self.peek_at(1).is_some_and(|n| n.is_sign(":")) =>
@@ -487,17 +507,218 @@ impl<'t> Parser<'t, '_> {
                     let at = t.pos;
                     let start = self.at;
                     match self.field(at) {
-                        Some(field) => fields.push(field),
+                        Some(mut field) => {
+                            field.group = group.as_ref().map(|(name, at, _)| (name.clone(), *at));
+                            fields.push(field);
+                        }
                         None => self.skip_after(start),
                     }
                 }
             }
         };
+        self.empty_group(&group, fields.len());
         Some(Has {
             pos,
             fields,
             state,
             close,
+        })
+    }
+
+    /// `group "Movement";`, with `group` next: the heading's name.
+    fn group_heading(&mut self) -> Option<String> {
+        self.at += 1;
+        let t = self.next()?;
+        let name = match &t.kind {
+            Kind::Text(name) if name.trim().is_empty() => {
+                return self.fail(
+                    t.pos,
+                    "A group's heading names what the fields after it are for, so it can't be \
+                     empty: `group \"Movement\";`.",
+                );
+            }
+            Kind::Text(name) => name.clone(),
+            _ => {
+                return self.fail(
+                    t.pos,
+                    "A group's heading is plain text, shown as it is, so it can't have values in \
+                     it: write it out, like `group \"Movement\";`.",
+                );
+            }
+        };
+        self.semicolon()?;
+        Some(name)
+    }
+
+    /// A `group` heading with no field after it, before the next heading or the end of `has`.
+    fn empty_group(&mut self, group: &Option<(String, Pos, usize)>, fields: usize) {
+        if let Some((name, at, before)) = group {
+            if *before == fields {
+                self.mistakes.add(
+                    *at,
+                    format!(
+                        "The group \"{name}\" has no fields after it, so there's nothing for its \
+                         heading to go over. Put its fields after it, or take it out."
+                    ),
+                );
+            }
+        }
+    }
+
+    /// With a field's `:` read: where the hints for a Properties panel start, if its value is
+    /// followed by them: `5 (0..10, "How fast it walks");`. They're in brackets at the end, just
+    /// before the `;`, holding a range of plain numbers, a tip, or a range then a tip. A range
+    /// can't be given to a call, so brackets holding one are always hints; brackets holding only
+    /// a tip are a call when they follow a name or a `)` or `]` straight away (`greet("Ada")`).
+    fn hints_ahead(&self) -> Option<usize> {
+        let mut depth = 0usize;
+        let mut i = self.at;
+        let semicolon = loop {
+            let t = self.tokens.get(i)?;
+            match &t.kind {
+                Kind::Sign("(" | "[" | "{") => depth += 1,
+                Kind::Sign(")" | "]" | "}") if depth == 0 => return None,
+                Kind::Sign(")" | "]" | "}") => depth -= 1,
+                Kind::Sign(";") if depth == 0 => break i,
+                Kind::Word(w) if w == "end" => return None,
+                _ => {}
+            }
+            i += 1;
+        };
+        let close = semicolon.checked_sub(1)?;
+        if !self.tokens.get(close)?.is_sign(")") {
+            return None;
+        }
+        // The `(` matching that `)`.
+        let mut depth = 0usize;
+        let mut open = close;
+        loop {
+            let t = &self.tokens[open];
+            if t.is_sign(")") {
+                depth += 1;
+            } else if t.is_sign("(") {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            if open <= self.at {
+                return None;
+            }
+            open -= 1;
+        }
+        if open <= self.at {
+            return None;
+        }
+        let inside = &self.tokens[open + 1..close];
+        let number_end = |at: usize| -> Option<usize> {
+            let at = if inside.get(at)?.is_sign("-") {
+                at + 1
+            } else {
+                at
+            };
+            matches!(inside.get(at)?.kind, Kind::Int(_) | Kind::Float(_)).then_some(at + 1)
+        };
+        let text_at = |at: usize| {
+            inside.len() == at + 1 && matches!(inside[at].kind, Kind::Text(_) | Kind::Template(_))
+        };
+        let ranged = number_end(0)
+            .filter(|&j| inside.get(j).is_some_and(|t| t.is_sign("..")))
+            .and_then(|j| number_end(j + 1));
+        let fits = match ranged {
+            Some(j) if j == inside.len() => true,
+            Some(j) => inside[j].is_sign(",") && text_at(j + 1),
+            None => text_at(0),
+        };
+        if !fits {
+            return None;
+        }
+        if ranged.is_none() {
+            // Brackets holding only text straight after a name, `)` or `]` are a call.
+            let before = &self.tokens[open - 1];
+            let touching = before.last.line == self.tokens[open].pos.line
+                && before.last.column + 1 == self.tokens[open].pos.column;
+            let callable = match &before.kind {
+                Kind::Word(w) => !matches!(w.as_str(), "true" | "false" | "nothing"),
+                Kind::Sign(")" | "]") => true,
+                _ => false,
+            };
+            if callable && touching {
+                return None;
+            }
+        }
+        Some(open)
+    }
+
+    /// The hints in brackets, with the `(` next (found by [`Parser::hints_ahead`]).
+    fn hints(&mut self) -> Option<Hints> {
+        let open = self.next()?.pos;
+        let mut hints = Hints {
+            pos: Some(open),
+            ..Hints::default()
+        };
+        if !matches!(
+            self.peek().map(|t| &t.kind),
+            Some(Kind::Text(_) | Kind::Template(_))
+        ) {
+            let low = self.hint_number()?;
+            let at = self.next()?.pos;
+            let high = self.hint_number()?;
+            hints.range = Some(HintRange {
+                pos: low.pos.min(at),
+                low,
+                high,
+            });
+            self.eat_sign(",");
+        }
+        if let Some(t) = self.peek() {
+            match &t.kind {
+                Kind::Text(tip) => hints.tip = Some((tip.clone(), t.pos, false)),
+                Kind::Template(_) => hints.tip = Some((String::new(), t.pos, true)),
+                _ => {}
+            }
+            if hints.tip.is_some() {
+                self.at += 1;
+            }
+        }
+        // hints_ahead() found the `)`.
+        self.at += 1;
+        Some(hints)
+    }
+
+    /// One end of a hint's range: a plain number, with `-` in front for one below 0.
+    fn hint_number(&mut self) -> Option<HintNumber> {
+        let first = self.next()?;
+        let pos = first.pos;
+        let minus = first.is_sign("-");
+        let t = if minus { self.next()? } else { first };
+        let (text, value, whole) = match &t.kind {
+            Kind::Int(digits) => {
+                let digits = digits.replace('_', "");
+                let value = digits.parse().unwrap_or(f64::INFINITY);
+                (digits, value, true)
+            }
+            Kind::Float(x) => (
+                crate::ast::shown(&Expr::new(ExprKind::Float(*x), pos)),
+                *x,
+                false,
+            ),
+            _ => unreachable!("hints_ahead() found a number"),
+        };
+        Some(if minus {
+            HintNumber {
+                pos,
+                text: format!("-{text}"),
+                value: -value,
+                whole,
+            }
+        } else {
+            HintNumber {
+                pos,
+                text,
+                value,
+                whole,
+            }
         })
     }
 
@@ -525,10 +746,26 @@ impl<'t> Parser<'t, '_> {
             "Each field in `has` starts with its type, then its name and value: `int hp: 10;`.",
         )?;
         let (name, name_pos) = self.new_name(&ty.word())?;
+        let mut hints = Hints::default();
         let value = match self.peek() {
             Some(t) if t.is_sign(":") => {
                 self.at += 1;
-                Some(self.expr()?)
+                match self.hints_ahead() {
+                    Some(open) => {
+                        // The value is read on its own, up to the hints' `(`.
+                        let all = self.tokens;
+                        self.tokens = &all[..open];
+                        let value = self.expr();
+                        self.tokens = all;
+                        let value = value?;
+                        if self.at != open {
+                            self.semicolon()?;
+                        }
+                        hints = self.hints()?;
+                        Some(value)
+                    }
+                    None => Some(self.expr()?),
+                }
             }
             Some(t) if t.is_sign(";") => None,
             Some(t) if t.is_sign("=") => {
@@ -571,6 +808,8 @@ impl<'t> Parser<'t, '_> {
             name,
             name_pos,
             value,
+            hints,
+            group: None,
         })
     }
 

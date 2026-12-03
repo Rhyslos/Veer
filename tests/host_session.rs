@@ -396,3 +396,175 @@ fn a_hosts_own_random_numbers_are_used() {
     hosted.start().unwrap();
     assert_eq!(*printed.borrow(), "2 3\n0.75\n");
 }
+
+/// Veer Game Engine's way of reaching a thing's components: its library writes
+/// `method K get(Kind K)` and the host fills it in, getting each kind as the module's template.
+#[test]
+fn a_hosts_methods_take_kinds_and_give_back_the_module_named() {
+    const KIND_LIBRARY: &str = "\
+export ability Component {
+    method string label();
+}
+export module Thing {
+    method K get(Kind(Component) K) { return nothing; }
+    method bool has(Kind(Component) K) { return false; }
+    method Array(K) all(Kind(Component) K) { return []; }
+    method add(Kind(Component) K) { }
+}
+end
+";
+    const KIND_GAME: &str = "\
+import Component, Thing from \"game\";
+module Health can Component {
+    has {
+        int hp: 10;
+    }
+    method string label() { return \"health \" + hp; }
+}
+module Mana can Component {
+    has {
+        int mp: 4;
+        Kind(Component) next: Health;
+    }
+    method string label() { return \"mana \" + mp; }
+}
+Thing thing: new Thing;
+thing.add(Health);
+thing.add(Mana);
+thing.add(Health);
+Health h: thing.get(Health);
+print(h.hp, h.label(), thing.has(Mana), thing.all(Health).count());
+Kind(Component) kept: Mana;
+Component c: thing.get(kept);
+print(c.label(), kept);
+Mana m: thing.get(Mana);
+print(m.next, thing.get(m.next).label());
+end
+";
+    const KIND_HOST: &str = r#"
+local V = ...
+local held = {}
+V.hosted = {
+    Thing = {
+        -- Each kind arrives as the module's template: its name is `__shown`, and
+        -- `V.attach` takes it as it is.
+        add = function(self, kind)
+            held[self] = held[self] or {}
+            table.insert(held[self], V.attach(kind, {}))
+        end,
+        get = function(self, kind)
+            for _, m in held[self] or {} do
+                if V.like(m, kind) then return m end
+            end
+            return nil
+        end,
+        has = function(self, kind)
+            for _, m in held[self] or {} do
+                if V.like(m, kind) then return true end
+            end
+            return false
+        end,
+        all = function(self, kind)
+            local found = {}
+            for _, m in held[self] or {} do
+                if V.like(m, kind) then table.insert(found, m) end
+            end
+            return V.list(found, kind.__shown)
+        end,
+    },
+}
+"#;
+    let mut files = InMemory::default();
+    files
+        .files
+        .insert("game".to_string(), KIND_LIBRARY.to_string());
+    let host = Host {
+        library: "game".to_string(),
+        fields: Vec::new(),
+    };
+    let editing = Editing {
+        debug: None,
+        reload: false,
+    };
+    let built =
+        translate_hosted_for_editor("main.vr", "main", KIND_GAME, &mut files, &host, &editing);
+    let program = built.result.as_ref().unwrap_or_else(|m| {
+        panic!(
+            "no mistakes: {:?}",
+            m.iter().map(|m| &m.message).collect::<Vec<_>>()
+        )
+    });
+    let printed: Rc<RefCell<String>> = Rc::default();
+    let into = printed.clone();
+    let options = Options {
+        print: Box::new(move |text| into.borrow_mut().push_str(text)),
+        ..Options::default()
+    };
+    let mut hosted = Hosted::new(Lua::new(), program, &built.names, options).unwrap();
+    hosted
+        .lua()
+        .load(KIND_HOST)
+        .call::<()>(hosted.helpers())
+        .unwrap();
+    hosted.start().unwrap();
+    assert_eq!(
+        printed.borrow().as_str(),
+        "10 health 10 true 2\nmana 4 Mana\nHealth health 10\n"
+    );
+    // From Rust, a field holding a kind is read and written as the module's name, checked.
+    let top: Table = hosted
+        .lua()
+        .load("local V = ... return V.top_table()")
+        .call(hosted.helpers())
+        .unwrap();
+    let m = Module(top.get("v_m").unwrap());
+    let fields = hosted.fields();
+    assert_eq!(
+        fields.get(&m, "next").unwrap(),
+        Value::Kind("Health".to_string())
+    );
+    fields
+        .set(&m, "next", &Value::Kind("Mana".to_string()))
+        .unwrap();
+    assert_eq!(
+        fields.get(&m, "next").unwrap(),
+        Value::Kind("Mana".to_string())
+    );
+    assert_eq!(
+        fields
+            .set(&m, "next", &Value::Kind("Thing".to_string()))
+            .unwrap_err()
+            .0,
+        "`next` is a `Kind(Component)`, so it can't hold the kind `Thing`. Give it the name of a \
+         module that can `Component`."
+    );
+    assert_eq!(
+        fields
+            .set(&m, "next", &Value::Kind("Nope".to_string()))
+            .unwrap_err()
+            .0,
+        "There's no module called `Nope`, so `next` can't name it. Check its name as it's \
+         written in the program."
+    );
+    assert_eq!(
+        fields
+            .set(&m, "next", &Value::Text("Health".to_string()))
+            .unwrap_err()
+            .0,
+        "`next` is a `Kind(Component)`, so it can't hold the text \"Health\". Give it the name of \
+         a module that can `Component`."
+    );
+    // A snapshot keeps the kind by name, and puts it back.
+    let saved = fields.snapshot(&m).unwrap();
+    assert!(saved
+        .fields
+        .contains(&("next".to_string(), Value::Kind("Mana".to_string()))));
+    fields
+        .set(&m, "next", &Value::Kind("Health".to_string()))
+        .unwrap();
+    fields.restore(&m, &saved).unwrap();
+    assert_eq!(
+        fields.get(&m, "next").unwrap(),
+        Value::Kind("Mana".to_string())
+    );
+}
