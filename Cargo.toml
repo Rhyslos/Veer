@@ -1,6 +1,6 @@
 [package]
 name = "veer"
-version = "0.20.0"
+version = "0.20.1"
 edition = "2021"
 description = "Veer, a game-first scripting language: its translator into Luau, and the veer command"
 repository = "https://github.com/Rhyslos/veer"
@@ -23,4 +23,4 @@ default = ["run"]
 run = ["dep:mlua"]
 
 [dependencies]
-mlua = { version = "0.10", features = ["luau", "vendored"], optional = true }
+mlua = { version = "0.12", features = ["luau", "vendored"], optional = true }

@@ -9,6 +9,25 @@ A **host** is a program that runs Veer inside itself, such as a game engine (the
 
 Everything here is in the `veer` crate with its default `run` feature: `veer::host`, `veer::debug` and `veer::project`. `veer run --debug` and `veer run --reload` are a thin layer of JSON over the same calls ([debug-json.md](debug-json.md), [reload-json.md](reload-json.md)), so the two always behave the same.
 
+## Use `veer::mlua`, never a mlua of your own
+
+A host hands Veer its Luau and gets Veer's values back as Luau's own: `Lua`, `Table`, `Function`, `Value`. These come from the `mlua` crate, which carries a copy of Luau inside it, and a program can hold only one copy of Luau, so the host must use exactly the `mlua` Veer uses. Veer gives it as **`veer::mlua`** (since 0.20.1, which moved Veer to mlua 0.12): write `veer::mlua::Lua`, `use veer::mlua::{Function, Lua, Table};` and so on, and leave `mlua` out of the host's Cargo.toml.
+
+```toml
+[dependencies]
+veer = { git = "https://github.com/Rhyslos/veer" }                     # right: Luau comes with it
+# mlua = { version = "0.12", features = ["luau", "vendored"] }       # wrong: a second Luau, which can't be built in
+```
+
+Luau's C++ is built by mlua's `luau0-src` crate, which since mlua 0.12 leaves Luau's self-checks (its asserts) on in release builds, about 1.4 to 1.5 times as slow. Veer turns them off in its own `.cargo/config.toml`, but Cargo reads only the top program's, so a host puts the same in its own `.cargo/config.toml`:
+
+```toml
+[env]
+LUAU_CXXFLAGS = "-DNDEBUG"
+```
+
+When Veer moves to a newer `mlua`, the host moves with it by taking the newer Veer, and Veer's changelog says what changed for hosts.
+
 ## Running a program: `Hosted`
 
 ```rust
@@ -23,7 +42,7 @@ let built = translate_hosted_for_editor("main.vr", "main", &text, &mut files, &h
 let program = built.result.as_ref().expect("no mistakes");   // or show them
 
 let options = Options { print: Box::new(|text| print!("{text}")), ..Options::default() };
-let mut game = Hosted::new(mlua::Lua::new(), program, &built.names, options)?;
+let mut game = Hosted::new(veer::mlua::Lua::new(), program, &built.names, options)?;
 // Set up the host's side here, with game.helpers() (`V`): V.hosted, its things…
 game.start()?;                                    // runs the top of the file
 loop {

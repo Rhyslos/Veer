@@ -151,7 +151,7 @@ pub fn run_translated(
     let lua = Lua::new();
     let renamed = &program.renamed;
     let result = lua.scope(|scope| {
-        let write = scope.create_function_mut(|_, text: mlua::String| {
+        let write = scope.create_function_mut(|_, text: mlua::LuaString| {
             out.write_all(&text.as_bytes())
                 .map_err(mlua::Error::external)
         })?;
@@ -403,7 +403,7 @@ impl Game {
         let kept = problems.clone();
         let renamed = program.renamed.clone();
         let started = (|| {
-            let show = lua.create_function_mut(move |_, text: mlua::String| {
+            let show = lua.create_function_mut(move |_, text: mlua::LuaString| {
                 write(&text.to_str()?);
                 Ok(())
             })?;
@@ -509,7 +509,7 @@ fn run_test(
     let mut write = write;
     let renamed = &program.renamed;
     let result = (|| {
-        let show = lua.create_function_mut(move |_, text: mlua::String| {
+        let show = lua.create_function_mut(move |_, text: mlua::LuaString| {
             write(&text.to_str()?);
             Ok(())
         })?;
@@ -689,7 +689,7 @@ mod tests {
     /// Runs Luau with the runtime's helpers as `V`, giving back what it returns.
     fn with_runtime(code: &str) -> bool {
         let lua = Lua::new();
-        let write = lua.create_function(|_, _: mlua::String| Ok(())).unwrap();
+        let write = lua.create_function(|_, _: mlua::LuaString| Ok(())).unwrap();
         let helpers: Table = lua.load(RUNTIME).call(write).unwrap();
         lua.globals().set("V", helpers).unwrap();
         lua.load(code).eval().unwrap()

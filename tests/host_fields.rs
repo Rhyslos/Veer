@@ -6,9 +6,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use mlua::{Lua, Table};
 use veer::host::{Hosted, Module, Options, Refused, Snapshot, Value};
 use veer::luau::Editing;
+use veer::mlua::{Lua, Table};
 use veer::project::{translate_for_editor, InMemory};
 
 /// The program, started, with what it prints so far.
@@ -66,7 +66,7 @@ impl Game {
     /// What `g.show()` prints now.
     fn shown(&self, m: &Module) -> String {
         self.printed.borrow_mut().clear();
-        let show: mlua::Function = m.table().get("v_show").unwrap();
+        let show: veer::mlua::Function = m.table().get("v_show").unwrap();
         show.call::<()>(m.table().clone()).unwrap();
         self.printed.borrow().clone()
     }

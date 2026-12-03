@@ -2,9 +2,9 @@
 //! Every random number a program asks for must then come from the engine's, and the runtime
 //! must never reach for Luau's own, or the computer's clock.
 
-use mlua::{Lua, Table, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use veer::mlua::{Lua, Table, Value};
 
 /// Runs `source` the way an engine would: Luau without the clock or its own random numbers,
 /// and the engine's random numbers given as `chance`. Gives what it printed and the seeds it

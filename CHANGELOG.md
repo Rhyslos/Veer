@@ -2,6 +2,16 @@
 
 What each version of Veer added, newest first.
 
+## 0.20.1: mlua 0.12, for hosts
+
+Decision 166: the project lead asked for Veer to move to mlua 0.12 (2026-12-04), so Veer Game Engine, which uses mlua 0.12, can use `veer::host::Hosted`. The language is as in 0.20. Choices made while building are in OPEN.md, "Made in 0.20.1".
+
+- **For hosts: your mlua must come from Veer.** Veer now runs on mlua 0.12.3 (Luau 0.748), and gives it as **`veer::mlua`**. Write `veer::mlua::Lua`, `use veer::mlua::{Function, Lua, Table};`, and take `mlua` out of your Cargo.toml: one program can hold only one copy of Luau, so a `mlua` of your own, of any version, can't be built in beside Veer's ([docs/host-api.md](docs/host-api.md)). Put `LUAU_CXXFLAGS = "-DNDEBUG"` under `[env]` in your own `.cargo/config.toml` too, or Luau runs with its self-checks on, about 1.4 to 1.5 times as slow.
+- **What mlua 0.12 changes for a host's own Rust:** `mlua::String` is now `mlua::LuaString`; the compiler's options are `mlua::chunk::Compiler` and a thread's status `mlua::thread::ThreadStatus` (only the most used names are at the top now); a number with a point handed to a Rust whole number (`u32`, `usize`, `i64`) is now refused, where mlua 0.10 cut it to a whole number. mlua's own changelog has the rest.
+- **The debugger shows every variable,** as before: the newer Luau leaves out a variable that never changes from its first value when it optimises, so a debugger's run is no longer optimised.
+- **Speed:** measured with release builds, each program run 21 times in turn with 0.20.0 and 0.20.1: a loop of 3 million steps took 493 ms (0.20.0: 490), 2,000 modules updated for 1,875 frames 2,520 ms (2,618), and an array of 400,000 items 249 ms (251). Counting the instructions (with valgrind), the newer Luau does 3 to 7% more of them (the loop 6.8%, the array 3.1%, 3 seconds of the modules 3.0%), which the clock doesn't show. A debugger's run takes 4 to 8% longer than with 0.20.0, as it's no longer optimised.
+- **Tests:** every test, with the host tests now using `veer::mlua` as a host should. A debugger test caught the newer Luau hiding a variable that never changes, which is now fixed.
+
 ## 0.20.0: Kinds, field hints, keys that must be there, and freed words
 
 The project lead's decisions 162 to 165 (2026-12-03), before Veer Game Engine plugs Veer in for real. Choices made while building are in OPEN.md, "Made in 0.20".

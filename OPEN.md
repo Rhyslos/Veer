@@ -495,6 +495,14 @@ Building the project lead's decisions 162 to 165 (2026-12-03): `Kind`, field hin
 - **`get(k)` with one value gives the item or `nothing`,** beside `get(k, fallback)`; **grids got `get(x, y)` and `get(x, y, fallback)`**, which give `nothing` or the fallback outside the grid, and for a square holding `nothing`, as an array's `get` does. (0.20)
 - **`prices["pear"] ?? 0` gets a hint,** since `??` no longer catches a key that isn't there: the hint shows `prices.get("pear", 0)`, which does. It's a hint, not a mistake, since the key may always be there and the item may hold `nothing`. (0.20)
 
+### Made in 0.20.1
+
+Moving Veer to mlua 0.12, so Veer Game Engine can use `veer::host::Hosted` with Veer's own mlua.
+
+- **Veer gives its mlua as `veer::mlua`,** and its own tests use it that way, as a host should. (0.20.1)
+- **A debugger's run is compiled without Luau's optimising** (optimisation level 0). The newer Luau leaves out a variable that never changes from its first value (`int n: nothing;`) when it optimises, even with every name kept, so the debugger couldn't show it. Unoptimised, every variable shows; a debugger's run takes about 4 to 8% longer than with 0.20.0. Plain runs and `--reload` runs are optimised as before. (0.20.1)
+- **Luau's self-checks are turned off in release builds** with `LUAU_CXXFLAGS = "-DNDEBUG"` in `.cargo/config.toml`. mlua 0.12's Luau build no longer turns them off, which made every program about 1.4 to 1.5 times as slow. Debug builds, which the tests use, keep them. A host building Veer in needs the same line in its own `.cargo/config.toml`, since Cargo reads only the top program's; docs/host-api.md says so. (0.20.1)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.
