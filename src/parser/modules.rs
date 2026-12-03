@@ -703,7 +703,14 @@ impl<'t> Parser<'t, '_> {
                 *x,
                 false,
             ),
-            _ => unreachable!("hints_ahead() found a number"),
+            _ => {
+                let at = t.pos;
+                return self.fail(
+                    at,
+                    "A range's ends are plain numbers, like `(0..10)`, with `-` in front for one \
+                     below 0.",
+                );
+            }
         };
         Some(if minus {
             HintNumber {
@@ -759,7 +766,26 @@ impl<'t> Parser<'t, '_> {
                         self.tokens = all;
                         let value = value?;
                         if self.at != open {
-                            self.semicolon()?;
+                            // A line ending without its `;`: the brackets found were the
+                            // next line's.
+                            let after = self.after_last();
+                            if self.peek().is_some_and(|t| t.pos.line > after.line) {
+                                return self.fail(
+                                    after,
+                                    "A `;` is missing at the end of this field. Every field \
+                                     ends with `;`: `int hp: 10;`.",
+                                );
+                            }
+                            // Something between the value and its hints: point at it.
+                            let at = self.here();
+                            return self.fail(
+                                at,
+                                format!(
+                                    "A field's hints go in brackets straight after its value: \
+                                     `{} {name}: … (0..10, \"…\");`. Take out what's between them.",
+                                    ty.word()
+                                ),
+                            );
                         }
                         hints = self.hints()?;
                         Some(value)
