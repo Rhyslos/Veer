@@ -4,8 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use veer::debug::Session;
+use veer::luau::Editing;
 use veer::mistake::{as_text_in, hints_as_text, with_hints_as_json};
-use veer::project::{project_folder, translate, Built, Disk};
+use veer::project::{project_folder, translate, Built, Disk, Edited};
 use veer::run::{report_in, run_tests, run_translated, shown_line, Clock, Saves, Stop, TestResult};
 
 const HELP: &str = "\
@@ -16,6 +18,8 @@ Veer, a game-first scripting language.
   veer run --frames 600 <file>  stops after 600 frames at most
   veer run --debug <file>       runs it for an editor's debugger, talking JSON on standard
                                 input and output (docs/debug-json.md)
+  veer run --reload <file>      runs it for an editor that changes its code while it runs,
+                                keeping its values, talking JSON (docs/reload-json.md)
   veer check <file.vr>          looks for mistakes, without running
   veer check --json <file.vr>   the same, written as JSON for editors
   veer test <file.vr or folder> runs the tests in a file, or in every file in a folder
@@ -50,10 +54,16 @@ fn main() -> ExitCode {
             print!("{HELP}");
             ExitCode::SUCCESS
         }
-        ["run", rest @ ..] if rest.contains(&"--debug") => {
-            let rest: Vec<&str> = rest.iter().copied().filter(|a| *a != "--debug").collect();
+        ["run", rest @ ..] if rest.contains(&"--debug") || rest.contains(&"--reload") => {
+            // `--debug` can reload too, so with both it's a debugger.
+            let debugging = rest.contains(&"--debug");
+            let rest: Vec<&str> = rest
+                .iter()
+                .copied()
+                .filter(|a| *a != "--debug" && *a != "--reload")
+                .collect();
             match run_options(&rest) {
-                Ok((file, clock)) => debug_file(file, clock),
+                Ok((file, clock)) => session_file(file, clock, debugging),
                 Err(message) => {
                     eprintln!("{message}\n\n{HELP}");
                     ExitCode::from(TROUBLE)
@@ -183,10 +193,11 @@ fn run_file(file: &str, clock: Clock) -> ExitCode {
     }
 }
 
-/// `veer run --debug`: the program runs while an editor steers it, one JSON message to a line
-/// on standard input and output (docs/debug-json.md). What the program prints comes as
-/// messages too, so standard output carries nothing else.
-fn debug_file(file: &str, clock: Clock) -> ExitCode {
+/// `veer run --debug` and `veer run --reload`: the program runs while an editor steers it,
+/// one JSON message to a line on standard input and output (docs/debug-json.md and
+/// docs/reload-json.md). What the program prints comes as messages too, so standard output
+/// carries nothing else.
+fn session_file(file: &str, clock: Clock, debugging: bool) -> ExitCode {
     let source = match read(file) {
         Ok(source) => source,
         Err(code) => return code,
@@ -195,7 +206,36 @@ fn debug_file(file: &str, clock: Clock) -> ExitCode {
     let mut disk = Disk {
         folder: folder.clone(),
     };
-    let built = veer::project::translate_for_debugging(file, &name, &source, &mut disk);
+    let editing = Editing {
+        debug: debugging.then(Vec::new),
+        reload: false,
+    };
+    let built = veer::project::translate_for_editor(file, &name, &source, &mut disk, &editing);
+    // A reload reads every file again, taking the editor's unsaved ones in their place.
+    let shown = file.to_string();
+    let project = folder.clone();
+    let rebuild = move |texts: &[(String, String)], editing: &Editing| {
+        let mut files = Edited {
+            disk: Disk {
+                folder: project.clone(),
+            },
+            texts: texts.to_vec(),
+        };
+        let source = match files.given(Path::new(&shown)) {
+            Some(text) => text.to_string(),
+            None => std::fs::read(&shown)
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .map_err(|e| {
+                    format!(
+                        "Veer couldn't read {shown} again ({e}), so the game goes on with the code \
+                         it had. Give its text in \"files\", or put the file back."
+                    )
+                })?,
+        };
+        Ok(veer::project::translate_for_editor(
+            &shown, &name, &source, &mut files, editing,
+        ))
+    };
     let (send, commands) = std::sync::mpsc::channel();
     // The editor's messages are read on a thread of their own, so the program can be paused
     // while it runs.
@@ -212,7 +252,18 @@ fn debug_file(file: &str, clock: Clock) -> ExitCode {
         }
     });
     let saves = Saves::Folder(folder.join("saves"));
-    let code = veer::debug::debug(&built, &saves, clock, commands, Box::new(std::io::stdout()));
+    let session = Session {
+        debugging,
+        rebuild: Some(Box::new(rebuild)),
+    };
+    let code = veer::debug::session_run(
+        &built,
+        &saves,
+        clock,
+        commands,
+        Box::new(std::io::stdout()),
+        session,
+    );
     ExitCode::from(code)
 }
 

@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.15.0)
+## What works today (version 0.16.0)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -57,6 +57,10 @@ module Guard {
 }
 end
 ```
+
+Version 0.16 lets an editor such as Ledger change a game's code while it runs (decision 155); the language is as in 0.15:
+
+- **`veer run --reload`** runs a program so an editor can put new code into it while it plays, keeping its values (see [docs/reload-json.md](docs/reload-json.md)); `veer run --debug` can reload too. The editor sends `reload`, with any files not saved yet, and Veer translates the program again: with mistakes, the game goes on with the code it had, and the editor is told them. Otherwise, between two frames, every module already made uses its module's new methods and blocks from the next frame, keeping its fields, state, `stateTime`, links, timers and waiting code; new fields and variables get their starting values, ones whose type changed start again, and ones taken out go; a module in an option taken out of its state goes back to the state's first option. The top of the file doesn't run again. Veer then says what happened in plain words: what changed, was kept, started again or was taken out. Breakpoints move to the new code's lines.
 
 Version 0.15 adds a debugger for editors such as Ledger (decision 154); the language is as in 0.14:
 
@@ -195,6 +199,7 @@ veer run hello.vr                runs a program, in real time, until nothing is 
 veer run --step 0.016 hello.vr   every frame lasts exactly 0.016 seconds, so a run repeats exactly
 veer run --frames 600 hello.vr   stops after 600 frames at most
 veer run --debug hello.vr        runs it for an editor's debugger (JSON on standard input and output)
+veer run --reload hello.vr       runs it so an editor can change its code while it runs (JSON too)
 veer check hello.vr              looks for mistakes, without running
 veer check --json hello.vr       the same, written as JSON for editors such as Ledger
 veer test hero.vr                runs the tests in a file
@@ -231,6 +236,8 @@ hero.vr:
 
 `veer run --debug` runs a program for an editor's debugger: the editor sets breakpoints and starts it, and Veer pauses it at a breakpoint, after a step, when asked, or when a problem is about to stop a piece of code, telling the editor the call stack; the editor asks for the values there, and says go on, step over, into or out, or stop. Everything goes over standard input and output, one JSON message to a line, and what the program prints comes as a message too. [docs/debug-json.md](docs/debug-json.md) describes it. Only the debugger's runs have the marks that make this possible, so `veer run` is as fast as ever; a debugger's run takes about 1.5 times as long.
 
+`veer run --reload` runs a program so an editor can change its code while it runs, keeping its values; the debugger takes the same `reload` message. The editor says `reload` (with the text of any files not saved yet), and Veer translates the program again: with mistakes, the game goes on with the code it had; otherwise the new code goes in between two frames. Modules already made use the new code from the next frame and keep their fields and state; new fields and variables get their starting values; the top of the file doesn't run again; code already under way (a timer's block, a `wait`) finishes with the code it started with, calling the new. Veer tells the editor what changed, was kept, started again or was taken out, in plain words. [docs/reload-json.md](docs/reload-json.md) describes it. A `--reload` run has no debugger's marks, so code in methods and modules runs as fast as with `veer run`; only variables at the top of a file are a little slower to reach (a tight loop there about 12%).
+
 `veer` ends with 0 when all went well, 1 when the program has mistakes, showed or stopped with a problem, a test failed, or `veer format` found a file with mistakes (or, with `--check`, a file that would change), and 2 when the command itself couldn't be carried out (no such file, or a misspelt command).
 
 ## Building it
@@ -256,6 +263,7 @@ The tests are described in [tests/README.md](tests/README.md), and how the code 
 | [CHANGELOG.md](CHANGELOG.md) | What each version added. |
 | [docs/editor-json.md](docs/editor-json.md) | What `veer info` writes, for editors. |
 | [docs/debug-json.md](docs/debug-json.md) | How an editor debugs a program with `veer run --debug`. |
+| [docs/reload-json.md](docs/reload-json.md) | How an editor changes a program's code while it runs, with `veer run --reload`. |
 | [RELEASING.md](RELEASING.md) | How a release of Veer is made. |
 | [src/](src/README.md) | The translator and the `veer` command. |
 | [tests/](tests/README.md) | Test programs and the tests that run them. |

@@ -13,6 +13,7 @@ do
 	-- `method` is the method). A link to a destroyed module is skipped, and tidied away.
 
 	local wide = {}
+	INSIDE.wide = wide
 
 	local function links(source, name: string, make: boolean)
 		local by

@@ -7,8 +7,8 @@
 //! 3. [`checker`] looks for mistakes the shape alone can't show, and works out each value's type.
 //! 4. [`luau`] writes the checked program as Luau.
 //!
-//! With the `run` feature (on by default), [`run`] runs that Luau too, and [`debug`] runs it
-//! while an editor watches and steers it.
+//! With the `run` feature (on by default), [`run`] runs that Luau too, [`debug`] runs it
+//! while an editor watches and steers it, and [`reload`] puts new code into it while it runs.
 //!
 //! An engine can use [`translate`] alone and run the Luau itself, loading [`luau::RUNTIME`]
 //! first; [`run`] shows how.
@@ -24,6 +24,7 @@ pub mod luau;
 pub mod mistake;
 pub mod parser;
 pub mod project;
+pub mod reload;
 #[cfg(feature = "run")]
 pub mod run;
 pub mod token;

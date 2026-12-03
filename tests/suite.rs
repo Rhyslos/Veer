@@ -50,16 +50,33 @@ fn run_programs_print_their_out_files() {
 /// written for the debugger, with nobody steering it, prints exactly its `.out` too.
 #[test]
 fn run_programs_print_the_same_written_for_the_debugger() {
+    run_programs_written_for_an_editor(true);
+}
+
+/// The same for `veer run --reload`: a program written so its code can be changed while it runs
+/// (its top of the file's names kept in the runtime's table) prints exactly its `.out` too.
+#[test]
+fn run_programs_print_the_same_written_for_reloading() {
+    run_programs_written_for_an_editor(false);
+}
+
+fn run_programs_written_for_an_editor(debugging: bool) {
     if std::env::var_os("VEER_BLESS").is_some() {
         return;
     }
     check_folder("run", "out", |name, source| {
         let mut none = veer::project::InMemory::default();
-        let built = veer::project::translate_for_debugging("program.vr", "main", source, &mut none);
+        let editing = veer::luau::Editing {
+            debug: debugging.then(Vec::new),
+            reload: false,
+        };
+        let built =
+            veer::project::translate_for_editor("program.vr", "main", source, &mut none, &editing);
         let program = built
             .result
             .unwrap_or_else(|_| panic!("{name} has mistakes"));
-        assert!(program.debug.is_some());
+        assert_eq!(program.debug.is_some(), debugging);
+        assert!(program.shape.is_some());
         let printed = std::cell::RefCell::new(Vec::new());
         let names = ["program.vr".to_string()];
         let result = run_translated(
@@ -97,18 +114,27 @@ fn mistake_programs_stop_with_their_err_files() {
 /// problem it stopped with or the mistakes it has.
 #[test]
 fn projects_print_their_out_files() {
-    check_projects(false);
+    check_projects(None);
 }
 
 /// The same, with each project written for the debugger: its marks change nothing.
 #[test]
 fn projects_print_the_same_written_for_the_debugger() {
     if std::env::var_os("VEER_BLESS").is_none() {
-        check_projects(true);
+        check_projects(Some(true));
     }
 }
 
-fn check_projects(debugging: bool) {
+/// The same, with each project written for reloading (`veer run --reload`).
+#[test]
+fn projects_print_the_same_written_for_reloading() {
+    if std::env::var_os("VEER_BLESS").is_none() {
+        check_projects(Some(false));
+    }
+}
+
+/// `editor`: written for an editor's session, with the debugger's marks or not.
+fn check_projects(editor: Option<bool>) {
     let bless = std::env::var_os("VEER_BLESS").is_some();
     let projects = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests")
@@ -128,10 +154,15 @@ fn check_projects(debugging: bool) {
             folder: folder.clone(),
         };
         let shown = main.display().to_string();
-        let built = if debugging {
-            veer::project::translate_for_debugging(&shown, "main", &source, &mut disk)
-        } else {
-            translate(&shown, "main", &source, &mut disk, false)
+        let built = match editor {
+            Some(debugging) => {
+                let editing = veer::luau::Editing {
+                    debug: debugging.then(Vec::new),
+                    reload: false,
+                };
+                veer::project::translate_for_editor(&shown, "main", &source, &mut disk, &editing)
+            }
+            None => translate(&shown, "main", &source, &mut disk, false),
         };
         let got = match built.result {
             Ok(program) => {

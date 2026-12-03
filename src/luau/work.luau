@@ -25,6 +25,10 @@ W.updaters = {} -- modules with `update` blocks, in the order they were made
 W.tasks = {} -- every task that hasn't finished, as a set
 V.delta = 0 -- `delta`: the seconds since the last frame
 
+-- What only Veer's extras (reloading's side, `reload.luau`) use from inside the runtime, kept
+-- apart from W so the frame loop's own table stays as it is.
+local INSIDE = {}
+
 -- Thrown to stop the code running now where it is, when it's been stopped (or its module
 -- destroyed). Caught where the piece of code started, never shown.
 local STOPPED = table.freeze({})

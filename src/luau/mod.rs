@@ -53,7 +53,7 @@ use crate::ast::{Program, Statement};
 /// The helpers a translated program needs, as Luau. Run it first, giving it a function that
 /// shows text; it gives back the helpers, which the program takes as its one value.
 ///
-/// It's kept in fourteen files, joined into one: `runtime.luau` (nothing, numbers, text, states
+/// It's kept in thirteen files, joined into one: `runtime.luau` (nothing, numbers, text, states
 /// and modules), `letters.luau` (capitals, small letters and alphabetical order), `arrays.luau`
 /// (arrays and grids), `maths.luau` (vectors, rotations, colours, `Maths` and `Random`),
 /// `data.luau` (data blocks), `kinds.luau` (showing, comparing and checking values of any type),
@@ -61,8 +61,9 @@ use crate::ast::{Program, Statement};
 /// and links), `react.luau` (`update`, `enter`, `exit` and state changes), `time.luau` (timers,
 /// cooldowns, tweens and the frame loop), `problems.luau` (`try` and tests) and `saves.luau`
 /// (`Save`), and `host.luau` (what a host uses: `V.attach` puts a module on one of its things,
-/// and `V.hosted` fills in its library's methods), and `debug.luau` (the debugger's side, used
-/// only by `veer run --debug`). It's given three values: a function that shows text, the store `Save` keeps saves
+/// and `V.hosted` fills in its library's methods). The debugger's side ([`DEBUG_RUNTIME`]) and
+/// reloading's ([`RELOAD_RUNTIME`]) are kept apart, loaded only when wanted, so a plain run
+/// loads nothing of theirs. It's given three values: a function that shows text, the store `Save` keeps saves
 /// in, and a function told of each problem shown while the game carries on; an engine may give
 /// a fourth, `chance`, its own random numbers (`float()` and `seed(n)`), so a game plays the
 /// same every run.
@@ -97,10 +98,19 @@ pub const RUNTIME: &str = concat!(
     include_str!("saves.luau"),
     "\n",
     include_str!("host.luau"),
-    "\n",
-    include_str!("debug.luau"),
-    "\nreturn V\n"
+    // The helpers, then what only Veer's own extras (the debugger's and reloading's sides) use:
+    // an engine takes the first and needn't know of the second.
+    "\nINSIDE.W, INSIDE.NONE, INSIDE.HOLE, INSIDE.show = W, NONE, HOLE, show\nreturn V, INSIDE\n"
 );
+
+/// The debugger's side of the runtime (`veer run --debug`), loaded only by the debugger, after
+/// [`RUNTIME`]: it's given the helpers and the inside table [`RUNTIME`] gives back second, so a
+/// plain run never loads it.
+pub const DEBUG_RUNTIME: &str = include_str!("debug.luau");
+
+/// Reloading's side of the runtime (`veer run --reload` and `--debug`): new code put into a
+/// program while it runs. Loaded like [`DEBUG_RUNTIME`], only for an editor's session.
+pub const RELOAD_RUNTIME: &str = include_str!("reload.luau");
 
 /// Luau keeps the values it's working on in at most 255 places (registers) for each function,
 /// and every value inside another, and every block inside another, takes some. So every this
@@ -126,29 +136,62 @@ pub fn write(program: &Program) -> String {
 /// The program as Luau, with its tests kept for `veer test` when `tests` is set: each is
 /// given to the runtime's `V.test`, which keeps it to run later.
 pub fn write_with(program: &Program, tests: bool) -> String {
-    write_one(program, tests, None)
+    write_one(program, tests, None, None)
 }
 
-/// The program as Luau for the debugger (`veer run --debug`), with a mark before each
-/// statement, and what the debugger needs to know about it (see [`notes`]).
-pub fn write_for_debugging(program: &Program) -> (String, notes::DebugNotes) {
-    let notes = Notes::default();
-    let luau = write_one(program, false, Some(notes.clone()));
-    let mut notes = notes.take();
-    notes.tops = tops_of(program);
+/// How a program is written for an editor's session (`veer run --debug` or `--reload`). Its
+/// top of the file's names are kept in a table the runtime keeps (`V.top_table()`), so new code
+/// put in while it runs sees the same values.
+#[derive(Clone, Debug, Default)]
+pub struct Editing {
+    /// With the debugger's marks. Its notes number their pieces of code on from these (the
+    /// pieces written before, when reloading), so code still running from before keeps its
+    /// names on the call stack.
+    pub debug: Option<Vec<notes::Piece>>,
+    /// New code for a program that's running (see `reload.luau`): only its definitions are
+    /// made again, and of the top of the file, only the variables the runtime is told are new
+    /// (`R`) get their starting values; nothing else there runs again.
+    pub reload: bool,
+}
+
+/// The program as Luau for an editor's session, with what the debugger needs to know about it
+/// when debugging (see [`notes`]).
+pub fn write_for_editor(
+    program: &Program,
+    editing: &Editing,
+) -> (String, Option<notes::DebugNotes>) {
+    let notes = editing.debug.clone().map(|pieces| {
+        Notes::new(std::cell::RefCell::new(notes::DebugNotes {
+            pieces,
+            ..Default::default()
+        }))
+    });
+    let luau = write_one(program, false, notes.clone(), Some(editing));
+    let notes = notes.map(|notes| {
+        let mut notes = notes.take();
+        notes.tops = tops_of(program);
+        notes
+    });
     (luau, notes)
 }
 
 type Notes = std::rc::Rc<std::cell::RefCell<notes::DebugNotes>>;
 
-fn write_one(program: &Program, tests: bool, notes: Option<Notes>) -> String {
+fn write_one(
+    program: &Program,
+    tests: bool,
+    notes: Option<Notes>,
+    editing: Option<&Editing>,
+) -> String {
     let all: Vec<&Statement> = program.statements.iter().collect();
     let top = top_names(&all);
     let modules = modules_of(&all);
-    // The debugger reads the top of the file's names from their table.
-    let in_table = top.len() > MOST_TOP_LOCALS || notes.is_some();
+    // An editor's session reads and keeps the top of the file's names in their table.
+    let in_table = top.len() > MOST_TOP_LOCALS || editing.is_some();
     let mut writer = Writer::new(&top, in_table, tests, 0, &all);
     let debugging = notes.is_some();
+    let reload = editing.is_some_and(|e| e.reload);
+    writer.reload = reload;
     writer.debugging(notes);
     // Tests always run as strict: a problem fails the test either way.
     let strict = program.strict || tests;
@@ -163,11 +206,16 @@ fn write_one(program: &Program, tests: bool, notes: Option<Notes>) -> String {
     if all.iter().any(|s| matches!(s, Statement::Attach(_))) {
         start.push_str(" local A = {};");
     }
-    if writer.in_table {
-        start.push_str(" local T = {};");
+    if editing.is_some() {
+        start.push_str(" local T = V.top_table();");
+        if reload {
+            start.push_str(" local R = V.fresh or {};");
+        }
         if debugging {
             start.push_str(" V.debug_top(T); local _L, _K = V.debug_marks(0);");
         }
+    } else if writer.in_table {
+        start.push_str(" local T = {};");
     } else if !top.is_empty() {
         let names: Vec<String> = top.iter().map(|n| format!("v_{n}")).collect();
         let _ = write!(start, " local {};", names.join(", "));
@@ -184,9 +232,13 @@ fn write_one(program: &Program, tests: bool, notes: Option<Notes>) -> String {
     if !modules.is_empty() {
         last.push_str(" V.ready(C);");
     }
+    if reload {
+        last.push_str(" V.reload_migrate();");
+    }
     last.push_str(" V.begin(function()");
     for d in modules.iter().filter(|d| d.one_of_a_kind) {
-        let _ = write!(last, " {} = V.new(C.{});", writer.name(&d.name), d.name);
+        let made = format!("{} = V.new(C.{});", writer.name(&d.name), d.name);
+        let _ = write!(last, " {}", fresh_only(reload, &d.name, &made));
     }
     last.push_str(" for _, p in P do p() end end)");
     writer.put(program.end_line, &last);
@@ -208,27 +260,38 @@ pub fn write_files(
     tests: Option<usize>,
     renamed: &[(String, String)],
 ) -> Vec<String> {
-    write_files_with(program, end_lines, order, tests, renamed, None)
+    write_files_with(program, end_lines, order, tests, renamed, None, None)
 }
 
-/// [`write_files`] for the debugger, with its marks and notes (see [`notes`]).
-pub fn write_files_for_debugging(
+/// [`write_files`] for an editor's session (see [`Editing`]), with what the debugger needs to
+/// know about it when debugging.
+pub fn write_files_for_editor(
     program: &Program,
     end_lines: &[usize],
     order: &[usize],
     renamed: &[(String, String)],
-) -> (Vec<String>, notes::DebugNotes) {
-    let notes = Notes::default();
+    editing: &Editing,
+) -> (Vec<String>, Option<notes::DebugNotes>) {
+    let notes = editing.debug.clone().map(|pieces| {
+        Notes::new(std::cell::RefCell::new(notes::DebugNotes {
+            pieces,
+            ..Default::default()
+        }))
+    });
     let chunks = write_files_with(
         program,
         end_lines,
         order,
         None,
         renamed,
-        Some(notes.clone()),
+        notes.clone(),
+        Some(editing),
     );
-    let mut notes = notes.take();
-    notes.tops = tops_of(program);
+    let notes = notes.map(|notes| {
+        let mut notes = notes.take();
+        notes.tops = tops_of(program);
+        notes
+    });
     (chunks, notes)
 }
 
@@ -239,8 +302,21 @@ fn write_files_with(
     tests: Option<usize>,
     renamed: &[(String, String)],
     notes: Option<Notes>,
+    editing: Option<&Editing>,
 ) -> Vec<String> {
     let debugging = notes.is_some();
+    let reload = editing.is_some_and(|e| e.reload);
+    // The runtime keeps the top of the file's names for an editor's session.
+    let kept = if editing.is_some() {
+        "V.top_table()"
+    } else {
+        "{}"
+    };
+    let fresh = if reload {
+        " local R = V.fresh or {};"
+    } else {
+        ""
+    };
     let all: Vec<&Statement> = program.statements.iter().collect();
     let top = top_names(&all);
     let modules = modules_of(&all);
@@ -258,7 +334,7 @@ fn write_files_with(
         .collect();
     let strict = program.strict || tests.is_some();
     chunks.push(format!(
-        "local V = ...; local S = {{ C = {{}}, D = {{}}, A = {{}}, T = {{}}, P = {{}} }}; \
+        "local V = ...; local S = {{ C = {{}}, D = {{}}, A = {{}}, T = {kept}, P = {{}} }}; \
          local D, T = S.D, S.T; V.renamed = {{{}}};{}{} {shapes} return S\n",
         shown.join(", "),
         if strict { " V.strict = true;" } else { "" },
@@ -274,6 +350,7 @@ fn write_files_with(
         writer.renamed = renamed.clone();
         writer.host_fields = host_fields.clone();
         writer.guard = !strict;
+        writer.reload = reload;
         writer.debugging(notes.clone());
         let marks = if debugging {
             format!(" local _L, _K = V.debug_marks({file});")
@@ -283,8 +360,8 @@ fn write_files_with(
         writer.put(
             1,
             &format!(
-                "local V, S = ...; local C, D, A, T = S.C, S.D, S.A, S.T;{marks} local P = {{}}; \
-                 table.insert(S.P, P); P[#P + 1] = function()"
+                "local V, S = ...; local C, D, A, T = S.C, S.D, S.A, S.T;{fresh}{marks} local P = \
+                 {{}}; table.insert(S.P, P); P[#P + 1] = function()"
             ),
         );
         writer.definitions_and_pieces(&mine);
@@ -292,15 +369,29 @@ fn write_files_with(
         chunks.push(writer.finished());
     }
     let finish = Writer::new(&top, true, false, 0, &all);
-    let mut last =
-        String::from("local V, S = ...; local C, T = S.C, S.T; V.ready(C); V.begin(function()");
+    let mut last = format!("local V, S = ...; local C, T = S.C, S.T;{fresh} V.ready(C);");
+    if reload {
+        last.push_str(" V.reload_migrate();");
+    }
+    last.push_str(" V.begin(function()");
     for d in modules.iter().filter(|d| d.one_of_a_kind) {
-        let _ = write!(last, " {} = V.new(C.{});", finish.name(&d.name), d.name);
+        let made = format!("{} = V.new(C.{});", finish.name(&d.name), d.name);
+        let _ = write!(last, " {}", fresh_only(reload, &d.name, &made));
     }
     // Each file's top of the file is a piece of its own: a problem in one doesn't stop the next.
     last.push_str(" for _, P in S.P do V.top(function() for _, p in P do p() end end) end end)\n");
     chunks.push(last);
     chunks
+}
+
+/// When reloading, `text` runs only for a name that's new (or given its starting value again),
+/// as the runtime's `R` says.
+fn fresh_only(reload: bool, name: &str, text: &str) -> String {
+    if reload {
+        format!("if R.v_{name} then {text} end;")
+    } else {
+        text.to_string()
+    }
 }
 
 /// The names made at the top of the program: variables, methods, states and one-of-a-kind
@@ -406,6 +497,8 @@ struct Writer {
     top_piece: usize,
     /// The module being written, if any.
     module_name: Option<String>,
+    /// Writing new code for a program that's running (see [`Editing::reload`]).
+    reload: bool,
 }
 
 impl Writer {
@@ -439,6 +532,7 @@ impl Writer {
             piece: String::new(),
             top_piece: 0,
             module_name: None,
+            reload: false,
         }
     }
 
@@ -539,6 +633,15 @@ impl Writer {
                 Statement::Module(d) => self.module(d),
                 Statement::Attach(a) => self.attach(a),
                 Statement::Test(t) => self.test(t),
+                // New code for a running program: the top of the file doesn't run again, but a
+                // new variable gets its starting value.
+                Statement::Declare(d) if self.reload => {
+                    self.put(d.pos.line, &format!("if R.v_{} then", d.name));
+                    self.statement(statement);
+                    let last = self.lines.len().max(d.pos.line);
+                    self.put(last, "end;");
+                }
+                _ if self.reload => {}
                 other => self.statement(other),
             }
         }
@@ -615,6 +718,7 @@ impl Writer {
             piece: self.piece.clone(),
             top_piece: self.top_piece,
             module_name: self.module_name.clone(),
+            reload: self.reload,
         }
     }
 

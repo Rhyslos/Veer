@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use mlua::{Function, Lua, Table};
 
-use crate::luau::RUNTIME;
+use crate::luau::{DEBUG_RUNTIME, RELOAD_RUNTIME, RUNTIME};
 use crate::mistake::{as_text_in, Mistake};
 use crate::project::{as_written, Translated};
 
@@ -91,6 +91,7 @@ pub fn run_luau(luau: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Sto
         tests: Vec::new(),
         renamed: Vec::new(),
         debug: None,
+        shape: None,
     };
     let out = std::cell::RefCell::new(out);
     let names = ["program.vr".to_string()];
@@ -158,10 +159,7 @@ pub fn run_translated(
             problems(shown_problem(&text, renamed));
             Ok(())
         })?;
-        let helpers: Table =
-            lua.load(RUNTIME)
-                .set_name("=runtime")
-                .call((write, store(&lua, saves)?, shown))?;
+        let helpers = runtime(&lua, program, (write, store(&lua, saves)?, shown))?;
         load(&lua, &helpers, program)?;
         frames(&helpers, clock, &program.renamed)
     });
@@ -172,6 +170,27 @@ pub fn run_translated(
         line: None,
         message: format!("What the program printed couldn't be shown: {e}."),
     })
+}
+
+/// The runtime's helpers, given `values` (see [`RUNTIME`]), with the debugger's or reloading's
+/// side too when `program` was written for an editor's session and needs it.
+pub(crate) fn runtime(
+    lua: &Lua,
+    program: &Translated,
+    values: impl mlua::IntoLuaMulti,
+) -> mlua::Result<Table> {
+    let (helpers, inside): (Table, Table) = lua.load(RUNTIME).set_name("=runtime").call(values)?;
+    if program.shape.is_some() {
+        lua.load(RELOAD_RUNTIME)
+            .set_name("=reloading")
+            .call::<()>((&helpers, &inside))?;
+    }
+    if program.debug.is_some() {
+        lua.load(DEBUG_RUNTIME)
+            .set_name("=debugger")
+            .call::<()>((&helpers, &inside))?;
+    }
+    Ok(helpers)
 }
 
 /// Loads a translated program's pieces into `lua`, which runs its top of the file until it
@@ -366,6 +385,7 @@ impl Game {
             tests: Vec::new(),
             renamed: Vec::new(),
             debug: None,
+            shape: None,
         };
         Game::start_translated(&program, write, &Saves::Memory)
     }
@@ -391,10 +411,7 @@ impl Game {
                 kept.borrow_mut().push(shown_problem(&text, &renamed));
                 Ok(())
             })?;
-            let helpers: Table =
-                lua.load(RUNTIME)
-                    .set_name("=runtime")
-                    .call((show, store(&lua, saves)?, shown))?;
+            let helpers = runtime(&lua, program, (show, store(&lua, saves)?, shown))?;
             load(&lua, &helpers, program)?;
             Ok::<_, mlua::Error>((helpers.get("frame")?, helpers.get("status")?))
         })();

@@ -1,0 +1,11 @@
+module Goblin {
+    has { int hp: 10; }
+
+    method tick() {
+        hp +: 5;
+        print("new", hp);
+    }
+}
+Goblin g: new Goblin;
+every 0.1 { g.tick(); }
+end

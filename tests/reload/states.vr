@@ -1,0 +1,10 @@
+state Mood = [Calm, Angry, Sleepy];
+module Cat {
+    has { state: Mood.Sleepy; }
+    method tick() { print("old", state); }
+}
+Cat cat: new Cat;
+Mood kept: Mood.Sleepy;
+Mood other: Mood.Angry;
+every 0.02 { cat.tick(); }
+end
