@@ -1,10 +1,10 @@
 false
 true
-{ level: 3, coins: 2.5, score: 123456789012345678901234567890, won: false, gun: Rifle.Scoped, at: [1.0, -2.0, 3.25], facing: [0.0, 90.0, 0.0], tint: [1.0, 0.5, 0.0, 1.0], favourite: Pistol, spot: { at: [4.0, 5.0], label: "a "quoted" é" }, note: nothing }
+Progress { level: 3, coins: 2.5, score: 123456789012345678901234567890, won: false, gun: Rifle.Scoped, at: [1.0, -2.0, 3.25], facing: [0.0, 90.0, 0.0], tint: [1.0, 0.5, 0.0, 1.0], favourite: Pistol, spot: Spot { at: [4.0, 5.0], label: "a "quoted" é" }, note: nothing }
 true
 [Pistol: 12, Rifle.Plain: 3] 12
 ["Ada", nothing, "Bo"] 3
-[{ at: [1.0, 1.0], label: "away" }]
+[Spot { at: [1.0, 1.0], label: "away" }]
 [[0, 0, 0], [0, 7, 0]] 3
 [[1, 2], [3]]
 42 42.0

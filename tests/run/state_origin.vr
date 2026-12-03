@@ -1,0 +1,68 @@
+-- `stateOrigin`: the option a module was in before its current one, `nothing` before its
+-- first change. Inside `enter` it's the option just left; inside `exit`, `state` is already
+-- the option it's going to, and `stateOrigin` the one it's leaving.
+
+state Mood = [Asleep, Awake [Alert, Angry], Gone];
+
+module Goblin {
+    has {
+        state: Mood.Asleep;
+    }
+
+    method go(Mood to) {
+        state: to;
+    }
+
+    enter Asleep {
+        print("enter Asleep, from", stateOrigin);
+    }
+
+    exit Asleep {
+        print("exit Asleep, going to", state, "from", stateOrigin);
+    }
+
+    enter Awake {
+        -- A group works with `in`; ask about nothing first.
+        is stateOrigin != nothing && stateOrigin in Mood.Awake? then {
+            print("never runs: Awake is only entered from outside it");
+        } or {
+            print("enter Awake, from", stateOrigin);
+        }
+    }
+
+    enter Awake.Angry {
+        check stateOrigin {
+            when Asleep {
+                print("woken up angry");
+            }
+            when Awake {
+                print("got angry while awake");
+            }
+            when Gone {
+                print("came back angry");
+            }
+        }
+    }
+
+    exit Awake {
+        print("exit Awake, going to", state);
+    }
+}
+
+Goblin g: new Goblin;
+print(g.stateOrigin);
+g.go(Mood.Awake.Alert);
+print(g.stateOrigin, g.state);
+g.go(Mood.Awake.Alert);
+print("same option again, origin still", g.stateOrigin);
+g.go(Mood.Awake.Angry);
+print(g.stateOrigin);
+string said: g.stateOrigin is? Asleep: "was asleep" | Awake: "was awake" | Gone: "was gone";
+print(said);
+g.go(Mood.Gone);
+g.go(Mood.Awake.Angry);
+g.go(Mood.Asleep);
+is g.stateOrigin in Mood.Awake? then {
+    print("asleep again, after being awake");
+}
+end

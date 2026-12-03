@@ -564,6 +564,54 @@ function V.pick(t)
 	return list[random.whole(1, #list)]
 end
 
+-- Random.weighted(loot): one of the array's keys, each as likely as its number says: with
+-- ["sword": 1, "apple": 5], an apple five times as often as a sword. Items that are nothing,
+-- and numbers of 0, are never picked; when nothing can be, it gives nothing.
+function V.weighted(t)
+	local keys, upto, total = {}, {}, 0
+	local function take(k, w)
+		if w == nil or w == NONE then
+			return
+		end
+		if w < 0 then
+			stop(
+				"Random.weighted picks each key as likely as its number says, and the number at key "
+					.. V.show_any(k, false, true)
+					.. " is "
+					.. V.show_any(w)
+					.. ", below 0, which can't say how likely. Give each a number of 0 or more (0 is never picked), like `Random.weighted([\"sword\": 1, \"apple\": 5])`."
+			)
+		end
+		if w > 0 then
+			total += w
+			keys[#keys + 1] = k
+			upto[#upto + 1] = total
+		end
+	end
+	local vs = t.vs
+	if vs == nil then
+		for i = 1, #t do
+			take(i - 1, t[i])
+		end
+	else
+		for _, k in t.ks do
+			if k ~= HOLE then
+				take(k, vs[k])
+			end
+		end
+	end
+	if #keys == 0 then
+		return nil
+	end
+	local r = random.float() * total
+	for i, u in upto do
+		if r < u then
+			return keys[i]
+		end
+	end
+	return keys[#keys]
+end
+
 -- line.split(","): the pieces between the commas. An empty separator gives each letter.
 function V.split(s: string, sep: string)
 	local pieces = {}

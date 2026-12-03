@@ -1,0 +1,20 @@
+-- Without `strict;`, each problem stops only its piece, and the program carries on.
+
+method pickBad() {
+    Array(int) odds: ["a": 2, "b": -1];
+    print(Random.weighted(odds));
+}
+
+method between(float a, float b) {
+    print(Maths.inverseLerp(a, b, 3));
+}
+
+method moved(float a) {
+    print(Maths.remap(1, a, a, 0, 10));
+}
+
+pickBad();
+between(4, 4);
+moved(2);
+print("carried on");
+end

@@ -8,7 +8,9 @@
 -- makes the links written in the module.
 --
 -- `__path` on a module is the list of options it has entered, outermost first, so `exit`
--- runs only for options whose `enter` ran. Each option it's in has a scope (`__in`), which
+-- runs only for options whose `enter` ran. `__since` is the game's clock when its state last
+-- changed (or when it was made), for `stateTime`, and `v_stateOrigin` the option it was in
+-- before (`stateOrigin`), set as the state changes, before any `exit` or `enter` runs. Each option it's in has a scope (`__in`), which
 -- holds what was started in that option's code, stopped when the module leaves it.
 
 do
@@ -152,11 +154,15 @@ do
 		if rawget(m, "v_state") == option or rawget(m, "__destroying") then
 			return
 		end
-		rawset(m, "v_state", option)
-		-- In `init`, before it has joined the game: it starts in that option instead.
+		-- In `init`, before it has joined the game: it starts in that option instead, which
+		-- isn't a change, so it has no `stateOrigin` yet.
 		if not rawget(m, "__made") then
+			rawset(m, "v_state", option)
 			return
 		end
+		rawset(m, "v_stateOrigin", rawget(m, "v_state"))
+		rawset(m, "v_state", option)
+		rawset(m, "__since", W.now)
 		move(m)
 		W.check()
 	end
@@ -165,6 +171,7 @@ do
 	-- the frame loop if it has `update` blocks, and `enter` runs for the option it starts in.
 	function V.made(m)
 		rawset(m, "__made", true)
+		rawset(m, "__since", W.now)
 		local module = getmetatable(m)
 		local function linking(at)
 			local parent = rawget(at, "__parent")
@@ -183,6 +190,11 @@ do
 		if rawget(m, "v_state") ~= nil then
 			move(m)
 		end
+	end
+
+	-- `stateTime`: how many seconds a module has been in its option, by the game's clock.
+	function V.state_time(m): number
+		return W.now - (rawget(m, "__since") or W.now)
 	end
 
 	-- A module is being destroyed: `exit` runs for each option it's in, the innermost first,

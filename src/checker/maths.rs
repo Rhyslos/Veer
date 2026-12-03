@@ -12,10 +12,10 @@ use crate::mistake::Pos;
 fn library_holds(lib: &str) -> &'static str {
     match lib {
         "Maths" => {
-            "`sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `moveTowards`, `wrap`, \
-             `sin`, `cos`, `atan2` and `pi`"
+            "`sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `inverseLerp`, `remap`, \
+             `moveTowards`, `wrap`, `sin`, `cos`, `atan2`, `noise` and `pi`"
         }
-        "Random" => "`int`, `float`, `chance`, `pick`, `direction` and `seed`",
+        "Random" => "`int`, `float`, `chance`, `pick`, `weighted`, `direction` and `seed`",
         "Vector3" => "the directions `up`, `forward` and `right`",
         "Rotation" => "`lookAt`",
         "Grid" => "`filled`",
@@ -177,7 +177,7 @@ impl Checker<'_> {
             let right = std::mem::replace(value, Expr::new(ExprKind::Nothing, pos));
             *value = Expr::new(
                 ExprKind::Binary {
-                    sign: if sign == "+:" { "+" } else { "-" },
+                    sign: crate::ast::short_sign(sign),
                     left: Box::new(held),
                     right: Box::new(right),
                 },
@@ -392,6 +392,13 @@ impl Checker<'_> {
             ("Maths", "min" | "max") => Some(maths("NN", true, Type::Float)),
             ("Maths", "clamp") => Some(maths("NNN", true, Type::Float)),
             ("Maths", "lerp") => Some(maths("NNN", false, Type::Float)),
+            ("Maths", "inverseLerp") => Some(maths("NNN", false, Type::Float)),
+            ("Maths", "remap") => Some(maths("NNNNN", false, Type::Float)),
+            // One, two or three numbers: smooth noise along a line, across a plane, or through
+            // a space.
+            ("Maths", "noise") if (1..=3).contains(&args.len()) => {
+                Some(maths(&"NNN"[..args.len()], false, Type::Float))
+            }
             ("Maths", "moveTowards") => Some(maths("NNN", true, Type::Float)),
             ("Maths", "wrap") => Some(maths("II", false, Type::Int)),
             ("Maths", "sin" | "cos") => Some(maths("N", false, Type::Float)),
@@ -413,6 +420,19 @@ impl Checker<'_> {
             return (gives, false);
         }
         match (lib, name) {
+            ("Maths", "noise") => {
+                self.mistakes.add(
+                    pos,
+                    "`Maths.noise()` takes one, two or three numbers: where along a line \
+                     (`Maths.noise(x)`), across a plane (`Maths.noise(x, y)`) or through a space \
+                     (`Maths.noise(x, y, z)`).",
+                );
+                for arg in args.iter_mut() {
+                    self.expr(arg, None);
+                }
+                (Type::Unknown, false)
+            }
+            ("Random", "weighted") => self.random_weighted(args, pos),
             ("Random", "pick") => {
                 if args.len() != 1 {
                     self.mistakes.add(
@@ -558,6 +578,79 @@ impl Checker<'_> {
     }
 }
 
+impl Checker<'_> {
+    /// `Random.weighted(["sword": 1, "apple": 5])`: one of the array's keys, each as likely as
+    /// its number says. The numbers can't be below 0; one written out below 0 is a mistake.
+    fn random_weighted(&mut self, args: &mut [Expr], pos: Pos) -> (Type, bool) {
+        let example = "`Random.weighted([\"sword\": 1, \"apple\": 5])`";
+        if args.len() != 1 {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`Random.weighted()` takes one array of numbers, and picks one of its keys, \
+                     as likely as its number says: {example}."
+                ),
+            );
+            for arg in args.iter_mut() {
+                self.expr(arg, None);
+            }
+            return (Type::Key, true);
+        }
+        let numbers = Type::Array(Rc::new(Type::Float));
+        let wanted = match &args[0].kind {
+            ExprKind::List(_) => Some(numbers),
+            _ => None,
+        };
+        self.expr(&mut args[0], wanted);
+        self.not_a_range(&args[0]);
+        let s = shown(&args[0]);
+        match &args[0].ty {
+            Type::Array(item) if matches!(**item, Type::Int | Type::Float) => {
+                if let Some(at) = written_below_zero(&args[0]) {
+                    self.mistakes.add(
+                        at,
+                        format!(
+                            "`Random.weighted()` picks each key as likely as its number says, \
+                             and a number below 0 can't say that. Give each a number of 0 or \
+                             more (0 is never picked): {example}."
+                        ),
+                    );
+                }
+            }
+            Type::Unknown => {}
+            other => {
+                let what = match other {
+                    Type::Array(_) => format!("an `{}`", other.word()),
+                    _ => other.plain(),
+                };
+                self.mistakes.add(
+                    args[0].pos,
+                    format!(
+                        "`Random.weighted()` picks one key from an array of numbers, each as \
+                         likely as its number says, and `{s}` is {what}. Give it an \
+                         `Array(int)` or `Array(float)`: {example}."
+                    ),
+                );
+            }
+        }
+        (Type::Key, true)
+    }
+}
+
+/// Where a number written out below 0 is, in an array written out.
+fn written_below_zero(array: &Expr) -> Option<Pos> {
+    let below = |e: &Expr| match &e.kind {
+        ExprKind::Unary { sign: "-", value } => {
+            matches!(value.kind, ExprKind::Int(_) | ExprKind::Float(_)) && !is_zero(value)
+        }
+        _ => false,
+    };
+    match &array.kind {
+        ExprKind::List(items) => items.iter().find(|i| below(&i.value)).map(|i| i.value.pos),
+        _ => None,
+    }
+}
+
 /// "A `Vector2`" or "A `Vector3`".
 fn a_vector(ty: &Type) -> String {
     format!("A `{}`", ty.word())
@@ -574,6 +667,10 @@ fn library_example(lib: &str, name: &str) -> String {
         ("Maths", "max") => "Maths.max(a, b)",
         ("Maths", "clamp") => "Maths.clamp(x, 0, 10)",
         ("Maths", "lerp") => "Maths.lerp(a, b, 0.5)",
+        ("Maths", "inverseLerp") => "Maths.inverseLerp(0, 100, hp)",
+        ("Maths", "remap") => "Maths.remap(hp, 0, 100, 0, 1)",
+        ("Maths", "noise") => "Maths.noise(x, y)",
+        ("Random", "weighted") => "Random.weighted([\"sword\": 1, \"apple\": 5])",
         ("Maths", "moveTowards") => "Maths.moveTowards(now, target, 2)",
         ("Maths", "wrap") => "Maths.wrap(i, 5)",
         ("Maths", "sin") => "Maths.sin(30)",

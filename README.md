@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.12.0)
+## What works today (version 0.13.0)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -38,6 +38,25 @@ end
 - **Where a vector is wanted, a list written out in a sum is one:** `at +: [1, 0] * delta;`.
 
 Version 0.12 makes `has` and `remove` on an array say whether they mean a key or a value (decision 145), since in a list the keys are numbers too: `scores.has(key: 2)` asks about a key, `scores.has(value: 20)` about a value, `scores.remove(key: 1)` removes key 1, and `scores.remove(value: 20)` the first item that is 20. Leaving the name out is a mistake that shows both ways, and `scores.contains(20)` is now `scores.has(value: 20)` (text keeps `name.contains("Ad")`). Code written for 0.11 needs these changes: see the [changelog](CHANGELOG.md).
+
+Version 0.13 lets a module know how long it has been in its state (`stateTime`) and where it came from (`stateOrigin`), shows modules and data blocks as they're written when printed (`Goblin { state: Calm, hp: 10, name: "Grub" }`), and adds `*:` and `/:`, smooth noise (`Maths.noise(x, y)`), weighted random picks (`Random.weighted(["sword": 1, "apple": 5])`), `Maths.inverseLerp` and `Maths.remap` (decisions 146 to 152):
+
+```
+state Mood = [Asleep, Awake [Alert, Angry]];
+
+module Guard {
+    has { state: Mood.Asleep; }
+
+    update Awake.Alert {
+        is stateTime > 3? then { state: Mood.Awake.Angry; }
+    }
+
+    enter Awake {
+        is stateOrigin == Mood.Asleep? then { print("*yawn*"); }
+    }
+}
+end
+```
 
 Version 0.10.5 lets an engine give Veer its own seeded random numbers.
 
@@ -110,7 +129,7 @@ end
 - **Values written in braces take their shape from where they go:** `Move sprint: { speed: 9, clip: "sprint" };`, in a variable, a field's starting value, a method's value, an array or `==`. Every value is given (`clip: nothing` for none yet).
 - **Reading and changing:** `sprint.speed`, `sprint.speed: 3;`, `hero.move.speed +: 1;`, `bag["apple"].amount -: 1;`.
 - **Copied when handed over:** to a variable, a field, a method or what it gives back, or an array. Changing a copy never changes the original; modules are what's shared.
-- **`==` compares every value,** and a data block shows as it's written: `{ speed: 9.0, clip: "sprint" }`.
+- **`==` compares every value,** and a data block shows as it's written: `Move { speed: 9.0, clip: "sprint" }` (with its name since 0.13).
 - **Tables:** `Array(Item)` holds rows, with every array tool (`find`, `sortBy`, `count` …) and loops, and `Grid(Tile)` holds data blocks too.
 - **`attach Move: Pose { … }`** gives each of a state's options its own values, read as `pose.speed` or `Pose.Run.speed`. Every option is covered, options inside options take their outer option's values unless given their own, several blocks can be attached to one state, and attached values are fixed: a change for one character lives on that character.
 
@@ -130,10 +149,10 @@ end
 - **Vectors:** `Vector2` and `Vector3`, written `[0, 1, 5]`, with parts `.x`, `.y` and `.z` to read and set, `+` and `-` between them, `*` and `/` by a number, the tools `length`, `normalized`, `distanceTo`, `dot`, `cross`, `lerp`, `moveTowards` and `angleTo`, and `Vector3.up`, `Vector3.forward` and `Vector3.right`.
 - **Rotations** in degrees (`Rotation facing: [0, 90, 0];`), with `facing.forward()` and `Rotation.lookAt(at, target)`.
 - **Colours:** `Colour orange: [1, 0.5, 0];` or `Colour sky: "#87ceeb";` (`Color` is the same type).
-- **`Maths`:** `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `moveTowards`, `wrap`, `sin`, `cos`, `atan2` (angles in degrees) and `pi`.
-- **`Random`:** `int`, `float`, `chance`, `pick` and `direction`.
+- **`Maths`:** `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `inverseLerp` and `remap` (since 0.13), `moveTowards`, `wrap`, `sin`, `cos`, `atan2` (angles in degrees), `noise` (smooth noise, since 0.13) and `pi`.
+- **`Random`:** `int`, `float`, `chance`, `pick`, `weighted` (since 0.13), `direction` and `seed`.
 
-**Modules (from 0.4):** `module Dog { has { … } method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names, fields and methods with `.`, a module's own state that only its own methods change, `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere (and since 0.10.4 leaves every array holding it).
+**Modules (from 0.4):** `module Dog { has { … } method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names, fields and methods with `.`, a module's own state that only its own methods change (with `stateTime` and `stateOrigin` since 0.13), `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere (and since 0.10.4 leaves every array holding it).
 
 **States (from 0.3):** `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`, states as types, `check` and `when` covering every option, the one-line check (`mood is? Calm: "relaxed" | Angry: "furious"`), `==` for exactly an option and `in` for an option or any inside it, and loops through a state's options.
 
@@ -142,21 +161,21 @@ end
 - **Statements end with `;`,** `--` starts a comment, and **every file ends with `end`** on its last line.
 - **Variables** with a type, a name and a value, set with `:`: `int`, `bigInt` (whole numbers of any size), `float`, `bool`, `string`, and states. A variable keeps its type, and `lock` keeps its value. Any variable can hold `nothing`.
 - **Questions:** `is … ? then { }`, with more answers after `or is … ? then { }` and a last `or { }`.
-- **Maths and comparing:** `+ - * / %` (`/` always gives a `float`), `== != < > <= >=`, `&&`, `||` and `not`, rounding with `.round()`, `.floor()` and `.ceil()`, and `+:` and `-:`.
+- **Maths and comparing:** `+ - * / %` (`/` always gives a `float`), `== != < > <= >=`, `&&`, `||` and `not`, rounding with `.round()`, `.floor()` and `.ceil()`, and `+:`, `-:`, `*:` and `/:` (the last two since 0.13).
 - **Text:** joining with `+`, values in text (`"{name} has {hp} hp"`), `\{` and `\}` for plain braces, and the text tools: `count`, `upper`, `lower`, `contains`, `trim`, `int`, `float`, `decimals` and `padded`.
 - **`??`** for a fallback when a value is `nothing`, **`either … ? … or …`** to pick one of two values, and **ranges** (`1..6`, `10..0 by -2`) in loops and after `in`.
 - **Loops:** forever, a number of times, while a question says yes, counting, through a range, and through a state's options, with `stop` and `skip`.
 - **Methods on their own:** typed values, the type they give back, `return`, default values (`int damage: 1`), and named values in calls (`spawn(x: 3, y: 5)`).
-- **`print( … )`** shows any value; a `float` always shows its point (`3.0`), and `nothing` shows as `nothing`.
+- **`print( … )`** shows any value; a `float` always shows its point (`3.0`), `nothing` shows as `nothing`, and (since 0.13) a module shows its state and fields: `Goblin { state: Calm, hp: 10 }`.
 - **Mistakes are found before anything runs,** every one of them at once, each with its line, in plain words, and each says how to put it right. Then: "Nothing was run." **Problems while running** (maths with `nothing`, an `int` going past its limit, dividing by 0, a `check` on `nothing`) are shown with the line, a plain message and a way forward: "lives is nothing, so 1 can't be taken from it", then how to ask about it first. Only the piece of code they happen in stops (with `strict;`, the whole program).
 
 ## Getting Veer
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.12.0-windows-x64.zip` for Windows, or `veer-0.12.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.13.0-windows-x64.zip` for Windows, or `veer-0.13.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.12.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.13.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 

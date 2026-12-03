@@ -301,7 +301,7 @@ impl Checker<'_> {
             let right = std::mem::replace(value, Expr::new(ExprKind::Nothing, pos));
             *value = Expr::new(
                 ExprKind::Binary {
-                    sign: if sign == "+:" { "+" } else { "-" },
+                    sign: crate::ast::short_sign(sign),
                     left: Box::new(held),
                     right: Box::new(right),
                 },
@@ -314,10 +314,7 @@ impl Checker<'_> {
         if short.is_some() && value.ty == Type::Float && ty == Type::Int {
             self.mistakes.add(
                 pos,
-                format!(
-                    "`{s}` holds an `int`, but this would make it a `float`. Round the value \
-                     first: `.round()`, `.floor()` or `.ceil()`."
-                ),
+                super::statements::short_made_float(&s, "holds", short.unwrap_or("+:"), value),
             );
         } else {
             self.fit(&ty, value, &format!("`{s}`"));

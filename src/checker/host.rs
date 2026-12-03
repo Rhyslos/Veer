@@ -23,6 +23,7 @@ impl Checker<'_> {
             lock: true,
             part: false,
             state: false,
+            kept: false,
         })
     }
 

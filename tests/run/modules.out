@@ -7,13 +7,13 @@ Spot whines
 0
 Dog Park 6
 0
-Dog true false
+Dog { name: "Bo!", hp: 6, good: true } true false
 99
 Bo!
 No dog to walk
 Walking Rex
 5 1
-Rex in text, and Game
+Rex in text, and Game { score: 0, title: "Dog Park" }
 placed at 2 1
 left 3
 left 2

@@ -326,6 +326,15 @@ const PIECES: &[&str] = &[
     "\"a\\nb\"",
     "Random.seed(7);",
     "Random.seed(nothing);",
+    // New in 0.13.
+    "*:",
+    "/:",
+    "x *: 2;",
+    "x /: 2;",
+    "stateTime",
+    "stateOrigin",
+    "Maths.noise(1.5, 2)",
+    "Random.weighted([\"a\": 1, \"b\": 2])",
     "10..1",
     "loop (int i in 3..-3) { print(i); }",
     "loop (int i in 1..3 by -1) { }",
@@ -588,6 +597,15 @@ fn random_value(random: &mut Random, depth: usize) -> String {
         "Maths.clamp(i, 0, 5)",
         "Random.float()",
         "Random.pick(a)",
+        "Random.weighted(a)",
+        "Maths.noise(f)",
+        "Maths.noise(i, f)",
+        "Maths.noise(f, f, i)",
+        "Maths.remap(f, 0, 1, 0, i)",
+        "Maths.inverseLerp(0, i, f)",
+        "d.stateTime",
+        "d.stateOrigin",
+        "stateTime",
         "rot.forward()",
         "col",
         "s.split(\",\")",
@@ -663,7 +681,11 @@ fn random_values_never_crash() {
         assert!(start.is_empty(), "{source}\n{start:?}");
         for _ in 0..1 + random.below(3) {
             let value = random_value(&mut random, 3);
-            let statement = match random.below(21) {
+            let statement = match random.below(25) {
+                21 => format!("i *: {value};"),
+                22 => format!("f /: {value};"),
+                23 => format!("w.speed *: {value};"),
+                24 => format!("d.stateTime: {value};"),
                 17 => format!("w: {value};"),
                 18 => format!("w.speed +: {value};"),
                 19 => format!("pk.move.clip: {value};"),
@@ -1044,7 +1066,7 @@ fn random_data_copies_never_share() {
             }
         }
         let mut expected = String::new();
-        let shown = |p: &Pair| format!("{{ x: {}, q: {{ y: {} }} }}", p.x, p.y);
+        let shown = |p: &Pair| format!("P {{ x: {}, q: Q {{ y: {} }} }}", p.x, p.y);
         for (i, v) in vars.iter().enumerate() {
             source.push_str(&format!("print(v{i});\n"));
             expected.push_str(&format!("{}\n", shown(v)));
@@ -1205,7 +1227,8 @@ fn random_state_changes_enter_and_exit_in_order() {
         );
         for p in &paths {
             source.push_str(&format!(
-                "    enter {p} {{ print(\"enter {p}\"); }}\n    exit {p} {{ print(\"exit {p}\"); }}\n"
+                "    enter {p} {{ print(\"enter {p} from {{stateOrigin}}\"); }}\n    \
+                 exit {p} {{ print(\"exit {p} to {{state}}\"); }}\n"
             ));
         }
         source.push_str("    method go(S to) { state: to; }\n}\nM m: new M;\n");
@@ -1214,7 +1237,12 @@ fn random_state_changes_enter_and_exit_in_order() {
             (1..=parts.len()).map(|n| parts[..n].join(".")).collect()
         };
         let mut entered = chain(places[0]);
-        let mut expected: String = entered.iter().map(|p| format!("enter {p}\n")).collect();
+        // `stateOrigin` is nothing before the first change, which joins into text as nothing.
+        let mut expected: String = entered
+            .iter()
+            .map(|p| format!("enter {p} from \n"))
+            .collect();
+        let mut now = places[0];
         for _ in 0..8 {
             let to = places[random.below(places.len())];
             source.push_str(&format!("m.go(S.{to});\n"));
@@ -1224,13 +1252,15 @@ fn random_state_changes_enter_and_exit_in_order() {
                 .zip(&target)
                 .take_while(|(a, b)| a == b)
                 .count();
+            // Setting the option it's already in changes nothing, so nothing runs.
             for p in entered[keep..].iter().rev() {
-                expected.push_str(&format!("exit {p}\n"));
+                expected.push_str(&format!("exit {p} to {to}\n"));
             }
             for p in &target[keep..] {
-                expected.push_str(&format!("enter {p}\n"));
+                expected.push_str(&format!("enter {p} from {now}\n"));
             }
             entered = target;
+            now = to;
         }
         source.push_str("end\n");
         let mut out = Vec::new();
@@ -1575,5 +1605,110 @@ fn random_deep_nesting_never_crashes() {
             .find(|&i| value.is_char_boundary(i))
             .unwrap_or(0);
         check_never_panics(&format!("int n: 1;\nprint({});\nend", &value[..cut]));
+    }
+}
+
+/// Random state changes at random times: `stateTime` read just before each must be the
+/// seconds since the last real change (setting the option it's already in isn't one), and
+/// `stateOrigin` the option before it, as a model in Rust says.
+#[test]
+fn random_state_changes_keep_state_time_and_origin() {
+    let mut random = Random(0x57a7_e717_0000_0013);
+    for _ in 0..60 {
+        let names = ["A", "B", "C"];
+        let mut source = String::from(
+            "state S = [A, B, C];\nmodule M {\n    has { state: S.A; }\n    \
+             method go(S to) { print(stateTime, stateOrigin); state: to; }\n}\nM m: new M;\n",
+        );
+        let mut expected = String::new();
+        let (mut now, mut origin, mut since) = ("A", "nothing", 0usize);
+        let mut quarter = 0usize;
+        for _ in 0..1 + random.below(10) {
+            quarter += random.below(6);
+            let to = names[random.below(3)];
+            source.push_str(&format!(
+                "after {} {{ m.go(S.{to}); }}\n",
+                quarter as f64 * 0.25
+            ));
+            // `after 0` runs on the first frame, a quarter of a second in.
+            let at = quarter.max(1);
+            expected.push_str(&format!(
+                "{} {origin}\n",
+                shown_seconds((at - since) as f64 * 0.25)
+            ));
+            if to != now {
+                origin = now;
+                now = to;
+                since = at;
+            }
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Smooth noise at random places, from random seeds: always from -1 to 1, the same for the
+/// same place and seed (even after other random numbers are drawn), and smooth: places a
+/// thousandth apart give numbers close together.
+#[test]
+fn random_noise_stays_in_range_smooth_and_repeatable() {
+    let mut random = Random(0x0015_e000_0000_0013);
+    for _ in 0..20 {
+        let seed = random.below(100_000);
+        let mut source = format!("Random.seed({seed});\n");
+        let mut calls = Vec::new();
+        for _ in 0..40 {
+            let x = (random.below(2_000_000) as f64 - 1_000_000.0) / 997.0;
+            let y = (random.below(20_000) as f64 - 10_000.0) / 101.0;
+            let z = random.below(500) as f64 / 7.0;
+            let parts = [x, y, z];
+            let count = 1 + random.below(3);
+            let way = random.below(count);
+            let written = |p: &[f64]| {
+                p[..count]
+                    .iter()
+                    .map(|n| format!("{n:.6}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let call = written(&parts);
+            let mut moved = parts;
+            moved[way] += 0.001;
+            let near = written(&moved);
+            source.push_str(&format!(
+                "print(Maths.noise({call}), Maths.noise({near}));\n"
+            ));
+            calls.push(call);
+        }
+        // Drawing random numbers between changes nothing; seeding again gives the same.
+        source.push_str("print(Random.int(1, 1000));\n");
+        source.push_str(&format!("Random.seed({seed});\n"));
+        for call in &calls {
+            source.push_str(&format!("print(Maths.noise({call}));\n"));
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        let out = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 2 * calls.len() + 1, "{source}\n{out}");
+        for (i, line) in lines[..calls.len()].iter().enumerate() {
+            let pair: Vec<f64> = line.split(' ').map(|n| n.parse().unwrap()).collect();
+            for n in &pair {
+                assert!((-1.0..=1.0).contains(n), "{n} out of range\n{source}");
+            }
+            assert!(
+                (pair[0] - pair[1]).abs() < 0.02,
+                "not smooth: {line}\n{source}"
+            );
+            let again: f64 = lines[calls.len() + 1 + i].parse().unwrap();
+            assert_eq!(again, pair[0], "not repeatable\n{source}");
+        }
     }
 }

@@ -105,6 +105,11 @@ impl Checker<'_> {
                         self.mistakes.add(*pos, message);
                         None
                     }
+                    Found::Unknown if super::kept::is_kept(name) => {
+                        let message = self.kept_outside_module(name);
+                        self.mistakes.add(*pos, message);
+                        None
+                    }
                     Found::Unknown => {
                         let message = self.unknown_name(name, false);
                         self.mistakes.add(*pos, message);
@@ -137,10 +142,7 @@ impl Checker<'_> {
                 } else if short.is_some() && value.ty == Type::Float && var.ty == Type::Int {
                     self.mistakes.add(
                         *pos,
-                        format!(
-                            "`{name}` is an `int`, but this would make it a `float`. Round the \
-                             value first: `.round()`, `.floor()` or `.ceil()`."
-                        ),
+                        short_made_float(name, "is", short.unwrap_or("+:"), value),
                     );
                 } else {
                     self.fit(&var.ty, value, &format!("`{name}`"));
@@ -388,6 +390,12 @@ impl Checker<'_> {
             .field_of(&module, name)
             .expect("a field read is one the module has");
         let s = shown(target);
+        if field.kept {
+            let message = self.kept_set(&s, name, &module);
+            self.mistakes.add(pos, message);
+            self.expr(value, None);
+            return;
+        }
         let from_outside = field.state && !me;
         if from_outside {
             // Said once the value is checked, since the fix names the option it gives.
@@ -430,7 +438,7 @@ impl Checker<'_> {
             let right = std::mem::replace(value, Expr::new(ExprKind::Nothing, pos));
             *value = Expr::new(
                 ExprKind::Binary {
-                    sign: if sign == "+:" { "+" } else { "-" },
+                    sign: crate::ast::short_sign(sign),
                     left: Box::new(held),
                     right: Box::new(right),
                 },
@@ -462,10 +470,7 @@ impl Checker<'_> {
         if short.is_some() && value.ty == Type::Float && field.ty == Type::Int {
             self.mistakes.add(
                 pos,
-                format!(
-                    "`{s}` is an `int`, but this would make it a `float`. Round the value first: \
-                     `.round()`, `.floor()` or `.ceil()`."
-                ),
+                short_made_float(&s, "is", short.unwrap_or("+:"), value),
             );
         } else {
             self.fit(&field.ty, value, &format!("`{s}`"));
@@ -816,4 +821,28 @@ fn needs_brackets(e: &Expr) -> bool {
             | ExprKind::Delta
             | ExprKind::Convert(_)
     )
+}
+
+/// The mistake for `+:`, `-:`, `*:` or `/:` (`short`) that would make `s`, an `int`, a
+/// `float`; `is` says whether `s` "is" one or "holds" one. `value` is the sum written out.
+pub(super) fn short_made_float(s: &str, is: &str, short: &str, value: &Expr) -> String {
+    let right = match &value.kind {
+        ExprKind::Binary { right, .. } => shown(right),
+        _ => shown(value),
+    };
+    match short {
+        "/:" => format!(
+            "`{s}` {is} an `int`, and `/` always gives a `float`, even between two `int`s, so \
+             `{s} /: {right}` would make it a `float`. Round it as it's divided: \
+             `{s}: ({s} / {right}).floor();`, or `.round()` or `.ceil()`."
+        ),
+        "*:" => format!(
+            "`{s}` {is} an `int`, but this would make it a `float`. Round it as it's multiplied: \
+             `{s}: ({s} * {right}).round();`, or `.floor()` or `.ceil()`."
+        ),
+        _ => format!(
+            "`{s}` {is} an `int`, but this would make it a `float`. Round the value first: \
+             `.round()`, `.floor()` or `.ceil()`."
+        ),
+    }
 }

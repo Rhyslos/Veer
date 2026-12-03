@@ -187,10 +187,20 @@ int boxes: (23 / 10).ceil();    -- 3 boxes to hold 23 items
 | `Maths.min(a, b)`, `Maths.max(a, b)` | the smaller or larger |
 | `Maths.clamp(x, low, high)` | `x`, kept between `low` and `high` |
 | `Maths.lerp(a, b, t)` | a value between `a` and `b`: halfway when `t` is `0.5` |
+| `Maths.inverseLerp(a, b, x)` | how far `x` is from `a` to `b`: `0.25` for `Maths.inverseLerp(0, 200, 50)`; past `b`, more than 1 |
+| `Maths.remap(x, fromLow, fromHigh, toLow, toHigh)` | `x` moved from one range to another, as far along: `Maths.remap(50, 0, 100, 0, 1)` is `0.5` |
 | `Maths.moveTowards(now, target, step)` | `now` moved towards `target` by at most `step`, never past it |
 | `Maths.wrap(i, count)` | `i` counted round in a circle from `0` to `count - 1`: `Maths.wrap(-1, 5)` is `4` |
 | `Maths.sin(x)`, `Maths.cos(x)`, `Maths.atan2(y, x)` | angles' maths, in degrees |
+| `Maths.noise(x)`, `Maths.noise(x, y)`, `Maths.noise(x, y, z)` | smooth noise: a number from -1 to 1 that changes smoothly from place to place, the same for the same place, along a line, across a plane or through a space |
 | `Maths.pi` | 3.14159… |
+
+**Smooth noise** is for hills, clouds, wobbling cameras and wandering enemies: nearby places give nearby numbers, so it never jumps. Smaller steps between places give gentler changes. It follows `Random.seed`, so a seeded world is the same every run; without a seed it differs each run.
+
+```
+float height: Maths.noise(x * 0.1, y * 0.1) * 5;    -- hills up to 5 high
+float shake: Maths.noise(seconds * 8) * 0.2;         -- a camera's wobble, as seconds go by
+```
 
 **Vectors:** a `Vector2` holds two numbers (x and y) and a `Vector3` three (x, y and z), for where something is, which way it points, or how fast it moves. Written with `[ ]`; the type in front says it's a vector, not an `Array`:
 
@@ -242,8 +252,11 @@ Colour sky: "#87ceeb";
 | `Random.float()` | a number from 0 up to 1 |
 | `Random.chance(0.25)` | `true` one time in four |
 | `Random.pick(loot)` | one item from an `Array` |
+| `Random.weighted(["sword": 1, "apple": 5])` | one key of an array of numbers, each as likely as its number says: here an apple five times as often as a sword |
 | `Random.direction()` | a direction, length 1 |
-| `Random.seed(42);` | makes the random numbers from here on repeat, the same every run |
+| `Random.seed(42);` | makes the random numbers from here on repeat, the same every run, and the noise too |
+
+- **`Random.weighted`** gives a key, so it goes into a variable of the keys' type: `string item: Random.weighted(loot);`. A number of 0 is never picked; a number below 0 is a mistake (or stops the program, when worked out). With nothing to pick from (empty, or every number 0), it gives `nothing`.
 
 **Comparing:** `==` (the same), `!=` (not the same), `<`, `>`, `<=`, `>=`.
 
@@ -304,13 +317,17 @@ Joining goes left to right, so `1 + 2 + " lives"` is `"3 lives"`, while `"lives:
 
 **`\n` in text is a new line:** `print("one\ntwo");` shows two lines.
 
-**Short ways to change a value:** `+:` adds to a value, and `-:` takes away from it.
+**Short ways to change a value:** `+:` adds to a value, `-:` takes away from it, `*:` multiplies it and `/:` divides it.
 
 ```
 lives -: 1;         -- the same as lives: lives - 1;
 score +: 10;
 name +: "!";        -- joins text too
+speed *: 1.5;       -- the same as speed: speed * 1.5;
+at /: 2;            -- vectors too
 ```
+
+They follow `+`, `-`, `*` and `/`: since `/` always gives a `float`, `/:` on an `int` is a mistake, and the message shows how to round it: `coins: (coins / 2).floor();`.
 
 **Ranges:** `1..6` means every whole number from 1 to 6, both ends included. `by` sets the step:
 
@@ -473,6 +490,17 @@ print(lives);
 
 `print(lives)` shows `nothing` when there's no value, though `nothing` joined into text is empty (section 9).
 
+**Everything shows as it's written,** so printing is a quick way to look inside: a module shows its name, then its state and fields in braces, and a data block its name and values. Text inside them shows in quotes, a method kept in a field as `method`, and a destroyed module as `nothing`. Values in text (`"{goblin}"`) show the same.
+
+```
+print(goblin);      -- Goblin { state: Calm, hp: 10, name: "Grub" }
+print(sprint);      -- Move { speed: 9.0, clip: "sprint" }
+print(pack);        -- [Goblin { state: Calm, hp: 10, name: "Grub" }, Goblin { … }]
+```
+
+- **A module already being shown shows as `…`,** so a goblin whose `friend` is a goblin whose `friend` is the first never goes round for ever.
+- **Modules inside modules show three deep;** a fourth one in shows only its name: `Box { inside: Box { inside: Box { inside: Box { … } } } }`.
+
 `return` gives a method's value back and ends the method. A plain `return;` leaves a method that gives nothing back.
 
 ## 13. Modules and methods
@@ -566,6 +594,38 @@ Door front: new Door;
 front.unlock();
 print(front.state);
 ```
+
+**`stateTime` and `stateOrigin`:** a module with a state of its own also has these two, kept by Veer as its state changes:
+
+- **`stateTime`** is how many seconds it has been in its current option, a `float`, counted as the frames go (`delta`). It starts again at 0 whenever the state changes, and at 0 when the module is made.
+- **`stateOrigin`** is the option it was in before its current one: `nothing` until its state first changes.
+- **Setting the option it's already in isn't a change:** `stateTime` keeps counting and `stateOrigin` stays, just as no `exit` or `enter` runs then (section 14).
+- **They're read like `state`:** on their own inside the module's code, and from outside with a `.` (`guard.stateTime`). They work wherever a value does: in `check`, `is`, a one-line check, `update`, `enter` and `exit`. `stateOrigin` works with groups: `stateOrigin in Mood.Awake`.
+- **They can't be given a value;** a module without a state of its own has neither, and no field or method can be called either name.
+
+```
+state Mood = [Asleep, Awake [Alert, Angry]];
+
+module Guard {
+    has {
+        state: Mood.Asleep;
+    }
+
+    update Awake.Alert {
+        is stateTime > 3? then {
+            state: Mood.Awake.Angry;    -- alert for 3 seconds, then angry
+        }
+    }
+
+    enter Awake {
+        is stateOrigin == Mood.Asleep? then {
+            print("*yawn*");
+        }
+    }
+}
+```
+
+When the state changes, it's changed first, then the `exit`s run, then the `enter`s: so in `exit Asleep`, `state` is already the option it's going to and `stateOrigin` is `Asleep`, and in `enter Awake`, `stateOrigin` is the option just left.
 
 ### Who can change what
 
@@ -855,6 +915,7 @@ module Hero {
 - **In order:** going from Calm to Fighting, `exit Calm` runs first, then `enter Fighting`, and from the next frame `update Fighting`.
 - **Options inside options:** going from `Battle.Melee` to `Battle.Ranged` runs `exit Battle.Melee` and `enter Battle.Ranged`, but not `exit Battle` or `enter Battle`: the module never left Battle. Going from Calm to `Battle.Melee` runs `enter Battle`, then `enter Battle.Melee`.
 - An option with no `enter` or `exit` runs nothing when the state changes.
+- **Setting the option it's already in changes nothing:** no `exit` or `enter` runs, and `stateTime` keeps counting (section 13).
 - **`destroy`** runs `exit` for the option the module is in, the inner option first (section 13).
 
 ### Events: event, send, link and unlink

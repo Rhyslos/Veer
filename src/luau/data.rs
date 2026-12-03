@@ -38,8 +38,13 @@ impl Writer {
         } else {
             String::new()
         };
+        // A data block known inside by another name shows the name it was written with.
+        let shown = match self.renamed.iter().find(|(inside, _)| *inside == d.name) {
+            Some((_, written)) => format!(" D.{}.shown = {};", d.name, luau_text(written)),
+            None => String::new(),
+        };
         format!(
-            "D.{} = V.shape({}, {{{}}}, {{{}}}{kinds});",
+            "D.{} = V.shape({}, {{{}}}, {{{}}}{kinds});{shown}",
             d.name,
             luau_text(&d.name),
             names.join(", "),

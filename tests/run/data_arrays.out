@@ -1,5 +1,5 @@
-{ nums: [1, 2], items: [{ name: "apple", amount: 1 }], tiles: [[0, 0], [0, 0]], rows: [[1], [2, 3]] }
-{ nums: [1: 2, 2: 3], items: [{ name: "apple", amount: 6 }], tiles: [[0, 0], [0, 9]], rows: [[7], [2, 3, 4]] }
+Bag { nums: [1, 2], items: [Item { name: "apple", amount: 1 }], tiles: [[0, 0], [0, 0]], rows: [[1], [2, 3]] }
+Bag { nums: [1: 2, 2: 3], items: [Item { name: "apple", amount: 6 }], tiles: [[0, 0], [0, 9]], rows: [[7], [2, 3, 4]] }
 [1: 2, 2: 3] [1: 2, 2: 3, 3: 100] 2 2
 [] [5, 6]
 [5, 6] [5, 6, 7]

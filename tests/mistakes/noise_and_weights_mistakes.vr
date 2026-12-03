@@ -1,0 +1,14 @@
+Array(string) names: ["a", "b"];
+Array stuff: [1, "x"];
+print(Maths.noise());
+print(Maths.noise(1, 2, 3, 4));
+print(Maths.noise("here"));
+print(Random.weighted(names));
+print(Random.weighted(stuff));
+print(Random.weighted([1, -2, 3]));
+print(Random.weighted(["a": 1, "b": -0.5]));
+print(Random.weighted(3));
+print(Random.weighted());
+print(Maths.remap(1, 2, 3));
+print(Maths.inverseLerp(1, 2));
+end

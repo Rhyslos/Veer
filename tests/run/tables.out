@@ -1,17 +1,17 @@
 4
-[{ name: "Apple", amount: 4 }]
+[Item { name: "Apple", amount: 4 }]
 4 3
-{ name: "Sword", amount: 1 }
+Item { name: "Sword", amount: 1 }
 false true
 Coin Sword
 true false
-true { name: "Nothing", amount: 0 }
+true Item { name: "Nothing", amount: 0 }
 sword: 1 x Sword
 apple: 4 x Apple
 bread: 3 x Bread
 0: 50 x Coin
-[{ name: "Rope", amount: 2 }, { name: "Torch", amount: 5 }]
+[Item { name: "Rope", amount: 2 }, Item { name: "Torch", amount: 5 }]
 Gem
 2 0 water
 1 1 rock
-[[{ kind: "grass", solid: false }, { kind: "grass", solid: false }, { kind: "water", solid: false }], [{ kind: "grass", solid: false }, { kind: "rock", solid: true }, { kind: "grass", solid: false }]]
+[[Tile { kind: "grass", solid: false }, Tile { kind: "grass", solid: false }, Tile { kind: "water", solid: false }], [Tile { kind: "grass", solid: false }, Tile { kind: "rock", solid: true }, Tile { kind: "grass", solid: false }]]

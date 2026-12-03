@@ -690,12 +690,13 @@ function V.like(thing, module): boolean
 	return false
 end
 
--- A module as text: its module's name, or nothing.
+-- A module as text: its name, state and fields (`Goblin { state: Calm, hp: 10 }`), or
+-- nothing. Shown by `V.show_any`, made in kinds.luau with the rest of showing values.
 function V.module_text(thing): string
 	if V.gone(thing) then
 		return "nothing"
 	end
-	return getmetatable(thing).__shown
+	return V.show_any(thing)
 end
 
 -- One of a module's methods kept as a value, ready to call on it. Each remembers its module

@@ -1,4 +1,4 @@
-[10, "sword", true, 1.5, Angry, nothing, Dog, [1, 2]] 8
+[10, "sword", true, 1.5, Angry, nothing, Dog { name: "Rex" }, [1, 2]] 8
 10 sword true 1.5 10.0 Angry nothing Rex [1, 2]
 1.5 true true true first: 10
 none true true true

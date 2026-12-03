@@ -1,0 +1,13 @@
+Goblin { state: Calm, name: "Grøt", hp: 10, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: nothing, rule: nothing }
+in text: Goblin { state: Calm, name: "Grøt", hp: 10, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: nothing, rule: nothing }
+joined: Goblin { state: Calm, name: "Grøt", hp: 10, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: nothing, rule: nothing }
+Goblin { state: Angry, name: "Grøt", hp: 10, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: nothing, rule: method }
+Goblin { state: Angry, name: "Grøt", hp: 10, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: …, rule: method }
+Goblin { state: Calm, name: "Åse", hp: 10, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: Goblin { state: Angry, name: "Grøt", hp: 10, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: …, rule: method }, rule: nothing }
+Shaman { state: Calm, name: "Grub", hp: 6, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: nothing, rule: nothing, mana: 5 }
+2 Rock
+["boss": Shaman { state: Calm, name: "Zug", hp: 6, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: nothing, rule: nothing, mana: 5 }]
+Box { inside: Box { inside: Box { inside: Box { … } } } }
+Hut { chest: Box { inside: nothing }, doors: 1 }
+nothing nothing [Goblin { state: Angry, name: "Grøt", hp: 10, speed: 2.0, move: Move { speed: 3.0, clip: "walk" }, friend: nothing, rule: method }]
+Move { speed: 1.0, clip: "jump "high"" } [Move { speed: 1.0, clip: "jump "high"" }]

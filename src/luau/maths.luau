@@ -293,6 +293,32 @@ function V.lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
 
+-- Maths.inverseLerp(a, b, x): how far `x` is from `a` to `b`, 0 at `a` and 1 at `b`, the
+-- other way round from lerp. Not kept between 0 and 1: a value past `b` gives more than 1.
+function V.inverse_lerp(a: number, b: number, x: number): number
+	if a == b then
+		stop(
+			"Maths.inverseLerp says how far a value is from one end to the other, and both ends are "
+				.. V.float_text(a)
+				.. ", so there's no way from one to the other. Give it two different ends, like `Maths.inverseLerp(0, 100, hp)`."
+		)
+	end
+	return (x - a) / (b - a)
+end
+
+-- Maths.remap(x, fromLow, fromHigh, toLow, toHigh): `x` moved from one range to another, so
+-- it's as far along the second as it was along the first.
+function V.remap(x: number, from_low: number, from_high: number, to_low: number, to_high: number): number
+	if from_low == from_high then
+		stop(
+			"Maths.remap moves a value from one range to another, and the first range's ends are both "
+				.. V.float_text(from_low)
+				.. ", so there's no way along it. Give it two different ends, like `Maths.remap(hp, 0, 100, 0, 1)`."
+		)
+	end
+	return to_low + (x - from_low) / (from_high - from_low) * (to_high - to_low)
+end
+
 -- `now` moved towards `target` by at most `step`, never past it.
 function V.move_towards(now: number, target: number, step: number): number
 	if math.abs(target - now) <= step then
@@ -334,7 +360,156 @@ function V.atan2(y: number, x: number): number
 end
 
 ---------------------------------------------------------------------------------------------
+-- Smooth noise: Maths.noise(x), (x, y) and (x, y, z), Perlin's gradient noise. Each whole
+-- number along each way has a direction of its own, picked from a shuffled table of 256; a
+-- value between them is blended smoothly from the directions around it. So the same place
+-- always gives the same number, and places close together give numbers close together. The
+-- table is shuffled from `Random.seed`'s number (by a little generator of its own, so asking
+-- for noise never changes the random numbers), or at random when there's no seed.
+
+local noise_table: { number }? = nil
+
+-- Shuffles the table from `seed`, with a Lehmer generator (small, and the same everywhere).
+local function noise_seed(seed: number)
+	local state = seed % 2147483647
+	if state <= 0 then
+		state += 2147483646
+	end
+	local p = table.create(512)
+	for i = 0, 255 do
+		p[i + 1] = i
+	end
+	for i = 256, 2, -1 do
+		state = (state * 48271) % 2147483647
+		local j = state % i + 1
+		p[i], p[j] = p[j], p[i]
+	end
+	for i = 1, 256 do
+		p[i + 256] = p[i]
+	end
+	noise_table = p
+end
+
+-- Whole numbers along each way land a little after a lattice point, never on one (where
+-- Perlin noise is always 0), so `Maths.noise(1)`, `(2)`, `(3)` … differ.
+local NOISE_X, NOISE_Y, NOISE_Z = 0.4137, 0.2719, 0.6593
+-- The largest Perlin noise can reach is sqrt(n / 4) with directions of length 1, so these
+-- stretch it to fill -1 to 1.
+local NOISE_1, NOISE_2, NOISE_3 = 2, math.sqrt(2), 2 / math.sqrt(3)
+local HALF = math.sqrt(0.5)
+local GRAD2 = { { 1, 0 }, { HALF, HALF }, { 0, 1 }, { -HALF, HALF }, { -1, 0 }, { -HALF, -HALF }, { 0, -1 }, { HALF, -HALF } }
+local GRAD3 = {
+	{ HALF, HALF, 0 },
+	{ -HALF, HALF, 0 },
+	{ HALF, -HALF, 0 },
+	{ -HALF, -HALF, 0 },
+	{ HALF, 0, HALF },
+	{ -HALF, 0, HALF },
+	{ HALF, 0, -HALF },
+	{ -HALF, 0, -HALF },
+	{ 0, HALF, HALF },
+	{ 0, -HALF, HALF },
+	{ 0, HALF, -HALF },
+	{ 0, -HALF, -HALF },
+}
+
+local function fade(t: number): number
+	return t * t * t * (t * (t * 6 - 15) + 10)
+end
+
+local function blend(a: number, b: number, t: number): number
+	return a + (b - a) * t
+end
+
+local function noise_1(x: number): number
+	local p = noise_table :: { number }
+	local fx = math.floor(x)
+	local xi = fx % 256
+	x -= fx
+	local function grad(h: number, d: number): number
+		-- A slope from -1 to 1, never 0: 1/8, 2/8 … 8/8, either way.
+		local g = (h % 8 + 1) / 8
+		return if h % 16 >= 8 then -g * d else g * d
+	end
+	local n = blend(grad(p[xi + 1], x), grad(p[xi + 2], x - 1), fade(x))
+	return n * NOISE_1
+end
+
+local function noise_2(x: number, y: number): number
+	local p = noise_table :: { number }
+	local fx, fy = math.floor(x), math.floor(y)
+	local xi, yi = fx % 256, fy % 256
+	x -= fx
+	y -= fy
+	local function grad(h: number, dx: number, dy: number): number
+		local g = GRAD2[h % 8 + 1]
+		return g[1] * dx + g[2] * dy
+	end
+	local a, b = p[xi + 1] + yi, p[xi + 2] + yi
+	local u, v = fade(x), fade(y)
+	local n = blend(
+		blend(grad(p[a + 1], x, y), grad(p[b + 1], x - 1, y), u),
+		blend(grad(p[a + 2], x, y - 1), grad(p[b + 2], x - 1, y - 1), u),
+		v
+	)
+	return n * NOISE_2
+end
+
+local function noise_3(x: number, y: number, z: number): number
+	local p = noise_table :: { number }
+	local fx, fy, fz = math.floor(x), math.floor(y), math.floor(z)
+	local xi, yi, zi = fx % 256, fy % 256, fz % 256
+	x -= fx
+	y -= fy
+	z -= fz
+	local function grad(h: number, dx: number, dy: number, dz: number): number
+		local g = GRAD3[h % 12 + 1]
+		return g[1] * dx + g[2] * dy + g[3] * dz
+	end
+	local a = p[xi + 1] + yi
+	local aa, ab = p[a + 1] + zi, p[a + 2] + zi
+	local b = p[xi + 2] + yi
+	local ba, bb = p[b + 1] + zi, p[b + 2] + zi
+	local u, v, w = fade(x), fade(y), fade(z)
+	local n = blend(
+		blend(
+			blend(grad(p[aa + 1], x, y, z), grad(p[ba + 1], x - 1, y, z), u),
+			blend(grad(p[ab + 1], x, y - 1, z), grad(p[bb + 1], x - 1, y - 1, z), u),
+			v
+		),
+		blend(
+			blend(grad(p[aa + 2], x, y, z - 1), grad(p[ba + 2], x - 1, y, z - 1), u),
+			blend(grad(p[ab + 2], x, y - 1, z - 1), grad(p[bb + 2], x - 1, y - 1, z - 1), u),
+			v
+		),
+		w
+	)
+	return n * NOISE_3
+end
+
+-- Maths.noise(x), (x, y) or (x, y, z): a number from -1 to 1.
+function V.noise(x: number, y: number?, z: number?): number
+	if noise_table == nil then
+		noise_seed(random.whole(1, 2147483646))
+	end
+	local n
+	if z ~= nil then
+		n = noise_3(x + NOISE_X, (y :: number) + NOISE_Y, z + NOISE_Z)
+	elseif y ~= nil then
+		n = noise_2(x + NOISE_X, y + NOISE_Y)
+	else
+		n = noise_1(x + NOISE_X)
+	end
+	return math.clamp(n, -1, 1)
+end
+
+---------------------------------------------------------------------------------------------
 -- Random
+
+-- Random.float(): a number from 0 up to 1, the engine's when it gives them.
+function V.random_float(): number
+	return random.float()
+end
 
 -- A whole number from `low` to `high`, both ends included.
 function V.random_int(low: number, high: number): number
@@ -368,6 +543,8 @@ function V.seed(n: number?)
 		stop("The seed is nothing, so random numbers can't start from it. Give it a whole number, like `Random.seed(42);`.")
 	end
 	random.seed(n % 2147483647)
+	-- Noise follows the seed too, so a seeded world is the same every run.
+	noise_seed(n)
 end
 
 V.same_rotation = same_rotation

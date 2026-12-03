@@ -448,6 +448,8 @@ pub fn join(loaded: Loaded, mistakes: &mut Mistakes) -> Joined {
                 members.extend(d.methods.iter().map(|m| m.name.clone()));
                 members.extend(d.events.iter().map(|e| e.name.clone()));
                 members.insert("state".to_string());
+                members.insert("stateTime".to_string());
+                members.insert("stateOrigin".to_string());
                 let key = maps[number].get(&d.name).unwrap_or(&d.name).clone();
                 let like = d
                     .like

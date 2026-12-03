@@ -111,9 +111,9 @@ impl<'t> Parser<'t, '_> {
             }
             "method" => self.method(pos),
             "state"
-                if self
-                    .peek_at(1)
-                    .is_some_and(|t| t.is_sign(":") || t.is_sign("+:") || t.is_sign("-:")) =>
+                if self.peek_at(1).is_some_and(|t| {
+                    t.is_sign(":") || ["+:", "-:", "*:", "/:"].iter().any(|s| t.is_sign(s))
+                }) =>
             {
                 // A module's own state, changed inside one of its methods: `state: Door.Open;`.
                 self.set(pos)
@@ -214,7 +214,7 @@ impl<'t> Parser<'t, '_> {
                 }
                 let next = self.peek_at(1);
                 match next.map(|t| &t.kind) {
-                    Some(Kind::Sign(":" | "+:" | "-:")) => self.set(pos),
+                    Some(Kind::Sign(":" | "+:" | "-:" | "*:" | "/:")) => self.set(pos),
                     Some(Kind::Sign("=")) => self.fail(
                         next.unwrap().pos,
                         format!("Values are set with `:`, not `=`: write `{w}: …;`."),
@@ -225,7 +225,8 @@ impl<'t> Parser<'t, '_> {
                         let message = match *sign {
                             "+" => format!("To add to a value, write `+:`: `{w} +: 1;`."),
                             "-" => format!("To take from a value, write `-:`: `{w} -: 1;`."),
-                            _ => format!("Veer has no `{sign}=`: write `{w}: {w} {sign} …;`."),
+                            "*" => format!("To multiply a value, write `*:`: `{w} *: 2;`."),
+                            _ => format!("To divide a value, write `/:`: `{w} /: 2;`."),
                         };
                         self.fail(next.unwrap().pos, message)
                     }
@@ -250,7 +251,9 @@ impl<'t> Parser<'t, '_> {
                             return self.fail(pos, hint);
                         }
                         let value = self.expr()?;
-                        if let Some(sign) = [":", "+:", "-:"].into_iter().find(|s| self.at_sign(s))
+                        if let Some(sign) = [":", "+:", "-:", "*:", "/:"]
+                            .into_iter()
+                            .find(|s| self.at_sign(s))
                         {
                             return self.set_field(pos, value, sign);
                         }
@@ -707,7 +710,7 @@ impl<'t> Parser<'t, '_> {
     /// `lives: 2`, `lives +: 1` or a method call, without the `;`: what can change a counting
     /// loop's variable, and the start of a plain statement.
     fn change(&mut self, pos: Pos) -> Option<Statement> {
-        let is_set = matches!(self.peek_at(1), Some(t) if t.is_sign(":") || t.is_sign("+:") || t.is_sign("-:"));
+        let is_set = matches!(self.peek_at(1), Some(t) if t.is_sign(":") || ["+:", "-:", "*:", "/:"].iter().any(|s| t.is_sign(s)));
         if !is_set {
             let value = self.expr()?;
             return Some(Statement::Call(value));
@@ -723,7 +726,7 @@ impl<'t> Parser<'t, '_> {
         let (value, short) = match sign {
             ":" => (value, None),
             sign => {
-                let op = if sign == "+:" { "+" } else { "-" };
+                let op = crate::ast::short_sign(sign);
                 let left = Expr::new(ExprKind::Name(name.clone()), pos);
                 let whole = Expr::new(
                     ExprKind::Binary {

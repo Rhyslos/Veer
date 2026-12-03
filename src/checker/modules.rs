@@ -40,6 +40,8 @@ pub(super) struct FieldInfo {
     pub part: bool,
     /// The module's own state, which only its own methods change.
     pub state: bool,
+    /// `stateTime` or `stateOrigin`: kept by Veer from the module's state, never set.
+    pub kept: bool,
 }
 
 /// A method's head as a method type: `method int(int n)`.
@@ -202,6 +204,10 @@ impl Checker<'_> {
                     self.host_field_taken(&m.name, m.name_pos, &d.name, "a method");
                     continue;
                 }
+                if super::kept::is_kept(&m.name) {
+                    self.kept_taken(&m.name, m.name_pos, &d.name, "a method");
+                    continue;
+                }
                 if let Some(f) = fields.iter().find(|f| f.name == m.name) {
                     self.mistakes.add(
                         m.name_pos,
@@ -244,6 +250,10 @@ impl Checker<'_> {
             self.known_type(&mut f.ty, f.ty_pos);
             if self.is_host_field(&f.name) {
                 self.host_field_taken(&f.name, f.name_pos, &d.name, "a field of its own");
+                continue;
+            }
+            if super::kept::is_kept(&f.name) {
+                self.kept_taken(&f.name, f.name_pos, &d.name, "a field of its own");
                 continue;
             }
             if let Some(first) = fields.iter().find(|g| g.name == f.name) {
@@ -303,6 +313,7 @@ impl Checker<'_> {
                 lock: f.lock,
                 part,
                 state: false,
+                kept: false,
             });
         }
         if let Some((at, value)) = &mut has.state {
@@ -315,6 +326,7 @@ impl Checker<'_> {
                     lock: false,
                     part: false,
                     state: true,
+                    kept: false,
                 }),
                 Type::Unknown => {}
                 other => {
@@ -535,6 +547,23 @@ impl Checker<'_> {
             let pos = self.modules.get(module)?.pos;
             return self.host_field(name, pos);
         }
+        if super::kept::is_kept(name) {
+            // Every module with a state of its own has these, kept by Veer as it changes.
+            let state = self.field_of(module, "state")?;
+            return Some(FieldInfo {
+                name: name.to_string(),
+                ty: if name == "stateTime" {
+                    Type::Float
+                } else {
+                    state.ty
+                },
+                pos: state.pos,
+                lock: false,
+                part: false,
+                state: false,
+                kept: true,
+            });
+        }
         self.chain(module).iter().find_map(|m| {
             self.modules
                 .get(m)?
@@ -701,6 +730,8 @@ impl Checker<'_> {
                 "A `{module}` has no state of its own. To give it one, write `state: …;` in its \
                  `has`, with the option it starts in."
             )
+        } else if super::kept::is_kept(name) {
+            self.kept_without_state(name, &module)
         } else {
             self.no_such_member(&module, name, false)
         };
@@ -859,6 +890,7 @@ impl Checker<'_> {
                     self.no_such_member(&module, name, false)
                         .replace("field or method", "field"),
                 ),
+                Some(f) if f.kept => Some(self.kept_set(name, name, &module)),
                 Some(f) if f.state => {
                     let fix = match self.state_fix(&module, value) {
                         StateFix::Call(method) => format!(

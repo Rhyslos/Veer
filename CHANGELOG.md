@@ -2,6 +2,25 @@
 
 What each version of Veer added, newest first.
 
+## 0.13.0: States that remember, readable printing and game maths
+
+The project lead's decisions 146 to 152.
+
+- **`stateTime`:** inside a module with a state of its own, how many seconds it has been in its current option, counted as the frames go and started again at 0 whenever the state changes: `update Alert { is stateTime > 3? then { state: Mood.Angry; } }`. Read from outside too (`guard.stateTime`).
+- **`stateOrigin`:** the option it was in before its current one, `nothing` until its state first changes. In `enter Awake`, it's the option just left: `is stateOrigin == Mood.Asleep? then { print("*yawn*"); }`. It works with groups (`stateOrigin in Mood.Awake`), `check` and one-line checks.
+- Both are read like `state`, and can't be given a value: the mistake says what they are and suggests a field of your own. Setting the option a module is already in isn't a change, so `stateTime` keeps counting, just as no `exit` or `enter` runs then. A module without a state has neither, and no module's field or method can be called either name.
+- **Printing shows what's inside:** `print(goblin)` shows `Goblin { state: Calm, hp: 10, name: "Grub" }`, where it showed just `Goblin`; a data block shows its name too, `Move { speed: 9.0, clip: "sprint" }`; values in text (`"{goblin}"`) and arrays of them show the same. A method kept in a field shows as `method`, and a destroyed module as `nothing`. A module already being shown shows as `…`, so one pointing back at itself never goes round for ever, and modules more than three deep show as `Box { … }`.
+- **`*:` and `/:`** multiply and divide a value, beside `+:` and `-:`: `speed *: 1.5;`, `at /: 2;`. They follow `*` and `/`, so `/:` on an `int` is a mistake whose message shows how to round it.
+- **`Maths.noise(x)`, `(x, y)` and `(x, y, z)`:** smooth noise from -1 to 1, the same for the same place, for hills, clouds and a camera's shake. `Random.seed` sets it too.
+- **`Random.weighted(["sword": 1, "apple": 5])`:** one of the array's keys, each as likely as its number says. 0 is never picked; below 0 is a mistake, or stops the program with the fix when worked out; nothing to pick from gives `nothing`.
+- **`Maths.inverseLerp(a, b, x)` and `Maths.remap(x, fromLow, fromHigh, toLow, toHigh)`,** for turning hp into a bar's width and the like.
+- **Fixed:** `Random.float()` inside an engine now uses the engine's random numbers, like every other `Random` tool.
+- **Set aside, written down:** classes and objects, maybe for the app SDK later (OPEN.md).
+
+**What looks different.** Programs that printed modules or data blocks now show more: `Dog` is now `Dog { name: "Rex", hp: 10 }`, and `{ speed: 9.0, clip: "sprint" }` is now `Move { speed: 9.0, clip: "sprint" }`. A field or method of your own called `stateTime` or `stateOrigin` needs another name.
+
+- **Tests:** programs for `stateTime` (timed with a fixed frame length, reset on change, kept when the option is set again, read from outside, one-of-a-kind modules) and `stateOrigin` (through `enter` and `exit`, groups, `check` and one-line checks), printing (cycles, nesting, `like`, assemblies, arrays, destroyed modules, methods, æøå), `*:` and `/:` everywhere they work, noise and weighted picks, and the problems they stop with; files of mistakes for each. Random tests: state changes at random times against a model of `stateTime` and `stateOrigin`, `stateOrigin` and `state` inside random `enter` and `exit` blocks, noise at random places from random seeds (always from -1 to 1, smooth, the same again), and new pieces for the random-pieces and random-values tests.
+
 ## 0.12.0: Saying key or value
 
 The project lead's decision 145. In a list, the keys are numbers too, so `scores.has(2)` on `[1, 2]` answered no (there's no key 2), and `scores.remove(20)` on `[10, 20, 30]` meant key 20, not the value 20: both easy to misread. One `Array` stays, and `has` and `remove` now say which they mean.
