@@ -58,7 +58,9 @@ function V.attach(name: string, fields)
 		error(
 			"`"
 				.. name
-				.. "` is one of a kind, so it can't be put on this: a module the host puts on its things is a template, and a module is one when its own code uses a field the host gives it (or something makes one with `new`).",
+				.. "` is a single module, so it can't be put on this: a module the host puts on its things is a template, one for each thing. Take `single` out of `single module "
+				.. name
+				.. "`.",
 			0
 		)
 	end

@@ -87,7 +87,7 @@ method int(int n) fromCounter: c.added;
 print(fromCounter(1), c.useOwn(int n => n * 2), c.twiceAdded(0));
 
 -- A block made inside a module's method reads its fields.
-module Scale {
+single module Scale {
     has {
         int factor: 4;
     }
@@ -100,7 +100,7 @@ method int(int n) byFour: Scale.maker();
 print(byFour(3));
 
 -- Named values work in a block's call to a module's method.
-module Spawner {
+single module Spawner {
     method string at(int x, int y: 0) {
         return "({x}, {y})";
     }

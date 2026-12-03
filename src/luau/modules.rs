@@ -35,7 +35,7 @@ impl Writer {
                 "end; do local M = V.module({}, {like}{shown}); C.{} = M;{}",
                 luau_text(&d.name),
                 d.name,
-                // A host never puts a one-of-a-kind module on its things (`V.attach`).
+                // A host never puts a single module on its things (`V.attach`).
                 if d.one_of_a_kind {
                     " M.__one = true;"
                 } else {
@@ -43,11 +43,16 @@ impl Writer {
                 }
             ),
         );
-        if let Some(has) = d.has.as_ref().filter(|h| !h.fields.is_empty()) {
+        if let Some(has) = d
+            .has
+            .as_ref()
+            .filter(|h| h.fields.iter().any(|f| !f.is_static))
+        {
             // Its fields as text shows them: each one's key, name and whether it's a float.
             let fields: Vec<String> = has
                 .fields
                 .iter()
+                .filter(|f| !f.is_static)
                 .map(|f| {
                     let float = if f.ty == Type::Float { ", true" } else { "" };
                     format!("{{\"v_{0}\", \"{0}\"{float}}}", f.name)
@@ -63,17 +68,28 @@ impl Writer {
             // be nothing): a field given there doesn't work out its own starting value.
             // When reloading, `only` picks the fields to give their starting values (see
             // reload.luau): those new, or whose type changed, in modules already made.
-            let only = if self.reload { ", only" } else { "" };
-            self.put(has.pos.line, &format!("M.__own = function(self, g{only})"));
+            // Static fields are written on their lines too, but run only for `st`: then `self`
+            // is the module's `__static` table, and only they are given values (see
+            // `M.__start_static` below).
+            let statics = has.fields.iter().any(|f| f.is_static);
+            let only = if self.reload || statics { ", only" } else { "" };
+            let st = if statics { ", st" } else { "" };
+            self.put(
+                has.pos.line,
+                &format!("M.__own = function(self, g{only}{st})"),
+            );
             self.depth += 1;
             self.in_function = true;
             let outer = std::mem::replace(&mut self.in_module, true);
             // Each field on its own line, in the order written.
-            let mut fields: Vec<(crate::mistake::Pos, String, String)> = Vec::new();
+            let mut fields: Vec<(crate::mistake::Pos, String, String, bool)> = Vec::new();
             for f in &has.fields {
                 self.line = f.pos.line;
                 let key = format!("v_{}", f.name);
                 let text = match (&f.value, &f.ty) {
+                    (Some(value), _) if f.is_static => {
+                        format!("self.{key} = {};", self.value(value))
+                    }
                     (Some(value), _) => {
                         let value = self.value(value);
                         format!(
@@ -84,7 +100,7 @@ impl Writer {
                     (None, Type::Module(part)) => format!("self.{key} = V.part(self, C.{part});"),
                     (None, _) => unreachable!("the checker lets only modules be parts"),
                 };
-                fields.push((f.pos, key, text));
+                fields.push((f.pos, key, text, f.is_static));
             }
             self.in_module = outer;
             self.in_function = false;
@@ -95,19 +111,34 @@ impl Writer {
                     *at,
                     "v_state".to_string(),
                     format!("self.v_state = {value};"),
+                    false,
                 ));
             }
-            fields.sort_by_key(|(pos, _, _)| *pos);
-            for (pos, key, text) in fields {
-                let text = if self.reload {
-                    format!("if not only or only.{key} then {text} end;")
-                } else {
-                    text
+            fields.sort_by_key(|(pos, _, _, _)| *pos);
+            for (pos, key, text, is_static) in fields {
+                let text = match (is_static, self.reload, statics) {
+                    (true, _, _) => format!("if st and (not only or only.{key}) then {text} end;"),
+                    (false, true, true) => {
+                        format!("if not st and (not only or only.{key}) then {text} end;")
+                    }
+                    (false, true, false) => format!("if not only or only.{key} then {text} end;"),
+                    (false, false, true) => format!("if not st then {text} end;"),
+                    (false, false, false) => text,
                 };
                 self.put(pos.line, &text);
             }
             self.depth -= 1;
-            self.put(has.close.line, "end;");
+            if statics {
+                // Gives the static fields their starting values: as the program starts, or,
+                // when reloading, those in `only`.
+                self.put(
+                    has.close.line,
+                    "end; M.__start_static = function(only) M.__own(M.__static, nil, only, true) \
+                     end;",
+                );
+            } else {
+                self.put(has.close.line, "end;");
+            }
         }
         let outer = std::mem::replace(&mut self.in_module, true);
         let outer_module = self
@@ -215,6 +246,12 @@ impl Writer {
         Some(match &e.kind {
             ExprKind::Me => "self".to_string(),
             ExprKind::Held(_) => self.held.clone().unwrap_or_else(|| "self".to_string()),
+            // A template by its name stands for its static fields and methods.
+            // Its type is the module the static part is written in, so built-on modules share it.
+            ExprKind::ModuleName(name) if !self.top.contains(name) => match &e.ty {
+                Type::Module(owner) => format!("C.{owner}.__static"),
+                _ => format!("C.{name}.__static"),
+            },
             ExprKind::ModuleName(name) => self.name(name),
             ExprKind::FieldOf { of, name } => {
                 let o = self.module_value(of, &format!("its {name} can't be read"));
@@ -249,8 +286,32 @@ impl Writer {
                 written_order,
                 field,
                 alongside,
+                base,
             } => {
                 let s = shown(of);
+                if let Some(parent) = base {
+                    // The version in the module it's built on, run on this module.
+                    if name == "init" {
+                        return Some(format!("C.{parent}.__init(self)"));
+                    }
+                    let method = format!("C.{parent}.v_{name}");
+                    if *alongside {
+                        return Some(self.call_with(
+                            None,
+                            "V.go_with",
+                            vec!["self".to_string(), method],
+                            args,
+                            written_order,
+                        ));
+                    }
+                    return Some(self.call_with(
+                        None,
+                        &method,
+                        vec!["self".to_string()],
+                        args,
+                        written_order,
+                    ));
+                }
                 if *alongside && *field {
                     // A field holding an `async` method.
                     let o = self.module_value(of, &format!("{name}() can't be called on it"));

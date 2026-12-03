@@ -411,6 +411,16 @@ do
 		return t
 	end
 
+	-- `base.open()` on an `async` method: the version `f` (from the module it's built on), run
+	-- alongside on `owner`, as `V.go` does.
+	function V.go_with(owner, f, ...)
+		local t = W.start(W.here, owner, function(...)
+			return f(owner, ...)
+		end, ...)
+		W.check()
+		return t
+	end
+
 	-- Calling an `async` method kept as a value: it runs alongside, as `V.go` does.
 	function V.go_value(f, ...)
 		local b = V.bound[f]

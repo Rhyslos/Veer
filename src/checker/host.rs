@@ -1,7 +1,7 @@
 //! A host's fields (RULEBOOK section 18): a host, such as a game engine, can give every module
 //! it puts on its things fields of its own, filled by the host (`entity`, say). Every module
 //! has them, as if written in its `has`, locked; a module whose own code uses one is one the
-//! host puts on its things, so it's a template (decision 112).
+//! host puts on its things, so it can't be a single module.
 
 use super::modules::FieldInfo;
 use super::Checker;
@@ -24,6 +24,9 @@ impl Checker<'_> {
             part: false,
             state: false,
             kept: false,
+            owner: String::new(),
+            private: false,
+            is_static: false,
         })
     }
 
@@ -33,6 +36,17 @@ impl Checker<'_> {
         let Some(module) = self.module.clone() else {
             return;
         };
+        if self.modules.get(&module).is_some_and(|m| m.single) {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`{module}` is a single module, and `{name}` is filled in by the host only for \
+                     the modules it puts on its things, which are templates, one for each thing. \
+                     Take `single` out: `module {module} {{ … }}`."
+                ),
+            );
+            return;
+        }
         if let Some(info) = self.modules.get_mut(&module) {
             if info.made.as_ref().is_none_or(|(p, _)| *p > pos) {
                 info.made = Some((

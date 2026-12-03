@@ -361,8 +361,9 @@ impl Checker<'_> {
             .find(|n| n.eq_ignore_ascii_case(name) && *n != name)
         {
             return format!(
-                "A `{data}` has no value called `{name}`. Capitals matter in names: did you \
-                 mean `{close}`?"
+                "{} has no value called `{name}`. Capitals matter in names: did you \
+                 mean `{close}`?",
+                crate::ast::capital_a(data)
             );
         }
         let quoted: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
@@ -372,8 +373,9 @@ impl Checker<'_> {
             "Its values are"
         };
         format!(
-            "A `{data}` has no value called `{name}`. {are} {}. To add one, write it in \
+            "{} has no value called `{name}`. {are} {}. To add one, write it in \
              `data {data}`.",
+            crate::ast::capital_a(data),
             in_words(&quoted, "and")
         )
     }

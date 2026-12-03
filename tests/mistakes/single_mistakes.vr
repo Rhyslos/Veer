@@ -1,0 +1,34 @@
+-- A single module is used by its name, never made with `new`.
+single module Game {
+    has { int score: 0; }
+    method addPoint() { score +: 1; }
+}
+Game g: new Game;
+
+-- A template is made with `new`: used by its name, the fix says how.
+module Dog {
+    has { string name: "Rex"; }
+    method bark() { print(name); }
+}
+Dog.bark();
+module Cat {
+    has { string name: "Tom"; }
+}
+Cat c: new Cat;
+print(Cat.name);
+
+-- `single` goes only in front of `module`.
+single state Mood = [Calm];
+single int lives: 3;
+
+-- Nothing is built on a single module: it has no copies to share with.
+module Pup like Game { }
+
+-- A single module can't be a part: a part is made with each assembly.
+single module Door {
+    has { int strength: 3; }
+}
+assembly House {
+    has { Door front; }
+}
+end

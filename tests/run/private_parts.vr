@@ -1,0 +1,48 @@
+-- `private` keeps a field or method to the module's own code, and to modules built on it.
+event Taunted();
+
+module Goblin {
+    has {
+        int hp: 10;
+        private int rage: 0;
+        private static int angriest: 0;
+    }
+
+    link Taunted: growl;
+
+    private method growl() {
+        rage +: 2;
+        is rage > angriest? then {
+            angriest: rage;
+        }
+        print("grr", rage);
+    }
+
+    method taunt(Goblin other) {
+        other.rage +: 1;       -- another goblin's private parts are Goblin's own code too
+        other.growl();
+    }
+
+    method int howAngry() {
+        return rage;
+    }
+
+    static method int angriestSoFar() {
+        return angriest;
+    }
+}
+
+module Orc like Goblin {
+    method smash() {
+        rage +: 5;             -- built on Goblin, so it can use what's private to Goblin
+        growl();
+    }
+}
+
+Goblin a: new Goblin;
+Orc b: new Orc;
+a.taunt(b);
+b.smash();
+send Taunted();
+print(a.howAngry(), b.howAngry(), Goblin.angriestSoFar());
+end

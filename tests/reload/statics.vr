@@ -1,0 +1,12 @@
+module Goblin {
+    has {
+        static int count: 0;
+        static string tag: "a";
+        static int gone: 1;
+        int hp: 10;
+    }
+    method tick() { count +: 1; print("old", count, tag); }
+}
+Goblin g: new Goblin;
+every 0.02 { g.tick(); }
+end

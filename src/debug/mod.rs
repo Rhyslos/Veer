@@ -820,13 +820,22 @@ impl Debugger {
                 .iter()
                 .filter(|t| file.is_none_or(|f| t.file == f))
                 .map(|t| {
-                    let value: Value = top.get(format!("v_{}", t.inside)).unwrap_or(Value::Nil);
-                    self.value_json(
-                        &as_written(&t.inside, &self.renamed),
-                        value,
-                        t.float,
-                        Some(&t.ty),
-                    )
+                    let key = format!("v_{}", t.inside);
+                    let (name, value) = match &t.module {
+                        Some(module) => (
+                            format!("{}.{}", as_written(module, &self.renamed), t.inside),
+                            self.control
+                                .as_ref()
+                                .and_then(|c| c.get::<Function>("static").ok())
+                                .and_then(|f| f.call::<Value>((module.as_str(), key)).ok())
+                                .unwrap_or(Value::Nil),
+                        ),
+                        None => (
+                            as_written(&t.inside, &self.renamed),
+                            top.get(key).unwrap_or(Value::Nil),
+                        ),
+                    };
+                    self.value_json(&name, value, t.float, Some(&t.ty))
                 })
                 .collect();
             scopes.push(scope("top", &shown));
@@ -1186,7 +1195,7 @@ fn run(debugger: &Rc<RefCell<Debugger>>, program: &Translated, saves: &Saves, cl
             let mut d = d.borrow_mut();
             let stop = shown_problem(&text, &d.renamed);
             d.problems += 1;
-            d.tell(problem_json(&d.names, &stop));
+            d.tell(problem_json(&d.names, &stop, false));
             Ok(())
         })?;
         let (helpers, inside): (Table, Table) =
@@ -1235,7 +1244,7 @@ fn run(debugger: &Rc<RefCell<Debugger>>, program: &Translated, saves: &Saves, cl
         let stopped = d.stop_wanted;
         let code = match &stop {
             Some(stop) => {
-                d.tell(problem_json(names, stop));
+                d.tell(problem_json(names, stop, true));
                 1
             }
             None if d.problems > 0 && !stopped => 1,
@@ -1301,8 +1310,9 @@ fn apply_pending(lua: &Lua, debugger: &Rc<RefCell<Debugger>>, helpers: &Table) -
     Ok(())
 }
 
-/// A problem as JSON for the editor.
-fn problem_json(names: &[String], stop: &Stop) -> String {
+/// A problem as JSON for the editor. `stopped` says whether it stopped the whole program (with
+/// `strict;`, say), rather than only the piece of code it happened in.
+fn problem_json(names: &[String], stop: &Stop, stopped: bool) -> String {
     match stop {
         Stop::Problem {
             file,
@@ -1313,6 +1323,7 @@ fn problem_json(names: &[String], stop: &Stop) -> String {
             .text("file", &names[(*file).min(names.len() - 1)])
             .raw("line", &line.map_or("null".to_string(), |l| l.to_string()))
             .text("message", message)
+            .boolean("stopped", stopped)
             .done(),
         Stop::Mistakes(mistakes) => {
             let list = with_hints_as_json(names, mistakes, &[]).replace('\n', "");

@@ -73,6 +73,14 @@ fn plan_table(lua: &Lua, plan: &Plan) -> mlua::Result<Table> {
         fields.set(module.as_str(), f)?;
     }
     t.set("fields", fields)?;
+    let statics = lua.create_table()?;
+    for (module, (start, drop)) in &plan.statics {
+        let f = lua.create_table()?;
+        f.set("start", set(start)?)?;
+        f.set("drop", drop.clone())?;
+        statics.set(module.as_str(), f)?;
+    }
+    t.set("statics", statics)?;
     let states = lua.create_table()?;
     for (module, again) in &plan.states {
         states.set(module.as_str(), *again)?;

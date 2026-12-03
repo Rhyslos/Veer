@@ -8,7 +8,7 @@ Dog pet: new Dog;
 Dog other: Dog;
 Dog.name: "Bo";
 
--- A part makes its module a template too.
+-- A module that is a part is a template: one is made with each assembly.
 module Door {
     has { int strength: 3; }
 }
@@ -17,11 +17,11 @@ assembly House {
 }
 Door.strength: 1;
 
--- Each module decides for itself: Boss is one-of-a-kind, even built on a template.
+-- Each module decides for itself: Boss is single, even built on a template.
 module Enemy {
     has { int hp: 1; }
 }
-module Boss like Enemy { }
+single module Boss like Enemy { }
 Enemy e: new Enemy;
 Boss.hp: 100;
 Enemy.hp: 2;

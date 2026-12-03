@@ -1,0 +1,29 @@
+single module Game {
+    has {
+        int score: 0;
+    }
+}
+
+module Goblin {
+    has {
+        static int count: 0;
+        private int rage: 1;
+        int hp: 10;
+    }
+
+    private static method int angriest() {
+        return count;
+    }
+
+    method attack() {
+        rage +: 1;
+    }
+}
+
+module Orc like Goblin {
+    method attack() {
+        base.attack();
+        Game.score +: Goblin.count;
+    }
+}
+end

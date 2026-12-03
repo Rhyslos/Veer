@@ -463,7 +463,7 @@ fn quit_ends_the_program() {
     let file = folder.join("main.vr");
     std::fs::write(
         &file,
-        "module Spinner { update { print(\"spin\"); quit; } }\nend\n",
+        "single module Spinner { update { print(\"spin\"); quit; } }\nend\n",
     )
     .unwrap();
     let out = veer(&["run", &file.display().to_string()]);

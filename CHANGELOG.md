@@ -2,6 +2,31 @@
 
 What each version of Veer added, newest first.
 
+## 0.17.0: Filling modules' gaps, part 1
+
+The project lead's decisions 156 to 159 (2026-12-03): modules stay the one way to describe things, with no `class` or `object`, and get what was missing.
+
+- **`single module Game { … }`** is one of a kind: made before the top of the file runs, and used by its name (`Game.addPoint();`). **A plain `module` is now always a template,** made with `new`. This replaces working it out from whether `new` is used anywhere. Mistakes, each with the fix: `new Game` on a single module ("`Game` is a single module: there's only one, used by its name: `Game.addPoint();`. To make many, take out `single`."); a template used by its name ("`Dog` is a template: make one with `new Dog` (`Dog dog: new Dog;`, then `dog.bark()`), or write `single module Dog` if there's only ever one, to use it by its name."); `single` in front of anything but a module; a single module as a part, built on with `like`, or using a host's fields.
+- **`private`** in front of a field in `has` or a method keeps it to the module's own code and the modules built on it with `like`: "`rage` is private to Goblin: only Goblin's own methods (and modules built on it with `like`) can use it. Add a method to Goblin that does what you need."
+- **`static`** in front of a field in `has` or a method makes it the template's: one value, shared by every copy and by the modules built on it, used as `Goblin.count` and `Goblin.spawnWave()`, and by its name alone in the module's own code. Static starting values are worked out as the program starts, before single modules are made. A static method that uses one copy's fields says to give it one to work on: `static method heal(Goblin g)`.
+- **`base.attack()`** runs the version of a method the module replaced, from the module it's built on (or further up), and **`base.init();`** runs the `init` it replaced, from inside its own.
+- **`veer info`** marks private and static fields and methods (`"private": true`, `"static": true`) and single modules (`"single": true`), in definitions and members.
+- **The debugger** shows static fields in the `top` scope, as `Goblin.count`; **reloading** keeps static values, and gives new ones their starting values.
+- **A `problem` message from `veer run --debug` and `--reload` says `"stopped"`:** `true` when it stopped the whole program (with `strict;`), `false` when the game carried on (docs/debug-json.md).
+- **"An `Item`":** messages about data blocks, events and modules' states put "an" before a name said with a vowel, where some still said "a".
+- **Words:** `single`, `private`, `static` and `base` are Veer's own now, so they can't be names. `can` and `ability` are kept for can-do contracts, coming in 0.18, and say so. `super` says Veer writes it `base`, and `public` mentions `private`.
+
+**Changing your code.** A module that was one of a kind because nothing made it with `new`, and that's used by its name, stops with a mistake until `single` is added in front of it:
+
+| 0.16 | 0.17 |
+| --- | --- |
+| `module Game { … }` then `Game.addPoint();` | `single module Game { … }` then `Game.addPoint();` |
+| `export module Input { … }` used as `Input.isHeld(…)` | `export single module Input { … }` |
+
+A module never made with `new` and never used by its name is now a template no one makes: it's not made at the start any more, so its `init` and `update` don't run. Variables, fields, methods or modules called `single`, `private`, `static`, `base`, `can` or `ability` need another name.
+
+- **Tests:** programs for single modules, private parts, static fields and methods (shared with modules built on them, tweened, linked, awaited and in text) and `base` (with values, `async`, `init` and reaching further up); mistakes for each, with their fixes; a project sharing static and private parts and a single module across files; `veer info`'s marks; static values kept across a reload; static fields in the debugger and the `stopped` mark on problems; a random test of `base` chains and static counts against a model in Rust; and the new words added to the random pieces.
+
 ## 0.16.0: Tools for editors, part 3: changing code while the game runs
 
 Decision 155: the project lead asked for Ledger to change a game's code while it runs, keeping its state (2026-12-03). The language is as in 0.15.

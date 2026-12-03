@@ -408,6 +408,30 @@ Building decision 155, changing code while the game runs, `veer run --reload`.
 - **Breakpoints are placed again on the new code's lines** after a reload, from the lines the editor asked for, and the editor is told where each went. (0.16)
 - **Plain runs load nothing of the debugger's or reloading's:** their Luau is kept apart from the runtime and loaded only for an editor's session. (0.16)
 
+### Made in 0.17
+
+Building the project lead's decisions 156 to 159: `single`, `private`, `static` and `base`.
+
+- **Building on a single module is a mistake.** A single module has no copies to share what it has with, and a module built on it would be a second thing quietly made from the first, which is the surprise `single` is there to rule out. The message says to make it a template and make the one needed from it (`new`, or a `single module … like …`). A single module built on a template stays fine. (0.17)
+- **`private` or `static` outside a module is a mistake:** at the top of a file, `export` already decides what other files see, so the message points there; inside a method, a variable is its block's own already. (0.17)
+- **`private` and `static` go in either order, with `lock` anywhere among them** (`private static lock int most: 3;`), each written once. A module's own state takes neither: it already has its own rule (read by anyone, changed by its own methods). (0.17)
+- **Privacy is part of a method's head:** a method replacing a private one must be private too, and a field given a new starting value in a module built on another keeps its privacy, so a module built on another still fits anywhere the other is asked for. (0.17)
+- **"The module's own code" reaches every module of its kind,** not only itself: a Goblin's method can use `other.rage` on another goblin. Its starting values, `init`, `update`, `enter` and `exit` count as its own code. A private field can't be given with `new` from outside. (0.17)
+- **A static field or method is used with the module's name from outside, never through one module made from it** (`g.count` is a mistake saying to write `Goblin.count`), so a reader always sees it's shared. (0.17)
+- **Static values are shared with modules built on it: one value, written in the module that has it.** `Orc.count` is `Goblin.count`. So a module built on it can't write a field of the same name, nor replace a static method (there'd be two meanings for one name). (0.17)
+- **Static starting values are worked out as the program starts:** before the first line of the top of the file and before single modules are made, so a single module can use them; module by module in the order written, and in a program of several files, the files in the order they run. Like a single module's starting values, they can't use the file's variables yet. (0.17)
+- **`new Goblin { count: 3 }` on a static field is a mistake,** saying to write `Goblin.count: 3;`; **a static part is a mistake** (each assembly has its own parts); **`static` in a single module is a mistake** (everything there is shared already). (0.17)
+- **A static method can't use `state`, `stateTime`, `stateOrigin`, the module's own events or `base`,** all of which belong to one module made from it; the message says to give it one to work on. (0.17)
+- **A static method linked by a module's own `link` is linked once,** however many are made, as linking the same event to the same method twice links it once. (0.17)
+- **`base` works for methods and `init`, not `update`, `enter` or `exit`,** which Veer runs by itself; the message says to share their code through a method. **`base.init();` goes only inside `init`.** `base` before a method the module didn't replace runs the one it's built on, the same as calling it; before a static method it's a mistake (static methods are never replaced). (0.17)
+- **`single`, `private`, `static` and `base` are Veer's words now, so they can't be names;** **`can` and `ability` are kept for can-do contracts,** saying they come in version 0.18. `super`, from other languages, says Veer writes it `base`. (0.17)
+- **Writing it:** a template used by its name stands for a table of its static values (`C.Goblin.__static`), which finds its methods too, so `Goblin.spawnWave()` is a plain call on it. `base.attack()` calls the version in the module it's built on (`C.Hero.v_attack(self, …)`), and an `async` one runs alongside on the same module. (0.17)
+- **`veer info`** marks private members and definitions with `"private": true` and static ones with `"static": true`, and a single module's definition with `"single": true`, each only when it's true, so the JSON's shape is unchanged for everything else (`"format"` stays 1). (0.17)
+- **The debugger shows static fields in the `top` scope** of the file their module is written in, named with it: `Goblin.count`. (0.17)
+- **Reloading keeps static values as it keeps variables at the top of a file:** kept when their type is the same, given their starting value when new or of another type, taken out when gone, each reported as `Goblin.count`. (0.17)
+- **A `problem` message from `veer run --debug` and `--reload` now says `"stopped"`:** `true` when it stopped the whole program (with `strict;`, or when the program couldn't start), `false` when only its piece of code stopped and the game carried on. (0.17)
+- **A host's library that has a module used by its name** (the engine's `Input`) must say `single module` now. (0.17)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.
@@ -416,4 +440,4 @@ Building decision 155, changing code while the game runs, `veer run --reload`.
 - **Marking values that might be `nothing`** (`Enemy? target`), if `nothing` crashes turn out common in testing (decisions 41 and 77).
 - **`cArray`,** if arrays of data blocks fall short as tables (decision 95).
 - **Kinds of problems** for `try` (Lust's `Problem`).
-- **Classes and objects** (the project lead, 2026-12-03): maybe in the app SDK later, not in the language now. Modules may later need inheritance beyond `like`, private parts or values shared by every module of a kind; circle back.
+- **Classes and objects** (the project lead, 2026-12-03): not in the language; modules stay the one feature (decision 156), with `single`, private parts, values shared by every module of a kind and `base` added in 0.17 (decisions 156 to 159). Can-do contracts (`ability Hittable { … }`, `module Crate can Hittable`) come in 0.18.

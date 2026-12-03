@@ -39,7 +39,7 @@ destroy a;
 print(a == b, a2 == a, a2 == nothing);
 
 -- Holders inside other modules see it too.
-module Hunter {
+single module Hunter {
     has {
         Goblin prey: nothing;
     }
@@ -93,7 +93,7 @@ destroy other.engine;
 print(other.engine == nothing, other.front.size);
 
 -- A one-of-a-kind module can be destroyed too.
-module Level {
+single module Level {
     has {
         int number: 1;
     }

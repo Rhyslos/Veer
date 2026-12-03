@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.16.0",
+  "veer": "0.17.0",
   "file": "modules.vr",
   "files": ["modules.vr"],
   "definitions": [
@@ -17,7 +17,7 @@
     {"id": 10, "name": "damage", "kind": "parameter", "type": "int", "file": "modules.vr", "line": 9, "column": 20, "endColumn": 26, "visible": {"file": "modules.vr", "from": 9, "to": 9}, "inside": 9, "exported": false, "locked": false},
     {"id": 11, "name": "Wizard", "kind": "module", "type": "module", "file": "modules.vr", "line": 21, "column": 8, "endColumn": 14, "visible": {"file": "modules.vr", "from": 1, "to": 45}, "inside": null, "exported": false, "locked": false, "members": [{"name": "cast", "kind": "method", "type": "method()", "definition": 12, "from": "Wizard"}, {"name": "hp", "kind": "field", "type": "int", "definition": 6, "from": "Hero"}, {"name": "hit", "kind": "method", "type": "method(int damage)", "definition": 7, "from": "Hero"}, {"name": "Hurt", "kind": "event", "type": "event(int damage)", "definition": 9, "from": "Hero"}, {"name": "state", "kind": "kept", "type": "Mood", "definition": null, "from": "Wizard"}, {"name": "stateTime", "kind": "kept", "type": "float", "definition": null, "from": "Wizard"}, {"name": "stateOrigin", "kind": "kept", "type": "Mood", "definition": null, "from": "Wizard"}]},
     {"id": 12, "name": "cast", "kind": "method", "type": "method()", "file": "modules.vr", "line": 22, "column": 12, "endColumn": 16, "visible": {"file": "modules.vr", "from": 21, "to": 25}, "inside": 11, "exported": false, "locked": false},
-    {"id": 13, "name": "Alarm", "kind": "module", "type": "module", "file": "modules.vr", "line": 27, "column": 8, "endColumn": 13, "visible": {"file": "modules.vr", "from": 1, "to": 45}, "inside": null, "exported": false, "locked": false, "members": [{"name": "ring", "kind": "method", "type": "method(int damage)", "definition": 14, "from": "Alarm"}]},
+    {"id": 13, "name": "Alarm", "kind": "module", "type": "module", "file": "modules.vr", "line": 27, "column": 15, "endColumn": 20, "visible": {"file": "modules.vr", "from": 1, "to": 45}, "inside": null, "exported": false, "locked": false, "single": true, "members": [{"name": "ring", "kind": "method", "type": "method(int damage)", "definition": 14, "from": "Alarm"}]},
     {"id": 14, "name": "ring", "kind": "method", "type": "method(int damage)", "file": "modules.vr", "line": 28, "column": 12, "endColumn": 16, "visible": {"file": "modules.vr", "from": 27, "to": 31}, "inside": 13, "exported": false, "locked": false},
     {"id": 15, "name": "damage", "kind": "parameter", "type": "int", "file": "modules.vr", "line": 28, "column": 21, "endColumn": 27, "visible": {"file": "modules.vr", "from": 28, "to": 30}, "inside": 14, "exported": false, "locked": false},
     {"id": 16, "name": "w", "kind": "variable", "type": "Wizard", "file": "modules.vr", "line": 33, "column": 8, "endColumn": 9, "visible": {"file": "modules.vr", "from": 1, "to": 45}, "inside": null, "exported": false, "locked": false}

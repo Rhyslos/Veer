@@ -49,7 +49,7 @@ spot.hit(damage: 2);
 print(spot.hp);
 
 -- A one-of-a-kind module: never made with `new`, used by its name.
-module Game {
+single module Game {
     has {
         int score: 0;
         string title: "Dog Park";
@@ -79,7 +79,7 @@ method Dog stronger(Dog a, Dog b) {
 print(stronger(pet, stray).name);
 
 -- A field can hold a module, or nothing.
-module Walker {
+single module Walker {
     has {
         Dog dog: nothing;
         int walks: 0;
@@ -107,7 +107,7 @@ method int nextCall() {
     calls +: 1;
     return calls;
 }
-module Board {
+single module Board {
     method place(int x, int y) {
         print("placed at", x, y);
     }
@@ -115,7 +115,7 @@ module Board {
 Board.place(y: nextCall(), x: nextCall());
 
 -- A counting loop can change a field, inside the module's own method.
-module Countdown {
+single module Countdown {
     has { int left: 3; }
 
     method run() {

@@ -520,9 +520,9 @@ module Dog {
 }
 ```
 
-**A module is either one thing or a template, and how it's used decides which:**
+**A module is a template, or, written `single`, one of a kind:**
 
-- **Made with `new` anywhere in the program:** it's a template, and each `new` makes a separate thing from it. The braces set fields; any field not mentioned keeps its starting value.
+- **`module`: a template.** Each `new` makes a separate thing from it. The braces set fields; any field not mentioned keeps its starting value.
 
 ```
 Dog pet: new Dog { name: "Bo" };
@@ -530,10 +530,10 @@ pet.bark();
 print(pet.name);
 ```
 
-- **Never made with `new`:** it's one ready-made thing, used by its name.
+- **`single module`: one ready-made thing, used by its name.** There's only ever one, made before the first line of the file runs.
 
 ```
-module Game {
+single module Game {
     has {
         int score: 0;
     }
@@ -546,8 +546,10 @@ module Game {
 Game.addPoint();
 ```
 
-- **A module the engine attaches to things** (made by the engine when something spawns) always counts as a template, even if the code never says `new` for it.
-- Using a template by its name (`Dog.bark();` when the program also has `new Dog`) is a mistake, pointed out before the program runs. So adding a `new Game` later points at every `Game.` use that needs changing.
+- **`new Game` on a single module is a mistake,** pointed out before the program runs: there's only one, used by its name. To make many, take out `single`.
+- **Using a template by its name** (`Dog.bark();`) is a mistake too, except for its static fields and methods (below). The message shows how to make one and use that, or, when nothing makes one with `new`, says to write `single module Dog` if there's only ever one.
+- **`single` goes only in front of `module` or `assembly`.**
+- **A module a host puts on its things** (section 18) is a template, one for each thing.
 - `.` reads a field and calls a method: `pet.name`, `pet.bark()`.
 
 ### Setup when a module is made
@@ -569,8 +571,8 @@ module Hero {
 ```
 
 - **Values given with `new`** (`new Hero { hp: 5 }`) take the place of the field's own starting value, which then isn't worked out.
-- **`init` can't wait,** and a module built on another with `like` gets its `init`, unless it has one of its own, which replaces it, as methods do.
-- A one-of-a-kind module is made before the first line of the file runs, so its starting values can't use the file's variables yet.
+- **`init` can't wait,** and a module built on another with `like` gets its `init`, unless it has one of its own, which replaces it, as methods do. Its own `init` can run the one it replaced first, with `base.init();` (below).
+- A single module is made before the first line of the file runs, so its starting values can't use the file's variables yet.
 
 ### A module's own state
 
@@ -632,6 +634,74 @@ When the state changes, it's changed first, then the `exit`s run, then the `ente
 - **Anyone can read and change a module's fields:** `front.strength: 0;` works from anywhere.
 - **Only the module's own methods change its state.** From outside, `front.state` can be read, but `front.state: DoorState.Shut;` is a mistake: call a method that does it, like `front.unlock();`. So whatever has to happen when the state changes can't be skipped.
 
+### Private fields and methods
+
+`private` in front of a field in `has`, or in front of a method, keeps it to the module's own code:
+
+```
+module Goblin {
+    has {
+        int hp: 10;
+        private int rage: 0;
+    }
+
+    private method growl() {
+        rage +: 1;
+        print("Grr!");
+    }
+
+    method taunt() {
+        growl();
+    }
+}
+
+Goblin g: new Goblin;
+g.taunt();       -- fine: taunt is Goblin's own code
+g.growl();       -- a mistake
+print(g.rage);   -- a mistake
+```
+
+- **The module's own code** is every method, `init`, `update`, `enter`, `exit` and starting value written in it, and in the modules built on it with `like`: they read, change and call what's private, on any module of that kind (`other.rage`), not only their own.
+- **Anyone else** reading, setting or calling it, giving it with `new`, keeping a private method as a value or linking to it, makes a mistake before the program runs: "`rage` is private to Goblin: only Goblin's own methods (and modules built on it with `like`) can use it. Add a method to Goblin that does what you need."
+- **A private method can be linked by the module's own code,** like any of its methods: `link Paused: growl;` written in Goblin.
+- **A method that replaces a private one is private too,** and a field given a new starting value in a module built on another stays as private as it was: privacy is part of a method's head.
+- **`private` goes only inside a module.** At the top of a file, everything is that file's own already, and only `export` shares it with other files (section 17), so `private` there is a mistake that says so. A module's state has its own rule (above) and takes no `private`.
+
+### Static fields and methods: shared by every one
+
+`static` in front of a field in `has`, or in front of a method, makes it belong to the template rather than to each module made from it: one value, shared by every copy, used with the module's name.
+
+```
+module Goblin {
+    has {
+        static int count: 0;
+        int hp: 10;
+    }
+
+    init {
+        count +: 1;              -- by its name alone inside Goblin's code
+    }
+
+    static method spawnWave(int size) {
+        loop size {
+            Goblin g: new Goblin;
+        }
+    }
+}
+
+Goblin.spawnWave(3);
+print(Goblin.count);             -- 3
+```
+
+- **From outside, it's used with the module's name:** `Goblin.count`, `Goblin.count +: 1;`, `Goblin.spawnWave(3);`. Through one goblin (`g.count`) is a mistake, so it's always plain that it's shared.
+- **Inside the module's own code, it's used by its name alone,** as any field or method is.
+- **A static method has no goblin of its own,** so it can't use one goblin's fields, methods, state or events by name alone: "`spawnWave` is static: it belongs to Goblin, not to one goblin, so it has no `hp`. Give it a Goblin to work on: `static method spawnWave(Goblin goblin)`, then use `goblin.hp`." A static field's starting value can't use them either.
+- **Starting values are worked out as the program starts,** before the first line of the top of the file runs and before single modules are made (so a single module's starting values can use them), module by module in the order they're written (in a program of several files, the files in the order they run). Like a single module's, they can't use the file's variables yet.
+- **A module built on Goblin with `like` shares Goblin's static fields and methods:** one `count` for both, written in Goblin, so `Orc.count` is `Goblin.count`. It can't write its own field or method of the same name, and can't replace a static method.
+- **A static field works wherever a field does:** with `lock` and `private`, in a tween (`tween Goblin.speed: 0 over 1;`) and in text (`"{Goblin.count} goblins"`). `new Goblin { count: 3 }` is a mistake, since `new` gives one goblin's own fields.
+- **A static method linked in a module's own `link`** (`link Paused: announce;`) is linked once, however many goblins are made, since linking the same event to the same method twice links it once.
+- **A single module has no `static`:** there's only one, so everything in it is shared already, and `static` there is a mistake. A part (a module field with no value in an assembly) can't be static either, since each assembly has its own.
+
 ### Building on another module: like
 
 `like` makes a module that builds on another:
@@ -658,7 +728,30 @@ module Wizard like Hero {
 - A method with the same name replaces the Hero's: a Wizard's `attack()` casts a fireball.
 - A Wizard fits anywhere a Hero is asked for: `Hero h: new Wizard;`.
 - **Asking what something really is:** `is hero like Wizard? then { … }` says yes when `hero` is a Wizard, or built on one. **In the `then` block, `hero` counts as a Wizard,** as long as the block doesn't give it another value, so a Wizard's own fields and methods can be used: `hero.cast();`.
-- **Each module decides for itself** whether it's a template or one-of-a-kind (section 13, by whether it's made with `new`). Building on a module doesn't change that: `module Boss like Enemy` can be one-of-a-kind even when Enemy is a template.
+- **Each module decides for itself** whether it's a template or single. Building on a template doesn't change that: `single module Boss like Enemy` is one of a kind even though Enemy is a template.
+- **Nothing is built on a single module:** it has no copies to share with, so `module Pup like Game`, when Game is single, is a mistake that says to make Game a template first.
+
+### base: the version that was replaced
+
+Inside a module built on another with `like`, `base.attack()` runs the version of `attack` the module replaced: the one written in the module it's built on, or further up if that one didn't write its own.
+
+```
+module Wizard like Hero {
+    init {
+        base.init();             -- Hero's init first
+        print("A wizard");
+    }
+
+    method attack() {
+        base.attack();           -- Swing!
+        print("Fireball!");
+    }
+}
+```
+
+- **It works for methods and `init`.** `base.init();` goes inside the module's own `init`, which replaces the one it's built on. `update`, `enter` and `exit` run by themselves, so `base` can't run them: to share their code, put it in a method both call.
+- **It takes values and gives back what the method does,** like any call: `return base.armour() + 1;`. An `async` one runs alongside, or is waited for with `await base.rest();`.
+- **Mistakes, each with the fix:** `base` in a module not built on another, naming a method the module it's built on doesn't have, `base` in a static method (it has no module of its own), and `base.hp`: fields are never replaced, so a field is used by its name alone.
 
 ### Default and named values
 
@@ -1208,5 +1301,5 @@ end
 Veer stays small: the language is the same wherever it runs. A program that runs Veer, such as a game engine, is its **host**, and adds what it needs as its own library, never as new words in the language.
 
 - **A host's library is brought in with `import`,** like any other file: `import Input, Action from "game";`. What it holds (modules, states, methods) is described in the host's own documents, not here.
-- **A host can put modules on its own things,** and give those modules fields of their own, filled by the host and named in its documents. They're used like any other field.
+- **A host can put modules on its own things,** and give those modules fields of their own, filled by the host and named in its documents. They're used like any other field. Those modules are templates, one for each thing, so a single module can't use a host's fields.
 - **A host can run frames on its own clock,** in steps of the same length, so a game plays the same however fast the screen draws. `delta` is then always one step's length.

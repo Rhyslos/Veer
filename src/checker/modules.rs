@@ -1,6 +1,6 @@
 //! Checking modules: what each one has (fields, its own state, methods, parts), `like`,
-//! templates and one-of-a-kind modules, `new`, fields read and set with `.`, methods called
-//! with `.`, `like` in questions, and `destroy`.
+//! templates and single modules, `new`, fields read and set with `.` (private and static ones
+//! too), methods called with `.`, `base`, `like` in questions, and `destroy`.
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -25,9 +25,14 @@ pub(super) struct ModuleInfo {
     pub state_changers: Vec<StateChanger>,
     /// How and where it's first made with `new` (or as a part), which makes it a template.
     pub made: Option<(Pos, String)>,
-    /// Every place it's used by its name as a thing (`Game.addPoint()`), with how that use
-    /// would be written on a module made with `new`, for the mistake if it's a template.
+    /// Every place a template is used by its name as a thing (`Dog.bark()`), with how that use
+    /// would be written on a module made with `new`, for the mistake. A use of one of its
+    /// static fields or methods is taken out of the list, as it's right.
     pub by_name: Vec<(Pos, String)>,
+    /// Written `single module`: one ready-made thing, used by its name.
+    pub single: bool,
+    /// Whether it has an `init` of its own.
+    pub has_init: bool,
 }
 
 #[derive(Clone)]
@@ -42,6 +47,12 @@ pub(super) struct FieldInfo {
     pub state: bool,
     /// `stateTime` or `stateOrigin`: kept by Veer from the module's state, never set.
     pub kept: bool,
+    /// The module it's written in (by its inside name).
+    pub owner: String,
+    /// Written `private`: only its module's own code, and modules built on it, use it.
+    pub private: bool,
+    /// Written `static`: one value, belonging to its module, shared by every copy.
+    pub is_static: bool,
 }
 
 /// A method's head as a method type: `method int(int n)`.
@@ -81,6 +92,8 @@ impl Checker<'_> {
                     state_changers: Vec::new(),
                     made: None,
                     by_name: Vec::new(),
+                    single: d.single.is_some(),
+                    has_init: d.init.is_some(),
                 },
             );
         }
@@ -94,7 +107,15 @@ impl Checker<'_> {
             if !self.modules.contains_key(&d.name) {
                 continue;
             }
-            let message = if self.modules.contains_key(parent) {
+            let message = if self.modules.get(parent).is_some_and(|m| m.single) {
+                Some(format!(
+                    "`{parent}` is a single module: there's only one, so nothing can be built on \
+                     it. To build on it, make it a template, taking `single` out \
+                     (`module {parent} {{ … }}`), and make the one you need from it with \
+                     `new {parent}`, or as a single module built on it: \
+                     `single module Main{parent} like {parent} {{ }}`."
+                ))
+            } else if self.modules.contains_key(parent) {
                 None
             } else if self.data.contains_key(parent) {
                 Some(format!(
@@ -219,6 +240,10 @@ impl Checker<'_> {
                     );
                     continue;
                 }
+                if m.is_static && d.single.is_some() {
+                    self.static_in_single(&d.name, &m.name, m.name_pos);
+                    m.is_static = false;
+                }
                 self.defaults(&mut m.params);
                 if changes_state(&m.body.statements) {
                     let mut sets = Vec::new();
@@ -306,6 +331,24 @@ impl Checker<'_> {
                     continue;
                 }
             }
+            if f.is_static && part {
+                self.mistakes.add(
+                    f.name_pos,
+                    format!(
+                        "A part is made with each `{}`, so it can't be static, shared by every \
+                         one. Take `static` out, or give it a value to point at one: \
+                         `static {} {}: nothing;`.",
+                        d.name,
+                        f.ty.word(),
+                        f.name
+                    ),
+                );
+                continue;
+            }
+            if f.is_static && d.single.is_some() {
+                self.static_in_single(&d.name, &f.name, f.name_pos);
+                f.is_static = false;
+            }
             fields.push(FieldInfo {
                 name: f.name.clone(),
                 ty: f.ty.clone(),
@@ -314,6 +357,9 @@ impl Checker<'_> {
                 part,
                 state: false,
                 kept: false,
+                owner: d.name.clone(),
+                private: f.private,
+                is_static: f.is_static,
             });
         }
         if let Some((at, value)) = &mut has.state {
@@ -327,6 +373,9 @@ impl Checker<'_> {
                     part: false,
                     state: true,
                     kept: false,
+                    owner: d.name.clone(),
+                    private: false,
+                    is_static: false,
                 }),
                 Type::Unknown => {}
                 other => {
@@ -368,7 +417,41 @@ impl Checker<'_> {
                     } else {
                         format!("`{}`", f.name)
                     };
-                    if theirs.part {
+                    if theirs.is_static {
+                        problems.push((
+                            f.pos,
+                            format!(
+                                "`{}` is static in `{}`: one value, shared by every `{}` and every \
+                                 module built on it, with its starting value written there. Take \
+                                 this one out, or give it another name.",
+                                f.name, theirs.owner, theirs.owner
+                            ),
+                        ));
+                    } else if f.is_static {
+                        problems.push((
+                            f.pos,
+                            format!(
+                                "`{}` already has `{}` from `{parent}`, one for each module made, \
+                                 so it can't be static here. Give this one another name.",
+                                d.name, f.name
+                            ),
+                        ));
+                    } else if theirs.private != f.private {
+                        let mark = if theirs.private { "private " } else { "" };
+                        problems.push((
+                            f.pos,
+                            format!(
+                                "`{}` already has `{}` from `{parent}`, where it's {}. Giving it a \
+                                 new starting value is fine, but it stays as it is there: write \
+                                 `{mark}{} {}: …;`.",
+                                d.name,
+                                f.name,
+                                if theirs.private { "private" } else { "not private" },
+                                f.ty.word(),
+                                f.name
+                            ),
+                        ));
+                    } else if theirs.part {
                         problems.push((
                             f.pos,
                             format!(
@@ -414,7 +497,25 @@ impl Checker<'_> {
             methods.sort_by_key(|(_, sig)| sig.pos);
             for (name, sig) in methods {
                 if let Some(theirs) = self.method_of(&parent, name) {
-                    if !same_head(sig, &theirs) {
+                    let owner = self.method_owner(&parent, name).unwrap_or_default();
+                    if theirs.is_static || sig.is_static {
+                        let message = if theirs.is_static {
+                            format!(
+                                "`{name}` is static in `{owner}`: it belongs to `{owner}` and is \
+                                 shared by every module built on it, so `{}` can't replace it. \
+                                 Give this one another name.",
+                                d.name
+                            )
+                        } else {
+                            format!(
+                                "`{}` already has `{name}` from `{parent}`, which works on one \
+                                 module, so it can't be replaced by a static one. Give this one \
+                                 another name, or take `static` out.",
+                                d.name
+                            )
+                        };
+                        problems.push((sig.pos, message));
+                    } else if !same_head(sig, &theirs) {
                         problems.push((
                             sig.pos,
                             format!(
@@ -455,6 +556,21 @@ impl Checker<'_> {
                     continue;
                 }
                 let Type::Module(part) = &f.ty else { continue };
+                if self.modules.get(&**part).is_some_and(|m| m.single) {
+                    if f.owner != *name {
+                        continue;
+                    }
+                    self.mistakes.add(
+                        f.pos,
+                        format!(
+                            "`{part}` is a single module, so it can't be a part: a part is made \
+                             with each `{name}`. Take `single` out of `single module {part}`, or \
+                             give `{}` a value to point at the one there is: `{part} {}: {part};`.",
+                            f.name, f.name
+                        ),
+                    );
+                    continue;
+                }
                 if let Some(m) = self.modules.get_mut(&**part) {
                     if m.made.is_none() || m.made.as_ref().is_some_and(|(p, _)| *p > f.pos) {
                         m.made = Some((f.pos, format!("it's a part of `{name}`")));
@@ -562,6 +678,9 @@ impl Checker<'_> {
                 part: false,
                 state: false,
                 kept: true,
+                owner: state.owner,
+                private: false,
+                is_static: false,
             });
         }
         self.chain(module).iter().find_map(|m| {
@@ -710,6 +829,7 @@ impl Checker<'_> {
             self.member_clash(name, name_pos);
         }
         if let Some(f) = self.field_of(&module, name) {
+            self.member_access(of, name, &f.owner, f.private, f.is_static, name_pos);
             let of = std::mem::replace(of, Box::new(Expr::new(ExprKind::Me, e.pos)));
             e.kind = ExprKind::FieldOf {
                 of,
@@ -718,6 +838,8 @@ impl Checker<'_> {
             return Some((f.ty, true));
         }
         if let Some(sig) = self.method_of(&module, name) {
+            let owner = self.method_owner(&module, name).unwrap_or_default();
+            self.member_access(of, name, &owner, sig.private, sig.is_static, name_pos);
             let of = std::mem::replace(of, Box::new(Expr::new(ExprKind::Me, e.pos)));
             e.kind = ExprKind::MethodValue {
                 of: Some(of),
@@ -727,16 +849,310 @@ impl Checker<'_> {
         }
         let message = if name == "state" {
             format!(
-                "A `{module}` has no state of its own. To give it one, write `state: …;` in its \
-                 `has`, with the option it starts in."
+                "{} has no state of its own. To give it one, write `state: …;` in its \
+                 `has`, with the option it starts in.",
+                crate::ast::capital_a(&module)
             )
         } else if super::kept::is_kept(name) {
             self.kept_without_state(name, &module)
         } else {
             self.no_such_member(&module, name, false)
         };
+        self.by_name_handled(of);
         self.mistakes.add(name_pos, message);
         Some((Type::Unknown, true))
+    }
+
+    /// Whether `module` is a single module.
+    pub(super) fn is_single(&self, module: &str) -> bool {
+        self.modules.get(module).is_some_and(|m| m.single)
+    }
+
+    /// The module a method is written in: `module` itself, or one it's built on.
+    pub(super) fn method_owner(&self, module: &str, name: &str) -> Option<String> {
+        self.chain(module).into_iter().find(|m| {
+            self.modules
+                .get(m)
+                .is_some_and(|i| i.methods.contains_key(name))
+        })
+    }
+
+    /// The mistake for `static` in a single module.
+    fn static_in_single(&mut self, module: &str, name: &str, pos: Pos) {
+        self.mistakes.add(
+            pos,
+            format!(
+                "`{module}` is a single module, so there's only one, and everything in it is \
+                 shared already: just leave `static` out of `{name}`."
+            ),
+        );
+    }
+
+    /// `of.name`, where `name` is a field or method written in `owner`: a template by its name
+    /// reaches only its static ones, a module made from it never reaches them, and a private
+    /// one is only for its module's own code (and modules built on it). Each mistake is said
+    /// here, except a template used by its name for one of its copies' fields or methods,
+    /// which `finish_modules` says once it knows whether anything makes one. A static one is
+    /// then reached through the module it's written in, so modules built on it share it.
+    pub(super) fn member_access(
+        &mut self,
+        of: &mut Box<Expr>,
+        name: &str,
+        owner: &str,
+        private: bool,
+        is_static: bool,
+        pos: Pos,
+    ) {
+        let by_template = matches!(&of.kind, ExprKind::ModuleName(n) if !self.is_single(n));
+        if private && !self.module.as_ref().is_some_and(|m| self.is_like(m, owner)) {
+            self.by_name_handled(of);
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`{name}` is private to {owner}: only {owner}'s own methods (and modules built \
+                     on it with `like`) can use it. Add a method to {owner} that does what you \
+                     need."
+                ),
+            );
+            return;
+        }
+        if is_static {
+            self.by_name_handled(of);
+            let through_copy = !by_template && !matches!(of.kind, ExprKind::Me);
+            if through_copy {
+                let lower = lower_first(owner);
+                let what = if self.method_of(owner, name).is_some() {
+                    format!("method shared by every {lower}, not one of each {lower}'s own")
+                } else {
+                    format!("value shared by every {lower}, not kept in each one")
+                };
+                let written = if self.method_of(owner, name).is_some() {
+                    format!("{owner}.{name}( … )")
+                } else {
+                    format!("{owner}.{name}")
+                };
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`{name}` is static: one {what}, so it's used with the module's name: \
+                         `{written}`."
+                    ),
+                );
+            }
+            if by_template {
+                // Kept as written (for `veer info`), its type the module it's written in.
+                of.ty = Type::Module(owner.into());
+            } else {
+                let at = of.pos;
+                **of = self.template_by_name(owner, at);
+            }
+        } else if !by_template && matches!(of.kind, ExprKind::Me) {
+            self.static_needs_copy(name, pos);
+        }
+    }
+
+    /// `base.attack( … )`: the version of `attack` the module running replaced, from the module
+    /// it's built on (or further up). `base.init()` runs theirs from inside its own `init`.
+    pub(super) fn base_call(&mut self, e: &mut Expr, as_value: bool) -> (Type, bool) {
+        let pos = e.pos;
+        let ExprKind::Tool { name, args, .. } = &mut e.kind else {
+            unreachable!("base_call() is only given `base.…( … )`");
+        };
+        let name = name.clone();
+        let mut args = std::mem::take(args);
+        let unchecked = |c: &mut Self, args: &mut Vec<crate::ast::Arg>| {
+            for arg in args.iter_mut() {
+                c.expr(&mut arg.value, None);
+            }
+            (Type::Unknown, true)
+        };
+        let Some(module) = self.module.clone() else {
+            self.mistakes.add(pos, base_outside());
+            return unchecked(self, &mut args);
+        };
+        let Some(parent) = self.modules.get(&module).and_then(|m| m.like.clone()) else {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`{module}` isn't built on another module, so there's no version of `{name}` \
+                     for `base` to run. `base` is for a module written with `like`: \
+                     `module {module} like Hero {{ … }}`. To run its own `{name}`, call it by \
+                     its name: `{name}( … );`."
+                ),
+            );
+            return unchecked(self, &mut args);
+        };
+        if let Some((_, what)) = self.in_static.clone() {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`{what}` is static: it belongs to {module}, not to one module made from it, \
+                     so it has no `base`. `base` is used in the methods of each one."
+                ),
+            );
+            return unchecked(self, &mut args);
+        }
+        let mut written_order = Vec::new();
+        let mut alongside = false;
+        let result = if name == "init" {
+            let in_init = self.method.as_ref().is_some_and(|(m, _)| m == "init");
+            let has = self
+                .chain(&parent)
+                .iter()
+                .any(|m| self.modules.get(m).is_some_and(|i| i.has_init));
+            let message = if !in_init {
+                Some(format!(
+                    "`base.init()` runs `{parent}`'s `init` from inside `{module}`'s own, which \
+                     takes its place, so it goes in `{module}`'s `init`: \
+                     `init {{ base.init(); … }}`."
+                ))
+            } else if !has {
+                Some(format!(
+                    "`{parent}` has no `init`, so `base.init()` has nothing to run. Take it out."
+                ))
+            } else if !args.is_empty() {
+                Some("`init` takes no values: write `base.init();`.".to_string())
+            } else {
+                None
+            };
+            if let Some(message) = message {
+                self.mistakes.add(pos, message);
+                return unchecked(self, &mut args);
+            }
+            (Type::Unknown, false)
+        } else if matches!(name.as_str(), "update" | "enter" | "exit") {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`base` runs a method or `init`, not `{name}`, which Veer runs by itself. To \
+                     share code with `{parent}`'s `{name}`, put it in a method of `{parent}` and \
+                     call that from both."
+                ),
+            );
+            return unchecked(self, &mut args);
+        } else if let Some(sig) = self.method_of(&parent, &name) {
+            if sig.is_static {
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`{name}` is static, so it's never replaced: call it by its name, \
+                         `{name}( … )`, without `base`."
+                    ),
+                );
+                return unchecked(self, &mut args);
+            }
+            let shown_name = format!("base.{name}");
+            let r = self.place_args(
+                pos,
+                &shown_name,
+                &sig,
+                &mut args,
+                &mut written_order,
+                as_value && !sig.is_async,
+            );
+            if sig.is_async {
+                alongside = true;
+                (Type::Task, false)
+            } else {
+                r
+            }
+        } else {
+            let message = if self.field_of(&parent, &name).is_some() {
+                base_field(&name)
+            } else {
+                format!(
+                    "`{parent}` has no method called `{name}`, so `base.{name}()` has nothing to \
+                     run. `base` runs a method `{module}` replaced: one written in `{parent}` (or \
+                     a module it's built on) with the same name."
+                )
+            };
+            self.mistakes.add(pos, message);
+            return unchecked(self, &mut args);
+        };
+        let mut me = Expr::new(ExprKind::Me, pos);
+        me.ty = Type::Module(module.as_str().into());
+        e.kind = ExprKind::ModuleCall {
+            of: Box::new(me),
+            name,
+            args,
+            written_order,
+            field: false,
+            alongside,
+            base: Some(parent),
+        };
+        result
+    }
+
+    /// `base` anywhere but before a method's call: `base.hp`, or `base` on its own.
+    pub(super) fn base_misused(&mut self, e: &mut Expr) {
+        let message = match &mut e.kind {
+            ExprKind::Field { name, .. } => base_field(name),
+            _ => base_outside(),
+        };
+        self.mistakes.add(e.pos, message);
+    }
+
+    /// `owner` used by its name, for one of its static fields or methods. A template used by
+    /// its name has the type of the module whose static field or method follows it, which may
+    /// be one it's built on: `Orc` in `Orc.count` is a `Goblin` when `count` is Goblin's.
+    pub(super) fn template_by_name(&self, owner: &str, pos: Pos) -> Expr {
+        let mut e = Expr::new(ExprKind::ModuleName(owner.to_string()), pos);
+        e.ty = Type::Module(owner.into());
+        e
+    }
+
+    /// What a field or method named on its own inside a module's code belongs to: the module
+    /// running ([`ExprKind::Me`]), or, for a static one, the module it's written in.
+    pub(super) fn own_holder(
+        &mut self,
+        owner: &str,
+        is_static: bool,
+        name: &str,
+        pos: Pos,
+    ) -> Expr {
+        if is_static {
+            return self.template_by_name(owner, pos);
+        }
+        self.static_needs_copy(name, pos);
+        let mut me = Expr::new(ExprKind::Me, pos);
+        if let Some(module) = &self.module {
+            me.ty = Type::Module(module.as_str().into());
+        }
+        me
+    }
+
+    /// Inside a static method or a static field's starting value, a copy's own field or method
+    /// can't be named on its own: there's no copy there.
+    pub(super) fn static_needs_copy(&mut self, name: &str, pos: Pos) {
+        let Some((method, what)) = self.in_static.clone() else {
+            return;
+        };
+        let module = self.module.clone().unwrap_or_default();
+        let lower = lower_first(&module);
+        let message = if method {
+            format!(
+                "`{what}` is static: it belongs to {module}, not to one {lower}, so it has no \
+                 `{name}`. Give it {} to work on: `static method {what}({module} {lower})`, \
+                 then use `{lower}.{name}`.",
+                crate::ast::a(&module).replace('`', "")
+            )
+        } else {
+            format!(
+                "`{what}` is static: one value shared by every {lower}, so its starting value \
+                 can't use `{name}`, which each {lower} has for itself. Start it with a value \
+                 of its own, or with another static one."
+            )
+        };
+        self.mistakes.add(pos, message);
+    }
+
+    /// A template used by its name has been dealt with at this use: right, or said already.
+    fn by_name_handled(&mut self, of: &Expr) {
+        if let ExprKind::ModuleName(module) = &of.kind {
+            if let Some(info) = self.modules.get_mut(module) {
+                info.by_name.retain(|(p, _)| *p != of.pos);
+            }
+        }
     }
 
     /// For a module used by its name, how the same use is written on one made with `new`.
@@ -765,6 +1181,8 @@ impl Checker<'_> {
         let mut written_order = Vec::new();
         let mut alongside = false;
         let (result, field) = if let Some(sig) = self.method_of(&module, &name) {
+            let owner = self.method_owner(&module, &name).unwrap_or_default();
+            self.member_access(of, &name, &owner, sig.private, sig.is_static, pos);
             let r = self.place_args(
                 pos,
                 &shown_name,
@@ -780,6 +1198,7 @@ impl Checker<'_> {
                 (r, false)
             }
         } else if let Some(f) = self.field_of(&module, &name) {
+            self.member_access(of, &name, &f.owner, f.private, f.is_static, pos);
             if let Type::Method(mt) = &f.ty {
                 if mt.is_async {
                     self.value_args(pos, &shown_name, mt, &mut args, false);
@@ -807,6 +1226,7 @@ impl Checker<'_> {
                 self.expr(&mut arg.value, None);
             }
             let message = self.no_such_member(&module, &name, true);
+            self.by_name_handled(of);
             self.mistakes.add(pos, message);
             ((Type::Unknown, true), false)
         };
@@ -818,6 +1238,7 @@ impl Checker<'_> {
             written_order,
             field,
             alongside,
+            base: None,
         };
         Some(result)
     }
@@ -868,6 +1289,20 @@ impl Checker<'_> {
             }
             return (Type::Unknown, false);
         }
+        if self.is_single(&module) {
+            let example = self.single_example(&module);
+            self.mistakes.add(
+                module_pos,
+                format!(
+                    "`{module}` is a single module: there's only one, used by its name: \
+                     `{example}`. To make many, take out `single`."
+                ),
+            );
+            for (_, _, value) in fields.iter_mut() {
+                self.expr(value, None);
+            }
+            return (Type::Module(module.as_str().into()), false);
+        }
         let info = self.modules.get_mut(&module).unwrap();
         if info.made.as_ref().is_none_or(|(p, _)| *p > e.pos) {
             info.made = Some((e.pos, format!("`new {module}` makes one")));
@@ -883,14 +1318,36 @@ impl Checker<'_> {
                     "`{name}` is set twice in this `new {module} {{ … }}`. Set each field once."
                 )),
                 None if name == "state" => Some(format!(
-                    "A `{module}` has no state of its own to set; and a module always starts \
-                     in the state its `has` gives it."
+                    "{} has no state of its own to set; and a module always starts \
+                     in the state its `has` gives it.",
+                    crate::ast::capital_a(&module)
                 )),
                 None => Some(
                     self.no_such_member(&module, name, false)
                         .replace("field or method", "field"),
                 ),
                 Some(f) if f.kept => Some(self.kept_set(name, name, &module)),
+                Some(f) if f.is_static => Some(format!(
+                    "`{name}` is static: one value shared by every {}, so `new` doesn't give it. \
+                     Set it on its own, with the module's name: `{}.{name}: {};`.",
+                    lower_first(&f.owner),
+                    f.owner,
+                    shown(value)
+                )),
+                Some(f)
+                    if f.private
+                        && !self
+                            .module
+                            .as_ref()
+                            .is_some_and(|m| self.is_like(m, &f.owner)) =>
+                {
+                    Some(format!(
+                        "`{name}` is private to {0}: only {0}'s own methods (and modules built on \
+                         it with `like`) can use it, so `new` can't give it here. Leave it out, \
+                         or add a method to {0} that sets it.",
+                        f.owner
+                    ))
+                }
                 Some(f) if f.state => {
                     let fix = match self.state_fix(&module, value) {
                         StateFix::Call(method) => format!(
@@ -1121,7 +1578,9 @@ impl Checker<'_> {
             let outer_place = std::mem::replace(&mut self.place, super::time::Place::Init);
             for f in &mut has.fields {
                 let Some(value) = &mut f.value else { continue };
+                self.in_static = f.is_static.then(|| (false, f.name.clone()));
                 self.expr(value, Some(f.ty.clone()));
+                self.in_static = None;
                 self.not_a_range(value);
                 let ty = f.ty.clone();
                 self.fit(&ty, value, &format!("`{}`", f.name));
@@ -1133,7 +1592,9 @@ impl Checker<'_> {
             self.code_block("init", super::time::Place::Init, body);
         }
         for m in &mut d.methods {
+            self.in_static = m.is_static.then(|| (true, m.name.clone()));
             self.method(m);
+            self.in_static = None;
         }
         self.module_reactions(d);
         self.module = outer;
@@ -1161,40 +1622,81 @@ impl Checker<'_> {
         }
     }
 
-    /// After everything is checked: a template used by its name is a mistake at every use, and
-    /// each module learns whether it's one-of-a-kind, for the Luau writer.
-    pub(super) fn finish_modules(&mut self, program: &mut Program) {
+    /// After everything is checked: a template used by its name, other than for its static
+    /// fields and methods, is a mistake at every use, its fix saying whether something makes
+    /// one already.
+    pub(super) fn finish_modules(&mut self, _program: &mut Program) {
         let mut found = Vec::new();
         for (name, info) in &self.modules {
-            let Some((made_at, how)) = &info.made else {
-                continue;
-            };
             for (pos, rest) in &info.by_name {
-                let lower = name[..1].to_lowercase() + &name[1..];
-                let example = if rest.is_empty() {
-                    format!("`{name} {lower}: new {name};`")
+                let lower = lower_first(name);
+                let then = if rest.is_empty() {
+                    String::new()
                 } else {
-                    format!("`{name} {lower}: new {name};`, then `{lower}{rest}`")
+                    format!(", then `{lower}{rest}`")
                 };
-                found.push((
-                    *pos,
-                    format!(
+                let message = match &info.made {
+                    Some((made_at, how)) => format!(
                         "`{name}` is a template, since {how} (line {}), so it can't be used by \
-                         its name. Make one and use that: {example}.",
+                         its name. Make one and use that: `{name} {lower}: new {name};`{then}.",
                         made_at.line
                     ),
-                ));
+                    None => format!(
+                        "`{name}` is a template: make one with `new {name}` \
+                         (`{name} {lower}: new {name};`{then}), or write `single module {name}` \
+                         if there's only ever one, to use it by its name."
+                    ),
+                };
+                found.push((*pos, message));
             }
         }
         found.sort();
         for (pos, message) in found {
             self.mistakes.add(pos, message);
         }
-        for statement in &mut program.statements {
-            if let Statement::Module(d) = statement {
-                d.one_of_a_kind = self.modules.get(&d.name).is_some_and(|m| m.made.is_none());
-            }
+    }
+
+    /// How a single module is used by its name, for a mistake: one of its methods called, or
+    /// one of its fields.
+    fn single_example(&self, module: &str) -> String {
+        let Some(info) = self.modules.get(module) else {
+            return format!("{module}.start();");
+        };
+        let mut methods: Vec<(&String, &Signature)> = info.methods.iter().collect();
+        methods.sort_by_key(|(_, sig)| sig.pos);
+        if let Some((name, sig)) = methods.first() {
+            let needs = sig.params.iter().any(|(_, _, d)| d.is_none());
+            return format!("{module}.{name}({});", if needs { " … " } else { "" });
         }
+        match info.fields.iter().find(|f| !f.state) {
+            Some(f) => format!("print({module}.{});", f.name),
+            None => format!("{module}.start();"),
+        }
+    }
+}
+
+/// The mistake for `base.hp`: fields are never replaced.
+fn base_field(name: &str) -> String {
+    format!(
+        "`base` runs the version of a method this module replaced, and fields are never \
+         replaced, so `{name}` is used by its name alone: `{name}`, not `base.{name}`."
+    )
+}
+
+/// The mistake for `base` where it means nothing.
+fn base_outside() -> String {
+    "`base` runs the version of a method that a module built on another replaced, so it's used \
+     inside the methods of a module written with `like`: \
+     `module Wizard like Hero { method attack() { base.attack(); … } }`."
+        .to_string()
+}
+
+/// A name with a small first letter: `goblin` for `Goblin`.
+pub(super) fn lower_first(name: &str) -> String {
+    let mut letters = name.chars();
+    match letters.next() {
+        Some(first) => first.to_lowercase().chain(letters).collect(),
+        None => String::new(),
     }
 }
 
@@ -1224,6 +1726,8 @@ pub(super) fn signature_of(m: &crate::ast::Method) -> Signature {
             .map(|p| (p.name.clone(), p.ty.clone(), p.default.clone()))
             .collect(),
         is_async: m.is_async,
+        private: m.private,
+        is_static: m.is_static,
     }
 }
 
@@ -1231,6 +1735,7 @@ pub(super) fn signature_of(m: &crate::ast::Method) -> Signature {
 /// same type, so one can replace the other.
 fn same_head(a: &Signature, b: &Signature) -> bool {
     a.is_async == b.is_async
+        && a.private == b.private
         && a.gives == b.gives
         && a.params.len() == b.params.len()
         && a.params.iter().zip(&b.params).all(|(x, y)| {
@@ -1248,7 +1753,12 @@ fn head(name: &str, s: &Signature) -> String {
             None => format!("{} {n}", t.word()),
         })
         .collect();
-    let mark = if s.is_async { "async " } else { "" };
+    let mark = match (s.private, s.is_async) {
+        (true, true) => "private async ",
+        (true, false) => "private ",
+        (false, true) => "async ",
+        (false, false) => "",
+    };
     match &s.gives {
         Some(t) => format!("{mark}method {} {name}({})", t.word(), params.join(", ")),
         None => format!("{mark}method {name}({})", params.join(", ")),

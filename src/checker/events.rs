@@ -26,6 +26,8 @@ impl EventInfo {
                 .map(|(n, t)| (n.clone(), t.clone(), None))
                 .collect(),
             is_async: false,
+            private: false,
+            is_static: false,
         }
     }
 
@@ -162,7 +164,12 @@ impl Checker<'_> {
         };
         let own = self.module.clone().and_then(|m| self.event_of(&m, name));
         let info = match own {
-            Some(info) => Some(info),
+            Some(info) => {
+                // A module's own event is sent by one module made from it.
+                let (name, at) = (name.clone(), *name_pos);
+                self.static_needs_copy(&name, at);
+                Some(info)
+            }
             None => {
                 let info = self.events.get(name.as_str()).cloned();
                 *wide = info.is_some();
@@ -277,6 +284,7 @@ impl Checker<'_> {
                 let name = name.clone();
                 if let Some(module) = self.module.clone() {
                     if let Some(info) = self.event_of(&module, &name) {
+                        self.static_needs_copy(&name, e.pos);
                         let me = Expr {
                             kind: ExprKind::Me,
                             pos: e.pos,
@@ -306,13 +314,15 @@ impl Checker<'_> {
                         let has = self.events_in_words(&m);
                         let message = if has.is_empty() {
                             format!(
-                                "A `{m}` has no events. To give it one, declare it in `module \
-                                 {m}`: `event {name}();`, and `send {name}();` in a method."
+                                "{} has no events. To give it one, declare it in `module \
+                                 {m}`: `event {name}();`, and `send {name}();` in a method.",
+                                crate::ast::capital_a(&m)
                             )
                         } else {
                             format!(
-                                "A `{m}` has no event called `{name}`: its events are {has}. To \
-                                 add one, declare it in `module {m}`: `event {name}();`."
+                                "{} has no event called `{name}`: its events are {has}. To \
+                                 add one, declare it in `module {m}`: `event {name}();`.",
+                                crate::ast::capital_a(&m)
                             )
                         };
                         self.mistakes.add(name_pos, message);
@@ -360,13 +370,8 @@ impl Checker<'_> {
                 match self.find(&name) {
                     Found::OwnMethod(sig) => {
                         let module = self.module.clone()?;
-                        let me = Expr {
-                            kind: ExprKind::Me,
-                            pos: e.pos,
-                            ty: Type::Module(module.as_str().into()),
-                            maybe_nothing: false,
-                            name_at: e.pos,
-                        };
+                        let owner = self.method_owner(&module, &name).unwrap_or(module);
+                        let me = self.own_holder(&owner, sig.is_static, &name, e.pos);
                         Some((Some(me), name, sig))
                     }
                     Found::Method => Some((None, name.clone(), self.methods[&name].clone())),
@@ -405,6 +410,15 @@ impl Checker<'_> {
                     Type::Module(m) => {
                         let m = m.to_string();
                         if let Some(sig) = self.method_of(&m, &name) {
+                            let owner = self.method_owner(&m, &name).unwrap_or_default();
+                            self.member_access(
+                                of,
+                                &name,
+                                &owner,
+                                sig.private,
+                                sig.is_static,
+                                name_pos,
+                            );
                             return Some((Some((**of).clone()), name, sig));
                         }
                         let message = self.no_such_member(&m, &name, true);

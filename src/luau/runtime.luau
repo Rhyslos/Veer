@@ -572,6 +572,9 @@ function V.module(name: string, parent: string?, shown: string?)
 	local module =
 		{ __name = name, __shown = shown or name, __parentname = parent, __gone = false, __module = true }
 	module.__index = module
+	-- Its static fields' values, which a template used by its name stands for: its methods
+	-- are found through it too, so `Goblin.spawnWave()` is a call on it.
+	module.__static = setmetatable({}, module)
 	return module
 end
 

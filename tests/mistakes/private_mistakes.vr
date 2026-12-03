@@ -1,0 +1,24 @@
+-- What's private to a module is only for its own code, and modules built on it.
+module Goblin {
+    has {
+        private int rage: 0;
+        private static int angriest: 0;
+    }
+    private method growl() { print(rage); }
+}
+module Orc like Goblin {
+    -- Replacing a private method keeps it private.
+    method growl() { }
+}
+Goblin g: new Goblin;
+print(g.rage);
+g.rage: 3;
+g.growl();
+print(Goblin.angriest);
+Goblin h: new Goblin { rage: 2 };
+method() later: g.growl;
+
+-- Outside a module, `export` decides what other files see.
+private int lives: 3;
+private method helper() { }
+end

@@ -1,0 +1,42 @@
+-- Static fields and methods belong to the template, shared by every copy.
+module Goblin {
+    has {
+        static int count: 0;
+        int hp: 10;
+        static int start: hp;
+    }
+    static method spawnWave() {
+        print(hp);
+    }
+    static method rally() {
+        heal();
+    }
+    method heal() { }
+    static method shout() { }
+}
+Goblin g: new Goblin;
+print(g.count);
+g.shout();
+Goblin h: new Goblin { count: 3 };
+
+-- A single module is one already: everything in it is shared.
+single module Game {
+    has { static int level: 1; }
+    static method reset() { }
+}
+
+-- A module built on Goblin shares its static parts, so it can't write its own.
+module Orc like Goblin {
+    has { int count: 5; }
+    static method spawnWave() { }
+}
+
+-- A part is made with each assembly, so it can't be static.
+module Door { }
+assembly House {
+    has { static Door front; }
+}
+
+-- `static` goes only in front of a module's field or method.
+static int lives: 3;
+end

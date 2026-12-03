@@ -1,4 +1,4 @@
-module Level {
+single module Level {
     has { int number: 1; }
 }
 destroy Level;

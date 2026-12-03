@@ -1,0 +1,10 @@
+private_mistakes.vr, line 11: `growl` replaces `Goblin`'s `growl`, so it takes the same values and gives back the same type: write its head as `private method growl()` (line 7). An `Orc` must fit anywhere a `Goblin` is asked for.
+private_mistakes.vr, line 14: `rage` is private to Goblin: only Goblin's own methods (and modules built on it with `like`) can use it. Add a method to Goblin that does what you need.
+private_mistakes.vr, line 15: `rage` is private to Goblin: only Goblin's own methods (and modules built on it with `like`) can use it. Add a method to Goblin that does what you need.
+private_mistakes.vr, line 16: `growl` is private to Goblin: only Goblin's own methods (and modules built on it with `like`) can use it. Add a method to Goblin that does what you need.
+private_mistakes.vr, line 17: `angriest` is private to Goblin: only Goblin's own methods (and modules built on it with `like`) can use it. Add a method to Goblin that does what you need.
+private_mistakes.vr, line 18: `rage` is private to Goblin: only Goblin's own methods (and modules built on it with `like`) can use it, so `new` can't give it here. Leave it out, or add a method to Goblin that sets it.
+private_mistakes.vr, line 19: `growl` is private to Goblin: only Goblin's own methods (and modules built on it with `like`) can use it. Add a method to Goblin that does what you need.
+private_mistakes.vr, line 22: `private` goes in front of a module's field (in its `has`) or method, to keep it to the module's own code: `has { private int rage: 0; }`. Take it out here: anything else is its file's own already, and only `export` shares it with other files.
+private_mistakes.vr, line 23: `private` goes in front of a module's field (in its `has`) or method, to keep it to the module's own code: `has { private int rage: 0; }`. Take it out here: anything else is its file's own already, and only `export` shares it with other files.
+Nothing was run.

@@ -505,6 +505,8 @@ impl<'t> Parser<'t, '_> {
                 "new" => return self.new_module(pos),
                 // A module's own state, read inside one of its methods.
                 "state" => ExprKind::Name("state".to_string()),
+                // `base.attack()`, inside a module built on another: the checker says the rest.
+                "base" => ExprKind::Name("base".to_string()),
                 "true" => ExprKind::Bool(true),
                 "false" => ExprKind::Bool(false),
                 "nothing" => ExprKind::Nothing,

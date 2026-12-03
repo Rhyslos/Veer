@@ -63,7 +63,7 @@ Each is a JSON object with an `"event"`.
 | `values` | `frame` or `ref`, … | The answer to `values` or `expand` (below). |
 | `continued` | | The program goes on after a pause. |
 | `waiting` | `file`, `line` | While stepping over or out: the code being stepped is waiting (`await`, `wait`), so the game runs on until it goes on, and then pauses as the step said. Given once for each step. `file` and `line` are where the step started. |
-| `problem` | `file`, `line`, `message` | A problem was shown, as `veer run` shows it (`line` is `null` when it isn't known). Without `strict;`, the game carries on; a problem that stops the whole program comes just before `ended`. |
+| `problem` | `file`, `line`, `message`, `stopped` | A problem was shown, as `veer run` shows it (`line` is `null` when it isn't known). `stopped` says whether it stopped the whole program: `false` when only the piece of code it happened in stopped and the game carries on (without `strict;`), `true` when the whole program stopped (with `strict;`, or when it couldn't start); such a problem comes just before `ended`. |
 | `reloadMistakes`, `reloadWaiting`, `reloaded` | | Answers to `reload`: see [reload-json.md](reload-json.md). |
 | `error` | `message`, `id` | The editor's message couldn't be followed: it wasn't JSON, the command isn't known, or it can't be done now (`values` while running, say). The message says why in plain words. Nothing else changes. |
 | `ended` | `code`, `stopped` | The program has ended. `code` is what `veer` ends with: 0 when all went well, 1 when there were mistakes or problems. `stopped` is `true` when the editor stopped it. |
@@ -113,7 +113,7 @@ The call stack is that of the code running now. Waiting code (an `async` method,
 | --- | --- |
 | `variables` | The frame's variables made so far (a variable written further down isn't made yet), and the method's values; for a block made on the spot, also the variables it sees around it. |
 | `this` | Only in a module's code: its state, `stateTime` and `stateOrigin` (when it has a state of its own), then its fields, those it gets with `like` first. |
-| `top` | The names made at the top of the frame's file: its variables and one-of-a-kind modules. |
+| `top` | The names made at the top of the frame's file: its variables and single modules, then the static fields of the modules written in it, each named with its module (`Goblin.count`). |
 
 Each value:
 

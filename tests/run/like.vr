@@ -73,7 +73,7 @@ fight(a);
 print(h like Wizard, w like Wizard, a like Wizard, a like Archmage, w like Hero);
 
 -- A one-of-a-kind module built on a template.
-module Boss like Hero {
+single module Boss like Hero {
     has {
         string name: "The Boss";
         int hp: 100;

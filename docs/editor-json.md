@@ -61,6 +61,9 @@ Lines and columns are counted from 1, and a column counts letters, not bytes, as
 | `exported` | Whether another file can import it. |
 | `locked` | Whether it's made with `lock`, so it can't be given a new value. |
 | `path` | Only for an option: its path from its state, as `when` and `update` write it (`Awake.Alert`). |
+| `private` | Only for a module's field or method written `private`, and then always `true`: only the module's own code (and modules built on it with `like`) can use it. |
+| `static` | Only for a module's field or method written `static`, and then always `true`: it belongs to the module, used with its name (`Goblin.count`). |
+| `single` | Only for a module written `single module`, and then always `true`: it's one of a kind, used by its name. |
 | `members` | Only for a module, assembly, data block or state: what can follow its `.` (see below). |
 
 ### Members: what can follow a `.`
@@ -73,7 +76,7 @@ Lines and columns are counted from 1, and a column counts letters, not bytes, as
 ]
 ```
 
-- **A module's members** are its fields, methods and events, then those it gets through `like` (unless it has its own of the same name), each with `from`, the module it's written in. A module with a state of its own also has `state`, `stateTime` and `stateOrigin`, of kind `kept`, which Veer keeps for it: they have no definition (`null`).
+- **A module's members** are its fields, methods and events, then those it gets through `like` (unless it has its own of the same name), each with `from`, the module it's written in. A private or static one has `"private": true` or `"static": true` too, as its definition does: an editor can leave private ones out of suggestions outside the module, and suggest only static ones after a template's own name (`Goblin.`). A module with a state of its own also has `state`, `stateTime` and `stateOrigin`, of kind `kept`, which Veer keeps for it: they have no definition (`null`).
 - **A data block's members** are its values.
 - **A state's members** are its options, every one, by its path: `Calm`, `Awake`, `Awake.Alert`.
 

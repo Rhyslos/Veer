@@ -1,0 +1,13 @@
+static_mistakes.vr, line 6: `start` is static: one value shared by every goblin, so its starting value can't use `hp`, which each goblin has for itself. Start it with a value of its own, or with another static one.
+static_mistakes.vr, line 9: `spawnWave` is static: it belongs to Goblin, not to one goblin, so it has no `hp`. Give it a Goblin to work on: `static method spawnWave(Goblin goblin)`, then use `goblin.hp`.
+static_mistakes.vr, line 12: `rally` is static: it belongs to Goblin, not to one goblin, so it has no `heal()`. Give it a Goblin to work on: `static method rally(Goblin goblin)`, then use `goblin.heal()`.
+static_mistakes.vr, line 18: `count` is static: one value shared by every goblin, not kept in each one, so it's used with the module's name: `Goblin.count`.
+static_mistakes.vr, line 19: `shout` is static: one method shared by every goblin, not one of each goblin's own, so it's used with the module's name: `Goblin.shout( … )`.
+static_mistakes.vr, line 20: `count` is static: one value shared by every goblin, so `new` doesn't give it. Set it on its own, with the module's name: `Goblin.count: 3;`.
+static_mistakes.vr, line 24: `Game` is a single module, so there's only one, and everything in it is shared already: just leave `static` out of `level`.
+static_mistakes.vr, line 25: `Game` is a single module, so there's only one, and everything in it is shared already: just leave `static` out of `reset`.
+static_mistakes.vr, line 30: `count` is static in `Goblin`: one value, shared by every `Goblin` and every module built on it, with its starting value written there. Take this one out, or give it another name.
+static_mistakes.vr, line 31: `spawnWave` is static in `Goblin`: it belongs to `Goblin` and is shared by every module built on it, so `Orc` can't replace it. Give this one another name.
+static_mistakes.vr, line 37: A part is made with each `House`, so it can't be static, shared by every one. Take `static` out, or give it a value to point at one: `static Door front: nothing;`.
+static_mistakes.vr, line 41: `static` goes in front of a module's field (in its `has`) or method, for one value or method shared by every module made from it: `has { static int count: 0; }`. Take it out here.
+Nothing was run.

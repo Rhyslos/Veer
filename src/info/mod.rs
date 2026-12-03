@@ -61,6 +61,12 @@ pub struct Definition {
     pub inside: Option<usize>,
     pub exported: bool,
     pub locked: bool,
+    /// A module's field or method written `private`: written in the JSON only when true.
+    pub private: bool,
+    /// A module's field or method written `static`: written in the JSON only when true.
+    pub is_static: bool,
+    /// A module written `single module`: written in the JSON only when true.
+    pub single: bool,
     /// An option's path from its state: `Awake.Alert`.
     pub path: Option<String>,
     /// For a module, data block or state: what can follow its `.`.
@@ -78,6 +84,10 @@ pub struct Member {
     /// The module (or data block, or state) it's written in: another one for a member a module
     /// gets through `like`.
     pub from: String,
+    /// Written `private` (in the JSON only when true).
+    pub private: bool,
+    /// Written `static` (in the JSON only when true).
+    pub is_static: bool,
 }
 
 /// A use of a name.
@@ -134,6 +144,10 @@ pub fn as_json(info: &Info) -> String {
         if let Some(path) = &d.path {
             let _ = write!(out, ", \"path\": {}", text(path));
         }
+        marks(&mut out, d.private, d.is_static);
+        if d.single {
+            out.push_str(", \"single\": true");
+        }
         if matches!(d.kind, "module" | "assembly" | "data" | "state") {
             out.push_str(", \"members\": [");
             for (k, m) in d.members.iter().enumerate() {
@@ -143,13 +157,15 @@ pub fn as_json(info: &Info) -> String {
                 let _ = write!(
                     out,
                     "{{\"name\": {}, \"kind\": {}, \"type\": {}, \"definition\": {}, \
-                     \"from\": {}}}",
+                     \"from\": {}",
                     text(&m.name),
                     text(m.kind),
                     text(&m.ty),
                     m.definition.map_or("null".to_string(), |i| i.to_string()),
                     text(&m.from),
                 );
+                marks(&mut out, m.private, m.is_static);
+                out.push('}');
             }
             out.push(']');
         }
@@ -219,6 +235,16 @@ pub fn as_json(info: &Info) -> String {
     }
     out.push_str("\n  ]\n}\n");
     out
+}
+
+/// `"private": true` and `"static": true`, for what's marked so; nothing for the rest.
+fn marks(out: &mut String, private: bool, is_static: bool) {
+    if private {
+        out.push_str(", \"private\": true");
+    }
+    if is_static {
+        out.push_str(", \"static\": true");
+    }
 }
 
 /// Text as a JSON string.

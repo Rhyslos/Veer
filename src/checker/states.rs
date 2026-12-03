@@ -798,10 +798,11 @@ impl Checker<'_> {
                     value.pos,
                     format!(
                         "`{}` is {}, so it can't be inside `{}`, one of `{b}`'s options. Ask \
-                         about a `{b}` instead: `{b} now: {};` then `now in {}`.",
+                         about {} instead: `{b} now: {};` then `now in {}`.",
                         shown(value),
                         value.ty.plain(),
                         shown(outer),
+                        crate::ast::a(b),
                         self.first_option(b),
                         shown(outer)
                     ),

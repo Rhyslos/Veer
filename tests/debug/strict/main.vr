@@ -1,0 +1,5 @@
+strict;
+int n: nothing;
+print("before");
+print(n + 1);
+end

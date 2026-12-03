@@ -68,6 +68,9 @@ pub struct Top {
     pub inside: String,
     pub ty: String,
     pub float: bool,
+    /// For a static field, the module it belongs to (by its inside name): shown as
+    /// `Goblin.count` and read from the module.
+    pub module: Option<String>,
 }
 
 impl DebugNotes {

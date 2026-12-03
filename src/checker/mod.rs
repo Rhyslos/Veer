@@ -72,6 +72,7 @@ impl<'m> Checker<'m> {
             partial_data: false,
             narrowed: Vec::new(),
             host_fields: Vec::new(),
+            in_static: None,
         }
     }
 
@@ -151,6 +152,11 @@ struct Signature {
     params: Vec<(String, Type, Option<Expr>)>,
     /// Marked `async`: a call runs it alongside, giving a `Task`.
     is_async: bool,
+    /// A module's method marked `private`: only its own code (and modules built on it) calls
+    /// it.
+    private: bool,
+    /// A module's method marked `static`: it belongs to the template, not to one copy.
+    is_static: bool,
 }
 
 struct Checker<'m> {
@@ -203,6 +209,10 @@ struct Checker<'m> {
     narrowed: Vec<(String, Type)>,
     /// The fields a host gives every module (section 18), from the program.
     host_fields: Vec<(String, Type)>,
+    /// Checking a static method or a static field's starting value, which belong to the
+    /// template: there's no copy whose fields or methods could be used by name alone.
+    /// Holds what's being checked: whether it's a method, and its name.
+    in_static: Option<(bool, String)>,
 }
 
 /// What a name means where it's used.
@@ -269,6 +279,8 @@ impl Checker<'_> {
                             gives: m.gives.as_ref().map(|(ty, _)| ty.clone()),
                             params,
                             is_async: m.is_async,
+                            private: false,
+                            is_static: false,
                         },
                     );
                 }

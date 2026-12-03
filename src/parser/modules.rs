@@ -9,6 +9,64 @@ use crate::token::{Kind, Token};
 use crate::words::is_veer_word;
 
 impl<'t> Parser<'t, '_> {
+    /// `single module Game { … }`, with `single` next: a module that's one of a kind.
+    pub(super) fn single_module(&mut self, pos: Pos) -> Option<Statement> {
+        match self.peek_at(1) {
+            Some(t) if t.is_word("module") || t.is_word("assembly") => {
+                let assembly = t.is_word("assembly");
+                self.at += 1;
+                let start = self.peek()?.pos;
+                match self.module_def(start, assembly)? {
+                    Statement::Module(mut d) => {
+                        d.pos = pos;
+                        d.single = Some(pos);
+                        d.one_of_a_kind = true;
+                        Some(Statement::Module(d))
+                    }
+                    other => Some(other),
+                }
+            }
+            _ => self.fail(
+                pos,
+                "`single` goes in front of `module`, for a module there's only ever one of, used \
+                 by its name: `single module Game { … }`, then `Game.start();`. Take it out here.",
+            ),
+        }
+    }
+
+    /// `private` and `static` in front of a module's field or method, in either order: where
+    /// each is written. Each is written once.
+    pub(super) fn member_marks(&mut self) -> (Option<Pos>, Option<Pos>) {
+        let (mut private, mut is_static) = (None, None);
+        while let Some(t) = self.peek() {
+            let slot = if t.is_word("private") {
+                &mut private
+            } else if t.is_word("static") {
+                &mut is_static
+            } else {
+                break;
+            };
+            let (pos, word) = (
+                t.pos,
+                if t.is_word("private") {
+                    "private"
+                } else {
+                    "static"
+                },
+            );
+            if slot.is_some() {
+                self.mistakes.add(
+                    pos,
+                    format!("`{word}` is already written here: once is enough. Take this one out."),
+                );
+            } else {
+                *slot = Some(pos);
+            }
+            self.at += 1;
+        }
+        (private, is_static)
+    }
+
     /// `module Dog like Pet { has { … } method … }`, or `assembly House { … }`.
     pub(super) fn module_def(&mut self, pos: Pos, assembly: bool) -> Option<Statement> {
         let word = if assembly { "assembly" } else { "module" };
@@ -168,6 +226,41 @@ impl<'t> Parser<'t, '_> {
                         None => self.skip_after(start),
                     }
                 }
+                Some(t) if t.is_word("private") || t.is_word("static") => {
+                    let start = self.at;
+                    let (private, is_static) = self.member_marks();
+                    let marked = self.peek().is_some_and(|t| {
+                        (t.is_word("method") && !self.method_value_ahead())
+                            || (t.is_word("async")
+                                && self.peek_at(1).is_some_and(|n| n.is_word("method")))
+                    });
+                    if !marked {
+                        let word = if private.is_some() {
+                            "private"
+                        } else {
+                            "static"
+                        };
+                        let at = private.or(is_static).unwrap_or(self.here());
+                        self.mistakes.add(
+                            at,
+                            format!(
+                                "`{word}` goes in front of one of the module's methods, \
+                                 `{word} method …`, or a field in its `has`: \
+                                 `has {{ {word} int count: 0; }}`."
+                            ),
+                        );
+                        if self.at == start {
+                            self.at += 1;
+                        }
+                        continue;
+                    }
+                    if let Some(Statement::Method(mut m)) = self.statement_or_skip() {
+                        m.private = private.is_some();
+                        m.is_static = is_static.is_some();
+                        m.pos = self.tokens[start].pos;
+                        methods.push(m);
+                    }
+                }
                 Some(t) if t.is_word("unlink") => {
                     let at = t.pos;
                     let start = self.at;
@@ -267,6 +360,7 @@ impl<'t> Parser<'t, '_> {
             links,
             init,
             close,
+            single: None,
             one_of_a_kind: false,
         }))
     }
@@ -364,11 +458,25 @@ impl<'t> Parser<'t, '_> {
         })
     }
 
-    /// One field: `int hp: 10;`, `lock int most: 99;`, or `Door front;` with no value.
+    /// One field: `int hp: 10;`, `lock int most: 99;`, `private static int count: 0;`, or
+    /// `Door front;` with no value.
     fn field(&mut self, pos: Pos) -> Option<FieldDef> {
+        let (mut private, mut is_static) = self.member_marks();
         let lock = self.at_word("lock");
         if lock {
             self.at += 1;
+            // `lock private int …` is as clear as `private lock int …`.
+            let (p, s) = self.member_marks();
+            private = private.or(p);
+            is_static = is_static.or(s);
+        }
+        if self.at_word("state") && self.peek_at(1).is_some_and(|n| n.is_sign(":")) {
+            let at = private.or(is_static).unwrap_or(pos);
+            return self.fail(
+                at,
+                "A module's own state is read by anyone and changed only by its own methods, \
+                 one for each module made, so nothing goes in front of it: `state: Mood.Calm;`.",
+            );
         }
         let (ty, ty_pos) = self.type_word(
             "Each field in `has` starts with its type, then its name and value: `int hp: 10;`.",
@@ -413,6 +521,8 @@ impl<'t> Parser<'t, '_> {
         Some(FieldDef {
             pos,
             lock,
+            private: private.is_some(),
+            is_static: is_static.is_some(),
             ty,
             ty_pos,
             name,

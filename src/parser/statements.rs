@@ -121,6 +121,29 @@ impl<'t> Parser<'t, '_> {
             "state" => self.state(pos),
             "module" => self.module_def(pos, false),
             "assembly" => self.module_def(pos, true),
+            "single" => self.single_module(pos),
+            "private" | "static" => {
+                // Read what follows all the same, so its own mistakes are found too.
+                self.at += 1;
+                let rest = self.statement_or_skip();
+                self.mistakes.add(pos, marks_outside_module(word));
+                rest
+            }
+            "base" => {
+                // `base.attack();`: checked by the checker, which knows the module.
+                let value = self.expr()?;
+                if self.at_sign(":") || ["+:", "-:", "*:", "/:"].iter().any(|s| self.at_sign(s)) {
+                    let at = self.here();
+                    return self.fail(
+                        at,
+                        "`base` runs the version of a method this module replaced, and fields \
+                         are never replaced, so a field is used by its name alone: `hp: 3;`, not \
+                         `base.hp: 3;`.",
+                    );
+                }
+                self.semicolon()?;
+                Some(Statement::Call(value))
+            }
             "destroy" => self.destroy(pos),
             "data" => self.data_def(pos),
             "attach" => self.attach(pos),
@@ -1044,6 +1067,8 @@ impl<'t> Parser<'t, '_> {
         Some(Statement::Method(Method {
             pos,
             is_async: false,
+            private: false,
+            is_static: false,
             name,
             name_pos,
             gives,
@@ -1087,6 +1112,21 @@ impl<'t> Parser<'t, '_> {
             pos,
             default,
         })
+    }
+}
+
+/// The mistake for `private` or `static` outside a module, where it means nothing.
+pub(super) fn marks_outside_module(word: &str) -> String {
+    if word == "private" {
+        "`private` goes in front of a module's field (in its `has`) or method, to keep it to the \
+         module's own code: `has { private int rage: 0; }`. Take it out here: anything else is \
+         its file's own already, and only `export` shares it with other files."
+            .to_string()
+    } else {
+        "`static` goes in front of a module's field (in its `has`) or method, for one value or \
+         method shared by every module made from it: `has { static int count: 0; }`. Take it out \
+         here."
+            .to_string()
     }
 }
 
