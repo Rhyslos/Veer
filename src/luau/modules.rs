@@ -43,6 +43,26 @@ impl Writer {
                 }
             ),
         );
+        if !d.can.is_empty() {
+            // Every ability it names, with those they build on: `V.can` looks here, and in the
+            // modules it's built on.
+            let mut all: Vec<String> = Vec::new();
+            let mut todo: Vec<String> = d.can.iter().rev().map(|(n, _)| n.clone()).collect();
+            while let Some(a) = todo.pop() {
+                if all.contains(&a) || !self.is_ability(&a) {
+                    continue;
+                }
+                for parent in self.abilities[&a].iter().rev() {
+                    todo.push(parent.clone());
+                }
+                all.push(a);
+            }
+            let listed: Vec<String> = all
+                .iter()
+                .map(|a| format!("[{}] = true", luau_text(a)))
+                .collect();
+            self.put(d.pos.line, &format!("M.__can = {{{}}};", listed.join(", ")));
+        }
         if let Some(has) = d
             .has
             .as_ref()
@@ -274,6 +294,15 @@ impl Writer {
                     values.push(self.value(value));
                 }
                 format!("V.new({})", values.join(", "))
+            }
+            ExprKind::Like {
+                value,
+                module,
+                can: true,
+                ..
+            } => {
+                let v = self.value(value);
+                format!("V.can({v}, {})", luau_text(module))
             }
             ExprKind::Like { value, module, .. } => {
                 let v = self.value(value);

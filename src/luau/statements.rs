@@ -139,6 +139,7 @@ impl Writer {
             Statement::Method(_)
                 | Statement::State(_)
                 | Statement::Module(_)
+                | Statement::Ability(_)
                 | Statement::Data(_)
                 | Statement::Attach(_)
                 | Statement::Test(_)
@@ -254,6 +255,8 @@ impl Writer {
             | Statement::Module(_)
             | Statement::Data(_)
             | Statement::Attach(_) => {}
+            // An ability is only checked: a module's abilities are written with the module.
+            Statement::Ability(_) => {}
         }
     }
 

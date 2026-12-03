@@ -1,0 +1,148 @@
+-- Abilities: promises of methods, kept by modules of any kind.
+ability Hittable {
+    method hit(int damage: 1);
+}
+
+ability Restful {
+    async method rest();
+}
+
+ability Burnable can Hittable {
+    method int burn();
+}
+
+module Enemy {
+    has {
+        int hp: 10;
+    }
+
+    method hit(int damage: 1) {
+        hp -: damage;
+        print("{name()} hit for {damage}, hp {hp}");
+    }
+
+    method string name() {
+        return "Enemy";
+    }
+}
+
+module Goblin like Enemy can Burnable, Restful {
+    method string name() {
+        return "Goblin";
+    }
+
+    method int burn() {
+        hit(2);
+        return hp;
+    }
+
+    async method rest() {
+        wait 1;
+        hp +: 5;
+        print("Goblin rested, hp {hp}");
+    }
+}
+
+module Orc like Goblin {
+    method hit(int damage: 1) {
+        base.hit(damage * 2);
+    }
+
+    method string name() {
+        return "Orc";
+    }
+}
+
+single module Ground can Hittable {
+    has {
+        int cracks: 0;
+    }
+
+    method hit(int damage: 1) {
+        cracks +: damage;
+        print("The ground cracks: {cracks}");
+    }
+}
+
+event Struck(Hittable what);
+
+method strike(Hittable what, int damage) {
+    what.hit(damage);
+    send Struck(what);
+}
+
+method heard(Hittable what) {
+    print("Struck: {what}");
+}
+
+link Struck: heard;
+
+Array(Hittable) things: [new Goblin, new Orc, Ground];
+loop (Hittable h in things) {
+    h.hit();
+    h.hit(damage: 2);
+}
+
+-- Through `like`: an Orc is a Goblin, so it can everything a Goblin can.
+Orc orc: new Orc;
+Burnable b: orc;
+print(b.burn());
+strike(orc, 1);
+
+-- Asking: `can` narrows the variable to the ability in its block.
+Enemy plain: new Enemy;
+Array(Enemy) enemies: [plain, orc];
+loop (Enemy e in enemies) {
+    is e can Burnable? then {
+        print("{e.name()} burns down to {e.burn()}");
+    } or {
+        print("{e.name()} can't burn");
+    }
+}
+
+-- `like` narrows an ability back to a module.
+Hittable front: things[0];
+is front like Goblin? then {
+    print("front is a {front.name()} with {front.hp} hp");
+}
+
+-- A single module used as a value.
+Hittable ground: Ground;
+ground.hit(3);
+print(ground == Ground, ground == front, front != nothing);
+
+-- Kept as values, in fields, and nothing.
+method(int damage) swing: front.hit;
+swing(4);
+Hittable empty: nothing;
+print(empty, empty == nothing, empty ?? ground);
+
+-- An async method through an ability.
+Restful sleepy: new Goblin;
+await sleepy.rest();
+
+-- A plain Array checks what's taken out.
+Array mixed: [orc, 7];
+Hittable fromMixed: mixed[0];
+fromMixed.hit(1);
+
+-- A field that holds an ability, and an array's tools.
+module Hammer {
+    has {
+        Hittable target: nothing;
+    }
+
+    method swingAt() {
+        target.hit(5);
+    }
+}
+
+Hammer hammer: new Hammer { target: Ground };
+hammer.swingAt();
+Array(Hittable) burning: things.find(Hittable t => t can Burnable);
+print(burning.count());
+
+-- Destroying through an ability.
+destroy front;
+print(things.count(), front);
+end

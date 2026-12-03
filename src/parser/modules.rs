@@ -97,13 +97,55 @@ impl<'t> Parser<'t, '_> {
         } else {
             None
         };
+        let can = if self.at_word("can") {
+            self.can_list(&format!("{word} {name}"))?
+        } else {
+            Vec::new()
+        };
+        if self.at_word("like") && like.is_none() && !can.is_empty() {
+            // `can … like …`: read, and said to be the other way round.
+            let at = self.here();
+            self.at += 1;
+            let parent = match self.peek() {
+                Some(Token {
+                    kind: Kind::Word(w),
+                    ..
+                }) if !is_veer_word(w) => {
+                    self.at += 1;
+                    w.clone()
+                }
+                _ => "Hero".to_string(),
+            };
+            let abilities: Vec<&str> = can.iter().map(|(n, _)| n.as_str()).collect();
+            self.mistakes.add(
+                at,
+                format!(
+                    "`like` comes first, then `can`: `{word} {name} like {parent} can {} {{ … }}`.",
+                    abilities.join(", ")
+                ),
+            );
+        }
         let Some(open) = self.peek().filter(|t| t.is_sign("{")).map(|t| t.pos) else {
             let at = self.here();
-            // `extends Pet`, `implements Pet`, `: Pet` or `(Pet)`, from other languages.
+            if let Some(Kind::Word(w)) = self.peek().map(|t| &t.kind) {
+                if w == "implements" || w == "conforms" {
+                    let ability = match self.peek_at(1).map(|t| &t.kind) {
+                        Some(Kind::Word(b)) if !is_veer_word(b) => b.clone(),
+                        _ => "Hittable".to_string(),
+                    };
+                    return self.fail(
+                        at,
+                        format!(
+                            "Veer has no `{w}`: {} {word} that has an ability says so with \
+                             `can`: `{word} {name} can {ability} {{ … }}`.",
+                            crate::ast::a_or_an(word)
+                        ),
+                    );
+                }
+            }
+            // `extends Pet`, `: Pet` or `(Pet)`, from other languages.
             let other = match self.peek().map(|t| &t.kind) {
-                Some(Kind::Word(w))
-                    if matches!(w.as_str(), "extends" | "implements" | "inherits") =>
-                {
+                Some(Kind::Word(w)) if matches!(w.as_str(), "extends" | "inherits") => {
                     Some(format!(
                         "Veer has no `{w}`: {} {word} builds on another with `like`",
                         crate::ast::a_or_an(word)
@@ -353,6 +395,7 @@ impl<'t> Parser<'t, '_> {
             name,
             name_pos,
             like,
+            can,
             has,
             methods,
             reactions,
@@ -388,7 +431,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// `has { int hp: 10; Door front; state: DoorState.Locked; }`, with `has` next.
-    fn has(&mut self) -> Option<Has> {
+    pub(super) fn has(&mut self) -> Option<Has> {
         let pos = self.next()?.pos;
         let Some(open) = self.peek().filter(|t| t.is_sign("{")).map(|t| t.pos) else {
             let at = self.here();

@@ -630,3 +630,52 @@ fn static_fields_keep_their_values_and_new_ones_start() {
     let first_new = s.printed.iter().find(|l| l.starts_with("new")).unwrap();
     assert!(first_new.ends_with(" 0.5 3 7"), "{first_new}");
 }
+
+#[test]
+fn a_module_given_an_ability_has_it_at_once_and_one_that_no_longer_keeps_it_is_turned_down() {
+    let mut s = Session::reloading("reload/abilities.vr");
+    s.printed_until("old", 2);
+    s.reload("reload/abilities.vr", "reload/abilities.after.vr");
+    s.until("reloaded");
+    s.printed_until("new", 3);
+    // A module that says `can Hittable` but no longer has `hit`: a mistake, so the game goes
+    // on with the code it had.
+    let broken = std::fs::read_to_string(tests_folder().join("reload/abilities.after.vr"))
+        .unwrap()
+        .replace(
+            "    method hit(int damage) {\n        size -: damage;\n    }\n",
+            "",
+        );
+    s.reload_text("reload/abilities.vr", &broken);
+    let mistakes = s.until("reloadMistakes");
+    let list = mistakes.get("mistakes").and_then(Json::list).unwrap();
+    assert_eq!(list.len(), 1, "{mistakes:?}");
+    assert!(
+        list[0]
+            .get("message")
+            .and_then(Json::text)
+            .unwrap()
+            .starts_with("`Rock` can `Hittable`, so it needs this method"),
+        "{mistakes:?}"
+    );
+    let before = s.printed.len();
+    s.printed_until("new", before + 2);
+    let (_, s) = s.stop();
+    // Once reloaded, the rock is hit too, every tick, as the crate is.
+    let sizes: Vec<i64> = s
+        .printed
+        .iter()
+        .filter(|l| l.starts_with("new"))
+        .map(|l| l.split(' ').nth(2).unwrap().parse().unwrap())
+        .collect();
+    assert!(
+        sizes.windows(2).all(|w| w[1] == w[0] - 1),
+        "{:?}",
+        s.printed
+    );
+    assert!(s
+        .printed
+        .iter()
+        .filter(|l| l.starts_with("old"))
+        .all(|l| l.ends_with(" 3")));
+}

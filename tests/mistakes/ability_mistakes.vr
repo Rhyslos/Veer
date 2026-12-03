@@ -1,0 +1,84 @@
+ability Hittable {
+    method hit(int damage);
+    method int armour();
+}
+
+module Crate can Hittable {
+}
+
+module Barrel can Hittable {
+    method hit(float damage) { }
+    private method int armour() { return 1; }
+}
+
+module Wall can Hittable, Hittable {
+    method hit(int damage) { }
+    static method int armour() { return 1; }
+}
+
+module Rock can Nope {
+}
+
+module Tree like Hittable {
+}
+
+module Fox can Hittable like Crate {
+}
+
+module Door can Hittable {
+    has {
+        int armour: 3;
+    }
+    async method hit(int damage) { }
+}
+
+module Shelf can Crate {
+}
+
+ability Breakable can Crate {
+}
+
+ability Sturdy {
+    method int armour();
+}
+
+ability Strong {
+    method armour();
+}
+
+ability Tough can Sturdy, Strong {
+}
+
+data Bag {
+    int size;
+}
+
+state Mood = [Calm, Angry];
+
+module Sack can Bag, Mood {
+    method hit(int damage) { }
+}
+
+ability Hittable {
+}
+
+Hittable h: new Hittable;
+Hittable.hit(1);
+Crate c: new Crate;
+Hittable k: c;
+print(k.strength);
+k.jump();
+int n: 3;
+Hittable bad: n;
+is c like Hittable? then { }
+is c can Crate? then { }
+is n can Hittable? then { }
+is c can Hitable? then { }
+is k like Rock? then { }
+
+method inside() {
+    ability Later {
+        method go();
+    }
+}
+end

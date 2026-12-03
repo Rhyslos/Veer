@@ -697,6 +697,23 @@ function V.like(thing, module): boolean
 	return false
 end
 
+-- `thing can Hittable`: whether it has the ability, named by it or a module it's built on.
+-- Each module keeps the abilities it names (with those they build on) in `__can`.
+function V.can(thing, ability: string): boolean
+	if type(thing) ~= "table" or V.gone(thing) then
+		return false
+	end
+	local at = getmetatable(thing)
+	while at ~= nil do
+		local can = rawget(at, "__can")
+		if can and can[ability] then
+			return true
+		end
+		at = rawget(at, "__parent")
+	end
+	return false
+end
+
 -- A module as text: its name, state and fields (`Goblin { state: Calm, hp: 10 }`), or
 -- nothing. Shown by `V.show_any`, made in kinds.luau with the rest of showing values.
 function V.module_text(thing): string

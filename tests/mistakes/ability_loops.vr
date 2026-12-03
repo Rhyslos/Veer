@@ -1,0 +1,14 @@
+ability A can B {
+    method a();
+}
+
+ability B can A {
+    method b();
+}
+
+assembly House {
+    has {
+        A door;
+    }
+}
+end

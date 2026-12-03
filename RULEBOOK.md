@@ -753,6 +753,47 @@ module Wizard like Hero {
 - **It takes values and gives back what the method does,** like any call: `return base.armour() + 1;`. An `async` one runs alongside, or is waited for with `await base.rest();`.
 - **Mistakes, each with the fix:** `base` in a module not built on another, naming a method the module it's built on doesn't have, `base` in a static method (it has no module of its own), and `base.hp`: fields are never replaced, so a field is used by its name alone.
 
+### Abilities: what a module can do
+
+An `ability` lists methods that very different modules can all have, so they can be used the same way. A crate, a goblin and a door can all be hit, though nothing else about them is alike:
+
+```
+ability Hittable {
+    method hit(int damage);
+}
+
+module Crate can Hittable {
+    has {
+        int strength: 3;
+    }
+
+    method hit(int damage) {
+        strength -: 1;
+    }
+}
+
+module Goblin like Enemy can Hittable, Burnable {
+    method hit(int damage) { … }
+    method burn() { … }
+}
+
+Array(Hittable) things: [crate, goblin];
+loop (Hittable h in things) {
+    h.hit(3);                    -- each one's own hit
+}
+```
+
+- **An ability lists methods' heads only,** each ending with `;`: their values (with default values, if any), the type they give back, and `async` for one that waits. No insides, no fields and no events: each module that has it keeps its own. For a value every one of them has, list a method that gives it back (`method int health();`).
+- **`can` after a module's name promises its methods,** after `like` when there's one: `module Goblin like Enemy can Hittable, Burnable`. The module must have every method the ability lists, **with the same head**: the same values, with the same names, types and defaults, giving back the same type, and `async` if it is there. It can write a method itself or get it from the module it's built on with `like`. Each one missing, or written differently, is a mistake before running that shows the head to write.
+- **A private or static method doesn't keep the promise:** an ability's methods are there for anyone to call, on each module that has it.
+- **A module built on another with `like` can everything that one can.** A single module can have abilities too, and is used where one is asked for by its name: `Hittable h: Ground;`.
+- **An ability can build on others with `can`:** `ability Burnable can Hittable { method burn(); }` lists `hit` and `burn`, and a module that can Burnable can Hittable too.
+- **An ability is a type,** like a module's name: for variables, fields, arrays, events, a method's values and what it gives back. Any module that has the ability fits, and `nothing` does too. `==` asks whether two are the very same module.
+- **Only the ability's methods can be used through it:** `h.hit(3)`, or `h.hit` kept as a value. Its fields, or other methods of the module inside, are a mistake that says to ask first what it really is.
+- **Asking:** `is thing can Hittable? then { thing.hit(1); }` says yes when `thing` has the ability. **In the `then` block, `thing` can use Hittable's methods too,** as well as everything it had already, as long as the block doesn't give it another value. `is h like Goblin? then { … }` asks what a module kept as an ability really is, and in its `then` block `h` counts as a Goblin.
+- **An ability isn't a module:** there's nothing in it to make with `new`, to use by its name, to build on with `like`, or to be an assembly's part. Each of these is a mistake that says what to write instead.
+- **Abilities are shared between files** with `export` and `import`, like modules.
+
 ### Default and named values
 
 A method's value can have a default, used when the call leaves it out:

@@ -98,6 +98,9 @@ pub enum Statement {
     },
     /// `module Dog { has { … } method … }`, or `assembly House { … }`.
     Module(ModuleDef),
+    /// `ability Hittable { method hit(int damage); }`: a list of methods a module promises to
+    /// have when it says `can Hittable`.
+    Ability(AbilityDef),
     /// `pet.name: "Bo";` or `pet.hp +: 1;`: a module's field given a value. The checker also
     /// makes a [`Statement::Set`] of a field inside a module's own method into one of these.
     SetField {
@@ -346,6 +349,8 @@ pub struct ModuleDef {
     pub name_pos: Pos,
     /// `like Hero`: the module it builds on, and where that's written.
     pub like: Option<(String, Pos)>,
+    /// `can Hittable, Burnable`: the abilities it has, and where each is written.
+    pub can: Vec<(String, Pos)>,
     /// Its `has { }`, if it has one.
     pub has: Option<Has>,
     pub methods: Vec<Method>,
@@ -364,6 +369,20 @@ pub struct ModuleDef {
     pub single: Option<Pos>,
     /// Whether it's single: one ready-made thing, made before the top of the file runs.
     pub one_of_a_kind: bool,
+}
+
+/// An ability as written: `ability Burnable can Hittable { method burn(); }`.
+#[derive(Clone)]
+pub struct AbilityDef {
+    pub pos: Pos,
+    pub name: String,
+    pub name_pos: Pos,
+    /// `can Hittable`: the abilities it builds on, whose methods it has too.
+    pub can: Vec<(String, Pos)>,
+    /// Its methods' heads, each with an empty body.
+    pub methods: Vec<Method>,
+    /// Where its `}` is.
+    pub close: Pos,
 }
 
 /// A module's `has { … }`: its fields, and its own state.
@@ -475,6 +494,7 @@ impl Statement {
             | Statement::SetIndex { pos, .. }
             | Statement::Destroy { pos, .. } => *pos,
             Statement::Module(m) => m.pos,
+            Statement::Ability(a) => a.pos,
             Statement::Data(d) => d.pos,
             Statement::Attach(a) => a.pos,
             Statement::Event(d) => d.pos,
@@ -691,11 +711,13 @@ pub enum ExprKind {
         of: Option<Box<Expr>>,
         name: String,
     },
-    /// `hero like Wizard`: whether a module is a Wizard, or built on one.
+    /// `hero like Wizard`: whether a module is a Wizard, or built on one; or, with `can` set,
+    /// `thing can Hittable`: whether it has that ability.
     Like {
         value: Box<Expr>,
         module: String,
         module_pos: Pos,
+        can: bool,
     },
     /// A block made on the spot, kept as a value: `(int n) { return n * 3; }`, or the one-line
     /// `int n => n * 3`.
@@ -1136,7 +1158,12 @@ pub fn shown(e: &Expr) -> String {
             | None => name.clone(),
             Some(of) => format!("{}.{name}", shown(of)),
         },
-        ExprKind::Like { value, module, .. } => format!("{} like {module}", shown(value)),
+        ExprKind::Like {
+            value, module, can, ..
+        } => {
+            let word = if *can { "can" } else { "like" };
+            format!("{} {word} {module}", shown(value))
+        }
         ExprKind::Block { .. } => "the block".to_string(),
         ExprKind::List(items) if items.is_empty() => "[]".to_string(),
         ExprKind::List(_) => "[…]".to_string(),

@@ -1,8 +1,8 @@
 //! `veer info`: what every name in a program is, for an editor such as Ledger.
 //!
 //! For the file given, and every file it imports, it lists each name defined (variables,
-//! fields, methods, their values, modules, states and their options, data blocks and their
-//! values, events), with its type as Veer writes it and where it can be seen; every place a
+//! fields, methods, their values, modules, abilities, states and their options, data blocks
+//! and their values, events), with its type as Veer writes it and where it can be seen; every place a
 //! name is used, pointing at its definition; what follows a `.` after each module, data block
 //! and state; and Veer's ready-made tools by type. It works even when the program has
 //! mistakes, giving everything it could work out and the mistakes beside it.
@@ -45,8 +45,8 @@ pub struct Definition {
     pub id: usize,
     /// As written.
     pub name: String,
-    /// `variable`, `parameter`, `field`, `method`, `event`, `module`, `assembly`, `state`,
-    /// `option`, `data` or `value` (a data block's).
+    /// `variable`, `parameter`, `field`, `method`, `event`, `module`, `assembly`, `ability`,
+    /// `state`, `option`, `data` or `value` (a data block's).
     pub kind: &'static str,
     /// Its type as Veer writes it: `Array(int)`, `method int(int a, int b)`, `Mood` for one of
     /// `Mood`'s options, `event(int damage)`, or the kind itself for modules, states and data.
@@ -67,9 +67,13 @@ pub struct Definition {
     pub is_static: bool,
     /// A module written `single module`: written in the JSON only when true.
     pub single: bool,
+    /// For a module or assembly, every ability it has (named after `can` by it or a module it's
+    /// built on, with those they build on); for an ability, every ability it builds on.
+    /// Written in the JSON only when there are some.
+    pub can: Vec<String>,
     /// An option's path from its state: `Awake.Alert`.
     pub path: Option<String>,
-    /// For a module, data block or state: what can follow its `.`.
+    /// For a module, ability, data block or state: what can follow its `.`.
     pub members: Vec<Member>,
 }
 
@@ -148,7 +152,11 @@ pub fn as_json(info: &Info) -> String {
         if d.single {
             out.push_str(", \"single\": true");
         }
-        if matches!(d.kind, "module" | "assembly" | "data" | "state") {
+        if !d.can.is_empty() {
+            let names: Vec<String> = d.can.iter().map(|n| text(n)).collect();
+            let _ = write!(out, ", \"can\": [{}]", names.join(", "));
+        }
+        if matches!(d.kind, "module" | "assembly" | "ability" | "data" | "state") {
             out.push_str(", \"members\": [");
             for (k, m) in d.members.iter().enumerate() {
                 if k > 0 {

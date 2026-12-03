@@ -522,6 +522,8 @@ struct Writer {
     module_name: Option<String>,
     /// Writing new code for a program that's running (see [`Editing::reload`]).
     reload: bool,
+    /// Every ability, with the abilities it builds on (`ability Burnable can Hittable`).
+    abilities: std::rc::Rc<std::collections::HashMap<String, Vec<String>>>,
 }
 
 impl Writer {
@@ -556,7 +558,13 @@ impl Writer {
             top_piece: 0,
             module_name: None,
             reload: false,
+            abilities: std::rc::Rc::new(abilities_of(all)),
         }
+    }
+
+    /// Whether `name` is an ability.
+    fn is_ability(&self, name: &str) -> bool {
+        self.abilities.contains_key(name)
     }
 
     /// Turns on the debugger's marks, noting what it needs in `notes`.
@@ -576,9 +584,14 @@ impl Writer {
         self.notes = Some(notes);
     }
 
-    /// Notes a variable and its type for the debugger.
+    /// Notes a variable and its type for the debugger. One whose type is an ability is shown
+    /// with the module it really holds, which the runtime finds.
     fn note_variable(&self, line: usize, name: &str, ty: &crate::ast::Type) {
         if let Some(notes) = &self.notes {
+            let ty = match ty {
+                crate::ast::Type::Module(m) if self.is_ability(m) => &crate::ast::Type::Any,
+                other => other,
+            };
             notes.borrow_mut().variable(self.file, line, name, ty);
         }
     }
@@ -742,6 +755,7 @@ impl Writer {
             top_piece: self.top_piece,
             module_name: self.module_name.clone(),
             reload: self.reload,
+            abilities: self.abilities.clone(),
         }
     }
 
@@ -761,15 +775,34 @@ impl Writer {
     }
 }
 
+/// Every ability in the program, with the abilities it builds on.
+fn abilities_of(all: &[&Statement]) -> std::collections::HashMap<String, Vec<String>> {
+    all.iter()
+        .filter_map(|s| match s {
+            Statement::Ability(a) => Some((
+                a.name.clone(),
+                a.can.iter().map(|(n, _)| n.clone()).collect(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
 /// How each piece of the top of the file starts.
 const PIECE_START: &str = "P[#P + 1] = function()";
 
 /// The names made at the top of each file, for the debugger: variables and single
 /// modules (methods and states aren't values worth showing).
 fn tops_of(program: &Program) -> Vec<notes::Top> {
+    let all: Vec<&Statement> = program.statements.iter().collect();
+    let abilities = abilities_of(&all);
     let mut tops = Vec::new();
     for s in &program.statements {
         let (file, inside, ty) = match s {
+            // A variable whose type is an ability is shown with the module it really holds.
+            Statement::Declare(d) if matches!(&d.ty, crate::ast::Type::Module(m) if abilities.contains_key(&**m)) => {
+                (d.pos.file, d.name.clone(), crate::ast::Type::Any)
+            }
             Statement::Declare(d) => (d.pos.file, d.name.clone(), d.ty.clone()),
             Statement::Module(d) if d.one_of_a_kind => (
                 d.pos.file,

@@ -64,6 +64,14 @@ fn statement(s: &Statement, f: &mut dyn FnMut(&Expr)) {
             block(&m.body.statements, f);
         }
         Statement::State(_) | Statement::Data(_) | Statement::Event(_) => {}
+        Statement::Ability(d) => {
+            for m in &d.methods {
+                m.params
+                    .iter()
+                    .filter_map(|p| p.default.as_ref())
+                    .for_each(|d| expr(d, f));
+            }
+        }
         Statement::Check { subject, whens, .. } => {
             expr(subject, f);
             for w in whens {

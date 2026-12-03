@@ -4,7 +4,8 @@
 //! in each, say). Once the files are joined, each needs a name of its own, so the one that
 //! would clash is known inside by another (`helper__enemies`), in its own file and in every
 //! file that imports it. Names are only changed where they mean something made at the top of
-//! a file: a variable, a method, a state, a module, a data block or a game-wide event. A
+//! a file: a variable, a method, a state, a module, an ability, a data block or a game-wide
+//! event. A
 //! module's own fields, methods and events, data blocks' values, options, and named values in
 //! calls keep their names. Messages show names as written again.
 
@@ -183,6 +184,9 @@ impl<'a> Renamer<'a> {
                 if let Some((like, _)) = &mut d.like {
                     self.top_name(like);
                 }
+                for (ability, _) in &mut d.can {
+                    self.top_name(ability);
+                }
                 let outer = self.members;
                 self.members = self.names.members.get(&d.name);
                 if let Some(has) = &mut d.has {
@@ -221,6 +225,18 @@ impl<'a> Renamer<'a> {
             | Statement::SetIndex { target, value, .. } => {
                 self.expr(target);
                 self.expr(value);
+            }
+            Statement::Ability(d) => {
+                self.top_name(&mut d.name);
+                for (ability, _) in &mut d.can {
+                    self.top_name(ability);
+                }
+                for m in &mut d.methods {
+                    if let Some((ty, _)) = &mut m.gives {
+                        self.ty(ty);
+                    }
+                    self.params(&mut m.params);
+                }
             }
             Statement::Data(d) => {
                 self.top_name(&mut d.name);

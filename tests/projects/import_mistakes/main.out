@@ -9,7 +9,7 @@ main.vr, line 10: A file is named from the project folder, so its name can't go 
 main.vr, line 11: A file can't import from itself: everything in it can already be used here. Take this `import` out.
 main.vr, line 13: This file already has a variable called `Shared` (line 12), so it can't import another from vault.vr. Give one of them another name.
 main.vr, line 14: An `attach` can't be exported on its own: its values go wherever its state goes. Export the state instead: `export state Mood = [ … ];`.
-main.vr, line 15: Only something with a name can be exported: a module, an assembly, a state, a data block, an event, a method or a variable, as in `export module Goblin { … }` or `export int score: 0;`. Take `export` out from in front of this.
+main.vr, line 15: Only something with a name can be exported: a module, an assembly, an ability, a state, a data block, an event, a method or a variable, as in `export module Goblin { … }` or `export int score: 0;`. Take `export` out from in front of this.
 main.vr, line 19: `import` goes at the top of the file, outside every block and method: move it out to the top.
 vault.vr, line 5: Veer doesn't know `oops`. A variable is made with its type first, as in `int oops: 0;`.
 Nothing was run.

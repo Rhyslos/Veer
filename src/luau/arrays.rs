@@ -275,6 +275,9 @@ impl Writer {
             Type::Text => format!("V.as_text({v}, {b}, {a})"),
             Type::Key => format!("V.as_key({v}, {b}, {a})"),
             Type::State(state) => format!("V.as_option({v}, {}, {b}, {a})", self.name(state)),
+            Type::Module(ability) if self.is_ability(ability) => {
+                format!("V.as_can({v}, {}, {b}, {a})", luau_text(ability))
+            }
             Type::Module(module) => format!("V.as_module({v}, C.{module}, {b}, {a})"),
             Type::Array(_)
             | Type::Grid(_)

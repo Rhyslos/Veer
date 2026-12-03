@@ -1,0 +1,18 @@
+ability Hittable {
+    method hit(int damage);
+}
+module Goblin can Hittable {
+    has {
+        int hp: 10;
+    }
+    method hit(int damage) {
+        hp -: damage;
+    }
+}
+Hittable top: new Goblin;
+method strike(Hittable what) {
+    what.hit(2);
+}
+strike(top);
+print("hit", top);
+end

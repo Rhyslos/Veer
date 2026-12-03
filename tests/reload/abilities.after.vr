@@ -1,0 +1,32 @@
+ability Hittable {
+    method hit(int damage);
+}
+module Crate can Hittable {
+    has {
+        int hp: 100;
+    }
+    method hit(int damage) {
+        hp -: damage;
+    }
+}
+module Rock can Hittable {
+    has {
+        int size: 3;
+    }
+    method hit(int damage) {
+        size -: damage;
+    }
+}
+Crate crate: new Crate;
+Rock rock: new Rock;
+method tick() {
+    crate.hit(1);
+    is rock can Hittable? then {
+        rock.hit(1);
+    }
+    print("new", crate.hp, rock.size);
+}
+every 0.02 {
+    tick();
+}
+end

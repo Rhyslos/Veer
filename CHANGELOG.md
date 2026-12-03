@@ -2,6 +2,26 @@
 
 What each version of Veer added, newest first.
 
+## 0.18.0: Filling modules' gaps, part 2: abilities
+
+The project lead's decision 160 (2026-12-03): "can-do" contracts, called abilities.
+
+- **`ability Hittable { method hit(int damage); }`** lists methods' heads, each ending with `;`, with default values and `async` where wanted. No insides, fields or events: "An ability lists only methods, not fields: each module that can `Hittable` keeps its own. For a value every one of them has, list a method that gives it back: `method int health();`."
+- **`module Crate can Hittable { … }`** promises Hittable's methods, after `like` when there is one: `module Goblin like Enemy can Hittable, Burnable`. Each method must be there with the same head (values, names, types, defaults, what it gives back, `async`), written in the module or got through `like`, and not private or static. Missing ones are one mistake listing each head to write: "`Crate` can `Hittable`, so it needs this method, which it doesn't have yet: `method hit(int damage)`. Add it to `module Crate`, with its insides: `method hit(int damage) { … }`." One written differently is pointed out where it's written, with the head it needs.
+- **A module built with `like` on one that can Hittable can Hittable too,** and a single module can have abilities, used by its name where one is asked for (`Hittable h: Ground;`).
+- **`ability Burnable can Hittable { method burn(); }`** builds on another ability: Burnable lists both methods, and a module that can Burnable can Hittable.
+- **An ability is a type:** `Hittable h: crate;`, `Array(Hittable) things: [crate, goblin];`, fields, events, a method's values, `nothing`, `==`, `??`, a method kept as a value (`h.hit`), and `destroy h;`. Only the ability's methods can be used through it; anything else says to ask what it really is: "`k` is a `Hittable`, an ability, so only its methods can be used through it, and it lists `hit` and `armour`. To use `strength`, ask what it really is first: `is k like Crate? then { print(k.strength); }`, or add `strength` to `ability Hittable`."
+- **`is x can Hittable? then { x.hit(1); }`** asks whether something has an ability; in the `then` block, `x` keeps its own type and can use Hittable's methods too, and fits where a Hittable is asked for. `is h like Goblin?` asks what a value kept as an ability really is.
+- **Mistakes, each with the fix:** an unknown ability after `can` or in `is … can`; one named twice; a module after `can`, an ability after `like`, `is x like Hittable?` and `is x can Goblin?` (each pointing to the other word); `can` before `like`; `new Hittable`; `Hittable.hit()`; an ability as an assembly's part; a method body, `has`, an event, `private` or `static` in an ability; an ability built on itself; two abilities giving one method different heads; an ability inside a method.
+- **Words from other languages:** `interface`, `trait` and `protocol` now say to write `ability` and `can`, and `module Fox implements Animal` says to write `can`. `can` and `ability` no longer say they come later.
+- **Sharing between files:** abilities are exported and imported like modules; one of the same name kept in each of two files stays each file's own.
+- **`veer info`:** an ability's definition has `"kind": "ability"`, its methods as members (with those of the abilities it builds on) and `"can"` for the abilities it builds on; a module's `"can"` lists every ability it has. Both are new fields, so `"format"` stays 1 (docs/editor-json.md).
+- **The debugger** shows a value kept as an ability by the module it really is: type `Goblin`, value `Goblin { hp: 7 }`.
+- **Reloading:** new code in which a module no longer keeps an ability's promise is turned down like any other mistake, and the game goes on with the code it had; a module given a new ability has it from the next frame (docs/reload-json.md).
+- **Tests:** a program using abilities in arrays, loops, fields, events, through `like` and `base`, on a single module, kept as values, awaited, taken out of a plain `Array` and destroyed; mistakes for every rule, in three files; a project sharing abilities across files, with an ability of the same name kept in each; `veer info` for abilities; the debugger showing the real module; a reload that gives a module an ability, then one that takes a method away and is turned down; a random test of abilities built on abilities and modules built on modules against a model in Rust; and ability pieces added to the random pieces.
+
+**Changing your code.** Variables, fields, methods or modules called `can` or `ability` already needed another name in 0.17. Nothing else changes.
+
 ## 0.17.0: Filling modules' gaps, part 1
 
 The project lead's decisions 156 to 159 (2026-12-03): modules stay the one way to describe things, with no `class` or `object`, and get what was missing.

@@ -110,6 +110,21 @@ impl Checker<'_> {
                     };
                     (method_type(&sig), false)
                 }
+                Found::Module if self.is_ability(name) => {
+                    let module = self
+                        .module_that_can(name)
+                        .unwrap_or_else(|| "Crate".to_string());
+                    self.mistakes.add(
+                        pos,
+                        format!(
+                            "`{name}` is an ability: a list of methods a module promises to \
+                             have, not a thing to use by its name. Use a module that can \
+                             `{name}`, kept in a variable: `{name} thing: new {module};`, then \
+                             `thing.…`."
+                        ),
+                    );
+                    (Type::Unknown, true)
+                }
                 Found::Module => {
                     let name = name.clone();
                     if let Some(info) = self.modules.get_mut(&name).filter(|m| !m.single) {
@@ -952,7 +967,33 @@ impl Checker<'_> {
                     ),
                 );
             }
-            (Type::Module(want), Type::Module(has)) if self.is_like(has, want) => {}
+            (Type::Module(want), Type::Module(has))
+                if self.fits_module(has, want) || self.also_fits(e, want) => {}
+            (Type::Module(want), _) if self.is_ability(want) => {
+                let example = match self.module_that_can(want) {
+                    Some(m) if self.is_single(&m) => format!(", such as `{m}`"),
+                    Some(m) => format!(", such as `new {m}`"),
+                    None => String::new(),
+                };
+                let fix = match &ty {
+                    Type::Module(has) if self.is_module(has) => format!(
+                        " To let {} be one, write `can {want}` after its name: \
+                         `module {has} can {want} {{ … }}`.",
+                        crate::ast::a(has)
+                    ),
+                    _ => String::new(),
+                };
+                self.mistakes.add(
+                    e.pos,
+                    format!(
+                        "{subject} is {}, an ability, but `{}` is {}. Give it a module that \
+                         can `{want}`{example}.{fix}",
+                        target.plain(),
+                        shown(e),
+                        ty.plain(),
+                    ),
+                );
+            }
             (Type::Module(want), _) => {
                 let made = match self.modules.get(&**want) {
                     Some(m) if m.single => format!("`{want}` itself"),
@@ -1906,8 +1947,8 @@ impl Checker<'_> {
             (Type::Grid(x), Type::Grid(y)) if loosely_same(x, y) => Some(a.clone()),
             (Type::Int, Type::Float) | (Type::Float, Type::Int) => Some(Type::Float),
             (Type::Int, Type::BigInt) | (Type::BigInt, Type::Int) => Some(Type::BigInt),
-            (Type::Module(x), Type::Module(y)) if self.is_like(x, y) => Some(b.clone()),
-            (Type::Module(x), Type::Module(y)) if self.is_like(y, x) => Some(a.clone()),
+            (Type::Module(x), Type::Module(y)) if self.fits_module(x, y) => Some(b.clone()),
+            (Type::Module(x), Type::Module(y)) if self.fits_module(y, x) => Some(a.clone()),
             _ => None,
         }
     }

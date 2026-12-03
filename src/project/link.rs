@@ -259,6 +259,7 @@ fn made_in(program: &Program) -> HashMap<String, Made> {
             Statement::State(d) => (&d.name, "a state", d.name_pos, false),
             Statement::Module(d) if d.assembly => (&d.name, "an assembly", d.name_pos, false),
             Statement::Module(d) => (&d.name, "a module", d.name_pos, false),
+            Statement::Ability(d) => (&d.name, "an ability", d.name_pos, false),
             Statement::Data(d) => (&d.name, "a data block", d.name_pos, false),
             Statement::Event(d) => (&d.name, "an event", d.name_pos, false),
             _ => continue,

@@ -53,18 +53,19 @@ Lines and columns are counted from 1, and a column counts letters, not bytes, as
 | --- | --- |
 | `id` | Its number, which uses point at. It's its place in `definitions`, and only lasts for this run of `veer info`. |
 | `name` | The name, as written. |
-| `kind` | What it is: `variable` (made with a type, in a block or at the top of a file, a loop's own variables and a `try`'s message among them), `parameter` (a method's value, an event's value, or a value of a block made on the spot), `field`, `method`, `event`, `module`, `assembly`, `state`, `option` (one of a state's options), `data` (a data block) or `value` (one of a data block's values). |
-| `type` | Its type as Veer writes it: `int`, `Array(Goblin)`, `method int(int a, int b)` (with `async` in front for an `async` method), `event(int damage)`, the state's name for an option (`Mood`), and the kind itself for a module (`module`), an assembly, a state and a data block. A `variable` holding a method has the method's type. |
+| `kind` | What it is: `variable` (made with a type, in a block or at the top of a file, a loop's own variables and a `try`'s message among them), `parameter` (a method's value, an event's value, or a value of a block made on the spot), `field`, `method`, `event`, `module`, `assembly`, `ability`, `state`, `option` (one of a state's options), `data` (a data block) or `value` (one of a data block's values). |
+| `type` | Its type as Veer writes it: `int`, `Array(Goblin)`, `method int(int a, int b)` (with `async` in front for an `async` method), `event(int damage)`, the state's name for an option (`Mood`), and the kind itself for a module (`module`), an assembly, an ability, a state and a data block. A `variable` holding a method has the method's type. |
 | `file`, `line`, `column`, `endColumn` | Where its name is written: `endColumn` is the column just after it. |
 | `visible` | Where it can be used by its name alone: a file, and the lines `from` and `to`. For a name made at the top of a file, the whole file (and other files that import it, when it's exported); for a module's field, method or event, the module's lines; for a method's values, the method's lines; for a variable made in a block, from its line to the block's end. A field or method is still used from anywhere with a `.` (`goblin.hp`). |
-| `inside` | The `id` of what it belongs to: a field's, method's or event's module, a method's or event's value's method or event, an option's state, a data block's value's data block. `null` for the rest. |
+| `inside` | The `id` of what it belongs to: a field's, method's or event's module (or an ability's method's ability), a method's or event's value's method or event, an option's state, a data block's value's data block. `null` for the rest. |
 | `exported` | Whether another file can import it. |
 | `locked` | Whether it's made with `lock`, so it can't be given a new value. |
 | `path` | Only for an option: its path from its state, as `when` and `update` write it (`Awake.Alert`). |
 | `private` | Only for a module's field or method written `private`, and then always `true`: only the module's own code (and modules built on it with `like`) can use it. |
 | `static` | Only for a module's field or method written `static`, and then always `true`: it belongs to the module, used with its name (`Goblin.count`). |
 | `single` | Only for a module written `single module`, and then always `true`: it's one of a kind, used by its name. |
-| `members` | Only for a module, assembly, data block or state: what can follow its `.` (see below). |
+| `can` | Only for a module, assembly or ability that has abilities (since 0.18): for a module, every ability it has, named after `can` by it or by a module it's built on with `like`, with the abilities those build on (`["Burnable", "Hittable"]`); for an ability, the abilities it builds on. Left out when there are none. |
+| `members` | Only for a module, assembly, ability, data block or state: what can follow its `.` (see below). |
 
 ### Members: what can follow a `.`
 
@@ -77,6 +78,7 @@ Lines and columns are counted from 1, and a column counts letters, not bytes, as
 ```
 
 - **A module's members** are its fields, methods and events, then those it gets through `like` (unless it has its own of the same name), each with `from`, the module it's written in. A private or static one has `"private": true` or `"static": true` too, as its definition does: an editor can leave private ones out of suggestions outside the module, and suggest only static ones after a template's own name (`Goblin.`). A module with a state of its own also has `state`, `stateTime` and `stateOrigin`, of kind `kept`, which Veer keeps for it: they have no definition (`null`).
+- **An ability's members** are its methods, then those of the abilities it builds on (unless it lists one of the same name itself), each with `from`, the ability it's written in. Through a value whose type is an ability, only these can follow its `.`.
 - **A data block's members** are its values.
 - **A state's members** are its options, every one, by its path: `Calm`, `Awake`, `Awake.Alert`.
 
@@ -88,7 +90,7 @@ To suggest what follows `goblin.`, an editor finds the use under `goblin`, its d
 {"file": "hero.vr", "line": 16, "column": 9, "length": 2, "definition": 9}
 ```
 
-`length` is how many letters the name is, and `definition` the `id` of what it means. Every use of a name a program defines is listed: variables and values read or given a value, methods called or kept as values, fields and methods after a `.`, a call's named values (`hit(damage: 2)`), fields given with `new` (`new Goblin { hp: 3 }`), a data block's values in braces (`{ speed: 9 }`), options in `when`, `update`, `enter`, `exit`, one-line checks and `attach`, modules, data blocks and states named in types (`Array(Goblin)`), events in `send` and `link`, names in values inside text (`"{goblin.hp}"`), and names in `import` (a use of the definition in the other file).
+`length` is how many letters the name is, and `definition` the `id` of what it means. Every use of a name a program defines is listed: variables and values read or given a value, methods called or kept as values, fields and methods after a `.`, a call's named values (`hit(damage: 2)`), fields given with `new` (`new Goblin { hp: 3 }`), a data block's values in braces (`{ speed: 9 }`), options in `when`, `update`, `enter`, `exit`, one-line checks and `attach`, modules, abilities, data blocks and states named in types (`Array(Goblin)`, `Hittable h`), abilities named after `can`, events in `send` and `link`, names in values inside text (`"{goblin.hp}"`), and names in `import` (a use of the definition in the other file).
 
 **Renaming** a name means changing its definition's name and every use pointing at it: Veer's own tests do this for every name in every test program, all at once, and check that each program still does exactly the same. A use of an exported name in a file that imports it is listed only when that file is part of the program `veer info` was given: to rename across a whole project, give it `main.vr`, which (usually) imports every file.
 

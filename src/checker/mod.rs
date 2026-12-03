@@ -4,7 +4,8 @@
 //!
 //! `statements.rs` checks statements and methods; `values.rs` checks values; `states.rs`
 //! checks states, `check` and everything else about states' options; `modules.rs` checks
-//! modules, `new`, fields and methods used with `.`, `like` and `destroy`; `arrays.rs` checks
+//! modules, `new`, fields and methods used with `.`, `like` and `destroy`; `abilities.rs`
+//! checks abilities, the `can` after a module's name, and `is x can Hittable?`; `arrays.rs` checks
 //! arrays and grids, their tools and loops through them; `maths.rs` checks vectors, rotations,
 //! colours, and the `Maths` and `Random` tools; `data.rs` checks data blocks, their values and
 //! `attach`; `time.rs` checks what reacts over time: `update`, `enter` and `exit`, waiting and
@@ -13,6 +14,7 @@
 //! the mistakes for `stateTime` and `stateOrigin`, which Veer keeps for a module's state;
 //! `written.rs` finds a statement as it was written, for fixes built from the programmer's own line.
 
+mod abilities;
 mod arrays;
 mod data;
 mod events;
@@ -71,6 +73,7 @@ impl<'m> Checker<'m> {
             group_ok: false,
             partial_data: false,
             narrowed: Vec::new(),
+            also_can: Vec::new(),
             host_fields: Vec::new(),
             in_static: None,
         }
@@ -86,6 +89,7 @@ impl<'m> Checker<'m> {
         let checker = self;
         checker.gather_states(&program.statements);
         checker.gather_data_names(&program.statements);
+        checker.gather_ability_names(&program.statements);
         checker.gather_module_names(&program.statements);
         checker.gather_data_insides(&mut program.statements);
         checker.gather_module_insides(&mut program.statements);
@@ -207,6 +211,9 @@ struct Checker<'m> {
     /// Variables that count as another module for now, innermost last: after
     /// `is hero like Wizard? then`, `hero` counts as a Wizard in that block.
     narrowed: Vec<(String, Type)>,
+    /// Variables that have an ability for now, innermost last: after
+    /// `is thing can Hittable? then`, `thing` keeps its type and can use Hittable's methods too.
+    also_can: Vec<(String, String)>,
     /// The fields a host gives every module (section 18), from the program.
     host_fields: Vec<(String, Type)>,
     /// Checking a static method or a static field's starting value, which belong to the
@@ -363,7 +370,9 @@ impl Checker<'_> {
             _ if self.data.contains_key(name) => Some(("a data block", self.data[name].pos)),
             _ if self.events.contains_key(name) => Some(("an event", self.events[name].pos)),
             _ => self.modules.get(name).map(|m| {
-                let what = if m.assembly {
+                let what = if m.ability {
+                    "an ability"
+                } else if m.assembly {
                     "an assembly"
                 } else {
                     "a module"

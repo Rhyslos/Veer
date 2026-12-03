@@ -1,0 +1,32 @@
+-- Abilities: their methods as members, what each module can, and uses of both.
+ability Hittable {
+    method hit(int damage: 1);
+}
+
+ability Burnable can Hittable {
+    async method burn(int seconds);
+}
+
+module Enemy can Hittable {
+    has {
+        int hp: 10;
+    }
+
+    method hit(int damage: 1) {
+        hp -: damage;
+    }
+}
+
+module Goblin like Enemy can Burnable {
+    async method burn(int seconds) {
+        wait seconds;
+    }
+}
+
+Hittable h: new Goblin;
+h.hit(damage: 2);
+Enemy e: new Enemy;
+is e can Burnable? then {
+    e.burn(1);
+}
+end

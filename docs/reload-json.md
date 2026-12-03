@@ -17,7 +17,7 @@ The editor and Veer talk as they do for the debugger: over the program's standar
 1. Veer says `ready` (with `"mode": "reload"`, or `"debug"` for `--debug`), or `mistakes` then `ended` when the program has some.
 2. The editor says `start`; Veer says `started`, and the program runs.
 3. Whenever the editor wants, it says `reload`. Veer translates the program again at once:
-   - **With mistakes,** it says `reloadMistakes`, listing them, and **the game goes on with the code it had**, as if nothing was asked.
+   - **With mistakes,** it says `reloadMistakes`, listing them, and **the game goes on with the code it had**, as if nothing was asked. New code in which a module says `can Hittable` but no longer has every method `Hittable` lists is such a mistake (since 0.18), so a module already made never loses a method something may call on it through the ability.
    - **Without,** the new code goes in **between two frames, never in the middle of one**, and Veer says `reloaded`, saying what happened in plain words.
 4. `stop`, or the program ending, ends the session with `ended`, as for the debugger.
 

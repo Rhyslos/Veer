@@ -29,6 +29,7 @@ impl Checker<'_> {
                 }
             }
             Statement::Module(d) => self.module_statement(d),
+            Statement::Ability(d) => self.ability_statement(d),
             Statement::SetField {
                 pos,
                 target,
@@ -160,9 +161,18 @@ impl Checker<'_> {
                     if let Some(n) = &narrowed {
                         self.narrowed.push(n.clone());
                     }
+                    // After `is thing can Hittable?`, `thing` keeps its own type and can use
+                    // Hittable's methods too.
+                    let can = self.can_narrowing(question, block);
+                    if let Some(c) = &can {
+                        self.also_can.push(c.clone());
+                    }
                     self.block(block, &[]);
                     if narrowed.is_some() {
                         self.narrowed.pop();
+                    }
+                    if can.is_some() {
+                        self.also_can.pop();
                     }
                 }
                 if let Some(block) = otherwise {
@@ -520,21 +530,28 @@ impl Checker<'_> {
     }
 
     /// A question asked by `is` or `loop ( … )`: it must say yes or no.
-    /// For `is hero like Wizard? then { … }`: the variable and the module it counts as in the
-    /// block, when the question is only that, `hero` is a variable named on its own, and the
+    /// For `is hero like Wizard? then { … }` (or `is thing can Hittable? then { … }`): the
+    /// variable and the module (or ability) it counts as in the block, when the question is
+    /// only that, `hero` is a variable named on its own, and the
     /// block never gives it another value.
     fn narrowing(&self, question: &crate::ast::Expr, block: &Block) -> Option<(String, Type)> {
         let mut q = question;
         while let ExprKind::Brackets(inner) = &q.kind {
             q = inner;
         }
-        let ExprKind::Like { value, module, .. } = &q.kind else {
+        let ExprKind::Like {
+            value,
+            module,
+            can: false,
+            ..
+        } = &q.kind
+        else {
             return None;
         };
         let ExprKind::Name(name) = &value.kind else {
             return None;
         };
-        if !matches!(self.find(name), Found::Var(_)) || !self.modules.contains_key(module) {
+        if !matches!(self.find(name), Found::Var(_)) || !self.is_module(module) {
             return None;
         }
         let mut changed = false;
@@ -544,6 +561,45 @@ impl Checker<'_> {
             }
         });
         (!changed).then(|| (name.clone(), Type::Module(module.as_str().into())))
+    }
+
+    /// For `is thing can Hittable? then { … }`: the variable and the ability it has too in the
+    /// block, when the question is only that, `thing` is a variable named on its own, and the
+    /// block never gives it another value.
+    fn can_narrowing(
+        &self,
+        question: &crate::ast::Expr,
+        block: &Block,
+    ) -> Option<(String, String)> {
+        let mut q = question;
+        while let ExprKind::Brackets(inner) = &q.kind {
+            q = inner;
+        }
+        let ExprKind::Like {
+            value,
+            module,
+            can: true,
+            ..
+        } = &q.kind
+        else {
+            return None;
+        };
+        let ExprKind::Name(name) = &value.kind else {
+            return None;
+        };
+        let Found::Var(var) = self.find(name) else {
+            return None;
+        };
+        if !self.is_ability(module) || !matches!(var.ty, Type::Module(_)) {
+            return None;
+        }
+        let mut changed = false;
+        crate::walk::each_statement(&block.statements, &mut |s| {
+            if matches!(s, Statement::Set { name: n, .. } if n == name) {
+                changed = true;
+            }
+        });
+        (!changed).then(|| (name.clone(), module.clone()))
     }
 
     fn question(&mut self, question: &mut crate::ast::Expr) {
