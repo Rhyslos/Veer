@@ -39,6 +39,7 @@ mod arrays;
 mod data;
 mod maths;
 mod modules;
+pub mod notes;
 mod problems;
 mod statements;
 mod time;
@@ -52,7 +53,7 @@ use crate::ast::{Program, Statement};
 /// The helpers a translated program needs, as Luau. Run it first, giving it a function that
 /// shows text; it gives back the helpers, which the program takes as its one value.
 ///
-/// It's kept in thirteen files, joined into one: `runtime.luau` (nothing, numbers, text, states
+/// It's kept in fourteen files, joined into one: `runtime.luau` (nothing, numbers, text, states
 /// and modules), `letters.luau` (capitals, small letters and alphabetical order), `arrays.luau`
 /// (arrays and grids), `maths.luau` (vectors, rotations, colours, `Maths` and `Random`),
 /// `data.luau` (data blocks), `kinds.luau` (showing, comparing and checking values of any type),
@@ -60,7 +61,8 @@ use crate::ast::{Program, Statement};
 /// and links), `react.luau` (`update`, `enter`, `exit` and state changes), `time.luau` (timers,
 /// cooldowns, tweens and the frame loop), `problems.luau` (`try` and tests) and `saves.luau`
 /// (`Save`), and `host.luau` (what a host uses: `V.attach` puts a module on one of its things,
-/// and `V.hosted` fills in its library's methods). It's given three values: a function that shows text, the store `Save` keeps saves
+/// and `V.hosted` fills in its library's methods), and `debug.luau` (the debugger's side, used
+/// only by `veer run --debug`). It's given three values: a function that shows text, the store `Save` keeps saves
 /// in, and a function told of each problem shown while the game carries on; an engine may give
 /// a fourth, `chance`, its own random numbers (`float()` and `seed(n)`), so a game plays the
 /// same every run.
@@ -95,6 +97,8 @@ pub const RUNTIME: &str = concat!(
     include_str!("saves.luau"),
     "\n",
     include_str!("host.luau"),
+    "\n",
+    include_str!("debug.luau"),
     "\nreturn V\n"
 );
 
@@ -122,10 +126,30 @@ pub fn write(program: &Program) -> String {
 /// The program as Luau, with its tests kept for `veer test` when `tests` is set: each is
 /// given to the runtime's `V.test`, which keeps it to run later.
 pub fn write_with(program: &Program, tests: bool) -> String {
+    write_one(program, tests, None)
+}
+
+/// The program as Luau for the debugger (`veer run --debug`), with a mark before each
+/// statement, and what the debugger needs to know about it (see [`notes`]).
+pub fn write_for_debugging(program: &Program) -> (String, notes::DebugNotes) {
+    let notes = Notes::default();
+    let luau = write_one(program, false, Some(notes.clone()));
+    let mut notes = notes.take();
+    notes.tops = tops_of(program);
+    (luau, notes)
+}
+
+type Notes = std::rc::Rc<std::cell::RefCell<notes::DebugNotes>>;
+
+fn write_one(program: &Program, tests: bool, notes: Option<Notes>) -> String {
     let all: Vec<&Statement> = program.statements.iter().collect();
     let top = top_names(&all);
     let modules = modules_of(&all);
-    let mut writer = Writer::new(&top, top.len() > MOST_TOP_LOCALS, tests, 0, &all);
+    // The debugger reads the top of the file's names from their table.
+    let in_table = top.len() > MOST_TOP_LOCALS || notes.is_some();
+    let mut writer = Writer::new(&top, in_table, tests, 0, &all);
+    let debugging = notes.is_some();
+    writer.debugging(notes);
     // Tests always run as strict: a problem fails the test either way.
     let strict = program.strict || tests;
     writer.guard = !strict;
@@ -141,6 +165,9 @@ pub fn write_with(program: &Program, tests: bool) -> String {
     }
     if writer.in_table {
         start.push_str(" local T = {};");
+        if debugging {
+            start.push_str(" V.debug_top(T); local _L, _K = V.debug_marks(0);");
+        }
     } else if !top.is_empty() {
         let names: Vec<String> = top.iter().map(|n| format!("v_{n}")).collect();
         let _ = write!(start, " local {};", names.join(", "));
@@ -181,6 +208,39 @@ pub fn write_files(
     tests: Option<usize>,
     renamed: &[(String, String)],
 ) -> Vec<String> {
+    write_files_with(program, end_lines, order, tests, renamed, None)
+}
+
+/// [`write_files`] for the debugger, with its marks and notes (see [`notes`]).
+pub fn write_files_for_debugging(
+    program: &Program,
+    end_lines: &[usize],
+    order: &[usize],
+    renamed: &[(String, String)],
+) -> (Vec<String>, notes::DebugNotes) {
+    let notes = Notes::default();
+    let chunks = write_files_with(
+        program,
+        end_lines,
+        order,
+        None,
+        renamed,
+        Some(notes.clone()),
+    );
+    let mut notes = notes.take();
+    notes.tops = tops_of(program);
+    (chunks, notes)
+}
+
+fn write_files_with(
+    program: &Program,
+    end_lines: &[usize],
+    order: &[usize],
+    tests: Option<usize>,
+    renamed: &[(String, String)],
+    notes: Option<Notes>,
+) -> Vec<String> {
+    let debugging = notes.is_some();
     let all: Vec<&Statement> = program.statements.iter().collect();
     let top = top_names(&all);
     let modules = modules_of(&all);
@@ -199,9 +259,10 @@ pub fn write_files(
     let strict = program.strict || tests.is_some();
     chunks.push(format!(
         "local V = ...; local S = {{ C = {{}}, D = {{}}, A = {{}}, T = {{}}, P = {{}} }}; \
-         local D, T = S.D, S.T; V.renamed = {{{}}};{} {shapes} return S\n",
+         local D, T = S.D, S.T; V.renamed = {{{}}};{}{} {shapes} return S\n",
         shown.join(", "),
-        if strict { " V.strict = true;" } else { "" }
+        if strict { " V.strict = true;" } else { "" },
+        if debugging { " V.debug_top(T);" } else { "" }
     ));
     for &file in order {
         let mine: Vec<&Statement> = all
@@ -213,10 +274,18 @@ pub fn write_files(
         writer.renamed = renamed.clone();
         writer.host_fields = host_fields.clone();
         writer.guard = !strict;
+        writer.debugging(notes.clone());
+        let marks = if debugging {
+            format!(" local _L, _K = V.debug_marks({file});")
+        } else {
+            String::new()
+        };
         writer.put(
             1,
-            "local V, S = ...; local C, D, A, T = S.C, S.D, S.A, S.T; local P = {}; \
-             table.insert(S.P, P); P[#P + 1] = function()",
+            &format!(
+                "local V, S = ...; local C, D, A, T = S.C, S.D, S.A, S.T;{marks} local P = {{}}; \
+                 table.insert(S.P, P); P[#P + 1] = function()"
+            ),
         );
         writer.definitions_and_pieces(&mine);
         writer.put(end_lines[file], "end;");
@@ -327,6 +396,16 @@ struct Writer {
     /// The fields a host gives every module (section 18), for the messages when one is
     /// `nothing`.
     host_fields: std::rc::Rc<Vec<String>>,
+    /// Only when debugging: what the debugger is told (see [`notes`]).
+    notes: Option<Notes>,
+    /// What the next function body is, for the debugger: its kind and its name.
+    naming: Option<(&'static str, String)>,
+    /// The piece of code being written, as the call stack names it.
+    piece: String,
+    /// The number of this file's top of the file, as a piece of code.
+    top_piece: usize,
+    /// The module being written, if any.
+    module_name: Option<String>,
 }
 
 impl Writer {
@@ -355,7 +434,87 @@ impl Writer {
             no_copy: false,
             guard: false,
             host_fields: Default::default(),
+            notes: None,
+            naming: None,
+            piece: String::new(),
+            top_piece: 0,
+            module_name: None,
         }
+    }
+
+    /// Turns on the debugger's marks, noting what it needs in `notes`.
+    fn debugging(&mut self, notes: Option<Notes>) {
+        let Some(notes) = notes else { return };
+        let piece = notes::Piece {
+            file: self.file,
+            kind: "top",
+            label: "the top of the file".to_string(),
+            name: "top of the file".to_string(),
+            module: None,
+            head: 1,
+            close: usize::MAX,
+        };
+        self.top_piece = notes.borrow_mut().piece(piece);
+        self.piece = "the top of the file".to_string();
+        self.notes = Some(notes);
+    }
+
+    /// Notes a variable and its type for the debugger.
+    fn note_variable(&self, line: usize, name: &str, ty: &crate::ast::Type) {
+        if let Some(notes) = &self.notes {
+            notes.borrow_mut().variable(self.file, line, name, ty);
+        }
+    }
+
+    /// The debugger's mark before a statement on `line`, noting the line.
+    fn mark(&mut self, line: usize) {
+        let Some(notes) = &self.notes else { return };
+        notes.borrow_mut().lines.push((self.file, line));
+        self.put(line, &format!("_L({line}, _veer);"));
+    }
+
+    /// Starts a piece of Veer code for the debugger: `_K[1] += 1; local _veer = _K[1] * … + 7;`
+    /// on its head line, counting the call.
+    /// Gives back the piece being written before, to put back once this one ends.
+    fn start_piece(&mut self, head: usize, close: usize) -> Option<String> {
+        let notes = self.notes.clone()?;
+        let (kind, name) = self.naming.take().unwrap_or(("block", String::new()));
+        let module = self.module_name.clone();
+        let label = match kind {
+            "method" => match &module {
+                Some(m) => format!("{m}.{name}"),
+                None => name.clone(),
+            },
+            "update" | "enter" | "exit" | "init" => match &module {
+                Some(m) => format!("{name} in {m}"),
+                None => name.clone(),
+            },
+            "test" => format!("test {name}"),
+            "after" | "every" => format!("`{kind}`'s block in {}", self.piece),
+            _ => format!("a block made on the spot in {}", self.piece),
+        };
+        let name = if name.is_empty() {
+            kind.to_string()
+        } else {
+            name
+        };
+        let id = notes.borrow_mut().piece(notes::Piece {
+            file: self.file,
+            kind,
+            label: label.clone(),
+            name,
+            module,
+            head,
+            close,
+        });
+        self.put(
+            head,
+            &format!(
+                "_K[1] += 1; local _veer = _K[1] * {} + {id};",
+                notes::PIECES
+            ),
+        );
+        Some(std::mem::replace(&mut self.piece, label))
     }
 
     /// Every data block's shape, made before anything else.
@@ -394,6 +553,21 @@ impl Writer {
     /// Adds Luau to a line, after anything already on it. Text running over several lines
     /// (a block made on the spot) goes on to the lines after.
     fn put(&mut self, line: usize, text: &str) {
+        // When debugging, each piece of the top of the file starts as every piece of code does.
+        let marked;
+        let text = if self.notes.is_some() && text.contains(PIECE_START) {
+            marked = text.replace(
+                PIECE_START,
+                &format!(
+                    "{PIECE_START} _K[1] += 1; local _veer = _K[1] * {} + {};",
+                    notes::PIECES,
+                    self.top_piece
+                ),
+            );
+            marked.as_str()
+        } else {
+            text
+        };
         for (i, piece) in text.split('\n').enumerate() {
             let line = line + i;
             if self.lines.len() < line {
@@ -436,6 +610,11 @@ impl Writer {
             no_copy: false,
             guard: self.guard,
             host_fields: self.host_fields.clone(),
+            notes: self.notes.clone(),
+            naming: None,
+            piece: self.piece.clone(),
+            top_piece: self.top_piece,
+            module_name: self.module_name.clone(),
         }
     }
 
@@ -453,6 +632,33 @@ impl Writer {
         self.hidden += 1;
         format!("_{start}{}", self.hidden)
     }
+}
+
+/// How each piece of the top of the file starts.
+const PIECE_START: &str = "P[#P + 1] = function()";
+
+/// The names made at the top of each file, for the debugger: variables and one-of-a-kind
+/// modules (methods and states aren't values worth showing).
+fn tops_of(program: &Program) -> Vec<notes::Top> {
+    let mut tops = Vec::new();
+    for s in &program.statements {
+        let (file, inside, ty) = match s {
+            Statement::Declare(d) => (d.pos.file, d.name.clone(), d.ty.clone()),
+            Statement::Module(d) if d.one_of_a_kind => (
+                d.pos.file,
+                d.name.clone(),
+                crate::ast::Type::Module(d.name.as_str().into()),
+            ),
+            _ => continue,
+        };
+        tops.push(notes::Top {
+            file,
+            inside,
+            float: ty == crate::ast::Type::Float,
+            ty: ty.word(),
+        });
+    }
+    tops
 }
 
 /// Text as a Luau string. Anything but plain printable letters is written as its bytes

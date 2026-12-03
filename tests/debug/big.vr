@@ -1,0 +1,4 @@
+Array(int) big: [];
+loop (int i in 0..99999) { big.add(i); }
+print(big.count());
+end

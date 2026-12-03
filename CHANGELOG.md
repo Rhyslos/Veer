@@ -2,6 +2,20 @@
 
 What each version of Veer added, newest first.
 
+## 0.15.0: Tools for editors, part 2: debugging
+
+Decision 154: the project lead asked for a debugger in Ledger (2026-12-03): pause at a line, look at the values there, step. The language is as in 0.14.
+
+- **`veer run --debug game.vr`** runs a program while an editor steers it, one JSON message to a line on standard input and output; what the program prints comes as a message too. The messages are in [docs/debug-json.md](docs/debug-json.md), versioned with `"format": 1`. `--step` and `--frames` work with it.
+- **Breakpoints** in any file of the program, set before starting or at any time, by the file's name or full path; one on a line with no code moves to the next line that has some, and the editor is told where.
+- **Pausing:** at a breakpoint, after a step, when the editor asks (even inside a loop that never ends, or between frames while the game only waits), and **when a problem is about to stop a piece of code,** before it's reported, so the values can be looked at as they were. A problem a `try` catches doesn't pause.
+- **The call stack in Veer's terms:** `Goblin.hit`, `update Angry in Goblin`, `a block made on the spot in …`, `the top of the file`, each with its file and Veer line; never Luau's names or lines.
+- **Values with Veer's names and types:** a frame's variables, `this` (a module's state, `stateTime`, `stateOrigin` and fields) and the top of the file's names, shown as `print` shows them (`Goblin { state: Calm, hp: 10 }`, `1.5`, `"Grub"`), kept short. What's inside a module, data block, array or grid comes a page at a time, so an array of 100,000 items opens at once.
+- **Stepping over, into and out,** telling each call apart, so a method calling itself steps the right call. Stepping over an `await` or a `wait` lets the game run on until that code goes on (the editor is told it's waiting), then pauses on its next line.
+- **`stop`** ends the program wherever it is.
+- **Speed:** only the debugger's runs have the marks that make this work, so `veer run` does exactly the same work as before (the same count of instructions, but for loading the debugger's helpers once). A debugger's run of code doing many small steps takes about 1.5 times as long, with no breakpoints set.
+- **Tests:** the debugger driven as an editor drives it, through standard input and output: breakpoints in methods, `update` blocks, waiting code, blocks made on the spot, timers, linked methods and another file; stepping over, into and out, and over a `wait`; frames and values; a 100,000-item array a page at a time; pausing in a loop that never ends, between frames and before starting; pausing on a problem; a program with mistakes; messages it can't follow; and random messages, which never crash it. Every test program and project also runs written for the debugger and must print exactly the same.
+
 ## 0.14.0: Tools for editors, part 1
 
 Decision 153: the project lead asked for smarter editing in Ledger (2026-12-03). This version adds what Ledger needs for a Format button, format on save, jumping to a definition, renaming everywhere, a value's type on hover, and suggestions that know a value's type. A debugger and hot reload come in later versions. The language is as in 0.13.

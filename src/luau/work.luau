@@ -168,6 +168,9 @@ do
 		return (W.trying[running()] or 0) > 0
 	end
 
+	-- For the debugger, which doesn't pause on a problem a `try` catches.
+	V.is_trying = trying
+
 	function V.try_in()
 		local co = running()
 		W.trying[co] = (W.trying[co] or 0) + 1

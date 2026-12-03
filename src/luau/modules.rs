@@ -98,8 +98,12 @@ impl Writer {
             self.put(has.close.line, "end;");
         }
         let outer = std::mem::replace(&mut self.in_module, true);
+        let outer_module = self
+            .module_name
+            .replace(crate::project::as_written(&d.name, &self.renamed));
         if let Some((pos, body)) = &d.init {
             self.put(pos.line, "M.__init = function(self)");
+            self.naming = Some(("init", "init".to_string()));
             self.function_body(pos.line, body.close.line, &body.statements, true);
             let guard = if self.guard {
                 " M.__init = V.guard(M.__init);"
@@ -109,6 +113,10 @@ impl Writer {
             self.put(body.close.line, &format!("end;{guard}"));
         }
         for m in &d.methods {
+            for p in &m.params {
+                self.note_variable(m.pos.line, &p.name, &p.ty);
+            }
+            self.naming = Some(("method", m.name.clone()));
             let params: Vec<String> = std::iter::once("self".to_string())
                 .chain(m.params.iter().map(|p| format!("v_{}", p.name)))
                 .collect();
@@ -129,6 +137,7 @@ impl Writer {
         }
         self.module_links(&d.links);
         self.in_module = outer;
+        self.module_name = outer_module;
         self.put(d.close.line, "end; P[#P + 1] = function()");
     }
 
@@ -269,8 +278,12 @@ impl Writer {
         body: &BlockBody,
     ) -> String {
         let names: Vec<String> = params.iter().map(|p| format!("v_{}", p.name)).collect();
+        for p in params {
+            self.note_variable(start, &p.name, &p.ty);
+        }
         let head = format!("function({})", names.join(", "));
         let mut inner = self.inner(start);
+        inner.naming = self.naming.take();
         match body {
             BlockBody::Value(value) => {
                 let v = inner.value(value);

@@ -90,6 +90,7 @@ pub fn run_luau(luau: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Sto
         order: vec![0],
         tests: Vec::new(),
         renamed: Vec::new(),
+        debug: None,
     };
     let out = std::cell::RefCell::new(out);
     let names = ["program.vr".to_string()];
@@ -175,7 +176,7 @@ pub fn run_translated(
 
 /// Loads a translated program's pieces into `lua`, which runs its top of the file until it
 /// ends or first waits.
-fn load(lua: &Lua, helpers: &Table, program: &Translated) -> mlua::Result<()> {
+pub(crate) fn load(lua: &Lua, helpers: &Table, program: &Translated) -> mlua::Result<()> {
     if !program.several {
         return lua
             .load(&program.chunks[0])
@@ -198,7 +199,7 @@ fn load(lua: &Lua, helpers: &Table, program: &Translated) -> mlua::Result<()> {
 }
 
 /// The table of what `Save` uses to keep saves (see `saves.luau`).
-fn store(lua: &Lua, saves: &Saves) -> mlua::Result<Table> {
+pub(crate) fn store(lua: &Lua, saves: &Saves) -> mlua::Result<Table> {
     let store = lua.create_table()?;
     match saves {
         Saves::Folder(folder) => {
@@ -321,7 +322,7 @@ fn frames(
 }
 
 /// A problem shown while the game carries on, from the runtime's `program:3: …`.
-fn shown_problem(text: &str, renamed: &[(String, String)]) -> Stop {
+pub(crate) fn shown_problem(text: &str, renamed: &[(String, String)]) -> Stop {
     let (file, line, message) = split_line(text);
     Stop::Problem {
         file,
@@ -332,7 +333,7 @@ fn shown_problem(text: &str, renamed: &[(String, String)]) -> Stop {
 
 /// The problem for waiting code stuck for good, with its file and line taken out of the
 /// message.
-fn stuck(message: &str, renamed: &[(String, String)]) -> Stop {
+pub(crate) fn stuck(message: &str, renamed: &[(String, String)]) -> Stop {
     let (file, line, message) = split_line(message);
     Stop::Problem {
         file,
@@ -364,6 +365,7 @@ impl Game {
             order: vec![0],
             tests: Vec::new(),
             renamed: Vec::new(),
+            debug: None,
         };
         Game::start_translated(&program, write, &Saves::Memory)
     }
@@ -586,7 +588,7 @@ fn name_of(names: &[String], file: usize) -> &str {
 }
 
 /// A problem Luau found, with the file and line taken out of its message (`program:3: …`).
-fn problem(error: mlua::Error, renamed: &[(String, String)]) -> Stop {
+pub(crate) fn problem(error: mlua::Error, renamed: &[(String, String)]) -> Stop {
     let text = match &error {
         mlua::Error::RuntimeError(text) => text.clone(),
         mlua::Error::CallbackError { cause, .. } => cause.to_string(),

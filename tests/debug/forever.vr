@@ -1,0 +1,5 @@
+int n: 0;
+loop {
+    n +: 1;
+}
+end

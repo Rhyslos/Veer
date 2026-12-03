@@ -30,6 +30,7 @@ impl Writer {
         self.statements(&t.body.statements);
         self.depth -= 1;
         (self.in_try, self.try_loops) = outer;
+        self.note_variable(t.name_pos.line, &t.name, &t.ty);
         self.put(
             t.body.close.line,
             &format!(
@@ -177,6 +178,7 @@ impl Writer {
                 t.pos.line
             ),
         );
+        self.naming = Some(("test", format!("\"{}\"", t.name)));
         self.function_body(t.pos.line, t.body.close.line, &t.body.statements, true);
         self.put(t.body.close.line, "end); P[#P + 1] = function()");
     }
