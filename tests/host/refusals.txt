@@ -1,0 +1,37 @@
+hpp: `Goblin` has no field called `hpp`. Its fields are `hp`, `gold`, `speed`, `angry`, `name`, `spot`, `place`, `turn`, `tint`, `mood`, `move`, `loot`, `path`, `bag`, `prices`, `tiles`, `friend`, `target`, `rage`, `id` and `reload`.
+hp: `hp` is an `int`, a whole number, so it can't hold 2.5, a `float`. Give it a whole number, like 3.
+hp: `hp` is an `int`, and 9007199254740992 is too big for one: an `int` holds whole numbers from -9007199254740991 to 9007199254740991. Give it a smaller number, or make the field a `bigInt`.
+hp: `hp` is an `int`, so it can't hold the text "ten". Give it a whole number, like 3.
+gold: `gold` is a `bigInt`, so it can't hold the text "lots". Give it a whole number, like 3.
+gold: `gold` is a `bigInt`, and "12x" isn't a whole number written in digits. Give it one like "123456789012345678901".
+speed: `speed` is a `float`, and nan isn't a number Veer can hold. Give it an ordinary number, like 2.5.
+speed: `speed` is a `float`, so it can't hold `true`. Give it a number, like 2.5.
+angry: `angry` is a `bool`, so it can't hold 1, an `int`. Give it `true` or `false`.
+name: `name` is a `string`, so it can't hold 1, an `int`. Give it text.
+spot: `spot` is a `Vector2`, so it can't hold a `Vector3`. Give it a `Vector2`, like [1, 2].
+place: `place` is a `Vector3`, and inf isn't a number Veer can hold. Give it ordinary numbers, like [1, 2, 3].
+turn: `turn` is a `Rotation`, so it can't hold a `Vector3`. Give it a `Rotation`, in degrees, like [0, 90, 0].
+tint: A colour's numbers go from 0 to 1, and one of `tint`'s is 2.0. Keep each between 0 and 1, like [1, 0.5, 0, 1].
+tint: `tint` is a `Colour`, so it can't hold the text "#ff0000". Give it a `Colour`, like [1, 0.5, 0, 1].
+mood: `mood` holds one of `Mood`'s options, so it can't hold `Weather.Rainy`. Give it one of `Mood`'s options: `Calm`, `Angry`, `Combat.Melee` or `Combat.Ranged`.
+mood: `Mood` has no option `Sleepy`, so `mood` can't be given it. Its options are `Calm`, `Angry`, `Combat.Melee` and `Combat.Ranged`.
+mood: `Mood.Combat` holds options of its own, and a value is always one of them, so give `mood` one of `Combat.Melee` or `Combat.Ranged`.
+mood: `mood` is a `Mood`, so it can't hold the text "Calm". Give it one of `Mood`'s options: `Calm`, `Angry`, `Combat.Melee` or `Combat.Ranged`.
+move: `move` is a `Move`, so it can't hold `Mood.Calm`. Give it a `Move` with all its values: `speed` and `clip`.
+move: `move` needs every value of a `Move`, and `clip` is missing. Give it all of them: `speed` and `clip`.
+move: a `Move` has no value called `loud`, so `move` can't be given it. Its values are `speed` and `clip`.
+move: `move`'s `speed` is a `float`, so it can't hold the text "fast". Give it a number, like 2.5.
+move: `move` is a `Move`, so it can't hold a `Jump`. Give it a `Move` with all its values: `speed` and `clip`.
+loot: `loot`'s item 0 is an `int`, a whole number, so it can't hold 1.5, a `float`. Give it a whole number, like 2.
+loot: `loot` was given the key 0 twice. Each key is in an array once.
+loot: `loot` can't have 0.5, a `float`, as a key: an array's keys are whole numbers, text or a state's options. Give it a key like 0, "sword" or `Gun.Pistol`.
+loot: `loot` is an `Array(int)`, so it can't hold 3, an `int`. Give it an array whose items are each a whole number, like 3.
+bag: `bag`'s item 0 is in a plain `Array`, and a host can give one only numbers, text, `true` or `false`, vectors, rotations, colours, options and modules, not a `Move`.
+tiles: `tiles` is a grid 2 wide and 2 high, so it needs 4 squares, and it was given 1. Give it one for each square, row by row.
+tiles: `tiles`'s square [0, 0] is an `int`, so it can't hold the text "x". Give it a whole number, like 3.
+friend: `friend` is a `Goblin`, so it can't hold a `Crate`. Give it a `Goblin`, or a module built on one.
+friend: `friend` is a `Goblin`, so it can't hold 3, an `int`. Give it a `Goblin`, or a module built on one.
+target: `target` is a `Hittable`, so it can't hold a `Goblin`. Give it a module that can `Hittable`.
+reload: `reload` is a `Cooldown`, which only the program's own code can make, so a host can't give it one. Leave it as it is: a save never holds one either.
+count: `count` is a static field of `Goblin`, one value shared by every copy, so it's read and changed through the template, by the module's name.
+state: A module's `state` is read and changed on its own, since changing it runs `exit` and `enter`: use the host's two calls for a module's state instead, one that runs them and one for loading a save, which doesn't.

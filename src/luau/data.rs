@@ -30,14 +30,10 @@ impl Writer {
             .filter(|v| v.ty == Type::Float)
             .map(|v| luau_text(&v.name))
             .collect();
-        // For `Save`: what each value is, worked out the first time it's needed, once every
-        // state is made.
-        let kinds = if self.saves {
-            let kinds: Vec<String> = d.values.iter().map(|v| self.save_kind(&v.ty)).collect();
-            format!(", function() return {{{}}} end", kinds.join(", "))
-        } else {
-            String::new()
-        };
+        // For `Save` and a host reading and writing fields: what each value is, worked out
+        // the first time it's needed, once every state is made.
+        let kinds: Vec<String> = d.values.iter().map(|v| self.save_kind(&v.ty)).collect();
+        let kinds = format!(", function() return {{{}}} end", kinds.join(", "));
         // A data block known inside by another name shows the name it was written with.
         let shown = match self.renamed.iter().find(|(inside, _)| *inside == d.name) {
             Some((_, written)) => format!(" D.{}.shown = {};", d.name, luau_text(written)),

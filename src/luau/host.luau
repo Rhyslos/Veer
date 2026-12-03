@@ -75,3 +75,778 @@ function V.attach(name: string, fields)
 	end)
 	return made
 end
+
+---------------------------------------------------------------------------------------------
+-- A host reading and writing a module's fields by name (docs/host-api.md): for a Properties
+-- panel, and for saving a game and loading it again.
+--
+-- Each module says what its fields are in `M.__about`, written by the translator: a function
+-- (so the states, modules and data blocks it names are made by the time it's called) giving
+-- { fields = { { key, name, kind, marks, type }, … }, state = the state its own `state` is of }.
+-- A kind is as Save's (saves.luau), with { module = C.Goblin } for a module, { can = "Hittable" }
+-- for an ability, "any" for a plain Array's items, and "method", "Task", "Timer" and "Cooldown"
+-- for what only the program's own code can make. `marks` holds "p" for private, "s" for
+-- static, "l" for lock and "a" for a part.
+--
+-- A host in Luau uses Veer's own values (`V.field_get`, `V.field_set`, …). A host in Rust goes
+-- through plain tables instead (`V.host_read`, `V.host_write`, …): each value with its type
+-- spelled out ({ t = "float", v = 2.5 }), since Luau can't tell 3.0 from 3 (see src/host).
+-- Every write is checked against the field's type first, and nothing at all is changed when
+-- it doesn't fit: the error says why, and how to put it right. Hosts may write private and
+-- locked fields too: a Properties panel and loading a save both need them.
+--
+-- Names are shown as written: `V.host_names` (set by Veer's Rust side) holds the names written
+-- for inside names, when two files of a program used the same one.
+
+do
+	local NOTHING = { t = "nothing" }
+
+	local function shown_name(name: string): string
+		local names = V.host_names
+		return (names and names[name]) or name
+	end
+
+	-- Text with every inside name in it put back as written.
+	local function written(text: string): string
+		for inside, name in V.host_names or {} do
+			local from = 1
+			while true do
+				local at, to = string.find(text, inside, from, true)
+				if at == nil then
+					break
+				end
+				text = string.sub(text, 1, at - 1) .. name .. string.sub(text, to + 1)
+				from = at + #name
+			end
+		end
+		return text
+	end
+
+	local function an(word: string): string
+		if string.match(word, "^[AEIOUaeiou]") then
+			return "an `" .. word .. "`"
+		end
+		return "a `" .. word .. "`"
+	end
+
+	-- A list in words: "`a`, `b` and `c`", or with `joining` ("or") instead of "and".
+	local function listed(names: { string }, joining: string?): string
+		local quoted = {}
+		for i, n in names do
+			quoted[i] = "`" .. n .. "`"
+		end
+		if #quoted <= 1 then
+			return quoted[1] or "none"
+		end
+		return table.concat(quoted, ", ", 1, #quoted - 1) .. " " .. (joining or "and") .. " " .. quoted[#quoted]
+	end
+
+	local function whole(n): boolean
+		return type(n) == "number" and n == math.floor(n) and math.abs(n) <= MOST
+	end
+
+	local function finite(n): boolean
+		return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
+	end
+
+	-- The name of a state (its table), from any of its options.
+	local function state_name(state): string
+		for _, option in state do
+			if type(option) == "table" and option.state then
+				return option.state
+			end
+		end
+		return "state"
+	end
+
+	-- A state's options a value can be in (not those holding options of their own), by path.
+	local function option_paths(state, inside: string?): { string }
+		local out = {}
+		for _, option in ipairs(state) do
+			if inside == nil or string.sub(option.path, 1, #inside + 1) == inside .. "." then
+				table.insert(out, option.path)
+			end
+		end
+		return out
+	end
+
+	-- A kind as Veer writes the type: "int", "Array(Vector3)", "Mood".
+	local function kind_word(kind): string
+		if type(kind) == "string" then
+			return if kind == "any" then "value" else kind
+		elseif kind.state then
+			return shown_name(state_name(kind.state))
+		elseif kind.data then
+			return kind.data.shown or kind.data.word
+		elseif kind.array then
+			return if kind.tag == "any" then "Array" else "Array(" .. kind_word(kind.array) .. ")"
+		elseif kind.grid then
+			return "Grid(" .. kind_word(kind.grid) .. ")"
+		elseif kind.module then
+			return rawget(kind.module, "__shown") or kind.module.__name
+		elseif kind.can then
+			return shown_name(kind.can)
+		end
+		return "value"
+	end
+
+	-- A value given, in words, for messages: "2.5, a `float`", "the text \"hi\"".
+	local function given(p): string
+		local t = p.t
+		if t == "int" then
+			return V.int_text(p.v) .. ", an `int`"
+		elseif t == "float" then
+			return (if finite(p.v) then V.float_text(p.v) else tostring(p.v)) .. ", a `float`"
+		elseif t == "bigInt" then
+			return tostring(p.v) .. ", a `bigInt`"
+		elseif t == "string" then
+			return 'the text "' .. tostring(p.v) .. '"'
+		elseif t == "bool" then
+			return "`" .. tostring(p.v) .. "`"
+		elseif t == "option" then
+			return "`" .. tostring(p.state) .. "." .. tostring(p.v) .. "`"
+		elseif t == "data" then
+			return an(tostring(p.name))
+		elseif t == "array" then
+			return "an array"
+		elseif t == "grid" then
+			return "a grid"
+		elseif t == "module" then
+			if V.gone(p.v) then
+				return "a module that was destroyed"
+			end
+			local meta = getmetatable(p.v)
+			return an(if meta then (rawget(meta, "__shown") or meta.__name or "module") else "module")
+		elseif t == "other" then
+			return an(tostring(p.kind))
+		end
+		return an(tostring(t))
+	end
+
+	-- What to give instead, for messages: "a whole number, like 3".
+	local function example(kind): string
+		if kind == "int" then
+			return "a whole number, like 3"
+		elseif kind == "bigInt" then
+			return "a whole number, like 3"
+		elseif kind == "float" then
+			return "a number, like 2.5"
+		elseif kind == "bool" then
+			return "`true` or `false`"
+		elseif kind == "string" then
+			return "text"
+		elseif kind == "key" then
+			return "a whole number, text or a state's option"
+		elseif kind == "Vector2" then
+			return "a `Vector2`, like [1, 2]"
+		elseif kind == "Vector3" then
+			return "a `Vector3`, like [1, 2, 3]"
+		elseif kind == "Rotation" then
+			return "a `Rotation`, in degrees, like [0, 90, 0]"
+		elseif kind == "Colour" then
+			return "a `Colour`, like [1, 0.5, 0, 1]"
+		elseif type(kind) ~= "table" then
+			return "a value of its type"
+		elseif kind.state then
+			return "one of `" .. kind_word(kind) .. "`'s options: " .. listed(option_paths(kind.state), "or")
+		elseif kind.data then
+			return an(kind_word(kind)) .. " with all its values: " .. listed(kind.data.names)
+		elseif kind.array then
+			return "an array whose items are each " .. example(kind.array)
+		elseif kind.grid then
+			return "a grid whose squares are each " .. example(kind.grid)
+		elseif kind.module then
+			return an(kind_word(kind)) .. ", or a module built on one"
+		elseif kind.can then
+			return "a module that can `" .. kind_word(kind) .. "`"
+		end
+		return "a value of its type"
+	end
+
+	local function wrong(where: string, kind, p): never
+		error(where .. " is " .. an(kind_word(kind)) .. ", so it can't hold " .. given(p) .. ". Give it " .. example(kind) .. ".", 0)
+	end
+
+	local function numbers(p, count: number, where: string, kind)
+		local v = p.v
+		if type(v) ~= "table" or #v ~= count then
+			wrong(where, kind, p)
+		end
+		for _, n in v do
+			if not finite(n) then
+				error(where .. " is " .. an(kind) .. ", and " .. tostring(n) .. " isn't a number Veer can hold. Give it ordinary numbers, like [1, 2, 3].", 0)
+			end
+		end
+		return v
+	end
+
+	-- An option of `state` from its path, or an error saying which there are.
+	local function option_of(state, path, where: string, kind)
+		local name = shown_name(state_name(state))
+		local option = if type(path) == "string" then rawget(state, path) else nil
+		if type(option) ~= "table" or option.path == nil then
+			error("`" .. name .. "` has no option `" .. tostring(path) .. "`, so " .. where .. " can't be given it. Its options are " .. listed(option_paths(state)) .. ".", 0)
+		end
+		if option.group then
+			error("`" .. name .. "." .. path .. "` holds options of its own, and a value is always one of them, so give " .. where .. " one of " .. listed(option_paths(state, path), "or") .. ".", 0)
+		end
+		return option
+	end
+
+	-- The state called `name` (as written, or by its inside name), for an option in a plain
+	-- Array or a key.
+	local function state_called(name)
+		local state = V.states[name]
+		if state then
+			return state
+		end
+		for inside, s in V.states do
+			if shown_name(inside) == name then
+				return s
+			end
+		end
+		return nil
+	end
+
+	local function key_of(p, where: string)
+		if p.t == "int" and whole(p.v) then
+			return p.v
+		elseif p.t == "string" then
+			return p.v
+		elseif p.t == "option" then
+			local state = state_called(p.state)
+			if state == nil then
+				error("There's no state called `" .. tostring(p.state) .. "`, so " .. where .. " can't have the key `" .. tostring(p.state) .. "." .. tostring(p.v) .. "`.", 0)
+			end
+			return option_of(state, p.v, where, "key")
+		end
+		error(where .. " can't have " .. given(p) .. ", as a key: an array's keys are whole numbers, text or a state's options. Give it a key like 0, \"sword\" or `Gun.Pistol`.", 0)
+	end
+
+	local build
+
+	-- A plain value from the host made into Veer's value of kind `kind`, or an error naming
+	-- `where`, the place it was to go.
+	function build(p, kind, where: string)
+		local t = p.t
+		if t == "nothing" then
+			return nil
+		end
+		if type(kind) == "string" then
+			if kind == "int" then
+				if t == "float" then
+					local like = if finite(p.v) then ", like " .. V.int_text(math.floor(p.v + 0.5)) else ""
+					error(where .. " is an `int`, a whole number, so it can't hold " .. given(p) .. ". Give it a whole number" .. like .. ".", 0)
+				elseif t == "int" then
+					if not whole(p.v) then
+						error(where .. " is an `int`, and " .. tostring(p.v) .. " is too big for one: an `int` holds whole numbers from -9007199254740991 to 9007199254740991. Give it a smaller number, or make the field a `bigInt`.", 0)
+					end
+					return p.v
+				end
+			elseif kind == "bigInt" then
+				if t == "int" and whole(p.v) then
+					return V.big(p.v)
+				elseif t == "bigInt" then
+					local minus, digits = string.match(tostring(p.v), "^(%-?)(%d+)$")
+					if digits == nil then
+						error(where .. ' is a `bigInt`, and "' .. tostring(p.v) .. '" isn\'t a whole number written in digits. Give it one like "123456789012345678901".', 0)
+					end
+					local big = V.big_written(digits)
+					return if minus == "-" then V.big_negative(big) else big
+				end
+			elseif kind == "float" then
+				if t == "float" or t == "int" then
+					if not finite(p.v) then
+						error(where .. " is a `float`, and " .. tostring(p.v) .. " isn't a number Veer can hold. Give it an ordinary number, like 2.5.", 0)
+					end
+					return p.v
+				end
+			elseif kind == "bool" then
+				if t == "bool" then
+					return p.v
+				end
+			elseif kind == "string" then
+				if t == "string" then
+					return p.v
+				end
+			elseif kind == "key" then
+				return key_of(p, where)
+			elseif kind == "Vector2" then
+				if t == kind then
+					local v = numbers(p, 2, where, kind)
+					return V.v2(v[1], v[2])
+				end
+			elseif kind == "Vector3" or kind == "Rotation" then
+				if t == kind then
+					local v = numbers(p, 3, where, kind)
+					return if kind == "Rotation" then V.rot(v[1], v[2], v[3]) else V.v3(v[1], v[2], v[3])
+				end
+			elseif kind == "Colour" then
+				if t == kind then
+					local v = numbers(p, 4, where, kind)
+					for _, n in v do
+						if n < 0 or n > 1 then
+							error("A colour's numbers go from 0 to 1, and one of " .. where .. "'s is " .. V.float_text(n) .. ". Keep each between 0 and 1, like [1, 0.5, 0, 1].", 0)
+						end
+					end
+					return V.colour(v[1], v[2], v[3], v[4])
+				end
+			elseif kind == "any" then
+				if t == "int" or t == "string" or t == "bool" then
+					return build(p, t, where)
+				elseif t == "float" then
+					return V.boxf(build(p, "float", where))
+				elseif t == "Vector2" or t == "Vector3" or t == "Rotation" or t == "Colour" then
+					return build(p, t, where)
+				elseif t == "option" then
+					local state = state_called(p.state)
+					if state == nil then
+						error("There's no state called `" .. tostring(p.state) .. "`, so " .. where .. " can't be given `" .. tostring(p.state) .. "." .. tostring(p.v) .. "`.", 0)
+					end
+					return option_of(state, p.v, where, kind)
+				elseif t == "module" then
+					return build(p, { module = false }, where)
+				end
+				error(where .. " is in a plain `Array`, and a host can give one only numbers, text, `true` or `false`, vectors, rotations, colours, options and modules, not " .. given(p) .. ".", 0)
+			elseif kind == "method" or kind == "Task" or kind == "Timer" or kind == "Cooldown" then
+				error(where .. " is " .. an(kind) .. ", which only the program's own code can make, so a host can't give it one. Leave it as it is: a save never holds one either.", 0)
+			end
+			wrong(where, kind, p)
+		elseif kind.state then
+			if t ~= "option" then
+				wrong(where, kind, p)
+			end
+			local name = state_name(kind.state)
+			if p.state ~= name and p.state ~= shown_name(name) then
+				error(where .. " holds one of `" .. shown_name(name) .. "`'s options, so it can't hold " .. given(p) .. ". Give it " .. example(kind) .. ".", 0)
+			end
+			return option_of(kind.state, p.v, where, kind)
+		elseif kind.data then
+			local shape = kind.data
+			if t ~= "data" then
+				wrong(where, kind, p)
+			end
+			if p.name ~= shape.word and p.name ~= (shape.shown or shape.word) then
+				wrong(where, kind, p)
+			end
+			local by_name = {}
+			for _, pair in p.v do
+				local name = pair[1]
+				if by_name[name] ~= nil then
+					error(where .. " was given `" .. tostring(name) .. "` twice. Give each of its values once.", 0)
+				end
+				by_name[name] = pair[2]
+			end
+			local kinds = shape.kinds()
+			local made = {}
+			for i, k in shape.keys do
+				local name = shape.names[i]
+				local part = by_name[name]
+				if part == nil then
+					error(where .. " needs every value of " .. an(kind_word(kind)) .. ", and `" .. name .. "` is missing. Give it all of them: " .. listed(shape.names) .. ".", 0)
+				end
+				by_name[name] = nil
+				made[k] = build(part, kinds[i], where .. "'s `" .. name .. "`")
+			end
+			local extra = next(by_name)
+			if extra ~= nil then
+				error(an(kind_word(kind)) .. " has no value called `" .. tostring(extra) .. "`, so " .. where .. " can't be given it. Its values are " .. listed(shape.names) .. ".", 0)
+			end
+			return setmetatable(made, shape)
+		elseif kind.array then
+			if t ~= "array" then
+				wrong(where, kind, p)
+			end
+			local pairs = table.create(#p.v * 2)
+			local used = {}
+			for i, pair in p.v do
+				local key = key_of(pair[1], where)
+				if used[key] then
+					error(where .. " was given the key " .. V.key_text(key) .. " twice. Each key is in an array once.", 0)
+				end
+				used[key] = true
+				local item = build(pair[2], kind.array, where .. "'s item " .. V.key_text(key))
+				pairs[#pairs + 1] = key
+				pairs[#pairs + 1] = V.keep(item)
+			end
+			return V.map(pairs, kind.tag)
+		elseif kind.grid then
+			if t ~= "grid" then
+				wrong(where, kind, p)
+			end
+			local w, h = p.w, p.h
+			if not (whole(w) and whole(h) and w >= 0 and h >= 0) then
+				error(where .. " is a grid, and its width and height are whole numbers, 0 or more.", 0)
+			end
+			if #p.v ~= w * h then
+				error(where .. " is a grid " .. w .. " wide and " .. h .. " high, so it needs " .. w * h .. " squares, and it was given " .. #p.v .. ". Give it one for each square, row by row.", 0)
+			end
+			local g = V.grid(w, h, nil, kind.tag)
+			for i, square in p.v do
+				local x, y = (i - 1) % w, (i - 1) // w
+				local v = build(square, kind.grid, where .. "'s square [" .. x .. ", " .. y .. "]")
+				V.grid_set(g, x, y, v, where)
+			end
+			return g
+		elseif kind.module ~= nil or kind.can then
+			if t ~= "module" then
+				wrong(where, kind, p)
+			end
+			local m = p.v
+			if V.gone(m) then
+				error(where .. " can't be given a module that was destroyed: it counts as nothing. Give it `nothing`, or a module still in the game.", 0)
+			end
+			local meta = type(m) == "table" and getmetatable(m)
+			if not meta or rawget(meta, "__module") ~= true then
+				error(where .. " can only be given a module Veer made, like the one `V.attach` gives back.", 0)
+			end
+			if kind.module and not V.like(m, kind.module) then
+				wrong(where, kind, p)
+			elseif kind.can and not V.can(m, kind.can) then
+				wrong(where, kind, p)
+			end
+			return m
+		end
+		wrong(where, kind, p)
+	end
+
+	-- A value as a plain table for the host, its type spelled out. `kind` says a number is a
+	-- float where Luau can't tell (a float field).
+	local plain
+	function plain(x, kind, seen)
+		if x == nil or x == NONE or V.gone(x) then
+			return NOTHING
+		end
+		local ty = type(x)
+		if ty == "number" then
+			if kind == "float" or not whole(x) then
+				return { t = "float", v = x }
+			end
+			return { t = "int", v = x }
+		elseif ty == "string" then
+			return { t = "string", v = x }
+		elseif ty == "boolean" then
+			return { t = "bool", v = x }
+		elseif ty ~= "table" then
+			return { t = "other", kind = V.kind(x), v = show(x) }
+		end
+		if is_option(x) then
+			return { t = "option", state = shown_name(x.state), v = x.path }
+		end
+		local meta = getmetatable(x)
+		if meta == float_box then
+			return { t = "float", v = x.f }
+		elseif meta == Big then
+			return { t = "bigInt", v = V.big_text(x) }
+		end
+		local veer = meta and rawget(meta, "__veer")
+		if veer == "Vector2" then
+			return { t = veer, v = { x.x, x.y } }
+		elseif veer == "Vector3" or veer == "Rotation" then
+			return { t = veer, v = { x.x, x.y, x.z } }
+		elseif veer == "Colour" then
+			return { t = veer, v = { x.r, x.g, x.b, x.a } }
+		elseif veer == "Array" or veer == "Grid" then
+			seen = seen or {}
+			if seen[x] then
+				return { t = "other", kind = meta.word, v = "…" }
+			end
+			seen[x] = true
+			local item = if type(kind) == "table" and (kind.array or kind.grid)
+				then (kind.array or kind.grid)
+				elseif meta.of == "float" then "float"
+				else nil
+			local out
+			if veer == "Array" then
+				local items = {}
+				for k, v in V.each(x) do
+					items[#items + 1] = { plain(k, nil, seen), plain(v, item, seen) }
+				end
+				out = { t = "array", v = items }
+			else
+				local squares = table.create(x.w * x.h)
+				for i = 1, x.w * x.h do
+					local v = x.cells[i]
+					squares[i] = plain(if v == NONE then nil else v, item, seen)
+				end
+				out = { t = "grid", w = x.w, h = x.h, v = squares }
+			end
+			seen[x] = nil
+			return out
+		elseif veer == "Data" then
+			local kinds = if meta.kinds then meta.kinds() else {}
+			local values = table.create(#meta.keys)
+			for i, k in meta.keys do
+				local kind_here = kinds[i]
+				if meta.floats[k] then
+					kind_here = "float"
+				end
+				values[i] = { meta.names[i], plain(x[k], kind_here, seen) }
+			end
+			return { t = "data", name = meta.shown or meta.word, v = values }
+		elseif meta and rawget(meta, "__module") == true then
+			return { t = "module", v = x }
+		end
+		return { t = "other", kind = V.kind(x), v = show(x) }
+	end
+
+	-- The module `m` is, or an error: it must be one Veer made, still in the game.
+	local function module_of(m)
+		if type(m) == "table" and V.gone(m) then
+			error("This module was destroyed, so its fields can't be read or changed. Ask whether it's still there first.", 0)
+		end
+		local meta = type(m) == "table" and getmetatable(m)
+		if not meta or rawget(meta, "__module") ~= true or rawget(meta, "__static") == m then
+			error("That isn't a module: a host reads and writes the fields of modules Veer made, like the one `V.attach` gives back.", 0)
+		end
+		return meta
+	end
+
+	-- The template called `name`, or an error.
+	local function template_called(name)
+		local module = if type(name) == "string" then template(name) else nil
+		if module == nil or rawget(module, "__module") ~= true then
+			error("There's no module called `" .. tostring(name) .. "`. Check its name as it's written in the program.", 0)
+		end
+		return module
+	end
+
+	-- Every field of `module`, those of the modules it's built on first: each { key, name,
+	-- kind, marks, type, owner }, and the state its own `state` is of.
+	local function about(module)
+		local chain = {}
+		local at = module
+		while at ~= nil do
+			table.insert(chain, 1, at)
+			at = rawget(at, "__parent")
+		end
+		local fields, seen, state = {}, {}, nil
+		for _, m in chain do
+			local f = rawget(m, "__about")
+			if f then
+				local a = f()
+				for _, field in a.fields do
+					if not seen[field[1]] then
+						seen[field[1]] = true
+						table.insert(fields, {
+							key = field[1],
+							name = field[2],
+							kind = field[3],
+							marks = field[4],
+							type = field[5],
+							owner = m,
+						})
+					end
+				end
+				if a.state then
+					state = a.state
+				end
+			end
+		end
+		return fields, state
+	end
+
+	local function is_static(field): boolean
+		return string.find(field.marks, "s", 1, true) ~= nil
+	end
+
+	-- The field called `name` of `module`: static ones when `static`, the others otherwise.
+	local function field_of(module, name, static: boolean)
+		local fields = about(module)
+		local mine = {}
+		for _, field in fields do
+			if is_static(field) == static then
+				if field.name == name then
+					return field
+				end
+				table.insert(mine, field.name)
+			end
+		end
+		local shown = rawget(module, "__shown") or module.__name
+		for _, field in fields do
+			if field.name == name then
+				if static then
+					error("`" .. name .. "` isn't a static field of `" .. shown .. "`: each " .. shown .. " has its own. Read and change it on one of them.", 0)
+				end
+				error("`" .. name .. "` is a static field of `" .. shown .. "`, one value shared by every copy, so it's read and changed through the template, by the module's name.", 0)
+			end
+		end
+		if name == "state" and not static then
+			error("A module's `state` is read and changed on its own, since changing it runs `exit` and `enter`: use the host's two calls for a module's state instead, one that runs them and one for loading a save, which doesn't.", 0)
+		end
+		local what = if static then "static field" else "field"
+		if #mine == 0 then
+			error("`" .. shown .. "` has no " .. what .. "s, so it has none called `" .. tostring(name) .. "`.", 0)
+		end
+		error("`" .. shown .. "` has no " .. what .. " called `" .. tostring(name) .. "`. Its " .. what .. "s are " .. listed(mine) .. ".", 0)
+	end
+
+	-- Where a field's value is kept: the module itself, or its owner's static table.
+	local function holder(m, field)
+		if is_static(field) then
+			return rawget(field.owner, "__static")
+		end
+		return m
+	end
+
+	local function no_parts(field, shown: string)
+		if string.find(field.marks, "a", 1, true) then
+			error("`" .. field.name .. "` is a part of `" .. shown .. "`, made and destroyed with it, so it can't be swapped for another. Change the part's own fields instead.", 0)
+		end
+	end
+
+	local function list_fields(module, holder_of, static: boolean, as_plain: boolean)
+		local out = {}
+		for _, field in (about(module)) do
+			if is_static(field) == static then
+				local value = rawget(holder_of(field), field.key)
+				table.insert(out, {
+					name = field.name,
+					type = written(field.type),
+					private = string.find(field.marks, "p", 1, true) ~= nil,
+					static = static,
+					lock = string.find(field.marks, "l", 1, true) ~= nil,
+					part = string.find(field.marks, "a", 1, true) ~= nil,
+					value = if as_plain then plain(value, field.kind) else value,
+				})
+			end
+		end
+		return out
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- For a host in Rust: plain values (src/host).
+
+	function V.host_list(m)
+		local meta = module_of(m)
+		local fields = list_fields(meta, function()
+			return m
+		end, false, true)
+		local _, state = about(meta)
+		local current = nil
+		if state ~= nil then
+			current = plain(rawget(m, "v_state"))
+		end
+		return fields, current, rawget(meta, "__shown") or meta.__name
+	end
+
+	function V.host_read(m, name)
+		local meta = module_of(m)
+		local field = field_of(meta, name, false)
+		return plain(rawget(m, field.key), field.kind)
+	end
+
+	function V.host_write(m, name, p, only_check: boolean?)
+		local meta = module_of(m)
+		local field = field_of(meta, name, false)
+		local shown = rawget(meta, "__shown") or meta.__name
+		no_parts(field, shown)
+		local value = build(p, field.kind, "`" .. name .. "`")
+		if not only_check then
+			rawset(m, field.key, value)
+		end
+	end
+
+	function V.host_statics(name)
+		local module = template_called(name)
+		return list_fields(module, function(field)
+			return rawget(field.owner, "__static")
+		end, true, true)
+	end
+
+	function V.host_read_static(name, field_name)
+		local module = template_called(name)
+		local field = field_of(module, field_name, true)
+		return plain(rawget(holder(nil, field), field.key), field.kind)
+	end
+
+	function V.host_write_static(name, field_name, p, only_check: boolean?)
+		local module = template_called(name)
+		local field = field_of(module, field_name, true)
+		local value = build(p, field.kind, "`" .. (rawget(module, "__shown") or name) .. "." .. field_name .. "`")
+		if not only_check then
+			rawset(holder(nil, field), field.key, value)
+		end
+	end
+
+	-- The state option a plain value names, for module `m`'s own state.
+	local function own_option(m, meta, p)
+		local _, state = about(meta)
+		local shown = rawget(meta, "__shown") or meta.__name
+		if state == nil then
+			error("`" .. shown .. "` has no state of its own, so it can't be put in an option. Give it one in its `has`, like `state: DoorState.Locked;`.", 0)
+		end
+		if p.t == "nothing" then
+			error("A " .. shown .. " is always in one of its options, never in nothing. Give it " .. example({ state = state }) .. ".", 0)
+		end
+		return build(p, { state = state }, "`" .. shown .. "`'s state")
+	end
+
+	-- Puts module `m` in another option: as the module's own code would (`exit` and `enter`
+	-- run), or, when `quiet`, as when a save is loaded (neither runs: see `V.load_state`).
+	function V.host_set_state(m, p, quiet: boolean?, only_check: boolean?)
+		local meta = module_of(m)
+		local option = own_option(m, meta, p)
+		if only_check then
+			return
+		end
+		if quiet then
+			V.load_state(m, option)
+		else
+			V.begin(function()
+				V.set_state(m, option)
+			end)
+		end
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- For a host in Luau: Veer's own values, checked the same way (a copy of an array or grid
+	-- given is kept, checked item by item).
+
+	function V.field_list(m)
+		local meta = module_of(m)
+		return list_fields(meta, function()
+			return m
+		end, false, false)
+	end
+
+	function V.field_get(m, name)
+		local meta = module_of(m)
+		return rawget(m, field_of(meta, name, false).key)
+	end
+
+	function V.field_set(m, name, value)
+		local meta = module_of(m)
+		local field = field_of(meta, name, false)
+		V.host_write(m, name, plain(value, field.kind))
+	end
+
+	function V.static_list(name)
+		return list_fields(template_called(name), function(field)
+			return rawget(field.owner, "__static")
+		end, true, false)
+	end
+
+	function V.static_get(name, field_name)
+		local field = field_of(template_called(name), field_name, true)
+		return rawget(holder(nil, field), field.key)
+	end
+
+	function V.static_set(name, field_name, value)
+		local field = field_of(template_called(name), field_name, true)
+		V.host_write_static(name, field_name, plain(value, field.kind))
+	end
+
+	function V.state_get(m)
+		module_of(m)
+		return rawget(m, "v_state")
+	end
+
+	function V.state_set(m, option)
+		V.host_set_state(m, plain(option))
+	end
+
+	function V.state_load(m, option)
+		V.host_set_state(m, plain(option), true)
+	end
+end

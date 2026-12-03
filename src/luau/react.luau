@@ -194,6 +194,38 @@ do
 		end
 	end
 
+	-- A host loading a save (host.luau): the module is put in `option` quietly, as if it had
+	-- been in it all along, so no `exit` or `enter` runs. What the options it leaves had started
+	-- stops, as when it leaves them any other way; `stateTime` counts from now, and
+	-- `stateOrigin` stays as it was.
+	function V.load_state(m, option)
+		rawset(m, "__changes", (rawget(m, "__changes") or 0) + 1)
+		local entered = rawget(m, "__path")
+		if entered == nil then
+			entered = {}
+			rawset(m, "__path", entered)
+		end
+		local target = options(option)
+		local keep = 0
+		while entered[keep + 1] ~= nil and entered[keep + 1] == target[keep + 1] do
+			keep += 1
+		end
+		for i = #entered, keep + 1, -1 do
+			local inside = rawget(m, "__in")
+			local s = inside and inside[entered[i].path]
+			if s then
+				inside[entered[i].path] = nil
+				W.stop(s)
+			end
+			entered[i] = nil
+		end
+		for i = keep + 1, #target do
+			entered[i] = target[i]
+		end
+		rawset(m, "v_state", option)
+		rawset(m, "__since", W.now)
+	end
+
 	-- `stateTime`: how many seconds a module has been in its option, by the game's clock.
 	function V.state_time(m): number
 		return W.now - (rawget(m, "__since") or W.now)

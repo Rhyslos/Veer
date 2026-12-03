@@ -25,29 +25,30 @@
 //! take `reload` (see [`crate::reload`]): the new code is translated at once, and put in at
 //! the next frame boundary, never in the middle of a frame.
 //!
-//! Only `veer` uses this today. An engine may want it later; it's kept apart from
-//! [`crate::run::Game`] until then.
+//! Everything here is a thin layer of JSON over the debugger and reloading as a host uses them
+//! from Rust ([`crate::host::Hosted`], [`core::Debugger`]), so both always do the same.
 
+pub mod core;
 pub mod json;
 mod stack;
 
-use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::cell::{Cell, RefCell};
 use std::io::Write;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::time::{Duration, Instant};
 
-use mlua::{Compiler, Function, Lua, Table, Thread, Value};
+use mlua::Lua;
 
+pub use self::core::{
+    Breakpoints, CallFrame, Debugger, Go, Page, Pause, Reason, Scope, Shown, Steer, MOST_ITEMS,
+};
 use self::json::{Json, Object};
-use crate::luau::notes::DebugNotes;
-use crate::luau::{Editing, DEBUG_RUNTIME, RELOAD_RUNTIME, RUNTIME};
+use crate::host::{Hosted, Options, Reload, Status};
+use crate::luau::Editing;
 use crate::mistake::with_hints_as_json;
-use crate::project::{as_written, Built, Translated};
-use crate::run::{load, problem, shown_problem, store, stuck, Clock, Saves, Stop};
-
+use crate::project::{Built, Translated};
+use crate::run::{Clock, Saves, Stop};
 /// Translates the program again for a reload: given the editor's unsaved files (each file's
 /// name as the editor gives it, and its text), and how to write it. `Err` when the program's
 /// first file can't be read, in plain words.
@@ -64,9 +65,6 @@ pub struct Session {
 
 /// The shape of the messages: it only goes up when something is taken away or changes meaning.
 pub const FORMAT: u32 = 1;
-
-/// The most items `expand` gives at once.
-pub const MOST_ITEMS: usize = 1000;
 
 /// How many items `expand` gives when it isn't told.
 const ITEMS: usize = 100;
@@ -144,8 +142,7 @@ pub fn session_run(
             return 1;
         }
     };
-    let notes = program.debug.clone();
-    let Some(notes) = notes.or_else(|| (!session.debugging).then(DebugNotes::default)) else {
+    if session.debugging && program.debug.is_none() {
         send(
             Object::new()
                 .text("event", "error")
@@ -157,58 +154,75 @@ pub fn session_run(
         );
         send(ended(1, false));
         return 1;
-    };
-    let files = built.names.len();
-    let mut lines = vec![BTreeSet::new(); files];
-    for &(file, line) in &notes.lines {
-        if let Some(set) = lines.get_mut(file) {
-            set.insert(line);
-        }
     }
-    let debugger = Rc::new(RefCell::new(Debugger {
+    let send: Rc<dyn Fn(String)> = Rc::new(send);
+    let talk = Rc::new(RefCell::new(Talk {
         commands,
-        send: Box::new(send),
-        names: built.names.clone(),
-        real: built
-            .names
-            .iter()
-            .map(|n| std::fs::canonicalize(n).ok())
-            .collect(),
-        notes,
-        lines,
-        breaks: vec![BTreeSet::new(); files],
-        renamed: program.renamed.clone(),
-        control: None,
-        pause_wanted: false,
-        stop_wanted: false,
-        step: None,
-        waiting_told: false,
-        resumed: false,
-        started: false,
-        problems: 0,
+        send: send.clone(),
         debugging: session.debugging,
         rebuild: session.rebuild,
-        shape: program.shape.clone(),
+        started: false,
         pending: None,
-        asked: Vec::new(),
+        resumed: false,
     }));
-    // Before starting: breakpoints, and `start`.
+    let names = Rc::new(RefCell::new(built.names.clone()));
+    let problems = Rc::new(Cell::new(0usize));
+    let options = Options {
+        print: {
+            let send = send.clone();
+            Box::new(move |text: &str| {
+                send(
+                    Object::new()
+                        .text("event", "output")
+                        .text("text", text)
+                        .done(),
+                )
+            })
+        },
+        problem: Some({
+            let (send, names, problems) = (send.clone(), names.clone(), problems.clone());
+            Box::new(move |stop: Stop| {
+                problems.set(problems.get() + 1);
+                send(problem_json(&names.borrow(), &stop, false));
+            })
+        }),
+        saves: saves.clone(),
+        chance: None,
+        steer: Some(Box::new(Listener { talk: talk.clone() })),
+    };
+    let mut hosted = Hosted::new(Lua::new(), program, &built.names, options);
+    // Before starting: breakpoints, a pause, and `start`.
     loop {
-        let message = debugger.borrow().commands.recv();
+        let message = talk.borrow().commands.recv();
         let Ok(message) = message else {
             return 0;
         };
-        let flow = debugger.borrow_mut().handle(None, &message, None);
+        let mut t = talk.borrow_mut();
+        let flow = match hosted.as_mut() {
+            Ok(h) => h
+                .debugger(|d| t.handle(Some(d), &message, false))
+                .unwrap_or_else(|| t.handle(None, &message, false)),
+            Err(_) => t.handle(None, &message, false),
+        };
         match flow {
             Flow::Start => break,
             Flow::Quit => {
-                debugger.borrow().tell(ended(0, true));
+                send(ended(0, true));
                 return 0;
             }
             _ => {}
         }
     }
-    run(&debugger, program, saves, clock)
+    let run = Run {
+        talk,
+        send,
+        names,
+        problems,
+    };
+    match hosted {
+        Ok(hosted) => run.run(hosted, clock),
+        Err(stop) => run.finish(Some(stop), false),
+    }
 }
 
 fn ended(code: u8, stopped: bool) -> String {
@@ -226,145 +240,50 @@ enum Flow {
     Stay,
     /// `start`, before the program has started.
     Start,
-    /// Go on from a pause (continue or a step).
-    Go,
+    /// Go on from a pause.
+    Go(Go),
     /// Stop the program.
     Quit,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum StepKind {
-    Over,
-    Into,
-    Out,
-}
-
-/// A step under way: where it started, so the debugger knows when it's done.
-struct Step {
-    kind: StepKind,
-    /// The coroutine it started in, unless it started outside any.
-    thread: Option<Thread>,
-    /// The call it started in (its `_veer`), and how deep that call is in its coroutine.
-    call: u64,
-    depth: i32,
-    file: usize,
-    line: usize,
-}
-
-/// A frame of the call stack: a piece of Veer code running, and the levels of Luau's stack
-/// that are its own (code Veer wrote inside it, like a `try`'s block, has levels of its own).
-struct Frame {
-    levels: Vec<stack::Level>,
-    piece: Option<usize>,
-    file: usize,
-    line: usize,
-}
-
-struct Debugger {
-    commands: Receiver<String>,
-    send: Box<dyn Fn(String)>,
-    names: Vec<String>,
-    /// Each file's full path, to match the editor's names for files.
-    real: Vec<Option<PathBuf>>,
-    notes: DebugNotes,
-    /// Each file's lines with a mark: where a breakpoint can be.
-    lines: Vec<BTreeSet<usize>>,
-    breaks: Vec<BTreeSet<usize>>,
-    renamed: Vec<(String, String)>,
-    /// What the runtime gives the debugger to steer with (`V.debugger` in debug.luau).
-    control: Option<Table>,
-    pause_wanted: bool,
-    stop_wanted: bool,
-    step: Option<Step>,
-    /// Whether the editor has been told the code being stepped is waiting.
-    waiting_told: bool,
-    /// Whether the program has just gone on from a pause, so real time starts again from now.
-    resumed: bool,
-    started: bool,
-    /// How many problems were shown while the game carried on.
-    problems: usize,
-    /// Whether the debugger's marks are in (`--debug`), or only reloading is (`--reload`).
-    debugging: bool,
-    rebuild: Option<Rebuild>,
-    /// The shape of the program running, which a reload compares with the new code's.
-    shape: Option<crate::reload::Shape>,
-    /// New code translated, waiting for the next frame boundary to go in.
-    pending: Option<Pending>,
-    /// The breakpoints the editor asked for, by file as it named it, so they're placed again
-    /// on the new code's lines after a reload.
-    asked: Vec<(String, Vec<usize>)>,
-}
-
-/// New code waiting to go in.
+/// New code waiting for the next frame boundary to go in.
 struct Pending {
     names: Vec<String>,
     program: Translated,
     id: Option<Json>,
 }
 
-impl Debugger {
+/// The editor's side of the session: its messages, and what they've asked for.
+struct Talk {
+    commands: Receiver<String>,
+    send: Rc<dyn Fn(String)>,
+    /// Whether the debugger's marks are in (`--debug`), or only reloading is (`--reload`).
+    debugging: bool,
+    rebuild: Option<Rebuild>,
+    started: bool,
+    pending: Option<Pending>,
+    /// Whether the program has just gone on from a pause, so real time starts again from now.
+    resumed: bool,
+}
+
+impl Talk {
     fn tell(&self, message: String) {
         (self.send)(message);
     }
 
     /// Tells the editor something went wrong with its message.
     fn complain(&self, id: Option<&Json>, message: &str) {
-        let mut o = Object::new().text("event", "error");
-        if let Some(id) = id {
-            o = o.raw("id", &write_json(id));
-        }
-        self.tell(o.text("message", message).done());
+        self.tell(
+            with_id(Object::new().text("event", "error"), id)
+                .text("message", message)
+                .done(),
+        );
     }
 
-    /// The number of the file the editor means: its name as Veer shows it, or the same file
-    /// by another path.
-    fn file_named(&self, name: &str) -> Option<usize> {
-        if let Some(i) = self.names.iter().position(|n| n == name) {
-            return Some(i);
-        }
-        if let Ok(real) = std::fs::canonicalize(name) {
-            if let Some(i) = self.real.iter().position(|r| r.as_ref() == Some(&real)) {
-                return Some(i);
-            }
-        }
-        let plain = |s: &str| s.replace('\\', "/");
-        let wanted = plain(name);
-        self.names.iter().position(|n| {
-            plain(n).ends_with(&format!("/{wanted}")) || wanted.ends_with(&format!("/{}", plain(n)))
-        })
-    }
-
-    /// Whether every mark should call the debugger, told to the runtime.
-    fn set_on(&self) {
-        if let Some(control) = &self.control {
-            if let Ok(on) = control.get::<Function>("on") {
-                let _ = on.call::<()>(self.step.is_some() || self.pause_wanted || self.stop_wanted);
-            }
-        }
-    }
-
-    /// Hears every message the editor has sent, without waiting.
-    fn listen(&mut self, lua: Option<&Lua>) -> Flow {
-        loop {
-            match self.commands.try_recv() {
-                Ok(message) => {
-                    if self.handle(lua, &message, None) == Flow::Quit {
-                        self.stop_wanted = true;
-                        return Flow::Quit;
-                    }
-                }
-                Err(TryRecvError::Empty) => return Flow::Stay,
-                Err(TryRecvError::Disconnected) => {
-                    // The editor has gone: nobody can steer the program now.
-                    self.stop_wanted = true;
-                    return Flow::Quit;
-                }
-            }
-        }
-    }
-
-    /// Does what one message from the editor asks. `frames` is the call stack while paused.
-    fn handle(&mut self, lua: Option<&Lua>, message: &str, frames: Option<&[Frame]>) -> Flow {
+    /// Does what one message from the editor asks, with the debugger when debugging. A
+    /// `pause` while code waits to run pauses on its next line when `next_line`, otherwise
+    /// at once.
+    fn handle(&mut self, d: Option<&mut Debugger<'_>>, message: &str, next_line: bool) -> Flow {
         let command = match json::parse(message) {
             Ok(command) => command,
             Err(why) => {
@@ -386,7 +305,6 @@ impl Debugger {
             );
             return Flow::Stay;
         };
-        let paused = frames.is_some();
         let debugging_only = [
             "setBreakpoints",
             "pause",
@@ -397,16 +315,21 @@ impl Debugger {
             "values",
             "expand",
         ];
-        if !self.debugging && debugging_only.contains(&name) {
-            self.complain(
-                id,
-                &format!(
-                    "\"{name}\" works only with the debugger: start Veer with `veer run --debug` \
-                     instead of `--reload`. Reloading works with both."
-                ),
-            );
-            return Flow::Stay;
-        }
+        let d = match d {
+            Some(d) if self.debugging => Some(d),
+            _ if debugging_only.contains(&name) => {
+                self.complain(
+                    id,
+                    &format!(
+                        "\"{name}\" works only with the debugger: start Veer with `veer run --debug` \
+                         instead of `--reload`. Reloading works with both."
+                    ),
+                );
+                return Flow::Stay;
+            }
+            _ => None,
+        };
+        let paused = d.as_ref().is_some_and(|d| d.is_paused());
         match name {
             "start" if !self.started => {
                 self.started = true;
@@ -416,13 +339,48 @@ impl Debugger {
                 self.complain(id, "The program has started already.");
                 Flow::Stay
             }
-            "setBreakpoints" => {
-                self.set_breakpoints(&command, id);
-                Flow::Stay
-            }
             "stop" => Flow::Quit,
             "reload" => {
-                self.reload(&command, id, paused);
+                let pieces = d.as_ref().map(|d| d.pieces());
+                self.reload(&command, id, paused, pieces);
+                Flow::Stay
+            }
+            _ => {
+                let d = d.expect("the debugger's commands come with it");
+                self.debugger_command(d, name, &command, id, paused, next_line)
+            }
+        }
+    }
+
+    fn debugger_command(
+        &mut self,
+        d: &mut Debugger<'_>,
+        name: &str,
+        command: &Json,
+        id: Option<&Json>,
+        paused: bool,
+        next_line: bool,
+    ) -> Flow {
+        match name {
+            "setBreakpoints" => {
+                let Some(file) = command.get("file").and_then(Json::text) else {
+                    self.complain(
+                        id,
+                        "\"setBreakpoints\" needs the \"file\" and its \"lines\": {\"command\": \
+                         \"setBreakpoints\", \"file\": \"hero.vr\", \"lines\": [12]}.",
+                    );
+                    return Flow::Stay;
+                };
+                let wanted: Vec<usize> = match command.get("lines").map(|l| l.list()) {
+                    Some(Some(list)) => list.iter().filter_map(Json::count).collect(),
+                    None => Vec::new(),
+                    Some(None) => {
+                        self.complain(id, "\"lines\" is a list of line numbers, like [12, 30].");
+                        return Flow::Stay;
+                    }
+                };
+                let placed = d.set_breakpoints(file, &wanted);
+                self.tell(breakpoints_json(&placed, id));
                 Flow::Stay
             }
             "pause" if paused => {
@@ -433,8 +391,11 @@ impl Debugger {
                 Flow::Stay
             }
             "pause" => {
-                self.pause_wanted = true;
-                self.set_on();
+                if next_line {
+                    d.pause_on_next_line();
+                } else {
+                    d.pause();
+                }
                 Flow::Stay
             }
             "continue" | "stepOver" | "stepInto" | "stepOut" if !paused => {
@@ -447,21 +408,10 @@ impl Debugger {
                 );
                 Flow::Stay
             }
-            "continue" => {
-                self.step = None;
-                Flow::Go
-            }
-            "stepOver" | "stepInto" | "stepOut" => {
-                let kind = match name {
-                    "stepOver" => StepKind::Over,
-                    "stepInto" => StepKind::Into,
-                    _ => StepKind::Out,
-                };
-                let lua = lua.expect("a paused program has its Luau");
-                self.step = Some(step_from(lua, kind, frames.unwrap_or_default()));
-                self.waiting_told = false;
-                Flow::Go
-            }
+            "continue" => Flow::Go(Go::Continue),
+            "stepOver" => Flow::Go(Go::StepOver),
+            "stepInto" => Flow::Go(Go::StepInto),
+            "stepOut" => Flow::Go(Go::StepOut),
             "values" | "expand" if !paused => {
                 self.complain(
                     id,
@@ -470,12 +420,73 @@ impl Debugger {
                 Flow::Stay
             }
             "values" => {
-                let lua = lua.expect("a paused program has its Luau");
-                self.values(lua, &command, id, frames.unwrap_or_default());
+                let frame = match command.get("frame") {
+                    None | Some(Json::Null) => None,
+                    Some(n) => match n.count() {
+                        Some(i) => Some(i),
+                        None => {
+                            let count = d.pause_info().map_or(0, |p| p.frames.len());
+                            self.complain(
+                                id,
+                                &format!(
+                                    "There's no frame {} in the call stack: it has {count} \
+                                     (counted from 0).",
+                                    write_json(n)
+                                ),
+                            );
+                            return Flow::Stay;
+                        }
+                    },
+                };
+                match d.values(frame) {
+                    Ok(scopes) => {
+                        let o = with_id(Object::new().text("event", "values"), id);
+                        let o = match frame {
+                            Some(i) => o.number("frame", i),
+                            None => o.raw("frame", "null"),
+                        };
+                        let scopes: Vec<String> = scopes
+                            .iter()
+                            .map(|s| {
+                                Object::new()
+                                    .text("name", s.name)
+                                    .raw("values", &shown_list(&s.values))
+                                    .done()
+                            })
+                            .collect();
+                        self.tell(o.raw("scopes", &json::list(&scopes)).done());
+                    }
+                    Err(why) => self.complain(id, &why),
+                }
                 Flow::Stay
             }
             "expand" => {
-                self.expand(&command, id);
+                let Some(reference) = command.get("ref").and_then(Json::count).filter(|r| *r > 0)
+                else {
+                    self.complain(
+                        id,
+                        "\"expand\" needs the \"ref\" of a value, as \"values\" gave it: {\"command\": \
+                         \"expand\", \"ref\": 3}.",
+                    );
+                    return Flow::Stay;
+                };
+                let from = command.get("from").and_then(Json::count).unwrap_or(0);
+                let count = command
+                    .get("count")
+                    .and_then(Json::count)
+                    .unwrap_or(ITEMS)
+                    .min(MOST_ITEMS);
+                match d.expand(reference, from, count) {
+                    Ok(page) => self.tell(
+                        with_id(Object::new().text("event", "values"), id)
+                            .number("ref", page.reference)
+                            .number("from", page.from)
+                            .number("total", page.total)
+                            .raw("values", &shown_list(&page.values))
+                            .done(),
+                    ),
+                    Err(why) => self.complain(id, &why),
+                }
                 Flow::Stay
             }
             other => {
@@ -492,76 +503,16 @@ impl Debugger {
         }
     }
 
-    /// `setBreakpoints`: a file's breakpoints, all at once (an empty list clears them). Each
-    /// goes on the line given, or the next line below it with code on, and the editor is told
-    /// where each went.
-    fn set_breakpoints(&mut self, command: &Json, id: Option<&Json>) {
-        let Some(name) = command.get("file").and_then(Json::text) else {
-            self.complain(
-                id,
-                "\"setBreakpoints\" needs the \"file\" and its \"lines\": {\"command\": \
-                 \"setBreakpoints\", \"file\": \"hero.vr\", \"lines\": [12]}.",
-            );
-            return;
-        };
-        let wanted: Vec<usize> = match command.get("lines").map(|l| l.list()) {
-            Some(Some(list)) => list.iter().filter_map(Json::count).collect(),
-            None => Vec::new(),
-            Some(None) => {
-                self.complain(id, "\"lines\" is a list of line numbers, like [12, 30].");
-                return;
-            }
-        };
-        if let Some(i) = self.asked.iter().position(|(n, _)| n == name) {
-            self.asked.remove(i);
-        }
-        self.asked.push((name.to_string(), wanted.clone()));
-        self.place_breakpoints(name, &wanted, id);
-    }
-
-    /// Puts a file's breakpoints on the lines wanted, or the next line below each with code,
-    /// and tells the editor where each went.
-    fn place_breakpoints(&mut self, name: &str, wanted: &[usize], id: Option<&Json>) {
-        let file = self.file_named(name);
-        let mut placed = Vec::new();
-        let mut set = BTreeSet::new();
-        for &line in wanted {
-            let at = file.and_then(|f| self.lines[f].range(line..).next().copied());
-            if let Some(at) = at {
-                set.insert(at);
-            }
-            placed.push(
-                Object::new()
-                    .number("line", line)
-                    .raw("at", &at.map_or("null".to_string(), |a| a.to_string()))
-                    .done(),
-            );
-        }
-        if let Some(f) = file {
-            if let Some(control) = &self.control {
-                if let Ok(breaks) = control.get::<Function>("breaks") {
-                    let lines: Vec<usize> = set.iter().copied().collect();
-                    let _ = breaks.call::<()>((f, lines));
-                }
-            }
-            self.breaks[f] = set;
-        }
-        let mut o = Object::new().text("event", "breakpoints");
-        if let Some(id) = id {
-            o = o.raw("id", &write_json(id));
-        }
-        self.tell(
-            o.text("file", name)
-                .maybe_text("veerFile", file.map(|f| self.names[f].as_str()))
-                .raw("lines", &json::list(&placed))
-                .done(),
-        );
-    }
-
     /// `reload`: the program is translated again, with the editor's unsaved files. With
     /// mistakes, the old code goes on running and the editor is told them; otherwise the new
-    /// code waits for the next frame boundary (see [`apply_pending`]).
-    fn reload(&mut self, command: &Json, id: Option<&Json>, paused: bool) {
+    /// code waits for the next frame boundary.
+    fn reload(
+        &mut self,
+        command: &Json,
+        id: Option<&Json>,
+        paused: bool,
+        pieces: Option<Vec<crate::luau::notes::Piece>>,
+    ) {
         if !self.started {
             self.complain(
                 id,
@@ -600,7 +551,11 @@ impl Debugger {
             }
         };
         let editing = Editing {
-            debug: self.debugging.then(|| self.notes.pieces.clone()),
+            debug: if self.debugging {
+                Some(pieces.unwrap_or_default())
+            } else {
+                None
+            },
             reload: true,
         };
         let Some(rebuild) = self.rebuild.as_mut() else {
@@ -614,29 +569,16 @@ impl Debugger {
                 return;
             }
         };
-        let with_id = |o: Object| match id {
-            Some(id) => o.raw("id", &write_json(id)),
-            None => o,
-        };
         match built.result {
             Err(mistakes) => {
                 let list =
                     with_hints_as_json(&built.names, &mistakes, &built.hints).replace('\n', "");
-                let (s, them) = if mistakes.len() == 1 {
-                    ("", "it")
-                } else {
-                    ("s", "them")
-                };
                 self.tell(
-                    with_id(Object::new().text("event", "reloadMistakes"))
+                    with_id(Object::new().text("event", "reloadMistakes"), id)
                         .raw("mistakes", &list)
                         .text(
                             "message",
-                            &format!(
-                                "The new code has {} mistake{s}, so the game goes on with the \
-                                 code it had. Put {them} right, then reload again.",
-                                mistakes.len()
-                            ),
+                            &crate::host::reload_mistakes_message(mistakes.len()),
                         )
                         .done(),
                 );
@@ -644,7 +586,7 @@ impl Debugger {
             Ok(program) => {
                 if paused {
                     self.tell(
-                        with_id(Object::new().text("event", "reloadWaiting"))
+                        with_id(Object::new().text("event", "reloadWaiting"), id)
                             .text(
                                 "message",
                                 "The new code is ready. It goes in when the program goes on, \
@@ -661,491 +603,339 @@ impl Debugger {
             }
         }
     }
+}
 
-    /// The new code is in: what the session knows of the program becomes the new code's, and
-    /// the breakpoints are put on its lines again.
-    fn take_new(&mut self, names: Vec<String>, program: &Translated) {
-        self.real = names
-            .iter()
-            .map(|n| std::fs::canonicalize(n).ok())
-            .collect();
-        self.names = names;
-        self.renamed = program.renamed.clone();
-        self.shape = program.shape.clone();
-        if let Some(notes) = &program.debug {
-            self.notes = notes.clone();
-        }
-        let files = self.names.len();
-        self.lines = vec![BTreeSet::new(); files];
-        for &(file, line) in &self.notes.lines {
-            if let Some(set) = self.lines.get_mut(file) {
-                set.insert(line);
-            }
-        }
-        if let Some(control) = &self.control {
-            if let Ok(breaks) = control.get::<Function>("breaks") {
-                for f in 0..files.max(self.breaks.len()) {
-                    let _ = breaks.call::<()>((f, Vec::<usize>::new()));
-                }
-            }
-        }
-        self.breaks = vec![BTreeSet::new(); files];
-        for (name, wanted) in self.asked.clone() {
-            self.place_breakpoints(&name, &wanted, None);
-        }
-    }
+/// The steer the JSON session gives the debugger: a pause in the middle of running code tells
+/// the editor and waits for its messages; while code runs, the editor's messages are heard.
+struct Listener {
+    talk: Rc<RefCell<Talk>>,
+}
 
-    /// The name, kind and place of a frame, as JSON.
-    fn frame_json(&self, i: usize, frame: &Frame) -> String {
-        let piece = frame.piece.and_then(|p| self.notes.pieces.get(p));
-        let (label, kind, module) = match piece {
-            Some(p) => (
-                as_written(&p.label, &self.renamed),
-                p.kind,
-                p.module.as_deref().map(|m| as_written(m, &self.renamed)),
-            ),
-            None => ("the program".to_string(), "block", None),
-        };
-        Object::new()
-            .number("id", i)
-            .text("name", &label)
-            .text("kind", kind)
-            .maybe_text("module", module.as_deref())
-            .text("file", &self.names[frame.file.min(self.names.len() - 1)])
-            .number("line", frame.line)
-            .done()
-    }
-
-    /// A value as JSON for the editor: its name, type, text, and a number to ask for what's
-    /// inside it.
-    fn value_json(&self, name: &str, value: Value, float: bool, ty: Option<&str>) -> String {
-        let described = self
-            .control
-            .as_ref()
-            .and_then(|c| c.get::<Function>("describe").ok())
-            .and_then(|f| {
-                f.call::<(String, String, usize, Option<usize>)>((value, float, ty))
-                    .ok()
-            });
-        let (text, word, reference, count) =
-            described.unwrap_or_else(|| ("?".to_string(), "value".to_string(), 0, None));
-        let mut o = Object::new()
-            .text("name", name)
-            .text("type", &as_written(&word, &self.renamed))
-            .text("value", &as_written(&text, &self.renamed));
-        if reference > 0 {
-            o = o.number("ref", reference);
+impl Steer for Listener {
+    fn paused(&mut self, d: &mut Debugger<'_>) -> Go {
+        let mut talk = self.talk.borrow_mut();
+        if let Some(info) = d.pause_info() {
+            talk.tell(paused_json(info));
         }
-        if let Some(count) = count {
-            o = o.number("count", count);
-        }
-        o.done()
-    }
-
-    /// `values`: a frame's variables, the fields of `this`, and the names at the top of its
-    /// file. Without a frame (paused between frames), the names at the top of every file.
-    fn values(&self, lua: &Lua, command: &Json, id: Option<&Json>, frames: &[Frame]) {
-        let index = match command.get("frame") {
-            None | Some(Json::Null) => None,
-            Some(n) => match n.count() {
-                Some(i) if i < frames.len() => Some(i),
-                _ => {
-                    self.complain(
-                        id,
-                        &format!(
-                            "There's no frame {} in the call stack: it has {} (counted from 0).",
-                            write_json(n),
-                            frames.len()
-                        ),
-                    );
-                    return;
-                }
-            },
-        };
-        let mut scopes = Vec::new();
-        let mut this = None;
-        if let Some(i) = index {
-            let frame = &frames[i];
-            let head = frame
-                .piece
-                .and_then(|p| self.notes.pieces.get(p))
-                .map_or(1, |p| p.head);
-            // The piece's own level first, then the code Veer wrote inside it, so the
-            // variables made innermost win.
-            let mut found: Vec<(String, Value)> = Vec::new();
-            for (n, level) in frame.levels.iter().rev().enumerate() {
-                for (name, value) in stack::variables(lua, level.level, n == 0) {
-                    if name == "self" {
-                        this = Some(value);
-                        continue;
-                    }
-                    let Some(name) = name.strip_prefix("v_") else {
-                        continue;
-                    };
-                    match found.iter_mut().find(|(n, _)| n == name) {
-                        Some(slot) => slot.1 = value,
-                        None => found.push((name.to_string(), value)),
-                    }
-                }
-            }
-            let shown: Vec<String> = found
-                .into_iter()
-                .map(|(name, value)| {
-                    let noted = self.notes.type_of(frame.file, head, frame.line, &name);
-                    self.value_json(
-                        &as_written(&name, &self.renamed),
-                        value,
-                        noted.is_some_and(|v| v.float),
-                        noted.map(|v| v.ty.as_str()),
-                    )
-                })
-                .collect();
-            scopes.push(scope("variables", &shown));
-            if let Some(Value::Table(me)) = &this {
-                let fields = self.inside_of(me);
-                scopes.push(scope("this", &fields));
-            }
-        }
-        let top = self
-            .control
-            .as_ref()
-            .and_then(|c| c.get::<Function>("top").ok())
-            .and_then(|f| f.call::<Option<Table>>(()).ok())
-            .flatten();
-        if let Some(top) = top {
-            let file = index.map(|i| frames[i].file);
-            let shown: Vec<String> = self
-                .notes
-                .tops
-                .iter()
-                .filter(|t| file.is_none_or(|f| t.file == f))
-                .map(|t| {
-                    let key = format!("v_{}", t.inside);
-                    let (name, value) = match &t.module {
-                        Some(module) => (
-                            format!("{}.{}", as_written(module, &self.renamed), t.inside),
-                            self.control
-                                .as_ref()
-                                .and_then(|c| c.get::<Function>("static").ok())
-                                .and_then(|f| f.call::<Value>((module.as_str(), key)).ok())
-                                .unwrap_or(Value::Nil),
-                        ),
-                        None => (
-                            as_written(&t.inside, &self.renamed),
-                            top.get(key).unwrap_or(Value::Nil),
-                        ),
-                    };
-                    self.value_json(&name, value, t.float, Some(&t.ty))
-                })
-                .collect();
-            scopes.push(scope("top", &shown));
-        }
-        let mut o = Object::new().text("event", "values");
-        if let Some(id) = id {
-            o = o.raw("id", &write_json(id));
-        }
-        o = match index {
-            Some(i) => o.number("frame", i),
-            None => o.raw("frame", "null"),
-        };
-        self.tell(o.raw("scopes", &json::list(&scopes)).done());
-    }
-
-    /// A module's state and fields, each as JSON.
-    fn inside_of(&self, module: &Table) -> Vec<String> {
-        let Some(control) = &self.control else {
-            return Vec::new();
-        };
-        let Ok(describe) = control.get::<Function>("describe") else {
-            return Vec::new();
-        };
-        let Ok((_, _, reference, _)) = describe.call::<(String, String, usize, Option<usize>)>((
-            module.clone(),
-            false,
-            None::<String>,
-        )) else {
-            return Vec::new();
-        };
-        if reference == 0 {
-            return Vec::new();
-        }
-        self.entries(reference, 0, MOST_ITEMS).0
-    }
-
-    /// What's inside the value numbered `reference`, from item `from`, at most `count`, and
-    /// how many there are in all.
-    fn entries(&self, reference: usize, from: usize, count: usize) -> (Vec<String>, usize) {
-        let Some(expand) = self
-            .control
-            .as_ref()
-            .and_then(|c| c.get::<Function>("expand").ok())
-        else {
-            return (Vec::new(), 0);
-        };
-        let Ok((list, total)) = expand.call::<(Option<Table>, usize)>((reference, from, count))
-        else {
-            return (Vec::new(), 0);
-        };
-        let Some(list) = list else {
-            return (Vec::new(), 0);
-        };
-        let mut out = Vec::new();
-        for entry in list.sequence_values::<Table>().flatten() {
-            let name: String = entry.get(1).unwrap_or_default();
-            let text: String = entry.get(2).unwrap_or_default();
-            let word: String = entry.get(3).unwrap_or_default();
-            let reference: usize = entry.get(4).unwrap_or(0);
-            let inside: Option<usize> = entry.get(5).unwrap_or(None);
-            let mut o = Object::new()
-                .text("name", &as_written(&name, &self.renamed))
-                .text("type", &as_written(&word, &self.renamed))
-                .text("value", &as_written(&text, &self.renamed));
-            if reference > 0 {
-                o = o.number("ref", reference);
-            }
-            if let Some(inside) = inside {
-                o = o.number("count", inside);
-            }
-            out.push(o.done());
-        }
-        (out, total)
-    }
-
-    /// `expand`: what's inside a value, a page at a time.
-    fn expand(&self, command: &Json, id: Option<&Json>) {
-        let Some(reference) = command.get("ref").and_then(Json::count).filter(|r| *r > 0) else {
-            self.complain(
-                id,
-                "\"expand\" needs the \"ref\" of a value, as \"values\" gave it: {\"command\": \
-                 \"expand\", \"ref\": 3}.",
-            );
-            return;
-        };
-        let from = command.get("from").and_then(Json::count).unwrap_or(0);
-        let count = command
-            .get("count")
-            .and_then(Json::count)
-            .unwrap_or(ITEMS)
-            .min(MOST_ITEMS);
-        let (values, total) = self.entries(reference, from, count);
-        if values.is_empty() && total == 0 {
-            self.complain(
-                id,
-                &format!(
-                    "There's no value {reference} to look inside. Values are numbered afresh each \
-                     time the program pauses: ask for \"values\" again."
-                ),
-            );
-            return;
-        }
-        let mut o = Object::new().text("event", "values");
-        if let Some(id) = id {
-            o = o.raw("id", &write_json(id));
-        }
-        self.tell(
-            o.number("ref", reference)
-                .number("from", from)
-                .number("total", total)
-                .raw("values", &json::list(&values))
-                .done(),
-        );
-    }
-
-    /// Whether a step under way has reached the line about to run.
-    fn step_reached(&self, lua: &Lua, call: u64) -> bool {
-        let Some(step) = &self.step else {
-            return false;
-        };
-        if step.kind == StepKind::Into {
-            return true;
-        }
-        let here = stack::coroutine(lua);
-        let same = match (&step.thread, &here) {
-            (Some(a), Some(b)) => a.to_pointer() == b.to_pointer(),
-            (None, None) => true,
-            _ => false,
-        };
-        if !same {
-            // The code being stepped has ended: the next line run anywhere is next.
-            return step.thread.as_ref().is_some_and(|t| {
-                matches!(
-                    t.status(),
-                    mlua::ThreadStatus::Finished | mlua::ThreadStatus::Error
-                )
-            });
-        }
-        if step.kind == StepKind::Over && call == step.call {
-            return true;
-        }
-        // Another call at the step's level or above: the call stepped in has ended.
-        call != step.call && stack::depth_here(lua) <= step.depth
-    }
-
-    /// Pauses the program here, telling the editor why, and waits for it to say go on. Gives
-    /// back whether to stop the program.
-    fn pause(&mut self, lua: Option<&Lua>, reason: &str, message: Option<&str>) -> bool {
-        self.pause_wanted = false;
-        self.step = None;
-        let frames = match lua {
-            Some(lua) => frames_of(stack::levels(lua)),
-            None => Vec::new(),
-        };
-        let listed: Vec<String> = frames
-            .iter()
-            .enumerate()
-            .map(|(i, f)| self.frame_json(i, f))
-            .collect();
-        let mut o = Object::new().text("event", "paused").text("reason", reason);
-        match frames.first() {
-            Some(f) => {
-                o = o
-                    .text("file", &self.names[f.file.min(self.names.len() - 1)])
-                    .number("line", f.line)
-            }
-            None => o = o.raw("file", "null").raw("line", "null"),
-        }
-        if let Some(message) = message {
-            o = o.text("message", &as_written(message, &self.renamed));
-        }
-        self.tell(o.raw("frames", &json::list(&listed)).done());
-        let quit = loop {
-            let message = self.commands.recv();
-            let Ok(message) = message else {
-                break true;
+        let go = loop {
+            let Ok(message) = talk.commands.recv() else {
+                break Go::Stop;
             };
-            match self.handle(lua, &message, Some(&frames)) {
-                Flow::Go => break false,
-                Flow::Quit => break true,
+            match talk.handle(Some(d), &message, false) {
+                Flow::Go(go) => break go,
+                Flow::Quit => break Go::Stop,
                 _ => {}
             }
         };
-        if let Some(control) = &self.control {
-            if let Ok(forget) = control.get::<Function>("forget") {
-                let _ = forget.call::<()>(());
-            }
+        if go != Go::Stop {
+            talk.tell(Object::new().text("event", "continued").done());
         }
-        self.resumed = true;
-        if quit {
-            self.stop_wanted = true;
-        } else {
-            self.tell(Object::new().text("event", "continued").done());
-        }
-        self.set_on();
-        quit
+        talk.resumed = true;
+        go
     }
 
-    /// A mark called the debugger: line `line` of file `file` is about to run, in call `call`.
-    /// Gives back whether to stop the program.
-    fn hit(&mut self, lua: &Lua, file: usize, line: usize, call: u64) -> bool {
-        if self.listen(Some(lua)) == Flow::Quit || self.stop_wanted {
-            return true;
-        }
-        let reason = if self.pause_wanted {
-            Some("pause")
-        } else if self.breaks.get(file).is_some_and(|b| b.contains(&line)) {
-            Some("breakpoint")
-        } else if self.step_reached(lua, call) {
-            Some("step")
-        } else {
-            None
-        };
-        match reason {
-            Some(reason) => self.pause(Some(lua), reason, None),
-            None => false,
+    fn running(&mut self, d: &mut Debugger<'_>) {
+        let mut talk = self.talk.borrow_mut();
+        loop {
+            match talk.commands.try_recv() {
+                Ok(message) => {
+                    if talk.handle(Some(d), &message, true) == Flow::Quit {
+                        d.stop();
+                        return;
+                    }
+                }
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => {
+                    // The editor has gone: nobody can steer the program now.
+                    d.stop();
+                    return;
+                }
+            }
         }
     }
 
-    /// Between frames: tells the editor when the code being stepped is waiting, and pauses
-    /// when a pause is wanted and no line ran to pause on. Gives back whether to stop.
-    fn between_frames(&mut self, lua: &Lua) -> bool {
-        if self.listen(None) == Flow::Quit || self.stop_wanted {
-            return true;
-        }
-        if let Some(step) = &self.step {
-            let waiting = step
-                .thread
-                .as_ref()
-                .is_some_and(|t| t.status() == mlua::ThreadStatus::Resumable);
-            if waiting && !self.waiting_told {
-                let (file, line) = (step.file, step.line);
-                self.waiting_told = true;
-                self.tell(
-                    Object::new()
-                        .text("event", "waiting")
-                        .text("file", &self.names[file.min(self.names.len() - 1)])
-                        .number("line", line)
-                        .done(),
-                );
-            }
-        }
-        if self.pause_wanted {
-            return self.pause(Some(lua), "pause", None);
-        }
-        false
+    fn waiting(&mut self, file: &str, line: usize) {
+        self.talk.borrow().tell(
+            Object::new()
+                .text("event", "waiting")
+                .text("file", file)
+                .number("line", line)
+                .done(),
+        );
     }
 }
 
-/// A scope of values for `values`: `variables`, `this` or `top`.
-fn scope(name: &str, values: &[String]) -> String {
-    Object::new()
-        .text("name", name)
-        .raw("values", &json::list(values))
+/// The program running in the session.
+struct Run {
+    talk: Rc<RefCell<Talk>>,
+    send: Rc<dyn Fn(String)>,
+    names: Rc<RefCell<Vec<String>>>,
+    problems: Rc<Cell<usize>>,
+}
+
+/// What hearing the editor between frames led to.
+enum Heard {
+    Nothing,
+    Quit,
+}
+
+impl Run {
+    /// Tells the editor how the program ended, giving back the exit code.
+    fn finish(&self, stop: Option<Stop>, stopped: bool) -> u8 {
+        let code = match &stop {
+            Some(stop) => {
+                (self.send)(problem_json(&self.names.borrow(), stop, true));
+                1
+            }
+            None if self.problems.get() > 0 && !stopped => 1,
+            None => 0,
+        };
+        (self.send)(ended(code, stopped));
+        code
+    }
+
+    /// Does what one message heard between frames asks. Gives back whether to stop.
+    fn heard(&self, hosted: &mut Hosted, message: &str, next_line: bool) -> bool {
+        let mut talk = self.talk.borrow_mut();
+        let flow = hosted
+            .debugger(|d| talk.handle(Some(d), message, next_line))
+            .unwrap_or_else(|| talk.handle(None, message, next_line));
+        match flow {
+            Flow::Quit => true,
+            Flow::Go(how) => {
+                if hosted.debugger(|d| d.go(how)) == Some(Ok(())) && how != Go::Stop {
+                    talk.tell(Object::new().text("event", "continued").done());
+                    talk.resumed = true;
+                }
+                how == Go::Stop
+            }
+            _ => false,
+        }
+    }
+
+    /// Hears every message the editor has sent, without waiting.
+    fn listen(&self, hosted: &mut Hosted) -> Heard {
+        loop {
+            let message = self.talk.borrow().commands.try_recv();
+            match message {
+                Ok(message) => {
+                    if self.heard(hosted, &message, false) {
+                        return Heard::Quit;
+                    }
+                }
+                Err(TryRecvError::Empty) => return Heard::Nothing,
+                Err(TryRecvError::Disconnected) => return Heard::Quit,
+            }
+        }
+    }
+
+    /// Puts in the new code waiting, if there is some: between frames only.
+    fn apply_pending(&self, hosted: &mut Hosted) -> Result<(), Stop> {
+        let Some(pending) = self.talk.borrow_mut().pending.take() else {
+            return Ok(());
+        };
+        let Reload::In {
+            report,
+            breakpoints,
+        } = hosted.reload_translated(&pending.names, &pending.program)?
+        else {
+            return Ok(());
+        };
+        *self.names.borrow_mut() = pending.names;
+        for placed in &breakpoints {
+            (self.send)(breakpoints_json(placed, None));
+        }
+        let entries = |list: &[crate::reload::Entry]| -> String {
+            json::list(
+                &list
+                    .iter()
+                    .map(|e| {
+                        Object::new()
+                            .text("name", &e.name)
+                            .text("file", &e.place.file)
+                            .number("line", e.place.line)
+                            .text("message", &e.message)
+                            .done()
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        (self.send)(
+            with_id(Object::new().text("event", "reloaded"), pending.id.as_ref())
+                .text("message", &report.summary())
+                .raw("changed", &entries(&report.changed))
+                .raw("kept", &entries(&report.kept))
+                .raw("reset", &entries(&report.reset))
+                .raw("dropped", &entries(&report.dropped))
+                .done(),
+        );
+        Ok(())
+    }
+
+    /// Runs the program until it ends or is stopped, hearing the editor between frames.
+    fn run(&self, mut hosted: Hosted, clock: Clock) -> u8 {
+        (self.send)(Object::new().text("event", "started").done());
+        if let Err(stop) = hosted.start() {
+            return self.finish(Some(stop), hosted.stop_wanted());
+        }
+        let gap = Duration::from_secs_f64(1.0 / FRAMES_A_SECOND);
+        let mut last = Instant::now();
+        let mut count = 0u64;
+        let mut told = false;
+        loop {
+            if matches!(self.listen(&mut hosted), Heard::Quit) || hosted.stop_wanted() {
+                return self.finish(None, true);
+            }
+            if hosted.is_paused() {
+                if !told {
+                    told = true;
+                    if let Some(Some(info)) = hosted.debugger(|d| d.pause_info().cloned()) {
+                        (self.send)(paused_json(&info));
+                    }
+                }
+                let message = self.talk.borrow().commands.recv();
+                match message {
+                    Ok(message) if !self.heard(&mut hosted, &message, false) => continue,
+                    _ => return self.finish(None, true),
+                }
+            }
+            told = false;
+            // New code goes in here, between two frames.
+            if let Err(stop) = self.apply_pending(&mut hosted) {
+                return self.finish(Some(stop), false);
+            }
+            match hosted.status() {
+                Ok(Status::Busy) => {}
+                Ok(Status::Done | Status::Quit) => return self.finish(None, hosted.stop_wanted()),
+                Err(stop) => return self.finish(Some(stop), false),
+            }
+            if clock.frames.is_some_and(|most| count >= most) {
+                return self.finish(None, false);
+            }
+            if std::mem::take(&mut self.talk.borrow_mut().resumed) {
+                last = Instant::now();
+            }
+            let delta = match clock.step {
+                Some(step) => step,
+                None => {
+                    // Wait for the next frame, hearing the editor meanwhile.
+                    let next = last + gap;
+                    loop {
+                        let now = Instant::now();
+                        if now >= next || hosted.is_paused() {
+                            break;
+                        }
+                        let message = self.talk.borrow().commands.recv_timeout(next - now);
+                        match message {
+                            Ok(message) => {
+                                if self.heard(&mut hosted, &message, true) {
+                                    return self.finish(None, true);
+                                }
+                            }
+                            Err(RecvTimeoutError::Timeout) => break,
+                            Err(RecvTimeoutError::Disconnected) => return self.finish(None, true),
+                        }
+                    }
+                    if hosted.is_paused() {
+                        continue;
+                    }
+                    if std::mem::take(&mut self.talk.borrow_mut().resumed) {
+                        last = Instant::now() - gap;
+                    }
+                    let now = Instant::now();
+                    let delta = now.duration_since(last).as_secs_f64();
+                    last = now;
+                    delta
+                }
+            };
+            if let Err(stop) = hosted.frame(delta) {
+                let stopped = hosted.stop_wanted();
+                return self.finish(Some(stop), stopped);
+            }
+            count += 1;
+        }
+    }
+}
+
+/// `"id"` echoed back, when the editor gave one.
+fn with_id(o: Object, id: Option<&Json>) -> Object {
+    match id {
+        Some(id) => o.raw("id", &write_json(id)),
+        None => o,
+    }
+}
+
+/// Where a file's breakpoints went, as the `breakpoints` event.
+fn breakpoints_json(placed: &Breakpoints, id: Option<&Json>) -> String {
+    let lines: Vec<String> = placed
+        .lines
+        .iter()
+        .map(|(line, at)| {
+            Object::new()
+                .number("line", line)
+                .raw("at", &at.map_or("null".to_string(), |a| a.to_string()))
+                .done()
+        })
+        .collect();
+    with_id(Object::new().text("event", "breakpoints"), id)
+        .text("file", &placed.file)
+        .maybe_text(
+            "veerFile",
+            placed.veer_file.as_ref().map(|(_, n)| n.as_str()),
+        )
+        .raw("lines", &json::list(&lines))
         .done()
 }
 
-/// The levels of the stack grouped into frames, each piece of Veer code with the levels of
-/// code Veer wrote inside it, the one running now first.
-fn frames_of(levels: Vec<stack::Level>) -> Vec<Frame> {
-    let mut frames = Vec::new();
-    let mut group: Vec<stack::Level> = Vec::new();
-    for level in levels {
-        let starts = level.veer.is_some();
-        group.push(level);
-        if starts {
-            let top = &group[0];
-            frames.push(Frame {
-                file: top.file,
-                line: top.line,
-                piece: group.last().and_then(stack::Level::piece),
-                levels: std::mem::take(&mut group),
-            });
-        }
+/// The `paused` event.
+fn paused_json(info: &Pause) -> String {
+    let frames: Vec<String> = info
+        .frames
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            Object::new()
+                .number("id", i)
+                .text("name", &f.name)
+                .text("kind", f.kind)
+                .maybe_text("module", f.module.as_deref())
+                .text("file", &f.file_name)
+                .number("line", f.line)
+                .done()
+        })
+        .collect();
+    let mut o = Object::new()
+        .text("event", "paused")
+        .text("reason", info.reason.word());
+    match info.frames.first() {
+        Some(f) => o = o.text("file", &f.file_name).number("line", f.line),
+        None => o = o.raw("file", "null").raw("line", "null"),
     }
-    // Levels below the last piece of Veer code are only Veer's way in (`V.begin`), unless
-    // nothing else is there.
-    if let Some(top) = group.first().filter(|_| frames.is_empty()) {
-        frames.push(Frame {
-            file: top.file,
-            line: top.line,
-            piece: None,
-            levels: group,
-        });
+    if let Some(message) = &info.message {
+        o = o.text("message", message);
     }
-    frames
+    o.raw("frames", &json::list(&frames)).done()
 }
 
-/// A step starting from where the program is paused.
-fn step_from(lua: &Lua, kind: StepKind, frames: &[Frame]) -> Step {
-    let start = frames.first().and_then(|f| f.levels.last().map(|l| (f, l)));
-    match start {
-        Some((frame, level)) => Step {
-            kind,
-            thread: stack::coroutine(lua),
-            call: level.veer.unwrap_or(0),
-            depth: level.depth,
-            file: frame.file,
-            line: frame.line,
-        },
-        // Paused between frames: the next line run anywhere.
-        None => Step {
-            kind: StepKind::Into,
-            thread: None,
-            call: 0,
-            depth: 0,
-            file: 0,
-            line: 0,
-        },
-    }
+/// Values shown, as a JSON list.
+fn shown_list(values: &[Shown]) -> String {
+    let items: Vec<String> = values
+        .iter()
+        .map(|v| {
+            let mut o = Object::new()
+                .text("name", &v.name)
+                .text("type", &v.ty)
+                .text("value", &v.text);
+            if let Some(r) = v.reference {
+                o = o.number("ref", r);
+            }
+            if let Some(c) = v.count {
+                o = o.number("count", c);
+            }
+            o.done()
+        })
+        .collect();
+    json::list(&items)
 }
 
 /// A JSON value written back as JSON (for an `id`, echoed as it came).
@@ -1166,148 +956,6 @@ fn write_json(value: &Json) -> String {
                 .join(", ")
         ),
     }
-}
-
-/// Runs the program under the debugger, until it ends or is stopped.
-fn run(debugger: &Rc<RefCell<Debugger>>, program: &Translated, saves: &Saves, clock: Clock) -> u8 {
-    let lua = Lua::new();
-    let debugging = debugger.borrow().debugging;
-    if debugging {
-        // Keep variables' names, which the debugger reads.
-        lua.set_compiler(Compiler::new().set_debug_level(2));
-    }
-    let renamed = program.renamed.clone();
-    let started = (|| -> mlua::Result<Table> {
-        let d = debugger.clone();
-        let write = lua.create_function(move |_, text: mlua::String| {
-            let text = text.to_string_lossy();
-            d.borrow().tell(
-                Object::new()
-                    .text("event", "output")
-                    .text("text", &text)
-                    .done(),
-            );
-            Ok(())
-        })?;
-        let d = debugger.clone();
-        // Names as they are when the problem is shown: a reload may have changed them.
-        let shown = lua.create_function(move |_, text: String| {
-            let mut d = d.borrow_mut();
-            let stop = shown_problem(&text, &d.renamed);
-            d.problems += 1;
-            d.tell(problem_json(&d.names, &stop, false));
-            Ok(())
-        })?;
-        let (helpers, inside): (Table, Table) =
-            lua.load(RUNTIME)
-                .set_name("=runtime")
-                .call((write, store(&lua, saves)?, shown))?;
-        lua.load(RELOAD_RUNTIME)
-            .set_name("=reloading")
-            .call::<()>((&helpers, &inside))?;
-        if !debugging {
-            debugger
-                .borrow()
-                .tell(Object::new().text("event", "started").done());
-            return Ok(helpers);
-        }
-        lua.load(DEBUG_RUNTIME)
-            .set_name("=debugger")
-            .call::<()>((&helpers, inside))?;
-        let d = debugger.clone();
-        let hit = lua.create_function(move |lua, (file, line, call): (usize, usize, f64)| {
-            Ok(d.borrow_mut().hit(lua, file, line, call as u64))
-        })?;
-        let d = debugger.clone();
-        let on_problem = lua.create_function(move |lua, message: String| {
-            Ok(d.borrow_mut().pause(Some(lua), "problem", Some(&message)))
-        })?;
-        let start: Function = helpers.get("debugger")?;
-        let control: Table = start.call((hit, on_problem))?;
-        {
-            let mut d = debugger.borrow_mut();
-            for (file, lines) in d.breaks.iter().enumerate() {
-                let lines: Vec<usize> = lines.iter().copied().collect();
-                control
-                    .get::<Function>("breaks")?
-                    .call::<()>((file, lines))?;
-            }
-            d.control = Some(control);
-            d.set_on();
-            d.tell(Object::new().text("event", "started").done());
-        }
-        Ok(helpers)
-    })();
-    let finish = |stop: Option<Stop>| -> u8 {
-        let d = debugger.borrow();
-        let names = &d.names;
-        let stopped = d.stop_wanted;
-        let code = match &stop {
-            Some(stop) => {
-                d.tell(problem_json(names, stop, true));
-                1
-            }
-            None if d.problems > 0 && !stopped => 1,
-            None => 0,
-        };
-        d.tell(ended(code, stopped));
-        code
-    };
-    let helpers = match started {
-        Ok(helpers) => helpers,
-        Err(e) => return finish(Some(problem(e, &renamed))),
-    };
-    if let Err(e) = load(&lua, &helpers, program) {
-        return finish(Some(problem(e, &renamed)));
-    }
-    match frames(&lua, debugger, &helpers, clock) {
-        Ok(Ok(())) => finish(None),
-        Ok(Err(stop)) => finish(Some(stop)),
-        Err(e) => {
-            let renamed = debugger.borrow().renamed.clone();
-            finish(Some(problem(e, &renamed)))
-        }
-    }
-}
-
-/// Puts in the new code waiting, if there is some: called between frames only. The debugger
-/// isn't borrowed meanwhile, since the new code's starting values may reach a breakpoint.
-fn apply_pending(lua: &Lua, debugger: &Rc<RefCell<Debugger>>, helpers: &Table) -> Result<(), Stop> {
-    let Some(pending) = debugger.borrow_mut().pending.take() else {
-        return Ok(());
-    };
-    let old = debugger.borrow().shape.clone().unwrap_or_default();
-    let report = crate::reload::apply(lua, helpers, &old, &pending.program)?;
-    let mut d = debugger.borrow_mut();
-    d.take_new(pending.names, &pending.program);
-    let entries = |list: &[crate::reload::Entry]| -> String {
-        json::list(
-            &list
-                .iter()
-                .map(|e| {
-                    Object::new()
-                        .text("name", &e.name)
-                        .text("file", &e.place.file)
-                        .number("line", e.place.line)
-                        .text("message", &e.message)
-                        .done()
-                })
-                .collect::<Vec<_>>(),
-        )
-    };
-    let mut o = Object::new().text("event", "reloaded");
-    if let Some(id) = &pending.id {
-        o = o.raw("id", &write_json(id));
-    }
-    d.tell(
-        o.text("message", &report.summary())
-            .raw("changed", &entries(&report.changed))
-            .raw("kept", &entries(&report.kept))
-            .raw("reset", &entries(&report.reset))
-            .raw("dropped", &entries(&report.dropped))
-            .done(),
-    );
-    Ok(())
 }
 
 /// A problem as JSON for the editor. `stopped` says whether it stopped the whole program (with
@@ -1332,80 +980,5 @@ fn problem_json(names: &[String], stop: &Stop, stopped: bool) -> String {
                 .raw("mistakes", &list)
                 .done()
         }
-    }
-}
-
-/// The frame loop, as `veer run` has it, listening to the editor between frames.
-fn frames(
-    lua: &Lua,
-    debugger: &Rc<RefCell<Debugger>>,
-    helpers: &Table,
-    clock: Clock,
-) -> mlua::Result<Result<(), Stop>> {
-    let frame: Function = helpers.get("frame")?;
-    let status: Function = helpers.get("status")?;
-    let gap = Duration::from_secs_f64(1.0 / FRAMES_A_SECOND);
-    let mut last = Instant::now();
-    let mut count = 0u64;
-    loop {
-        if debugger.borrow_mut().between_frames(lua) {
-            return Ok(Ok(()));
-        }
-        // New code goes in here, between two frames.
-        if let Err(stop) = apply_pending(lua, debugger, helpers) {
-            return Ok(Err(stop));
-        }
-        let (state, message): (String, Option<String>) = status.call(())?;
-        match state.as_str() {
-            "done" | "quit" => return Ok(Ok(())),
-            "stuck" => {
-                let renamed = debugger.borrow().renamed.clone();
-                return Ok(Err(stuck(&message.unwrap_or_default(), &renamed)));
-            }
-            _ => {}
-        }
-        if clock.frames.is_some_and(|most| count >= most) {
-            return Ok(Ok(()));
-        }
-        if std::mem::take(&mut debugger.borrow_mut().resumed) {
-            last = Instant::now();
-        }
-        let delta = match clock.step {
-            Some(step) => step,
-            None => {
-                // Wait for the next frame, hearing the editor meanwhile.
-                let next = last + gap;
-                loop {
-                    let now = Instant::now();
-                    if now >= next {
-                        break;
-                    }
-                    let message = debugger.borrow().commands.recv_timeout(next - now);
-                    match message {
-                        Ok(message) => {
-                            let flow = debugger.borrow_mut().handle(Some(lua), &message, None);
-                            if flow == Flow::Quit {
-                                debugger.borrow_mut().stop_wanted = true;
-                                return Ok(Ok(()));
-                            }
-                        }
-                        Err(RecvTimeoutError::Timeout) => break,
-                        Err(RecvTimeoutError::Disconnected) => {
-                            debugger.borrow_mut().stop_wanted = true;
-                            return Ok(Ok(()));
-                        }
-                    }
-                }
-                if std::mem::take(&mut debugger.borrow_mut().resumed) {
-                    last = Instant::now() - gap;
-                }
-                let now = Instant::now();
-                let delta = now.duration_since(last).as_secs_f64();
-                last = now;
-                delta
-            }
-        };
-        frame.call::<()>(delta)?;
-        count += 1;
     }
 }

@@ -214,6 +214,34 @@ impl Writer {
         }
     }
 
+    /// What a host needs to know to read and write a field of type `ty` (host.luau): as
+    /// [`Writer::save_kind`], with `{ module = C.Goblin }` for a module, `{ can = "Hittable" }`
+    /// for an ability, `"any"` for a plain `Array`'s items, and the word for what a host can't
+    /// give (`"method"`, `"Task"`, `"Timer"`, `"Cooldown"`).
+    pub(super) fn host_kind(&self, ty: &Type) -> String {
+        match ty {
+            Type::Module(name) if self.is_ability(name) => {
+                format!("{{ can = {} }}", luau_text(name))
+            }
+            Type::Module(name) => format!("{{ module = C.{name} }}"),
+            Type::Array(item) => format!(
+                "{{ array = {}, tag = {} }}",
+                self.host_kind(item),
+                luau_text(&item.tag())
+            ),
+            Type::Grid(item) => format!(
+                "{{ grid = {}, tag = {} }}",
+                self.host_kind(item),
+                luau_text(&item.tag())
+            ),
+            Type::Method(_) => "\"method\"".to_string(),
+            Type::Task => "\"Task\"".to_string(),
+            Type::Timer => "\"Timer\"".to_string(),
+            Type::Cooldown => "\"Cooldown\"".to_string(),
+            other => self.save_kind(other),
+        }
+    }
+
     /// What the runtime needs to know to write and read a value of type `ty`: a kind's word
     /// (`"int"`, `"Vector3"`), the state itself, or a table for data blocks, arrays and grids.
     /// A data block's kind is made once, in a table of its own, so one that holds its own kind

@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.18.0",
+  "veer": "0.19.0",
   "file": "data_and_states.vr",
   "files": ["data_and_states.vr"],
   "definitions": [
@@ -11,8 +11,8 @@
     {"id": 4, "name": "Idle", "kind": "option", "type": "Pose", "file": "data_and_states.vr", "line": 6, "column": 15, "endColumn": 19, "visible": {"file": "data_and_states.vr", "from": 1, "to": 16}, "inside": 3, "exported": false, "locked": false, "path": "Idle"},
     {"id": 5, "name": "Run", "kind": "option", "type": "Pose", "file": "data_and_states.vr", "line": 6, "column": 21, "endColumn": 24, "visible": {"file": "data_and_states.vr", "from": 1, "to": 16}, "inside": 3, "exported": false, "locked": false, "path": "Run"},
     {"id": 6, "name": "Fast", "kind": "option", "type": "Pose", "file": "data_and_states.vr", "line": 6, "column": 26, "endColumn": 30, "visible": {"file": "data_and_states.vr", "from": 1, "to": 16}, "inside": 3, "exported": false, "locked": false, "path": "Run.Fast"},
-    {"id": 7, "name": "sprint", "kind": "variable", "type": "Move", "file": "data_and_states.vr", "line": 12, "column": 6, "endColumn": 12, "visible": {"file": "data_and_states.vr", "from": 1, "to": 16}, "inside": null, "exported": false, "locked": false},
-    {"id": 8, "name": "pose", "kind": "variable", "type": "Pose", "file": "data_and_states.vr", "line": 14, "column": 6, "endColumn": 10, "visible": {"file": "data_and_states.vr", "from": 1, "to": 16}, "inside": null, "exported": false, "locked": false}
+    {"id": 7, "name": "sprint", "kind": "variable", "type": "Move", "file": "data_and_states.vr", "line": 12, "column": 6, "endColumn": 12, "visible": {"file": "data_and_states.vr", "from": 1, "to": 16}, "inside": null, "exported": false, "locked": false, "start": null},
+    {"id": 8, "name": "pose", "kind": "variable", "type": "Pose", "file": "data_and_states.vr", "line": 14, "column": 6, "endColumn": 10, "visible": {"file": "data_and_states.vr", "from": 1, "to": 16}, "inside": null, "exported": false, "locked": false, "start": {"kind": "option", "state": "Pose", "value": "Run.Fast"}}
   ],
   "uses": [
     {"file": "data_and_states.vr", "line": 7, "column": 8, "length": 4, "definition": 0},

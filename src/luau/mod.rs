@@ -440,18 +440,6 @@ fn modules_of<'p>(all: &[&'p Statement]) -> Vec<&'p crate::ast::ModuleDef> {
         .collect()
 }
 
-/// Whether a program uses `Save` anywhere, so its data blocks' shapes need to say what each
-/// value is.
-fn uses_saves(all: &[&Statement]) -> bool {
-    let mut found = false;
-    crate::walk::each_expr(all, &mut |e| {
-        if let crate::ast::ExprKind::Tool { of, .. } = &e.kind {
-            found |= matches!(of.kind, crate::ast::ExprKind::Library("Save"));
-        }
-    });
-    found
-}
-
 struct Writer {
     lines: Vec<String>,
     /// Names made at the top of the file.
@@ -497,8 +485,6 @@ struct Writer {
     tests: bool,
     /// The number of the file being written, in a program made of several.
     file: usize,
-    /// Whether the program uses `Save`, so data blocks' shapes say what each value is.
-    saves: bool,
     /// In a program made of several files: inside names, with the names as written.
     renamed: std::rc::Rc<Vec<(String, String)>>,
     /// Set just before writing an array kept in a data block that's only read (`bag.items[0]`,
@@ -547,7 +533,6 @@ impl Writer {
             block_depth: 0,
             tests,
             file,
-            saves: uses_saves(all),
             renamed: Default::default(),
             no_copy: false,
             guard: false,
@@ -744,7 +729,6 @@ impl Writer {
             block_depth: 0,
             tests: self.tests,
             file: self.file,
-            saves: self.saves,
             renamed: self.renamed.clone(),
             no_copy: false,
             guard: self.guard,
@@ -934,7 +918,8 @@ mod tests {
         assert!(lines[0].ends_with("end; do local M = V.module(\"Dog\", nil); C.Dog = M;"));
         assert_eq!(
             lines[1],
-            "M.__fields = {{\"v_hp\", \"hp\"}}; M.__own = function(self, g) if g and g.v_hp then \
+            "M.__fields = {{\"v_hp\", \"hp\"}}; M.__about = function() return { fields = \
+             {{\"v_hp\", \"hp\", \"int\", \"\", \"int\"}} } end; M.__own = function(self, g) if g and g.v_hp then \
              self.v_hp = g.v_hp[1] else self.v_hp = 3; end; end;"
         );
         assert_eq!(
@@ -972,7 +957,7 @@ mod tests {
         let luau = crate::translate(source).unwrap();
         let lines: Vec<&str> = luau.lines().collect();
         assert!(
-            lines[0].contains("local A = {}; local v_S, v_m; local D = {}; D.M = V.shape(\"M\", {\"n\"}, {\"n\"});"),
+            lines[0].contains("local A = {}; local v_S, v_m; local D = {}; D.M = V.shape(\"M\", {\"n\"}, {\"n\"}, function() return {\"float\"} end);"),
             "{luau}"
         );
         assert!(lines[0].ends_with("end; do local _t1 = {};"), "{luau}");

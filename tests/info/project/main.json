@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.18.0",
+  "veer": "0.19.0",
   "file": "main.vr",
   "files": ["main.vr", "enemies.vr"],
   "definitions": [
@@ -8,8 +8,8 @@
     {"id": 1, "name": "Calm", "kind": "option", "type": "Mood", "file": "enemies.vr", "line": 1, "column": 22, "endColumn": 26, "visible": {"file": "enemies.vr", "from": 1, "to": 7}, "inside": 0, "exported": false, "locked": false, "path": "Calm"},
     {"id": 2, "name": "Angry", "kind": "option", "type": "Mood", "file": "enemies.vr", "line": 1, "column": 28, "endColumn": 33, "visible": {"file": "enemies.vr", "from": 1, "to": 7}, "inside": 0, "exported": false, "locked": false, "path": "Angry"},
     {"id": 3, "name": "Goblin", "kind": "module", "type": "module", "file": "enemies.vr", "line": 2, "column": 15, "endColumn": 21, "visible": {"file": "enemies.vr", "from": 1, "to": 7}, "inside": null, "exported": true, "locked": false, "members": [{"name": "mood", "kind": "field", "type": "Mood", "definition": 4, "from": "Goblin"}]},
-    {"id": 4, "name": "mood", "kind": "field", "type": "Mood", "file": "enemies.vr", "line": 4, "column": 14, "endColumn": 18, "visible": {"file": "enemies.vr", "from": 2, "to": 6}, "inside": 3, "exported": false, "locked": false},
-    {"id": 5, "name": "g", "kind": "variable", "type": "Goblin", "file": "main.vr", "line": 2, "column": 8, "endColumn": 9, "visible": {"file": "main.vr", "from": 1, "to": 5}, "inside": null, "exported": false, "locked": false}
+    {"id": 4, "name": "mood", "kind": "field", "type": "Mood", "file": "enemies.vr", "line": 4, "column": 14, "endColumn": 18, "visible": {"file": "enemies.vr", "from": 2, "to": 6}, "inside": 3, "exported": false, "locked": false, "start": {"kind": "option", "state": "Mood", "value": "Calm"}},
+    {"id": 5, "name": "g", "kind": "variable", "type": "Goblin", "file": "main.vr", "line": 2, "column": 8, "endColumn": 9, "visible": {"file": "main.vr", "from": 1, "to": 5}, "inside": null, "exported": false, "locked": false, "start": null}
   ],
   "uses": [
     {"file": "main.vr", "line": 1, "column": 8, "length": 6, "definition": 3},

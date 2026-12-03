@@ -1,0 +1,48 @@
+state Mood = [Calm, Angry, Combat [Melee, Ranged]];
+state Weather = [Sunny, Rainy];
+data Move {
+    float speed;
+    string clip;
+}
+ability Hittable {
+    method hit(int damage);
+}
+module Crate can Hittable {
+    has { int hp: 3; }
+    method hit(int damage) { hp -: damage; }
+}
+module Goblin {
+    has {
+        int hp: 10;
+        bigInt gold: 5;
+        float speed: 1.5;
+        bool angry: false;
+        string name: "Grub";
+        Vector2 spot: [1, 2];
+        Vector3 place: [1, 2, 3];
+        Rotation turn: [0, 90, 0];
+        Colour tint: [1, 0.5, 0];
+        Mood mood: Mood.Calm;
+        Move move: { speed: 2.5, clip: "walk" };
+        Array(int) loot: [1, 2, 3];
+        Array(Vector3) path: [];
+        Array bag: [1, "two", 3.5];
+        Array(int) prices: ["sword": 10, "apple": 2];
+        Grid(int) tiles: Grid.filled(2, 2, 0);
+        Goblin friend: nothing;
+        Hittable target: nothing;
+        private int rage: 0;
+        lock int id: 7;
+        static int count: 0;
+        Cooldown reload: 0.5;
+        state: Mood.Calm;
+    }
+    enter Angry { print(name, "enter Angry"); }
+    exit Calm { print(name, "exit Calm"); }
+    method show() {
+        print(hp, gold, speed, angry, name, spot, place, turn, tint, mood, move, loot, path, bag, prices, tiles, friend, target, rage, id, state);
+    }
+}
+Goblin g: new Goblin;
+g.show();
+end

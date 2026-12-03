@@ -18,6 +18,8 @@ pub mod checker;
 #[cfg(feature = "run")]
 pub mod debug;
 pub mod format;
+#[cfg(feature = "run")]
+pub mod host;
 pub mod info;
 pub mod lexer;
 pub mod luau;

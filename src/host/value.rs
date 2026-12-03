@@ -1,0 +1,288 @@
+//! Veer's values as a host reads and writes them: [`Value`], and how each goes to and from the
+//! plain tables the runtime's host side takes and gives (`src/luau/host.luau`), where every
+//! value has its type spelled out (`{ t = "float", v = 2.5 }`), since Luau can't tell 3.0 from 3.
+
+use mlua::{Lua, Table, Value as Lua_};
+
+/// A Veer value, as a host reads and writes it: the same values `print` shows, each with its
+/// type, so an `int` and a `float` are never mixed up.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    /// `nothing`, which any field may hold.
+    Nothing,
+    /// A whole number, from -9007199254740991 to 9007199254740991.
+    Int(i64),
+    /// A `bigInt`, as its digits (`"-123456789012345678901"`).
+    BigInt(String),
+    Float(f64),
+    Bool(bool),
+    /// Text: a `string`.
+    Text(String),
+    Vector2([f64; 2]),
+    Vector3([f64; 3]),
+    /// A `Rotation`: its turns about x, y and z, in degrees, as written in Veer.
+    Rotation([f64; 3]),
+    /// A `Colour`: red, green, blue and how see-through (alpha), each from 0 to 1.
+    Colour([f64; 4]),
+    /// One of a state's options: `Mood.Calm` is state `Mood`, option `Calm`; an option inside
+    /// another is named by its path (`Combat.Melee`).
+    Option {
+        state: String,
+        option: String,
+    },
+    /// A data block, by its name, with every one of its values by name, in the order written.
+    Data {
+        name: String,
+        values: Vec<(String, Value)>,
+    },
+    /// An array: each item with its key (an `Int` for the positions 0, 1, 2…, `Text`, or an
+    /// `Option`), in order.
+    Array(Vec<(Value, Value)>),
+    /// A grid, its squares row by row: the square at x, y is `squares[y * width + x]`.
+    Grid {
+        width: usize,
+        height: usize,
+        squares: Vec<Value>,
+    },
+    /// A module, by reference: the very one the game holds, never a copy.
+    Module(Module),
+    /// What a host can read but never give: a method kept as a value, a `Task`, a `Timer` or a
+    /// `Cooldown`. Its type as Veer writes it, and how `print` shows it.
+    Other {
+        kind: String,
+        text: String,
+    },
+}
+
+/// A module made by the game, by reference: the same one the program holds. Two are equal only
+/// when they're the very same module.
+#[derive(Clone)]
+pub struct Module(pub Table);
+
+impl Module {
+    /// The module's Luau table, as `V.attach` gave it back.
+    pub fn table(&self) -> &Table {
+        &self.0
+    }
+
+    /// Its module's name, as written (`Goblin`), or `None` when it isn't one Veer made.
+    pub fn name(&self) -> Option<String> {
+        let meta = self.0.metatable()?;
+        meta.raw_get::<Option<String>>("__shown").ok().flatten()
+    }
+}
+
+impl From<Table> for Module {
+    fn from(table: Table) -> Module {
+        Module(table)
+    }
+}
+
+impl PartialEq for Module {
+    fn eq(&self, other: &Module) -> bool {
+        self.0.to_pointer() == other.0.to_pointer()
+    }
+}
+
+impl std::fmt::Debug for Module {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Module({} at {:?})",
+            self.name().unwrap_or_else(|| "?".to_string()),
+            self.0.to_pointer()
+        )
+    }
+}
+
+impl Value {
+    /// The value as the runtime's plain table.
+    pub(crate) fn to_plain(&self, lua: &Lua) -> mlua::Result<Table> {
+        let t = lua.create_table()?;
+        let numbers = |list: &[f64]| lua.create_sequence_from(list.iter().copied());
+        match self {
+            Value::Nothing => t.set("t", "nothing")?,
+            Value::Int(n) => {
+                t.set("t", "int")?;
+                t.set("v", *n as f64)?;
+            }
+            Value::BigInt(digits) => {
+                t.set("t", "bigInt")?;
+                t.set("v", digits.as_str())?;
+            }
+            Value::Float(x) => {
+                t.set("t", "float")?;
+                t.set("v", *x)?;
+            }
+            Value::Bool(b) => {
+                t.set("t", "bool")?;
+                t.set("v", *b)?;
+            }
+            Value::Text(s) => {
+                t.set("t", "string")?;
+                t.set("v", s.as_str())?;
+            }
+            Value::Vector2(v) => {
+                t.set("t", "Vector2")?;
+                t.set("v", numbers(v)?)?;
+            }
+            Value::Vector3(v) => {
+                t.set("t", "Vector3")?;
+                t.set("v", numbers(v)?)?;
+            }
+            Value::Rotation(v) => {
+                t.set("t", "Rotation")?;
+                t.set("v", numbers(v)?)?;
+            }
+            Value::Colour(v) => {
+                t.set("t", "Colour")?;
+                t.set("v", numbers(v)?)?;
+            }
+            Value::Option { state, option } => {
+                t.set("t", "option")?;
+                t.set("state", state.as_str())?;
+                t.set("v", option.as_str())?;
+            }
+            Value::Data { name, values } => {
+                t.set("t", "data")?;
+                t.set("name", name.as_str())?;
+                let list = lua.create_table()?;
+                for (name, value) in values {
+                    let pair = lua.create_table()?;
+                    pair.raw_push(name.as_str())?;
+                    pair.raw_push(value.to_plain(lua)?)?;
+                    list.raw_push(pair)?;
+                }
+                t.set("v", list)?;
+            }
+            Value::Array(items) => {
+                t.set("t", "array")?;
+                let list = lua.create_table()?;
+                for (key, item) in items {
+                    let pair = lua.create_table()?;
+                    pair.raw_push(key.to_plain(lua)?)?;
+                    pair.raw_push(item.to_plain(lua)?)?;
+                    list.raw_push(pair)?;
+                }
+                t.set("v", list)?;
+            }
+            Value::Grid {
+                width,
+                height,
+                squares,
+            } => {
+                t.set("t", "grid")?;
+                t.set("w", *width as f64)?;
+                t.set("h", *height as f64)?;
+                let list = lua.create_table()?;
+                for square in squares {
+                    list.raw_push(square.to_plain(lua)?)?;
+                }
+                t.set("v", list)?;
+            }
+            Value::Module(m) => {
+                t.set("t", "module")?;
+                t.set("v", m.0.clone())?;
+            }
+            Value::Other { kind, text } => {
+                t.set("t", "other")?;
+                t.set("kind", kind.as_str())?;
+                t.set("v", text.as_str())?;
+            }
+        }
+        Ok(t)
+    }
+
+    /// The value from the runtime's plain table.
+    pub(crate) fn from_plain(t: &Table) -> mlua::Result<Value> {
+        let kind: String = t.get("t")?;
+        let numbers = |count: usize| -> mlua::Result<Vec<f64>> {
+            let list: Vec<f64> = t
+                .get::<Table>("v")?
+                .sequence_values::<f64>()
+                .collect::<mlua::Result<_>>()?;
+            if list.len() == count {
+                Ok(list)
+            } else {
+                Err(mlua::Error::runtime(
+                    "a vector with the wrong count of numbers",
+                ))
+            }
+        };
+        let pairs = || -> mlua::Result<Vec<(Table, Table)>> {
+            t.get::<Table>("v")?
+                .sequence_values::<Table>()
+                .map(|pair| {
+                    let pair = pair?;
+                    Ok((pair.raw_get(1)?, pair.raw_get(2)?))
+                })
+                .collect()
+        };
+        Ok(match kind.as_str() {
+            "nothing" => Value::Nothing,
+            "int" => Value::Int(t.get::<f64>("v")? as i64),
+            "bigInt" => Value::BigInt(t.get("v")?),
+            "float" => Value::Float(t.get("v")?),
+            "bool" => Value::Bool(t.get("v")?),
+            "string" => Value::Text(t.get::<mlua::String>("v")?.to_string_lossy()),
+            "Vector2" => {
+                let v = numbers(2)?;
+                Value::Vector2([v[0], v[1]])
+            }
+            "Vector3" => {
+                let v = numbers(3)?;
+                Value::Vector3([v[0], v[1], v[2]])
+            }
+            "Rotation" => {
+                let v = numbers(3)?;
+                Value::Rotation([v[0], v[1], v[2]])
+            }
+            "Colour" => {
+                let v = numbers(4)?;
+                Value::Colour([v[0], v[1], v[2], v[3]])
+            }
+            "option" => Value::Option {
+                state: t.get("state")?,
+                option: t.get("v")?,
+            },
+            "data" => {
+                let list: Table = t.get("v")?;
+                let mut values = Vec::new();
+                for pair in list.sequence_values::<Table>() {
+                    let pair = pair?;
+                    values.push((pair.raw_get(1)?, Value::from_plain(&pair.raw_get(2)?)?));
+                }
+                Value::Data {
+                    name: t.get("name")?,
+                    values,
+                }
+            }
+            "array" => Value::Array(
+                pairs()?
+                    .iter()
+                    .map(|(k, v)| Ok((Value::from_plain(k)?, Value::from_plain(v)?)))
+                    .collect::<mlua::Result<_>>()?,
+            ),
+            "grid" => Value::Grid {
+                width: t.get::<f64>("w")? as usize,
+                height: t.get::<f64>("h")? as usize,
+                squares: t
+                    .get::<Table>("v")?
+                    .sequence_values::<Table>()
+                    .map(|s| Value::from_plain(&s?))
+                    .collect::<mlua::Result<_>>()?,
+            },
+            "module" => match t.get::<Lua_>("v")? {
+                Lua_::Table(m) => Value::Module(Module(m)),
+                _ => Value::Nothing,
+            },
+            _ => Value::Other {
+                kind: t.get::<Option<String>>("kind")?.unwrap_or_default(),
+                text: t
+                    .get::<Option<mlua::String>>("v")?
+                    .map(|s| s.to_string_lossy())
+                    .unwrap_or_default(),
+            },
+        })
+    }
+}

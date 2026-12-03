@@ -2,6 +2,16 @@
 
 What each version of Veer added, newest first.
 
+## 0.19.0: Tools for hosts
+
+Decision 161 (2026-12-03), filled in by Claude at the project lead's request, so Veer Game Engine can plug Veer in for real. No change to the language. See [docs/host-api.md](docs/host-api.md).
+
+- **`veer::host::Hosted` runs a program inside a host,** in the host's own Luau and on its own frame loop: `Hosted::new` loads the runtime (with reloading's and the debugger's sides when wanted), the host sets up its side, `start()` runs the top of the file, then `frame(delta)` once a frame; `status()`, `take_problems()`, `attach()` and `quit()` too. `Options` takes where printing, problems and saves go, the host's own random numbers, and the debugger's `Steer`.
+- **Reloading inside a host:** `translate_hosted_for_editor` and `translate_hosted_for_debugging` take the host's `Host`; `reload()` puts new code in between two frames, when the host likes, keeping every value, and gives back the same as `reloaded` and `reloadMistakes` as Rust types (`Reload::In { report, breakpoints }`, `Reload::Mistakes { … }`).
+- **Debugging from Rust:** `hosted.debugger(|d| …)` sets breakpoints, pauses, stops, goes on and steps, and reads the call stack (`pause_info`) and values (`values`, `expand`) while paused. A pause between frames is a state (`is_paused()`): the host stops calling frames and keeps drawing. A pause in the middle of running code calls the host's `Steer`, which answers how to go on. `veer run --debug` and `--reload` are now a thin layer of JSON over the same calls; their messages are unchanged.
+- **Reading and writing fields by name, with Veer's types** (`hosted.fields()`): `list`, `get`, `set`, `check`, `state`, `set_state` (runs `exit` and `enter`), `load_state` (quietly, as loading a save), `statics`, `get_static`, `set_static`, and `snapshot` and `restore` for saving a module, its parts included, and loading it back. Values are `veer::host::Value`. Every write is checked first, and a value that doesn't fit changes nothing: "`hp` is an `int`, a whole number, so it can't hold 2.5, a `float`. Give it a whole number, like 3." Hosts may write private and locked fields. A host in Luau gets the same on `V`: `V.field_get`, `V.field_set`, `V.field_list`, `V.state_set`, `V.state_load`, `V.static_get`, `V.static_set`, …
+- **`veer info` gives starting values:** `"start": {"kind": "float", "value": 1.5}` for a field or top-level variable whose starting value is written out plainly (numbers, text, `true`/`false`, `nothing`, vectors, rotations, colours, web codes, states' options), `null` when it's worked out. `"format"` stays 1.
+
 ## 0.18.0: Filling modules' gaps, part 2: abilities
 
 The project lead's decision 160 (2026-12-03): "can-do" contracts, called abilities.
