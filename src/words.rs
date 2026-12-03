@@ -15,7 +15,10 @@ pub const VEER_WORDS: &[&str] = &[
     "in", "by", "either", "module", "assembly", "has", "method", "new", "like", "destroy", "data",
     "attach", "update", "enter", "exit", "event", "send", "link", "unlink", "async", "await",
     "wait", "after", "every", "all", "first", "tween", "over", "ease", "try", "error", "assert",
-    "test", "export", "import", "from", "init", "quit", "strict",
+    "test", "export", "import", "from", "init", "quit", "strict", "single", "private", "static",
+    "base",
+    // Words kept for what's coming: can-do contracts.
+    "can", "ability",
     // Ready-made tools.
     "Maths", "Random", "Save", "Ease",
 ];
@@ -37,6 +40,8 @@ const BUILT: &[&str] = &[
     "try", "error", "assert", "test", "export", "import", "from", "Save",
     // 0.10: the project lead's answers.
     "init", "quit", "strict",
+    // 0.17: filling modules' gaps.
+    "single", "private", "static", "base",
 ];
 
 /// Tools that can follow a `.`, so `hp.round` without brackets gets a plain mistake.
@@ -85,8 +90,12 @@ pub fn not_ready(word: &str) -> String {
 
 /// The version a word that isn't built yet comes in, from the plan in the brief. Every word
 /// is built as of 0.8; a word added to the rulebook later gets its version here.
-fn coming_in(_word: &str) -> Option<&'static str> {
-    None
+fn coming_in(word: &str) -> Option<&'static str> {
+    match word {
+        // Can-do contracts: `ability Hittable { … }` and `module Crate can Hittable`.
+        "can" | "ability" => Some("0.18"),
+        _ => None,
+    }
 }
 
 /// Words other languages use that Veer writes differently, with how Veer says them. Used where
@@ -141,13 +150,17 @@ pub fn other_languages_word(word: &str) -> Option<String> {
             "Veer has no `{word}`: inside a module's methods, its own fields and methods are used \
              by name alone: `hp -: 1;`, not `{word}.hp -: 1;`."
         ),
+        "super" => "Veer writes `super` as `base`: inside a module built on another with `like`, \
+                    `base.attack();` runs the version of `attack` it replaced."
+            .to_string(),
         "throw" | "raise" => format!(
             "Veer has no `{word}`. To stop with a problem of your own when something must be \
              true, write `assert`: `assert hp >= 0, \"hp went below 0\";`."
         ),
-        "public" | "private" | "protected" | "pub" => format!(
-            "Veer has no `{word}`: anything in a file can be used anywhere in that file, and \
-             `export` in front shares it with other files: `export module Pet {{ … }}`."
+        "public" | "protected" | "pub" => format!(
+            "Veer has no `{word}`: a module's fields and methods can be used by anyone unless \
+             they're `private` (`private int rage: 0;`), and `export` in front shares something \
+             with other files: `export module Pet {{ … }}`."
         ),
         "println" | "printf" | "puts" | "echo" | "console" => {
             "Veer shows values with `print`: `print(\"Hello\");`.".to_string()
@@ -172,8 +185,8 @@ pub fn other_languages_kind(word: &str, name: &str) -> Option<String> {
              make one with `new {name}`."
         ),
         "object" => format!(
-            "Veer has no `object`: a module you never make with `new` is one of a kind. Write \
-             `module {name} {{ … }}`, and use it by its name: `{name}.start();`."
+            "Veer has no `object`: a single module is one of a kind. Write \
+             `single module {name} {{ … }}`, and use it by its name: `{name}.start();`."
         ),
         "struct" | "record" => format!(
             "Veer has no `{word}`: a data block holds plain values. Write \
@@ -219,8 +232,10 @@ mod tests {
         "case",
         "this",
         "self",
+        "super",
         "throw",
         "public",
+        "protected",
         "println",
         "len",
         "List",

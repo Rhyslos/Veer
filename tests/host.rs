@@ -25,7 +25,7 @@ export module Entity {
 
 export state Action = [Move, Jump];
 
-export module Input {
+export single module Input {
     method bool isPressed(Action action) { return false; }
     method bool isHeld(Action action) { return false; }
     method bool isReleased(Action action) { return false; }
@@ -383,14 +383,17 @@ end
 fn only_a_template_is_put_on_a_thing() {
     let game = Engine::start(
         r#"
-module Score {
+single module Score {
     has { int points: 0; }
 }
 end
 "#,
     );
     let err = game.attach("Score", 1).unwrap_err().to_string();
-    assert!(err.contains("`Score` is one of a kind"), "{err}");
+    assert!(
+        err.contains("`Score` is a single module, so it can't be put on this"),
+        "{err}"
+    );
     let err = game.attach("Nope", 1).unwrap_err().to_string();
     assert!(err.contains("There's no module called `Nope`"), "{err}");
 }

@@ -84,12 +84,17 @@ do
 		if old == nil or rawget(old, "__module") ~= true then
 			return made_now
 		end
+		-- Its static fields keep their values, as variables at the top of the file do.
+		local statics = rawget(old, "__static")
 		setmetatable(old, nil)
 		table.clear(old)
 		for k, v in made_now do
 			old[k] = v
 		end
 		old.__index = old
+		if statics then
+			old.__static = setmetatable(statics, old)
+		end
 		return old
 	end
 
@@ -140,6 +145,7 @@ do
 	--   dropped           top names taken out
 	--   methods           methods at the top of the file in both, to swap where kept as values
 	--   fields            by module: `start` (a set) and `drop` (a list) of fields
+	--   statics           by module: the same, for its static fields
 	--   states            by module: true when it starts again in its starting option (its
 	--                     state's type changed, or it has a state now), false when it has none
 	--   rebuilt           modules built on another module now: fields they lack are given
@@ -275,6 +281,22 @@ do
 		end
 		for _, name in plan.dropped_states do
 			V.states[name] = nil
+		end
+
+		-- Static fields: those taken out go, and new ones (and those whose type changed) get
+		-- their starting values, once every module's new code is in.
+		for name, f in plan.statics do
+			local module = V.modules and V.modules[name]
+			if module then
+				local statics = rawget(module, "__static")
+				for _, key in f.drop do
+					rawset(statics, key, nil)
+				end
+				local start = rawget(module, "__start_static")
+				if start and next(f.start) ~= nil then
+					quietly(start, f.start)
+				end
+			end
 		end
 
 		-- Modules taken out: those made from them are destroyed.

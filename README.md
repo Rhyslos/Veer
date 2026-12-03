@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.16.0)
+## What works today (version 0.17.0)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -33,7 +33,7 @@ module Walker {
 end
 ```
 
-- **A host's fields are used like any other field,** filled in by the host when it puts the module on one of its things, and `nothing` until then. A module whose own code uses one is a template (decision 112), which the host makes one of for each thing.
+- **A host's fields are used like any other field,** filled in by the host when it puts the module on one of its things, and `nothing` until then. A module whose own code uses one is a template, which the host makes one of for each thing (since 0.17, a single module can't use one).
 - **A host fills in its library's methods,** so `Input.isHeld(Action.Jump)` asks the engine, while the library's own version stands in outside it.
 - **Where a vector is wanted, a list written out in a sum is one:** `at +: [1, 0] * delta;`.
 
@@ -57,6 +57,38 @@ module Guard {
 }
 end
 ```
+
+Version 0.17 fills gaps in modules, which stay Veer's one way to describe things (decisions 156 to 159):
+
+```
+single module Game {
+    has { int score: 0; }
+    method addPoint() { score +: 1; }
+}
+
+module Goblin {
+    has {
+        static int count: 0;      -- one value, shared by every goblin
+        private int rage: 0;      -- only Goblin's own code uses it
+    }
+    init { count +: 1; }
+    method attack() { rage +: 1; }
+}
+
+module Orc like Goblin {
+    method attack() {
+        base.attack();            -- Goblin's attack, then more
+        Game.addPoint();
+    }
+}
+end
+```
+
+- **`single module`** is one of a kind, used by its name; **a plain `module` is always a template,** made with `new`. Code written for 0.16 adds `single` in front of each module it uses by its name (see the [changelog](CHANGELOG.md)).
+- **`private`** keeps a field or method to the module's own code, and to modules built on it with `like`.
+- **`static`** makes a field or method the template's, shared by every copy: `Goblin.count`, `Goblin.spawnWave()`.
+- **`base.attack()`** runs the version a module built with `like` replaced, and `base.init();` the `init` it replaced.
+- `veer info` marks private and static parts and single modules; the debugger shows static fields; reloading keeps their values; and a debugger's `problem` message says whether it stopped the whole program.
 
 Version 0.16 lets an editor such as Ledger change a game's code while it runs (decision 155); the language is as in 0.15:
 
@@ -165,7 +197,7 @@ end
 - **`Maths`:** `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `inverseLerp` and `remap` (since 0.13), `moveTowards`, `wrap`, `sin`, `cos`, `atan2` (angles in degrees), `noise` (smooth noise, since 0.13) and `pi`.
 - **`Random`:** `int`, `float`, `chance`, `pick`, `weighted` (since 0.13), `direction` and `seed`.
 
-**Modules (from 0.4):** `module Dog { has { … } method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names, fields and methods with `.`, a module's own state that only its own methods change (with `stateTime` and `stateOrigin` since 0.13), `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere (and since 0.10.4 leaves every array holding it).
+**Modules (from 0.4):** `module Dog { has { … } method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names (written `single module` since 0.17), fields and methods with `.`, a module's own state that only its own methods change (with `stateTime` and `stateOrigin` since 0.13), `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere (and since 0.10.4 leaves every array holding it).
 
 **States (from 0.3):** `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`, states as types, `check` and `when` covering every option, the one-line check (`mood is? Calm: "relaxed" | Angry: "furious"`), `==` for exactly an option and `in` for an option or any inside it, and loops through a state's options.
 
@@ -186,9 +218,9 @@ end
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.13.0-windows-x64.zip` for Windows, or `veer-0.13.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.17.0-windows-x64.zip` for Windows, or `veer-0.17.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.13.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.17.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 

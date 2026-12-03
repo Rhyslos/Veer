@@ -9,7 +9,7 @@ export method addPoints(int n) {
 }
 
 -- Not exported: only this file uses it.
-module Helper {
+single module Helper {
     method help() { print("helping"); }
 }
 

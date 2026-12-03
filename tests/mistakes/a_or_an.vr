@@ -13,4 +13,9 @@ module Clock {
     async method tick() { wait 1; }
     update { await tick(); }
 }
+print(i.size);
+print(i.Count);
+module Archer { }
+Archer archer: new Archer;
+link archer.Fired: Clock.tick;
 end

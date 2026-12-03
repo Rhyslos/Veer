@@ -1,0 +1,32 @@
+-- A template with static and private parts, and a single module, shared with other files.
+export module Goblin {
+    has {
+        static int count: 0;
+        private int rage: 1;
+        string name: "Grub";
+    }
+
+    init {
+        count +: 1;
+    }
+
+    static method Goblin spawn(string called) {
+        return new Goblin { name: called };
+    }
+
+    method int anger() {
+        rage *: 2;
+        return rage;
+    }
+}
+
+export single module Horde {
+    has {
+        Array(Goblin) members: [];
+    }
+
+    method join(Goblin g) {
+        members.add(g);
+    }
+}
+end

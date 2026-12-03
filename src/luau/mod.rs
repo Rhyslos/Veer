@@ -22,7 +22,8 @@
 //!
 //! Modules are made the same way too, each a table in `C` (`C.Dog`) holding its methods, with
 //! the code that gives a new one its fields. Once every module is made, `V.ready(C)` joins each
-//! to the module it's built on, and the one-of-a-kind modules are made, before the pieces run.
+//! to the module it's built on, then static fields get their starting values and the single
+//! modules are made, before the pieces run.
 //!
 //! Every name from the Veer program gets `v_` in front, so none can clash with Luau's own
 //! words or the runtime's `V`. `statements.rs` writes statements; `values.rs` writes values;
@@ -236,6 +237,7 @@ fn write_one(
         last.push_str(" V.reload_migrate();");
     }
     last.push_str(" V.begin(function()");
+    last.push_str(&start_statics(reload, &modules));
     for d in modules.iter().filter(|d| d.one_of_a_kind) {
         let made = format!("{} = V.new(C.{});", writer.name(&d.name), d.name);
         let _ = write!(last, " {}", fresh_only(reload, &d.name, &made));
@@ -374,6 +376,7 @@ fn write_files_with(
         last.push_str(" V.reload_migrate();");
     }
     last.push_str(" V.begin(function()");
+    last.push_str(&start_statics(reload, &modules));
     for d in modules.iter().filter(|d| d.one_of_a_kind) {
         let made = format!("{} = V.new(C.{});", finish.name(&d.name), d.name);
         let _ = write!(last, " {}", fresh_only(reload, &d.name, &made));
@@ -382,6 +385,26 @@ fn write_files_with(
     last.push_str(" for _, P in S.P do V.top(function() for _, p in P do p() end end) end end)\n");
     chunks.push(last);
     chunks
+}
+
+/// Every module's static fields given their starting values, in the order the modules are
+/// written, as the program starts: before the single modules are made, so their starting values
+/// can use them. When reloading, the runtime gives only new ones theirs (`V.reload_migrate`).
+fn start_statics(reload: bool, modules: &[&crate::ast::ModuleDef]) -> String {
+    if reload {
+        return String::new();
+    }
+    let mut out = String::new();
+    for d in modules {
+        let has_static = d
+            .has
+            .as_ref()
+            .is_some_and(|h| h.fields.iter().any(|f| f.is_static));
+        if has_static {
+            let _ = write!(out, " C.{}.__start_static();", d.name);
+        }
+    }
+    out
 }
 
 /// When reloading, `text` runs only for a name that's new (or given its starting value again),
@@ -394,7 +417,7 @@ fn fresh_only(reload: bool, name: &str, text: &str) -> String {
     }
 }
 
-/// The names made at the top of the program: variables, methods, states and one-of-a-kind
+/// The names made at the top of the program: variables, methods, states and single
 /// modules.
 fn top_names(all: &[&Statement]) -> Vec<String> {
     all.iter()
@@ -741,7 +764,7 @@ impl Writer {
 /// How each piece of the top of the file starts.
 const PIECE_START: &str = "P[#P + 1] = function()";
 
-/// The names made at the top of each file, for the debugger: variables and one-of-a-kind
+/// The names made at the top of each file, for the debugger: variables and single
 /// modules (methods and states aren't values worth showing).
 fn tops_of(program: &Program) -> Vec<notes::Top> {
     let mut tops = Vec::new();
@@ -760,7 +783,21 @@ fn tops_of(program: &Program) -> Vec<notes::Top> {
             inside,
             float: ty == crate::ast::Type::Float,
             ty: ty.word(),
+            module: None,
         });
+    }
+    // Static fields after the rest, each named with its module.
+    for s in &program.statements {
+        let Statement::Module(d) = s else { continue };
+        for f in d.has.iter().flat_map(|h| &h.fields).filter(|f| f.is_static) {
+            tops.push(notes::Top {
+                file: d.pos.file,
+                inside: f.name.clone(),
+                float: f.ty == crate::ast::Type::Float,
+                ty: f.ty.word(),
+                module: Some(d.name.clone()),
+            });
+        }
     }
     tops
 }
@@ -854,7 +891,7 @@ mod tests {
     #[test]
     fn modules_are_made_between_the_pieces() {
         let source = "module Dog {\n    has { int hp: 3; }\n    method bark() { print(hp); }\n}\n\
-                      module Game { }\nDog d: new Dog;\nend";
+                      single module Game { }\nDog d: new Dog;\nend";
         let luau = crate::translate(source).unwrap();
         let lines: Vec<&str> = luau.lines().collect();
         assert!(

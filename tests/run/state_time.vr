@@ -38,7 +38,7 @@ module Guard {
 }
 
 -- One of a kind, with a state too.
-module Weather {
+single module Weather {
     has {
         state: Mood.Calm;
     }

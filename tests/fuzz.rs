@@ -142,6 +142,29 @@ const PIECES: &[&str] = &[
     "m in Mood.Angry",
     "loop (Mood k in Mood) { }",
     // New in 0.4.
+    // New in 0.17.
+    "single",
+    "private",
+    "static",
+    "base",
+    "can",
+    "ability",
+    "single module Game { has { int n: 1; } method go() { n +: 1; } }",
+    "Game.go();",
+    "Game.n",
+    "module Gob { has { static int count: 0; private int rage: 1; } static method spawn() { \
+     count +: 1; } private method growl() { rage +: 1; } method hit() { growl(); } }",
+    "module Hob like Gob { method hit() { base.hit(); } init { base.init(); } }",
+    "Gob.count",
+    "Gob.count +: 1;",
+    "Gob.spawn();",
+    "Hob.spawn();",
+    "base.hit();",
+    "base.init();",
+    "base.rage",
+    "private method secret() { }",
+    "static method shared() { }",
+    "has { private static int n: 1; }",
     "module",
     "assembly",
     "has",
@@ -908,6 +931,77 @@ fn random_like_trees_answer_like_rightly() {
                     expected.push_str(if is_like(a, b) { "true\n" } else { "false\n" });
                 }
             }
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Random modules built on one another, each replacing `which()` or not: a replaced one runs
+/// the version it replaced with `base` and adds to it, and every `init` runs the one before
+/// it with `base.init()`, counting every module made in a static field of the first. Each
+/// answer must be what a model in Rust gives.
+#[test]
+fn random_base_chains_run_every_version_in_order() {
+    let mut random = Random(0xba5e_c4a1_0000_0017);
+    for _ in 0..60 {
+        let count = 2 + random.below(7);
+        let parents: Vec<Option<usize>> = (0..count)
+            .map(|i| (i > 0 && random.below(4) != 0).then(|| random.below(i)))
+            .collect();
+        let replaces: Vec<bool> = (0..count).map(|_| random.below(2) == 0).collect();
+        let inits: Vec<bool> = (0..count).map(|_| random.below(2) == 0).collect();
+        let mut source = String::new();
+        for (i, parent) in parents.iter().enumerate() {
+            match parent {
+                Some(p) => {
+                    source.push_str(&format!("module M{i} like M{p} {{\n"));
+                    if replaces[i] {
+                        source.push_str(&format!(
+                            "    method int which() {{ return base.which() * 2 + {i}; }}\n"
+                        ));
+                    }
+                    if inits[i] {
+                        source.push_str("    init { base.init(); }\n");
+                    }
+                    source.push_str("}\n");
+                }
+                None => source.push_str(&format!(
+                    "module M{i} {{\n    has {{ static int made: 0; }}\n    init {{ made +: 1; }}\n    \
+                     method int which() {{ return {i}; }}\n}}\n"
+                )),
+            }
+        }
+        let root = |mut a: usize| loop {
+            match parents[a] {
+                Some(p) => a = p,
+                None => return a,
+            }
+        };
+        fn which(a: usize, parents: &[Option<usize>], replaces: &[bool]) -> i64 {
+            match parents[a] {
+                None => a as i64,
+                Some(p) if replaces[a] => which(p, parents, replaces) * 2 + a as i64,
+                Some(p) => which(p, parents, replaces),
+            }
+        }
+        let mut expected = String::new();
+        let mut made = vec![0; count];
+        for i in 0..count {
+            let times = 1 + random.below(3);
+            for _ in 0..times {
+                source.push_str(&format!("print(new M{i}.which());\n"));
+                expected.push_str(&format!("{}\n", which(i, &parents, &replaces)));
+                made[root(i)] += 1;
+            }
+        }
+        for i in 0..count {
+            source.push_str(&format!("print(M{i}.made);\n"));
+            expected.push_str(&format!("{}\n", made[root(i)]));
         }
         source.push_str("end\n");
         let mut out = Vec::new();

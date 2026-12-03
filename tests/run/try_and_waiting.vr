@@ -27,7 +27,7 @@ print("done at", delta);
 
 -- Code that's stopped (its module destroyed) isn't a problem, so try doesn't catch it: it
 -- stops where it is.
-module Bomb {
+single module Bomb {
     update {
         try {
             print("blowing up");

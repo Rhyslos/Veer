@@ -63,8 +63,9 @@ with the thing's name as written, where it's written (in the new code; in the ol
 | A module's methods, `update`, `enter` and `exit` blocks, and `init` | Every module already made uses the new code from now on: they're found anew each time they're called. `init` doesn't run again for modules already made. |
 | A method at the top of a file | Calls use the new one. Where it's kept as a value (in a variable, a field, an array, or linked to an event), it's swapped for the new one. |
 | A variable at the top of a file | Keeps its value. A new one is given its starting value; one whose type changed is given its starting value again; one taken out is gone. Changing only its starting value changes nothing now: it's used when the program starts again. |
-| The rest of the top of a file | Doesn't run again: no `print` there runs twice, no module is made twice, no timer is started twice. Only the starting values of new variables (and new one-of-a-kind modules) run. |
+| The rest of the top of a file | Doesn't run again: no `print` there runs twice, no module is made twice, no timer is started twice. Only the starting values of new variables (and new single modules) run. |
 | A module's fields | Each module made so far keeps its fields' values. A new field is given its starting value; one whose type changed is given its starting value again; one taken out goes. A new starting value is for modules made from now on. |
+| A module's static fields | Kept like variables at the top of a file: each keeps its value. A new one is given its starting value; one whose type changed is given its starting value again; one taken out is gone. Each is named with its module in what Veer tells the editor: `Goblin.count`. |
 | A module taken out | Each one made from it is destroyed, as `destroy` does: its `exit` blocks run, and its work stops. |
 | A module's state | Each keeps its option, `stateTime` and `stateOrigin`. If its option was taken out of the state, it goes back to the state's first option, as a change of state (`exit` and `enter` run). If the module's state is of another state now, or it has a state for the first time, it starts in its starting option, and `stateOrigin` is `nothing`; if it has no state now, it leaves its options. |
 | A state's options | Options still there stay the very same option, wherever they're held. A value holding one taken out (a variable, a field, an array's item, a data block's value) holds the state's first option instead; when the whole state was taken out, it holds `nothing`. |
@@ -75,7 +76,7 @@ with the thing's name as written, where it's written (in the new code; in the ol
 | Saves | Untouched. |
 | Breakpoints (`--debug`) | Put on the new code's lines again. |
 
-A problem in a new variable's or field's starting value is shown as any problem is, and the game goes on (it stops only with `strict;`).
+A problem in a new variable's or field's starting value is shown as any problem is (a `problem` message, with `"stopped": false`, as in [debug-json.md](debug-json.md)), and the game goes on (it stops only with `strict;`).
 
 ## How it works
 

@@ -16,7 +16,7 @@ export module Goblin {
     }
 }
 
-export module Game {
+export single module Game {
     has { int points: 0; }
     method addPoint() { points +: 1; }
 }

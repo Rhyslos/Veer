@@ -359,8 +359,10 @@ pub struct ModuleDef {
     pub init: Option<(Pos, Block)>,
     /// Where its `}` is.
     pub close: Pos,
-    /// Filled in by the checker: never made with `new` (or as a part), so it's one ready-made
-    /// thing, used by its name.
+    /// Written `single module Game`: where `single` is written. A single module is one
+    /// ready-made thing, used by its name; any other module is a template, made with `new`.
+    pub single: Option<Pos>,
+    /// Whether it's single: one ready-made thing, made before the top of the file runs.
     pub one_of_a_kind: bool,
 }
 
@@ -379,6 +381,10 @@ pub struct Has {
 pub struct FieldDef {
     pub pos: Pos,
     pub lock: bool,
+    /// Written `private`: only the module's own code (and modules built on it) can use it.
+    pub private: bool,
+    /// Written `static`: one value, belonging to the template and shared by every copy.
+    pub is_static: bool,
     pub ty: Type,
     pub ty_pos: Pos,
     pub name: String,
@@ -532,6 +538,11 @@ pub struct Method {
     pub pos: Pos,
     /// Marked `async`: it waits, so a call runs it alongside, or waits for it with `await`.
     pub is_async: bool,
+    /// Written `private` in a module: only the module's own code (and modules built on it)
+    /// can call it.
+    pub private: bool,
+    /// Written `static` in a module: it belongs to the template, not to one copy.
+    pub is_static: bool,
     pub name: String,
     pub name_pos: Pos,
     /// What it gives back, and where its type is written; `None` when it gives nothing back.
@@ -647,6 +658,10 @@ pub enum ExprKind {
         field: bool,
         /// Filled in by the checker: an `async` method, run alongside.
         alongside: bool,
+        /// `base.attack()`: the version in this module (by its inside name) and the modules
+        /// it's built on, rather than the one the module running has. `of` is then
+        /// [`ExprKind::Me`].
+        base: Option<String>,
     },
     /// `new Dog { name: "Bo" }`: a new module made from a template, with fields set.
     New {
@@ -667,7 +682,8 @@ pub enum ExprKind {
     /// the module in `pet.hp +: 1;`, the item in `scores[0] +: 1;`, or the vector in
     /// `at.y +: 1;`. Holds how it was written, for messages.
     Held(String),
-    /// A one-of-a-kind module used by its name: `Game`. Made by the checker.
+    /// A module used by its name: a single module (`Game`), or a template whose static field
+    /// or method follows (`Goblin` in `Goblin.count`). Made by the checker.
     ModuleName(String),
     /// An existing method used as a value: `doubleIt`, `pet.bark`, or `bark` inside one of the
     /// module's own methods. Made by the checker.

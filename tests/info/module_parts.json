@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "veer": "0.17.0",
+  "file": "module_parts.vr",
+  "files": ["module_parts.vr"],
+  "definitions": [
+    {"id": 0, "name": "Game", "kind": "module", "type": "module", "file": "module_parts.vr", "line": 1, "column": 15, "endColumn": 19, "visible": {"file": "module_parts.vr", "from": 1, "to": 29}, "inside": null, "exported": false, "locked": false, "single": true, "members": [{"name": "score", "kind": "field", "type": "int", "definition": 1, "from": "Game"}]},
+    {"id": 1, "name": "score", "kind": "field", "type": "int", "file": "module_parts.vr", "line": 3, "column": 13, "endColumn": 18, "visible": {"file": "module_parts.vr", "from": 1, "to": 5}, "inside": 0, "exported": false, "locked": false},
+    {"id": 2, "name": "Goblin", "kind": "module", "type": "module", "file": "module_parts.vr", "line": 7, "column": 8, "endColumn": 14, "visible": {"file": "module_parts.vr", "from": 1, "to": 29}, "inside": null, "exported": false, "locked": false, "members": [{"name": "count", "kind": "field", "type": "int", "definition": 3, "from": "Goblin", "static": true}, {"name": "rage", "kind": "field", "type": "int", "definition": 4, "from": "Goblin", "private": true}, {"name": "hp", "kind": "field", "type": "int", "definition": 5, "from": "Goblin"}, {"name": "angriest", "kind": "method", "type": "method int()", "definition": 6, "from": "Goblin", "private": true, "static": true}, {"name": "attack", "kind": "method", "type": "method()", "definition": 7, "from": "Goblin"}]},
+    {"id": 3, "name": "count", "kind": "field", "type": "int", "file": "module_parts.vr", "line": 9, "column": 20, "endColumn": 25, "visible": {"file": "module_parts.vr", "from": 7, "to": 21}, "inside": 2, "exported": false, "locked": false, "static": true},
+    {"id": 4, "name": "rage", "kind": "field", "type": "int", "file": "module_parts.vr", "line": 10, "column": 21, "endColumn": 25, "visible": {"file": "module_parts.vr", "from": 7, "to": 21}, "inside": 2, "exported": false, "locked": false, "private": true},
+    {"id": 5, "name": "hp", "kind": "field", "type": "int", "file": "module_parts.vr", "line": 11, "column": 13, "endColumn": 15, "visible": {"file": "module_parts.vr", "from": 7, "to": 21}, "inside": 2, "exported": false, "locked": false},
+    {"id": 6, "name": "angriest", "kind": "method", "type": "method int()", "file": "module_parts.vr", "line": 14, "column": 31, "endColumn": 39, "visible": {"file": "module_parts.vr", "from": 7, "to": 21}, "inside": 2, "exported": false, "locked": false, "private": true, "static": true},
+    {"id": 7, "name": "attack", "kind": "method", "type": "method()", "file": "module_parts.vr", "line": 18, "column": 12, "endColumn": 18, "visible": {"file": "module_parts.vr", "from": 7, "to": 21}, "inside": 2, "exported": false, "locked": false},
+    {"id": 8, "name": "Orc", "kind": "module", "type": "module", "file": "module_parts.vr", "line": 23, "column": 8, "endColumn": 11, "visible": {"file": "module_parts.vr", "from": 1, "to": 29}, "inside": null, "exported": false, "locked": false, "members": [{"name": "attack", "kind": "method", "type": "method()", "definition": 9, "from": "Orc"}, {"name": "count", "kind": "field", "type": "int", "definition": 3, "from": "Goblin", "static": true}, {"name": "rage", "kind": "field", "type": "int", "definition": 4, "from": "Goblin", "private": true}, {"name": "hp", "kind": "field", "type": "int", "definition": 5, "from": "Goblin"}, {"name": "angriest", "kind": "method", "type": "method int()", "definition": 6, "from": "Goblin", "private": true, "static": true}]},
+    {"id": 9, "name": "attack", "kind": "method", "type": "method()", "file": "module_parts.vr", "line": 24, "column": 12, "endColumn": 18, "visible": {"file": "module_parts.vr", "from": 23, "to": 28}, "inside": 8, "exported": false, "locked": false}
+  ],
+  "uses": [
+    {"file": "module_parts.vr", "line": 15, "column": 16, "length": 5, "definition": 3},
+    {"file": "module_parts.vr", "line": 19, "column": 9, "length": 4, "definition": 4},
+    {"file": "module_parts.vr", "line": 23, "column": 17, "length": 6, "definition": 2},
+    {"file": "module_parts.vr", "line": 25, "column": 14, "length": 6, "definition": 7},
+    {"file": "module_parts.vr", "line": 26, "column": 9, "length": 4, "definition": 0},
+    {"file": "module_parts.vr", "line": 26, "column": 14, "length": 5, "definition": 1},
+    {"file": "module_parts.vr", "line": 26, "column": 23, "length": 6, "definition": 2},
+    {"file": "module_parts.vr", "line": 26, "column": 30, "length": 5, "definition": 3}
+  ],
+  "mistakes": []
+}

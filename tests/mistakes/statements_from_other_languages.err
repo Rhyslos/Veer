@@ -12,5 +12,5 @@ statements_from_other_languages.vr, line 12: Veer has no `catch`: the block afte
 statements_from_other_languages.vr, line 13: Veer has no `throw`. To stop with a problem of your own when something must be true, write `assert`: `assert hp >= 0, "hp went below 0";`.
 statements_from_other_languages.vr, line 14: The type of what's inside goes in brackets after `Array`: `Array(int) scores: …;`.
 statements_from_other_languages.vr, line 15: The type of what's inside goes in brackets after `Array`: `Array(string) names: …;`.
-statements_from_other_languages.vr, line 16: Veer has no `private`: anything in a file can be used anywhere in that file, and `export` in front shares it with other files: `export module Pet { … }`.
+statements_from_other_languages.vr, line 16: `private` goes in front of a module's field (in its `has`) or method, to keep it to the module's own code: `has { private int rage: 0; }`. Take it out here: anything else is its file's own already, and only `export` shares it with other files.
 Nothing was run.

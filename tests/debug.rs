@@ -765,3 +765,36 @@ fn blocks_made_on_the_spot_timers_and_linked_methods_have_their_own_frames() {
     let (_, s) = s.finish();
     assert_eq!(s.printed, "timer 2\nring 2\n");
 }
+
+#[test]
+fn static_fields_show_at_the_top_with_their_module() {
+    let mut s = Session::new("debug/statics.vr", false);
+    s.breakpoints("debug/statics.vr", &[13]);
+    s.start();
+    s.until("paused");
+    let values = s.values(Some(0));
+    let top = scope(&values, "top");
+    assert_eq!(named(&top, "Goblin.count"), ("int".into(), "2".into()));
+    assert_eq!(named(&top, "Goblin.speed"), ("float".into(), "1.5".into()));
+    let (_, s) = s.finish();
+    assert_eq!(s.printed, "made 2\n");
+}
+
+#[test]
+fn a_problem_says_whether_it_stopped_the_whole_program() {
+    let mut s = Session::new("debug/problem.vr", false);
+    s.start();
+    s.until("paused");
+    s.send(r#"{"command": "continue"}"#);
+    let problem = s.until("problem");
+    assert_eq!(problem.get("stopped").and_then(Json::as_bool), Some(false));
+    s.until("ended");
+    let mut s = Session::new("debug/strict/main.vr", false);
+    s.start();
+    s.until("paused");
+    s.send(r#"{"command": "continue"}"#);
+    let problem = s.until("problem");
+    assert_eq!(problem.get("stopped").and_then(Json::as_bool), Some(true));
+    let ended = s.until("ended");
+    assert_eq!(ended.get("code").and_then(Json::count), Some(1));
+}

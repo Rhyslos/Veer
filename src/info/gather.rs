@@ -192,6 +192,9 @@ impl<'c> Gather<'c> {
             inside,
             exported: false,
             locked: false,
+            private: false,
+            is_static: false,
+            single: false,
             path: None,
             members: Vec::new(),
         });
@@ -520,6 +523,7 @@ impl<'c> Gather<'c> {
             None,
         );
         self.top_name(&m.name, id);
+        self.defs[id].single = m.single.is_some();
         if let Some((like, _)) = &m.like {
             if *like != m.name {
                 self.likes.insert(m.name.clone(), like.clone());
@@ -542,6 +546,8 @@ impl<'c> Gather<'c> {
                     Some(id),
                 );
                 self.defs[field].locked = f.lock;
+                self.defs[field].private = f.private;
+                self.defs[field].is_static = f.is_static;
                 self.members.insert((m.name.clone(), f.name.clone()), field);
                 list.push(field);
             }
@@ -554,6 +560,8 @@ impl<'c> Gather<'c> {
         for method in &m.methods {
             let mid = self.method_def(method, Some(&m.name), Some(id));
             self.defs[mid].visible = inner;
+            self.defs[mid].private = method.private;
+            self.defs[mid].is_static = method.is_static;
             self.members
                 .entry((m.name.clone(), method.name.clone()))
                 .or_insert(mid);
@@ -946,10 +954,15 @@ impl<'c> Gather<'c> {
                 name,
                 args,
                 field,
+                base,
                 ..
             } => {
                 self.expr(of);
-                let module = module_name(&of.ty).or_else(|| self.module.clone());
+                // `base.attack()` means the version in the module it's built on.
+                let module = base
+                    .clone()
+                    .or_else(|| module_name(&of.ty))
+                    .or_else(|| self.module.clone());
                 let mut params = None;
                 if let Some(m) = &module {
                     let found = self.member(m, name);
@@ -1165,6 +1178,8 @@ impl<'c> Gather<'c> {
                 ty: self.defs[d].ty.clone(),
                 definition: Some(d),
                 from: as_written(from, &self.c.renamed),
+                private: self.defs[d].private,
+                is_static: self.defs[d].is_static,
             })
             .collect()
     }
@@ -1202,6 +1217,8 @@ impl<'c> Gather<'c> {
                     ty,
                     definition: None,
                     from: as_written(module, &self.c.renamed),
+                    private: false,
+                    is_static: false,
                 });
             }
         }

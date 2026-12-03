@@ -82,6 +82,8 @@ pub struct Plan {
     pub methods: Vec<String>,
     /// By module: fields to give their starting values, and fields taken out.
     pub fields: BTreeMap<String, (Vec<String>, Vec<String>)>,
+    /// By module: static fields to give their starting values, and static fields taken out.
+    pub statics: BTreeMap<String, (Vec<String>, Vec<String>)>,
     /// By module: true when it starts again in its starting option, false when it has no state.
     pub states: BTreeMap<String, bool>,
     pub rebuilt: Vec<String>,
@@ -112,6 +114,10 @@ enum Fact {
     FieldRetyped(String, String, Place, String),
     FieldStartChanged(String, String, Place),
     FieldGone(String, String, Place),
+    StaticNew(String, String, Place),
+    StaticRetyped(String, String, Place, String),
+    StaticKept(String, String, Place, bool),
+    StaticGone(String, String, Place),
     StateGiven(String, Place),
     StateRetyped(String, Place, String),
     StateLost(String, Place),
@@ -189,11 +195,13 @@ impl Plan {
                     .any(|t| t.name == m.name && t.kind == TopKind::Module);
                 self.facts
                     .push(Fact::ModuleNew(m.name.clone(), m.place.clone(), one));
+                self.statics_of(m, None);
                 continue;
             };
             self.facts
                 .push(Fact::ModuleKept(m.name.clone(), m.place.clone()));
             self.fields_of(m, b);
+            self.statics_of(m, Some(b));
             if m.like != b.like {
                 self.rebuilt.push(m.name.clone());
                 self.facts.push(Fact::LikeChanged(
@@ -286,6 +294,57 @@ impl Plan {
         }
         if !start.is_empty() || !drop.is_empty() {
             self.fields.insert(m.name.clone(), (start, drop));
+        }
+    }
+
+    /// A module's static fields, compared with those of `b`, the module before (if it was
+    /// there): each is one value, kept like a variable at the top of the file.
+    fn statics_of(&mut self, m: &ModuleShape, b: Option<&ModuleShape>) {
+        let none = Vec::new();
+        let before = b.map_or(&none, |b| &b.statics);
+        let mut start = Vec::new();
+        let mut drop = Vec::new();
+        let at = |line: usize| Place {
+            file: m.place.file.clone(),
+            line,
+        };
+        for f in &m.statics {
+            match before.iter().find(|o| o.name == f.name) {
+                None => {
+                    start.push(format!("v_{}", f.name));
+                    self.facts
+                        .push(Fact::StaticNew(m.name.clone(), f.name.clone(), at(f.line)));
+                }
+                Some(o) if o.ty != f.ty => {
+                    start.push(format!("v_{}", f.name));
+                    self.facts.push(Fact::StaticRetyped(
+                        m.name.clone(),
+                        f.name.clone(),
+                        at(f.line),
+                        f.ty.clone(),
+                    ));
+                }
+                Some(o) => self.facts.push(Fact::StaticKept(
+                    m.name.clone(),
+                    f.name.clone(),
+                    at(f.line),
+                    o.text != f.text,
+                )),
+            }
+        }
+        for f in before {
+            if !m.statics.iter().any(|n| n.name == f.name) {
+                drop.push(format!("v_{}", f.name));
+                let place = Place {
+                    file: b.map_or(m.place.file.clone(), |b| b.place.file.clone()),
+                    line: f.line,
+                };
+                self.facts
+                    .push(Fact::StaticGone(m.name.clone(), f.name.clone(), place));
+            }
+        }
+        if !start.is_empty() || !drop.is_empty() {
+            self.statics.insert(m.name.clone(), (start, drop));
         }
     }
 
@@ -608,6 +667,36 @@ impl Plan {
                     );
                     r.dropped.push(entry(name, at, message));
                 }
+                Fact::StaticNew(module, field, at) => {
+                    let name = format!("{}.{field}", new.shown(module));
+                    let message = format!("`{name}` is new, and was given its starting value.");
+                    r.changed.push(entry(name, at, message));
+                }
+                Fact::StaticRetyped(module, field, at, ty) => {
+                    let name = format!("{}.{field}", new.shown(module));
+                    let message = format!(
+                        "`{name}` is {} now, so it was given its starting value again.",
+                        a_type(&new.shown(ty))
+                    );
+                    r.reset.push(entry(name, at, message));
+                }
+                Fact::StaticKept(module, field, at, start_changed) => {
+                    let name = format!("{}.{field}", new.shown(module));
+                    let message = if *start_changed {
+                        format!(
+                            "`{name}` kept its value. Its new starting value is only used when \
+                             the program starts again."
+                        )
+                    } else {
+                        format!("`{name}` kept its value.")
+                    };
+                    r.kept.push(entry(name, at, message));
+                }
+                Fact::StaticGone(module, field, at) => {
+                    let name = format!("{}.{field}", old.shown(module));
+                    let message = format!("`{name}` was taken out, so its value is gone.");
+                    r.dropped.push(entry(name, at, message));
+                }
                 Fact::StateGiven(name, at) => r.changed.push(entry(
                     new.shown(name),
                     at,
@@ -817,7 +906,7 @@ mod tests {
     fn a_plan_says_what_is_new_gone_and_of_another_type() {
         let old = shape(
             "state Mood = [Calm, Sleepy];\nmodule Goblin { has { int hp: 1; string tag: \"a\"; } }\n\
-             module Ghost { }\nint score: 1;\nint lives: 3;\nend",
+             single module Ghost { }\nint score: 1;\nint lives: 3;\nend",
         );
         let new = shape(
             "state Mood = [Calm];\nmodule Goblin { has { float hp: 1.5; int speed: 2; state: \

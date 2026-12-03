@@ -72,6 +72,10 @@ impl Checker<'_> {
             }
             ExprKind::Bool(_) => (Type::Bool, false),
             ExprKind::Nothing => (Type::Nothing, true),
+            ExprKind::Name(name) if name == "base" => {
+                self.base_misused(e);
+                (Type::Unknown, true)
+            }
             ExprKind::Name(name) => match self.find(name) {
                 Found::Var(var) => (var.ty, var.maybe_nothing),
                 Found::Field(f) => {
@@ -79,17 +83,22 @@ impl Checker<'_> {
                     if self.is_host_field(&f.name) {
                         self.uses_host_field(&f.name, pos);
                     }
+                    let of = self.own_holder(&f.owner, f.is_static, &f.name, pos);
                     e.kind = ExprKind::FieldOf {
-                        of: Box::new(Expr::new(ExprKind::Me, pos)),
+                        of: Box::new(of),
                         name: f.name.clone(),
                     };
                     (f.ty, true)
                 }
                 Found::OwnMethod(sig) => {
                     self.member_clash(name, pos);
+                    let name = name.clone();
+                    let module = self.module.clone().unwrap_or_default();
+                    let owner = self.method_owner(&module, &name).unwrap_or(module);
+                    let of = self.own_holder(&owner, sig.is_static, &name, pos);
                     e.kind = ExprKind::MethodValue {
-                        of: Some(Box::new(Expr::new(ExprKind::Me, pos))),
-                        name: name.clone(),
+                        of: Some(Box::new(of)),
+                        name,
                     };
                     (method_type(&sig), false)
                 }
@@ -103,7 +112,7 @@ impl Checker<'_> {
                 }
                 Found::Module => {
                     let name = name.clone();
-                    if let Some(info) = self.modules.get_mut(&name) {
+                    if let Some(info) = self.modules.get_mut(&name).filter(|m| !m.single) {
                         info.by_name.push((pos, String::new()));
                     }
                     e.kind = ExprKind::ModuleName(name.clone());
@@ -163,6 +172,10 @@ impl Checker<'_> {
                     (Type::Unknown, true)
                 }
             },
+            ExprKind::Field { of, .. } if is_base(of) => {
+                self.base_misused(e);
+                (Type::Unknown, true)
+            }
             ExprKind::Field { .. } => self.field(e),
             ExprKind::StateOption { state, .. } => (Type::State(state.as_str().into()), false),
             ExprKind::Pick { .. } => self.pick(e, expect),
@@ -942,7 +955,7 @@ impl Checker<'_> {
             (Type::Module(want), Type::Module(has)) if self.is_like(has, want) => {}
             (Type::Module(want), _) => {
                 let made = match self.modules.get(&**want) {
-                    Some(m) if m.made.is_none() => format!("`{want}` itself"),
+                    Some(m) if m.single => format!("`{want}` itself"),
                     _ => format!("`new {want}`"),
                 };
                 self.mistakes.add(
@@ -1242,7 +1255,25 @@ impl Checker<'_> {
         }
         let signature = match found {
             Found::Method => self.methods.get(name.as_str()).cloned(),
+            Found::OwnMethod(sig) if sig.is_static => {
+                // One of the module's static methods: called on the module it's written in.
+                let name = name.clone();
+                let module = self.module.clone().unwrap_or_default();
+                let owner = self.method_owner(&module, &name).unwrap_or(module);
+                let args = std::mem::take(args);
+                let of = self.template_by_name(&owner, pos);
+                e.kind = ExprKind::Tool {
+                    of: Box::new(of),
+                    name,
+                    args,
+                };
+                return self
+                    .module_call(e, as_value)
+                    .expect("a module's name is a module");
+            }
             Found::OwnMethod(sig) => {
+                let called = format!("{name}()");
+                self.static_needs_copy(&called, pos);
                 *callee = Callee::Own;
                 Some(sig)
             }
@@ -1618,6 +1649,9 @@ impl Checker<'_> {
         as_value: bool,
         expect: Option<Type>,
     ) -> (Type, bool) {
+        if matches!(&e.kind, ExprKind::Tool { of, .. } if is_base(of)) {
+            return self.base_call(e, as_value);
+        }
         if let ExprKind::Tool { of, .. } = &mut e.kind {
             if let ExprKind::Library("Save") = of.kind {
                 return self.save_call(e, as_value, expect);
@@ -2043,4 +2077,9 @@ fn minus_goes_last(value: &Expr) -> Option<String> {
          so the method goes on -{n}: `(-{n}){rest}`.",
         value.ty.plain()
     ))
+}
+
+/// Whether a value is the word `base`, which only goes before a method's call.
+pub(super) fn is_base(e: &Expr) -> bool {
+    matches!(&e.kind, ExprKind::Name(n) if n == "base")
 }

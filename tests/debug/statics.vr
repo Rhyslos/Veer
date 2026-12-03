@@ -1,0 +1,14 @@
+module Goblin {
+    has {
+        static int count: 0;
+        static float speed: 1.5;
+        int hp: 10;
+    }
+    init {
+        count +: 1;
+    }
+}
+Goblin g: new Goblin;
+Goblin h: new Goblin;
+print("made", Goblin.count);
+end

@@ -31,7 +31,7 @@ pub enum TopKind {
     Variable,
     Method,
     State,
-    /// A one-of-a-kind module, which the top of the file holds by its name.
+    /// A single module, which the top of the file holds by its name.
     Module,
 }
 
@@ -52,6 +52,8 @@ pub struct ModuleShape {
     pub name: String,
     pub like: Option<String>,
     pub fields: Vec<FieldShape>,
+    /// Its static fields, kept apart: each is one value, belonging to the module.
+    pub statics: Vec<FieldShape>,
     /// The type of its own state, if it has one.
     pub state: Option<String>,
     /// Its links, as written, to tell when they change.
@@ -204,10 +206,24 @@ impl Shape {
         place: &dyn Fn(usize, usize) -> Place,
     ) {
         let file = d.pos.file;
+        let field_shape = |f: &crate::ast::FieldDef| FieldShape {
+            name: f.name.clone(),
+            ty: f.ty.word(),
+            text: text(file, f.pos.line, f.pos.line),
+            line: f.pos.line,
+        };
+        let statics = d
+            .has
+            .iter()
+            .flat_map(|h| &h.fields)
+            .filter(|f| f.is_static)
+            .map(field_shape)
+            .collect();
         let fields = d
             .has
             .iter()
             .flat_map(|h| &h.fields)
+            .filter(|f| !f.is_static)
             .map(|f| FieldShape {
                 name: f.name.clone(),
                 // A part is told from a field holding a module of the same type.
@@ -267,6 +283,7 @@ impl Shape {
             name: d.name.clone(),
             like: d.like.as_ref().map(|(name, _)| name.clone()),
             fields,
+            statics,
             state,
             links,
             place: place(file, d.pos.line),

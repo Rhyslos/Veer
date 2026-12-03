@@ -1,0 +1,71 @@
+-- Static fields and methods: one value or method for the template, shared by every copy.
+event Paused();
+
+module Goblin {
+    has {
+        static int count: 0;
+        static lock int most: 3;
+        static Array(string) names: [];
+        static float speed: 1.5;
+        static method int(int n) rule: nothing;
+        string name: "Grub";
+    }
+
+    init {
+        count +: 1;
+        names.add(name);
+    }
+
+    static method int spawnWave(int size) {
+        loop size {
+            Goblin g: new Goblin { name: "Wave" };
+        }
+        return count;
+    }
+
+    static async method slowWave() {
+        wait 0.5;
+        print("slow wave at", count);
+    }
+
+    static method heal(Goblin g) {
+        print("healing", g.name);
+    }
+
+    method describe() {
+        print(name + " is one of " + count + ", at most " + most);
+        Goblin.heal(nothing ?? new Goblin { name: "Extra" });
+        print(spawnWave(0));
+    }
+
+    link Paused: announce;
+
+    static method announce() {
+        print("goblins paused:", count);
+    }
+}
+
+module Orc like Goblin {
+    has {
+        int rage: 1;
+    }
+}
+
+Goblin grub: new Goblin;
+grub.describe();
+print(Goblin.spawnWave(2));
+Orc o: new Orc { name: "Orc" };
+print(Orc.count, Goblin.count, Goblin.names);
+Goblin.count: 0;
+Goblin.speed *: 2;
+print(Orc.count, Goblin.speed);
+Goblin.rule: (int n) { return n * 10; };
+print(Goblin.rule(4));
+send Paused();
+await Goblin.slowWave();
+tween Goblin.speed: 0 over 0.5;
+wait 0.5;
+print(Goblin.speed, "{Goblin.count} goblins");
+method() made: Goblin.announce;
+made();
+end

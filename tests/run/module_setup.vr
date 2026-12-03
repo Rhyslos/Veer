@@ -55,7 +55,7 @@ Guard g: new Guard;
 -- A one-of-a-kind module is set up before the first line runs, so a variable at the top of
 -- the file isn't made yet.
 int start: 5;
-module Game {
+single module Game {
     has { int score: start ?? 100; }
     init { print("game made with", score); }
 }

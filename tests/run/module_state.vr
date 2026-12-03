@@ -54,7 +54,7 @@ is back.state in DoorState.Open? then {
 
 -- A one-of-a-kind module with a state of its own.
 state Phase = [Day, Night];
-module World {
+single module World {
     has {
         state: Phase.Day;
         int days: 1;

@@ -1,0 +1,16 @@
+import Goblin, Horde from "enemies";
+
+-- Built on a template from another file: it shares its static count.
+module Shaman like Goblin {
+    method int anger() {
+        return base.anger() + 10;
+    }
+}
+
+Horde.join(Goblin.spawn("Snot"));
+Horde.join(new Shaman { name: "Mox" });
+print(Goblin.count, Shaman.count, Horde.members.count());
+loop (Goblin g in Horde.members) {
+    print(g.name, g.anger());
+}
+end

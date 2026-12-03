@@ -579,3 +579,54 @@ fn random_edits_and_reloads_never_crash() {
     let reloads = s.heard.iter().filter(|m| event(m) == "reloaded").count();
     assert!(reloads > 5, "too few reloads went in: {reloads}");
 }
+
+#[test]
+fn static_fields_keep_their_values_and_new_ones_start() {
+    let mut s = Session::reloading("reload/statics.vr");
+    s.printed_until("old", 3);
+    s.reload("reload/statics.vr", "reload/statics.after.vr");
+    let reloaded = s.until("reloaded");
+    assert!(
+        has(
+            &messages(&reloaded, "kept"),
+            "`Goblin.count` kept its value. Its new starting value is only used when the program \
+             starts again."
+        ),
+        "{reloaded:?}"
+    );
+    let changed = messages(&reloaded, "changed");
+    assert!(
+        has(
+            &changed,
+            "`Goblin.wave` is new, and was given its starting value."
+        ),
+        "{changed:?}"
+    );
+    assert!(has(
+        &changed,
+        "`Troll.made` is new, and was given its starting value."
+    ));
+    assert!(has(
+        &messages(&reloaded, "reset"),
+        "`Goblin.tag` is a float now, so it was given its starting value again."
+    ));
+    assert!(has(
+        &messages(&reloaded, "dropped"),
+        "`Goblin.gone` was taken out, so its value is gone."
+    ));
+    s.printed_until("new", 2);
+    let (_, s) = s.stop();
+    // The count goes on from where it was, one more each tick, across the reload.
+    let counts: Vec<i64> = s
+        .printed
+        .iter()
+        .map(|l| l.split(' ').nth(1).unwrap().parse().unwrap())
+        .collect();
+    assert!(
+        counts.windows(2).all(|w| w[1] == w[0] + 1),
+        "{:?}",
+        s.printed
+    );
+    let first_new = s.printed.iter().find(|l| l.starts_with("new")).unwrap();
+    assert!(first_new.ends_with(" 0.5 3 7"), "{first_new}");
+}

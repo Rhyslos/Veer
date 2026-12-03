@@ -1,0 +1,66 @@
+-- `base` runs the version of a method (or `init`) that a module built on another replaced.
+module Hero {
+    has {
+        string name: "Ada";
+        int hp: 10;
+    }
+
+    init {
+        print("a hero is made");
+    }
+
+    method attack(int power: 1) {
+        print(name + " swings for " + power);
+    }
+
+    method int armour() {
+        return 2;
+    }
+
+    async method rest() {
+        wait 0.5;
+        hp +: 1;
+        print(name + " rests");
+    }
+}
+
+module Wizard like Hero {
+    init {
+        base.init();
+        print("a wizard is made");
+    }
+
+    method attack(int power: 1) {
+        base.attack(power * 2);
+        print(name + " adds a fireball");
+    }
+
+    method int armour() {
+        return base.armour() + 1;
+    }
+
+    async method rest() {
+        await base.rest();
+        print(name + " studies too");
+    }
+}
+
+-- Built on Wizard, which didn't write `armour` itself: `base` reaches further up as needed.
+module Archmage like Wizard {
+    method int armour() {
+        return base.armour() * 10;
+    }
+
+    method attack(int power: 1) {
+        base.attack(power: 5);
+    }
+}
+
+Hero h: new Wizard { name: "Merlin" };
+h.attack();
+print(h.armour());
+await h.rest();
+Archmage a: new Archmage { name: "Zed" };
+a.attack();
+print(a.armour(), a.hp);
+end

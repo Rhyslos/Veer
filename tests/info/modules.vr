@@ -24,7 +24,7 @@ module Wizard like Hero {
     }
 }
 
-module Alarm {
+single module Alarm {
     method ring(int damage) {
         print("ouch", damage);
     }

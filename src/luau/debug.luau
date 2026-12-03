@@ -303,6 +303,11 @@ do
 			top = function()
 				return top
 			end,
+			-- A static field's value: `key` in the module's own table of them.
+			static = function(module: string, key: string)
+				local m = V.modules and V.modules[module]
+				return if m then rawget(rawget(m, "__static"), key) else nil
+			end,
 			forget = function()
 				table.clear(refs)
 			end,

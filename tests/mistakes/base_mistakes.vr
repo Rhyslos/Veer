@@ -1,0 +1,38 @@
+-- `base` runs the version of a method a module built on another replaced.
+module Hero {
+    has { int hp: 10; }
+    init { print("hero"); }
+    method attack() { }
+    static method count() { }
+    update { }
+}
+module Plain {
+    method attack() { base.attack(); }
+}
+module Wizard like Hero {
+    method attack() {
+        base.cast();
+    }
+    method heal() {
+        print(base.hp);
+    }
+    method more() {
+        base.init();
+    }
+    method again() {
+        base.update();
+    }
+    method counted() {
+        base.count();
+    }
+    static method boom() {
+        base.attack();
+    }
+}
+module Ghost like Plain {
+    init {
+        base.init();
+    }
+}
+base.attack();
+end
