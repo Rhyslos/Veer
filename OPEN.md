@@ -369,6 +369,24 @@ Building decision 153, `veer format` and `veer info` for Ledger.
 - **Names Veer makes itself aren't listed** (`state`, `stateTime`, `stateOrigin`, its tools, a host's fields), though `state`, `stateTime` and `stateOrigin` show as a module's members, of kind `kept`; nor are the names in a method's type (`n` in `method int(int n)`), which are only labels. (0.14)
 - **A method's `visible` lines** are those it can be called from by its name alone: the whole file for a method at the top, its module for a module's method. A field or method is reached from anywhere with a `.`. (0.14)
 
+### Made in 0.15
+
+Building decision 154, the debugger, `veer run --debug`.
+
+- **`veer run --debug`, not `veer debug`:** it's the same run, with an editor watching, so `--step` and `--frames` work with it as they do without. Hot reload, coming next, can be another word beside it (a `--live` run, or a message on the same channel) without changing anything here. (0.15)
+- **Standard output carries only JSON messages,** one to a line, and what the program prints comes as an `output` message, so an editor never has to tell the program's text from Veer's. (0.15)
+- **The program waits for `start`,** after saying `ready`, so breakpoints can be set before any line runs. `pause` sent before `start` pauses on the first line. (0.15)
+- **Lines are matched by marks the writer puts before each statement,** only when debugging. Why: Luau has no line hook (no `debug.sethook`), and a mark costs nothing in normal runs since they don't have them. Each piece of code also counts its calls, so stepping can tell one call from another. The program is compiled with variables' names kept, and they're read through Luau's C interface. (0.15)
+- **A breakpoint on a line with no code** (blank, a comment, a method's first line, `}`) moves to the next line below with code, and the editor is told where it went. (0.15)
+- **Stepping over or out keeps to the waiting code it started in:** over an `await` or a `wait`, the game runs on, and the editor is told `waiting`, until that code goes on; if it ends instead, the next line run anywhere pauses. A step over the last line of an `update` stops at the next `update` at that level (perhaps a frame later), since nothing called it. (0.15)
+- **A problem pauses the program before it's reported,** with `"reason": "problem"`; one a `try` catches doesn't, since it stops nothing. Luau's own rare messages (running out of room) don't pause. (0.15)
+- **Pausing while the game only waits pauses between frames,** with no call stack, and the names at the top of every file to look at. (0.15)
+- **Values show as `print` shows them, but short:** text in quotes, an array's first 10 items then `…`, and what's two deep as `{ … }`. What's inside a value comes a page at a time, 100 unless asked, 1000 at most, so a huge array never freezes anything. Numbers given to look inside values last only while paused. (0.15)
+- **The `this` scope shows a module's state, `stateTime` and `stateOrigin`, then its fields;** the `top` scope shows the variables and one-of-a-kind modules made at the top of the frame's file, not the names it imports. (0.15)
+- **No working out expressions while paused (watch or evaluate) yet:** only values already there can be looked at. Translating and running an expression in the paused code's place is a bigger job; it can come later if wanted. (0.15)
+- **The debugger is in the library (`veer::debug`), but not part of `veer::run::Game`:** an engine may want it later, and can then drive the same messages; until then nothing else needs it. (0.15)
+- **The editor closing Veer's standard input stops the program,** since nobody can steer it any more. A message Veer can't follow gets an `error` message saying why, and changes nothing. (0.15)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

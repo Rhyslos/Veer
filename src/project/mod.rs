@@ -84,6 +84,9 @@ pub struct Translated {
     /// Inside names given to names that would clash, with the names as written, so messages
     /// while running can show them as written.
     pub renamed: Vec<(String, String)>,
+    /// Only when translated for the debugger ([`translate_for_debugging`]): what it needs to
+    /// know. The Luau then has the debugger's marks in it.
+    pub debug: Option<crate::luau::notes::DebugNotes>,
 }
 
 /// What came of translating a program: the files' names, for messages, then the program or
@@ -133,18 +136,42 @@ pub fn translate_hosted(
     tests: bool,
     host: &Host,
 ) -> Built {
+    translate_on_a_thread(shown, name, text, files, tests, host, false)
+}
+
+/// The same as [`translate`], for the debugger (`veer run --debug`): the Luau has a mark before
+/// each statement, and [`Translated::debug`] says what the debugger needs to know. Normal runs
+/// never use this, so they have no marks to slow them down.
+pub fn translate_for_debugging(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+) -> Built {
+    translate_on_a_thread(shown, name, text, files, false, &Host::default(), true)
+}
+
+fn translate_on_a_thread(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    tests: bool,
+    host: &Host,
+    debug: bool,
+) -> Built {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("veer translator".to_string())
             .stack_size(ROOM)
             .spawn_scoped(scope, || {
-                translate_here(shown, name, text, files, tests, host)
+                translate_here(shown, name, text, files, tests, host, debug)
             })
             .map(|worker| worker.join())
     })
     .unwrap_or_else(|_| {
         // No thread could be started (very rare): translate on this one instead.
-        Ok(translate_here(shown, name, text, files, tests, host))
+        Ok(translate_here(shown, name, text, files, tests, host, debug))
     })
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
@@ -161,6 +188,7 @@ fn translate_here(
     files: &mut dyn Files,
     tests: bool,
     host: &Host,
+    debug: bool,
 ) -> Built {
     let mut mistakes = Mistakes::default();
     let mut loaded = link::load(shown, name, text, files, &mut mistakes);
@@ -189,12 +217,19 @@ fn translate_here(
         crate::checker::check(&mut file.program, &mut mistakes, sources);
         let hints = mistakes.hints();
         let result = if mistakes.is_empty() {
+            let (luau, notes) = if debug {
+                let (luau, notes) = crate::luau::write_for_debugging(&file.program);
+                (luau, Some(notes))
+            } else {
+                (crate::luau::write_with(&file.program, tests), None)
+            };
             Ok(Translated {
-                chunks: vec![crate::luau::write_with(&file.program, tests)],
+                chunks: vec![luau],
                 several: false,
                 order: vec![0],
                 tests: test_list,
                 renamed: Vec::new(),
+                debug: notes,
             })
         } else {
             let mut list = mistakes.into_sorted();
@@ -229,13 +264,24 @@ fn translate_here(
             result: Err(list),
         };
     }
-    let chunks = crate::luau::write_files(
-        &program,
-        &joined.end_lines,
-        &joined.order,
-        if tests { Some(0) } else { None },
-        &joined.renamed,
-    );
+    let (chunks, notes) = if debug {
+        let (chunks, notes) = crate::luau::write_files_for_debugging(
+            &program,
+            &joined.end_lines,
+            &joined.order,
+            &joined.renamed,
+        );
+        (chunks, Some(notes))
+    } else {
+        let chunks = crate::luau::write_files(
+            &program,
+            &joined.end_lines,
+            &joined.order,
+            if tests { Some(0) } else { None },
+            &joined.renamed,
+        );
+        (chunks, None)
+    };
     Built {
         names,
         tests: tests_of_first,
@@ -246,6 +292,7 @@ fn translate_here(
             order: joined.order,
             tests: test_list,
             renamed: joined.renamed,
+            debug: notes,
         }),
     }
 }

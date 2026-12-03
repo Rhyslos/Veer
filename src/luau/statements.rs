@@ -8,6 +8,10 @@ impl Writer {
     /// starts a new one after it.
     pub(super) fn method(&mut self, m: &Method) {
         let params: Vec<String> = m.params.iter().map(|p| format!("v_{}", p.name)).collect();
+        for p in &m.params {
+            self.note_variable(m.pos.line, &p.name, &p.ty);
+        }
+        self.naming = Some(("method", m.name.clone()));
         let head = format!(
             "end; {} = function({})",
             self.name(&m.name),
@@ -130,6 +134,19 @@ impl Writer {
     pub(super) fn statement(&mut self, statement: &Statement) {
         let line = statement.pos().line;
         self.line = line;
+        if !matches!(
+            statement,
+            Statement::Method(_)
+                | Statement::State(_)
+                | Statement::Module(_)
+                | Statement::Data(_)
+                | Statement::Attach(_)
+                | Statement::Test(_)
+                | Statement::Event(_)
+                | Statement::Strict(_)
+        ) {
+            self.mark(line);
+        }
         match statement {
             Statement::Print { values, .. } => {
                 let texts: Vec<String> = values.iter().map(|v| self.text_of(v)).collect();
@@ -143,6 +160,7 @@ impl Writer {
                 }
             }
             Statement::Declare(d) => {
+                self.note_variable(line, &d.name, &d.ty);
                 let text = self.declare(d);
                 self.put(line, &text);
             }
@@ -311,6 +329,7 @@ impl Writer {
                 // made in a round keeps that round's value. The copy is handed on (`_n = v_i`)
                 // as the round ends, and the change runs on the next round's copy, at the
                 // start of every round but the first, so `skip` still changes the counter.
+                self.note_variable(line, &start.name, &start.ty);
                 let first = self.hidden("first");
                 let carry = self.hidden("n");
                 self.depth += 1;
@@ -332,6 +351,9 @@ impl Writer {
                 self.put(close, &format!("{carry} = {counter}; end; end;"));
             }
             LoopKind::In { vars, over } => {
+                for v in vars {
+                    self.note_variable(line, &v.name, &v.ty);
+                }
                 let name = &vars[0].name;
                 if let (crate::ast::ExprKind::Name(state), crate::ast::Type::State(_)) =
                     (&over.kind, &over.ty)

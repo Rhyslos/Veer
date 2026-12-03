@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.14.0)
+## What works today (version 0.15.0)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -57,6 +57,10 @@ module Guard {
 }
 end
 ```
+
+Version 0.15 adds a debugger for editors such as Ledger (decision 154); the language is as in 0.14:
+
+- **`veer run --debug`** runs a program while an editor watches and steers it, one JSON message to a line on standard input and output (see [docs/debug-json.md](docs/debug-json.md)): breakpoints in any file, pausing at any time (even in a loop that never ends, or between frames while the game waits), stepping over, into and out of methods, and the call stack and values at a pause, in Veer's names and types (`Goblin.hit`, `Goblin { state: Calm, hp: 10 }`), with huge arrays looked at a page at a time. A problem pauses the program before it's reported, so the values can be looked at as they were. Stepping over an `await` or a `wait` lets the game run on until that code goes on. Plain `veer run` is as fast as before.
 
 Version 0.14 adds tools for editors such as Ledger (decision 153); the language is as in 0.13:
 
@@ -190,6 +194,7 @@ Versions below 1.0 are marked as pre-releases: Veer is new, and may still change
 veer run hello.vr                runs a program, in real time, until nothing is left to happen
 veer run --step 0.016 hello.vr   every frame lasts exactly 0.016 seconds, so a run repeats exactly
 veer run --frames 600 hello.vr   stops after 600 frames at most
+veer run --debug hello.vr        runs it for an editor's debugger (JSON on standard input and output)
 veer check hello.vr              looks for mistakes, without running
 veer check --json hello.vr       the same, written as JSON for editors such as Ledger
 veer test hero.vr                runs the tests in a file
@@ -224,6 +229,8 @@ hero.vr:
 
 `veer info` writes, as JSON, what every name in a program is, for editors: every name defined, with its kind, type, place and where it can be seen; every use of a name, pointing at its definition; what can follow the `.` after each module, data block and state; Veer's ready-made tools by type; and the program's mistakes, since it works even while there are some. [docs/editor-json.md](docs/editor-json.md) describes it. With `--stdin`, the file's text comes from standard input, what's in the editor before it's saved.
 
+`veer run --debug` runs a program for an editor's debugger: the editor sets breakpoints and starts it, and Veer pauses it at a breakpoint, after a step, when asked, or when a problem is about to stop a piece of code, telling the editor the call stack; the editor asks for the values there, and says go on, step over, into or out, or stop. Everything goes over standard input and output, one JSON message to a line, and what the program prints comes as a message too. [docs/debug-json.md](docs/debug-json.md) describes it. Only the debugger's runs have the marks that make this possible, so `veer run` is as fast as ever; a debugger's run takes about 1.5 times as long.
+
 `veer` ends with 0 when all went well, 1 when the program has mistakes, showed or stopped with a problem, a test failed, or `veer format` found a file with mistakes (or, with `--check`, a file that would change), and 2 when the command itself couldn't be carried out (no such file, or a misspelt command).
 
 ## Building it
@@ -248,6 +255,7 @@ The tests are described in [tests/README.md](tests/README.md), and how the code 
 | [OPEN.md](OPEN.md) | Questions still to decide, each with a recommendation, and choices made while building. |
 | [CHANGELOG.md](CHANGELOG.md) | What each version added. |
 | [docs/editor-json.md](docs/editor-json.md) | What `veer info` writes, for editors. |
+| [docs/debug-json.md](docs/debug-json.md) | How an editor debugs a program with `veer run --debug`. |
 | [RELEASING.md](RELEASING.md) | How a release of Veer is made. |
 | [src/](src/README.md) | The translator and the `veer` command. |
 | [tests/](tests/README.md) | Test programs and the tests that run them. |

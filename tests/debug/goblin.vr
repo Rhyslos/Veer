@@ -1,0 +1,28 @@
+state Mood = [Calm, Angry];
+module Goblin {
+    has {
+        int hp: 10;
+        float speed: 1.5;
+        state: Mood.Calm;
+    }
+    method hit(int damage) {
+        int left: hp - damage;
+        hp: left;
+        is hp < 5? then {
+            state: Mood.Angry;
+        }
+    }
+    update Angry {
+        speed +: 1.0;
+    }
+}
+method int twice(int n) {
+    int m: n * 2;
+    return m;
+}
+Goblin g: new Goblin;
+int a: twice(2);
+g.hit(3);
+g.hit(4);
+print("a is", a);
+end

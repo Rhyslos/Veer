@@ -14,6 +14,8 @@ Veer, a game-first scripting language.
   veer run <file.vr>            runs a program, in real time, until nothing is left to happen
   veer run --step 0.016 <file>  every frame takes 0.016 seconds, so runs repeat exactly
   veer run --frames 600 <file>  stops after 600 frames at most
+  veer run --debug <file>       runs it for an editor's debugger, talking JSON on standard
+                                input and output (docs/debug-json.md)
   veer check <file.vr>          looks for mistakes, without running
   veer check --json <file.vr>   the same, written as JSON for editors
   veer test <file.vr or folder> runs the tests in a file, or in every file in a folder
@@ -47,6 +49,16 @@ fn main() -> ExitCode {
         [] | ["--help"] | ["-h"] | ["help"] => {
             print!("{HELP}");
             ExitCode::SUCCESS
+        }
+        ["run", rest @ ..] if rest.contains(&"--debug") => {
+            let rest: Vec<&str> = rest.iter().copied().filter(|a| *a != "--debug").collect();
+            match run_options(&rest) {
+                Ok((file, clock)) => debug_file(file, clock),
+                Err(message) => {
+                    eprintln!("{message}\n\n{HELP}");
+                    ExitCode::from(TROUBLE)
+                }
+            }
         }
         ["run", rest @ ..] => match run_options(rest) {
             Ok((file, clock)) => run_file(file, clock),
@@ -169,6 +181,39 @@ fn run_file(file: &str, clock: Clock) -> ExitCode {
             ExitCode::from(MISTAKES)
         }
     }
+}
+
+/// `veer run --debug`: the program runs while an editor steers it, one JSON message to a line
+/// on standard input and output (docs/debug-json.md). What the program prints comes as
+/// messages too, so standard output carries nothing else.
+fn debug_file(file: &str, clock: Clock) -> ExitCode {
+    let source = match read(file) {
+        Ok(source) => source,
+        Err(code) => return code,
+    };
+    let (folder, name) = project_folder(Path::new(file));
+    let mut disk = Disk {
+        folder: folder.clone(),
+    };
+    let built = veer::project::translate_for_debugging(file, &name, &source, &mut disk);
+    let (send, commands) = std::sync::mpsc::channel();
+    // The editor's messages are read on a thread of their own, so the program can be paused
+    // while it runs.
+    std::thread::spawn(move || {
+        use std::io::BufRead as _;
+        for line in std::io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            if line.trim().is_empty() {
+                continue;
+            }
+            if send.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let saves = Saves::Folder(folder.join("saves"));
+    let code = veer::debug::debug(&built, &saves, clock, commands, Box::new(std::io::stdout()));
+    ExitCode::from(code)
 }
 
 fn check_file(file: &str, json: bool) -> ExitCode {

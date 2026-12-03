@@ -35,6 +35,10 @@ local MOST = 9007199254740991
 -- Stops the program with a plain message, naming the Veer line it stopped on: the line of the
 -- nearest piece of the program on the way here.
 local function stop(message: string): never
+	-- Only the debugger sets this: it pauses the program here, before the problem is reported.
+	if V.on_problem then
+		V.on_problem(message)
+	end
 	local level = 2
 	while true do
 		local source, line = debug.info(level, "sl")

@@ -1,0 +1,4 @@
+import Goblin from "enemies";
+Goblin g: new Goblin;
+g.hit();
+end

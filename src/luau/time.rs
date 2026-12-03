@@ -18,6 +18,13 @@ impl Writer {
             &format!("M[{}] = function(self)", luau_text(&key)),
         );
         // The runtime hears their events as they end, as for every piece it runs.
+        let word = r.kind.word();
+        let name = if r.path.is_empty() {
+            word.to_string()
+        } else {
+            format!("{word} {}", r.path.join("."))
+        };
+        self.naming = Some((word, name));
         self.function_body(r.pos.line, r.body.close.line, &r.body.statements, false);
         self.put(r.body.close.line, "end;");
     }
@@ -44,6 +51,7 @@ impl Writer {
         statements: &[Statement],
         may_send: bool,
     ) {
+        let piece = self.start_piece(head, close);
         let marked = may_send && sends(statements);
         let outer = std::mem::replace(&mut self.marked, marked);
         let outer_function = std::mem::replace(&mut self.in_function, true);
@@ -58,6 +66,9 @@ impl Writer {
         self.depth -= 1;
         self.in_function = outer_function;
         self.marked = outer;
+        if let Some(piece) = piece {
+            self.piece = piece;
+        }
     }
 
     /// `link front.Opened: alarm.ring;` or `unlink …;`.
@@ -276,7 +287,7 @@ impl Writer {
                 let module = if self.in_module { "self" } else { "nil" };
                 let word = if *every { "every" } else { "after" };
                 let s = self.seconds(seconds, &format!("`{word}` can't know when to run"));
-                let f = self.timer_block(e.pos.line, body);
+                let f = self.timer_block(e.pos.line, body, *every);
                 let helper = if *every { "V.every" } else { "V.after" };
                 format!("{helper}({module}, {s}, {f})")
             }
@@ -286,7 +297,8 @@ impl Writer {
     }
 
     /// A timer's block, as a function that keeps each statement on its own line.
-    fn timer_block(&mut self, start: usize, body: &Block) -> String {
+    fn timer_block(&mut self, start: usize, body: &Block, every: bool) -> String {
+        self.naming = Some((if every { "every" } else { "after" }, String::new()));
         self.block_value(start, &[], &BlockBody::Statements(body.clone()))
     }
 

@@ -1,0 +1,18 @@
+event Rang(int times);
+module Bell {
+    method ring(int times) {
+        print("ring", times);
+    }
+}
+Bell bell: new Bell;
+link Rang: bell.ring;
+Array(int) scores: [3, 8, 12];
+int big: scores.count((int s) {
+    bool yes: s > 5;
+    return yes;
+});
+after 0.2 {
+    print("timer", big);
+    send Rang(2);
+}
+end
