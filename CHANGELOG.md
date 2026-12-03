@@ -2,6 +2,18 @@
 
 What each version of Veer added, newest first.
 
+## 0.14.0: Tools for editors, part 1
+
+Decision 153: the project lead asked for smarter editing in Ledger (2026-12-03). This version adds what Ledger needs for a Format button, format on save, jumping to a definition, renaming everywhere, a value's type on hover, and suggestions that know a value's type. A debugger and hot reload come in later versions. The language is as in 0.13.
+
+- **`veer format hero.vr`** (or a folder) lays out Veer code in one standard way, taken from the rulebook's own examples: 4 spaces for each block, `{` on the same line as what it belongs to, `} or {` together, one statement per line (a short block written on one line stays on one line), a space after `:`, `,`, `?` and `;` and around signs, none inside brackets, around `.` and `..` or after a `-` in front of a value, an `attach`'s values lined up in columns, at most one blank line in a row, and a new line after `end`. Comments stay exactly where they were, on their line, with the spaces before them; text stays exactly as written; long lines are left long.
+- **It never changes what a program does:** only spaces and line breaks change, and the result is read again to make sure every token is the same. A file with mistakes that stop it being read is left as it is, with its mistakes listed.
+- **`veer format --check`** lists the files that would change, changing nothing, and ends with 1 if any would. **`veer format --stdin`** reads code from standard input and writes it laid out to standard output, for an editor's format on save; with mistakes, it writes them to the error output and nothing else.
+- **`veer info hero.vr`** writes, as JSON, what every name in the program is: every name defined (variables, values, fields, methods, events, modules, states and their options, data blocks and their values), with its kind, its type as Veer writes it (`Array(int)`, `method int(int a, int b)`), where it's written and where it can be seen; every use of a name, pointing at its definition, across the files it imports; what can follow the `.` after each module, data block and state; Veer's ready-made tools by type; and the program's mistakes, since it works even while there are some. `--stdin` gives it the file's text from the editor before it's saved. The shape is in [docs/editor-json.md](docs/editor-json.md), versioned with `"format": 1`.
+- **Renaming is safe:** the uses `veer info` lists are complete enough that renaming a name at its definition and every use never changes what a program does, which the tests check for every name in every test program.
+- **Quick:** about 25 milliseconds for a program of 5,000 lines.
+- **Tests:** programs laid out as expected, every run program printing the same once laid out, laying out twice changing nothing, every token and comment kept, spaces shuffled at random giving the same layout, random broken programs never crashing; `veer info`'s JSON for programs with modules, states, data, mistakes and imports; every name in every run program and project renamed at once without changing what it prints; programs cut short at random; a program of 5,000 lines; and the commands themselves.
+
 ## 0.13.0: States that remember, readable printing and game maths
 
 The project lead's decisions 146 to 152.

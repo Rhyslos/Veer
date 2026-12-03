@@ -1515,6 +1515,7 @@ impl Checker<'_> {
                 (Some(arg), _) => filled.push(arg),
                 (None, Some(default)) => filled.push(Arg {
                     name: None,
+                    written_name: None,
                     value: default.clone(),
                 }),
                 (None, None) => {
@@ -1936,6 +1937,7 @@ pub(super) fn convert(e: &mut Expr, to: Type) {
     let maybe_nothing = e.maybe_nothing;
     let inner = std::mem::replace(e, Expr::new(ExprKind::Nothing, pos));
     *e = Expr {
+        name_at: inner.name_at,
         kind: ExprKind::Convert(Box::new(inner)),
         pos,
         ty: to,
@@ -1967,6 +1969,7 @@ pub(super) fn to_big(e: &mut Expr) {
     let maybe_nothing = e.maybe_nothing;
     let inner = std::mem::replace(e, Expr::new(ExprKind::Nothing, pos));
     *e = Expr {
+        name_at: inner.name_at,
         kind: ExprKind::ToBig(Box::new(inner)),
         pos,
         ty: Type::BigInt,

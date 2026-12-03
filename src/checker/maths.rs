@@ -167,12 +167,14 @@ impl Checker<'_> {
                         pos,
                         ty: holder.ty.clone(),
                         maybe_nothing: false,
+                        name_at: pos,
                     }),
                     name: name.clone(),
                 },
                 pos,
                 ty: Type::Float,
                 maybe_nothing: false,
+                name_at: pos,
             };
             let right = std::mem::replace(value, Expr::new(ExprKind::Nothing, pos));
             *value = Expr::new(
@@ -351,6 +353,7 @@ impl Checker<'_> {
         for (arg, checked) in args.iter_mut().zip(values) {
             *arg = Arg {
                 name: None,
+                written_name: arg.written_name.take(),
                 value: checked,
             };
         }

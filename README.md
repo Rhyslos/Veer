@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.13.0)
+## What works today (version 0.14.0)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -57,6 +57,11 @@ module Guard {
 }
 end
 ```
+
+Version 0.14 adds tools for editors such as Ledger (decision 153); the language is as in 0.13:
+
+- **`veer format`** lays out Veer code in one standard way, the rulebook's own: 4 spaces for each block, `{` on the same line, one statement per line, spaces after `:` and `,` and around signs, comments kept exactly where they are, and an `attach`'s values lined up in columns. It never changes what a program does, and leaves a file with mistakes as it is. `veer format --stdin` is for an editor's format-on-save.
+- **`veer info`** tells an editor what every name in a program is: where it's defined, its type, every place it's used, and what can follow its `.`, as JSON (see [docs/editor-json.md](docs/editor-json.md)). It's how an editor jumps to a definition, shows a value's type, renames a name everywhere, and suggests `goblin.hp` after `goblin.`.
 
 Version 0.10.5 lets an engine give Veer its own seeded random numbers.
 
@@ -189,6 +194,11 @@ veer check hello.vr              looks for mistakes, without running
 veer check --json hello.vr       the same, written as JSON for editors such as Ledger
 veer test hero.vr                runs the tests in a file
 veer test tests                  runs the tests in every file in a folder, and the folders in it
+veer format hero.vr              lays out the code in the standard way (a folder: every file in it)
+veer format --check hero.vr      lists the files that would change, without changing them
+veer format --stdin              lays out the code given on standard input, onto standard output
+veer info hero.vr                what every name in a program is, as JSON for editors
+veer info --stdin hero.vr        the same, with hero.vr's text given on standard input
 veer --version                   shows which version of Veer this is
 ```
 
@@ -210,7 +220,11 @@ hero.vr:
 
 `veer run` shows each problem while running as it happens, on its error output (`hero.vr, line 3: …`), once for each line, and the game carries on; with `strict;` at the top of `main.vr`, the first problem stops it, followed by "The program stopped." `veer test` stops a test at its first problem either way.
 
-`veer` ends with 0 when all went well, 1 when the program has mistakes, showed or stopped with a problem, or a test failed, and 2 when the command itself couldn't be carried out (no such file, or a misspelt command).
+`veer format` lays out each file in Veer's one standard layout, taken from the rulebook's examples: 4 spaces for each block (and 4 more for a statement carried on to the next line), `{` at the end of the line it belongs to, `} or {` and `} error (…) {` together, one statement per line (a short block written on one line, like `is hp < 5? then { print("Low"); }`, stays on one line), a space after `:`, `,`, `?` and `;` and around signs (`a + b`, `x == 1`, `=>`, `|`), none inside brackets, around `.` and `..` or after a `-` in front of a value (`-1`), an empty block as `{ }`, no spaces at line ends, never two blank lines in a row, and a new line after `end`. An `attach`'s values, one option to a line, are lined up in columns as the rulebook writes them. **Comments stay exactly where they were,** on their line, with the spaces before them; text stays exactly as written; long lines are left long. It only ever changes spaces and line breaks, never what the program does, and checks that by reading the result again: a file with mistakes that stop it being read is left as it is, with its mistakes listed. `--check` changes nothing and lists the files that would change (ending with 1 if any would); `--stdin` reads code from standard input and writes it laid out to standard output, or, when it has mistakes, writes them to the error output, nothing else, and ends with 1, so an editor keeps the text as it was.
+
+`veer info` writes, as JSON, what every name in a program is, for editors: every name defined, with its kind, type, place and where it can be seen; every use of a name, pointing at its definition; what can follow the `.` after each module, data block and state; Veer's ready-made tools by type; and the program's mistakes, since it works even while there are some. [docs/editor-json.md](docs/editor-json.md) describes it. With `--stdin`, the file's text comes from standard input, what's in the editor before it's saved.
+
+`veer` ends with 0 when all went well, 1 when the program has mistakes, showed or stopped with a problem, a test failed, or `veer format` found a file with mistakes (or, with `--check`, a file that would change), and 2 when the command itself couldn't be carried out (no such file, or a misspelt command).
 
 ## Building it
 
@@ -233,6 +247,7 @@ The tests are described in [tests/README.md](tests/README.md), and how the code 
 | [DECISIONS.md](DECISIONS.md) | Every decision in one list, each with its date and reason. |
 | [OPEN.md](OPEN.md) | Questions still to decide, each with a recommendation, and choices made while building. |
 | [CHANGELOG.md](CHANGELOG.md) | What each version added. |
+| [docs/editor-json.md](docs/editor-json.md) | What `veer info` writes, for editors. |
 | [RELEASING.md](RELEASING.md) | How a release of Veer is made. |
 | [src/](src/README.md) | The translator and the `veer` command. |
 | [tests/](tests/README.md) | Test programs and the tests that run them. |

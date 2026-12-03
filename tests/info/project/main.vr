@@ -1,0 +1,5 @@
+import Goblin, Mood from "enemies";
+Goblin g: new Goblin;
+g.mood: Mood.Angry;
+print(g.mood);
+end

@@ -1,0 +1,243 @@
+//! `veer info`: what every name in a program is, for an editor such as Ledger.
+//!
+//! For the file given, and every file it imports, it lists each name defined (variables,
+//! fields, methods, their values, modules, states and their options, data blocks and their
+//! values, events), with its type as Veer writes it and where it can be seen; every place a
+//! name is used, pointing at its definition; what follows a `.` after each module, data block
+//! and state; and Veer's ready-made tools by type. It works even when the program has
+//! mistakes, giving everything it could work out and the mistakes beside it.
+//!
+//! An editor uses it to jump to a definition, show a value's type, rename every use of a name,
+//! and suggest what can follow a `.`. The JSON is described in docs/editor-json.md; its
+//! `"format"` number changes only when something is taken away or changes meaning.
+//!
+//! `gather.rs` works the names out from the checked program; `tools.rs` holds the ready-made
+//! tools.
+
+mod gather;
+pub mod tools;
+
+use std::fmt::Write as _;
+
+use crate::mistake::{Mistake, Pos};
+use crate::project::Files;
+
+pub use gather::Visible;
+
+/// The JSON's shape. Raised only when something is taken away or changes meaning; new fields
+/// can be added without it.
+pub const FORMAT: u32 = 1;
+
+/// Everything `veer info` says about a program.
+pub struct Info {
+    /// Each file's name as shown, by its number; the first is the one given.
+    pub files: Vec<String>,
+    pub definitions: Vec<Definition>,
+    /// Every use of a name, in the order they're written.
+    pub uses: Vec<Use>,
+    pub mistakes: Vec<Mistake>,
+    pub hints: Vec<Mistake>,
+}
+
+/// A name defined in the program.
+pub struct Definition {
+    /// Its number, which uses point at.
+    pub id: usize,
+    /// As written.
+    pub name: String,
+    /// `variable`, `parameter`, `field`, `method`, `event`, `module`, `assembly`, `state`,
+    /// `option`, `data` or `value` (a data block's).
+    pub kind: &'static str,
+    /// Its type as Veer writes it: `Array(int)`, `method int(int a, int b)`, `Mood` for one of
+    /// `Mood`'s options, `event(int damage)`, or the kind itself for modules, states and data.
+    pub ty: String,
+    /// Where its name is written.
+    pub at: Pos,
+    /// The column just after its name.
+    pub end_column: usize,
+    /// Where it can be used by its name alone.
+    pub visible: Visible,
+    /// What it belongs to: a field's module, a value's method, an option's state.
+    pub inside: Option<usize>,
+    pub exported: bool,
+    pub locked: bool,
+    /// An option's path from its state: `Awake.Alert`.
+    pub path: Option<String>,
+    /// For a module, data block or state: what can follow its `.`.
+    pub members: Vec<Member>,
+}
+
+/// Something that can follow a `.`.
+pub struct Member {
+    pub name: String,
+    pub kind: &'static str,
+    pub ty: String,
+    /// Its definition, or none for what Veer keeps by itself (`state`, `stateTime`,
+    /// `stateOrigin`).
+    pub definition: Option<usize>,
+    /// The module (or data block, or state) it's written in: another one for a member a module
+    /// gets through `like`.
+    pub from: String,
+}
+
+/// A use of a name.
+pub struct Use {
+    pub at: Pos,
+    /// How many letters long the name is.
+    pub length: usize,
+    pub definition: usize,
+}
+
+/// What every name is in the program whose first file is `text` (shown as `shown`, named
+/// `name` from the project folder), reading the files it imports from `files`.
+pub fn gather(shown: &str, name: &str, text: &str, files: &mut dyn Files) -> Info {
+    crate::project::for_editor(shown, name, text, files, gather::gather)
+}
+
+/// The same, as JSON.
+pub fn info(shown: &str, name: &str, text: &str, files: &mut dyn Files) -> String {
+    as_json(&gather(shown, name, text, files))
+}
+
+/// Info as JSON: see docs/editor-json.md.
+pub fn as_json(info: &Info) -> String {
+    let file = |n: usize| text(info.files.get(n).map_or("", String::as_str));
+    let mut out = String::with_capacity(256 + info.definitions.len() * 200 + info.uses.len() * 80);
+    let _ = writeln!(out, "{{\n  \"format\": {FORMAT},");
+    let _ = writeln!(out, "  \"veer\": {},", text(crate::VERSION));
+    let _ = writeln!(out, "  \"file\": {},", file(0));
+    let names: Vec<String> = info.files.iter().map(|f| text(f)).collect();
+    let _ = writeln!(out, "  \"files\": [{}],", names.join(", "));
+    out.push_str("  \"definitions\": [");
+    for (i, d) in info.definitions.iter().enumerate() {
+        out.push_str(if i == 0 { "\n" } else { ",\n" });
+        let _ = write!(
+            out,
+            "    {{\"id\": {}, \"name\": {}, \"kind\": {}, \"type\": {}, \"file\": {}, \
+             \"line\": {}, \"column\": {}, \"endColumn\": {}, \"visible\": {{\"file\": {}, \
+             \"from\": {}, \"to\": {}}}, \"inside\": {}, \"exported\": {}, \"locked\": {}",
+            d.id,
+            text(&d.name),
+            text(d.kind),
+            text(&d.ty),
+            file(d.at.file),
+            d.at.line,
+            d.at.column,
+            d.end_column,
+            file(d.visible.file),
+            d.visible.from,
+            d.visible.to,
+            d.inside.map_or("null".to_string(), |i| i.to_string()),
+            d.exported,
+            d.locked,
+        );
+        if let Some(path) = &d.path {
+            let _ = write!(out, ", \"path\": {}", text(path));
+        }
+        if matches!(d.kind, "module" | "assembly" | "data" | "state") {
+            out.push_str(", \"members\": [");
+            for (k, m) in d.members.iter().enumerate() {
+                if k > 0 {
+                    out.push_str(", ");
+                }
+                let _ = write!(
+                    out,
+                    "{{\"name\": {}, \"kind\": {}, \"type\": {}, \"definition\": {}, \
+                     \"from\": {}}}",
+                    text(&m.name),
+                    text(m.kind),
+                    text(&m.ty),
+                    m.definition.map_or("null".to_string(), |i| i.to_string()),
+                    text(&m.from),
+                );
+            }
+            out.push(']');
+        }
+        out.push('}');
+    }
+    out.push_str(if info.definitions.is_empty() {
+        "],\n"
+    } else {
+        "\n  ],\n"
+    });
+    out.push_str("  \"uses\": [");
+    for (i, u) in info.uses.iter().enumerate() {
+        out.push_str(if i == 0 { "\n" } else { ",\n" });
+        let _ = write!(
+            out,
+            "    {{\"file\": {}, \"line\": {}, \"column\": {}, \"length\": {}, \
+             \"definition\": {}}}",
+            file(u.at.file),
+            u.at.line,
+            u.at.column,
+            u.length,
+            u.definition
+        );
+    }
+    out.push_str(if info.uses.is_empty() {
+        "],\n"
+    } else {
+        "\n  ],\n"
+    });
+    let mut problems: Vec<(&Mistake, &str)> = info
+        .mistakes
+        .iter()
+        .map(|m| (m, "mistake"))
+        .chain(info.hints.iter().map(|h| (h, "hint")))
+        .collect();
+    problems.sort_by_key(|(m, _)| m.pos);
+    out.push_str("  \"mistakes\": [");
+    for (i, (m, kind)) in problems.iter().enumerate() {
+        out.push_str(if i == 0 { "\n" } else { ",\n" });
+        let _ = write!(
+            out,
+            "    {{\"kind\": \"{kind}\", \"file\": {}, \"line\": {}, \"column\": {}, \
+             \"message\": {}}}",
+            file(m.pos.file),
+            m.pos.line,
+            m.pos.column,
+            text(&m.message)
+        );
+    }
+    out.push_str(if problems.is_empty() {
+        "],\n"
+    } else {
+        "\n  ],\n"
+    });
+    out.push_str("  \"tools\": [");
+    for (i, t) in tools::TOOLS.iter().enumerate() {
+        out.push_str(if i == 0 { "\n" } else { ",\n" });
+        let _ = write!(
+            out,
+            "    {{\"type\": {}, \"name\": {}, \"signature\": {}, \"help\": {}, \"box\": {}}}",
+            text(t.on),
+            text(t.name),
+            text(t.signature),
+            text(t.help),
+            tools::on_a_box(t)
+        );
+    }
+    out.push_str("\n  ]\n}\n");
+    out
+}
+
+/// Text as a JSON string.
+fn text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}

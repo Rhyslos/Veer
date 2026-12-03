@@ -1,0 +1,45 @@
+-- Modules, like, events, links, a state of its own, check and the one-line check.
+state Mood = [Calm, Awake [Alert, Angry]];
+
+module Hero {
+    has {
+        int hp: 10;
+        state: Mood.Calm;
+    }
+    event Hurt(int damage);
+
+    method hit(int damage) {
+        hp -: damage;
+        send Hurt(damage);
+    }
+
+    update Awake.Alert {
+        state: Mood.Awake.Angry;
+    }
+}
+
+module Wizard like Hero {
+    method cast() {
+        hit(1);
+    }
+}
+
+module Alarm {
+    method ring(int damage) {
+        print("ouch", damage);
+    }
+}
+
+Wizard w: new Wizard { hp: 5 };
+link w.Hurt: Alarm.ring;
+w.cast();
+check w.state {
+    when Calm {
+        print(w.hp);
+    }
+    when Awake {
+        print("awake");
+    }
+}
+print(w.state is? Calm: 1 | Awake.Alert, Awake.Angry: 2);
+end

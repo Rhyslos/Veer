@@ -122,6 +122,18 @@ fn read_file(
     }
 }
 
+impl LoadedFile {
+    /// Each of its imports, with the number of the file it brings things in from, once found.
+    pub fn imports_with_files(&self) -> Vec<(Import, Option<usize>)> {
+        self.program
+            .imports
+            .iter()
+            .cloned()
+            .zip(self.from.iter().copied().chain(std::iter::repeat(None)))
+            .collect()
+    }
+}
+
 fn gather_words(tokens: &[Token], words: &mut HashSet<String>) {
     for t in tokens {
         match &t.kind {

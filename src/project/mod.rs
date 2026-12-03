@@ -289,6 +289,99 @@ fn host_fields(
     fields
 }
 
+/// A program checked for an editor: everything the checker worked out, even when it has
+/// mistakes. See [`for_editor`].
+pub struct Checked {
+    /// Each file's name as shown, by its number; the first is the one given.
+    pub shown: Vec<String>,
+    /// Each file's name from the project folder, without `.vr`.
+    pub names: Vec<String>,
+    /// Each file's text.
+    pub texts: Vec<String>,
+    /// Each file's imports, with the number of the file each brings things in from.
+    pub imports: Vec<Vec<(crate::ast::Import, Option<usize>)>>,
+    /// Each file's exported names, and whether it says `export all;`.
+    pub exports: Vec<(Vec<String>, bool)>,
+    /// The program, joined from its files and checked: every value has its type.
+    pub program: Program,
+    /// Inside names given to names two files share, with the names as written.
+    pub renamed: Vec<(String, String)>,
+    pub mistakes: Vec<Mistake>,
+    pub hints: Vec<Mistake>,
+}
+
+/// Reads and checks the program whose first file is `text`, as [`translate`] does, and hands
+/// what came of it to `then`, mistakes or not: for an editor, which wants to know what every
+/// name is even while the program has mistakes. Like translating, it works on a thread with
+/// plenty of room.
+pub fn for_editor<R: Send>(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    then: impl FnOnce(&Checked) -> R + Send,
+) -> R {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("veer for an editor".to_string())
+            .stack_size(ROOM)
+            .spawn_scoped(scope, || then(&check_here(shown, name, text, files)))
+            .expect("a thread for the translator")
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+fn check_here(shown: &str, name: &str, text: &str, files: &mut dyn Files) -> Checked {
+    let mut mistakes = Mistakes::default();
+    let loaded = link::load(shown, name, text, files, &mut mistakes);
+    let shown_names: Vec<String> = loaded.files.iter().map(|f| f.shown.clone()).collect();
+    let names: Vec<String> = loaded.files.iter().map(|f| f.name.clone()).collect();
+    let texts: Vec<String> = loaded.files.iter().map(|f| f.text.clone()).collect();
+    let imports = loaded
+        .files
+        .iter()
+        .map(link::LoadedFile::imports_with_files)
+        .collect();
+    let exports = loaded
+        .files
+        .iter()
+        .map(|f| {
+            let names = f.program.exports.iter().map(|(n, _)| n.clone()).collect();
+            (names, f.program.export_all.is_some())
+        })
+        .collect();
+    let deep = mistakes.too_deep;
+    let (mut program, renamed, facts) = if loaded.files.len() == 1 {
+        let facts = link::facts_of(&loaded.files);
+        let file = loaded.files.into_iter().next().expect("the first file");
+        (file.program, Vec::new(), facts)
+    } else {
+        let joined = link::join(loaded, &mut mistakes);
+        (joined.program, joined.renamed, joined.files)
+    };
+    program.strict_allowed = name == "main";
+    // A file too deep to read to its end isn't checked, as when translating.
+    if !deep {
+        crate::checker::check(&mut program, &mut mistakes, texts.clone());
+    }
+    let hints = mistakes.hints();
+    let mut list = mistakes.into_sorted();
+    link::show_as_written(&mut list, &renamed);
+    link::point_to_other_files(&mut list, &facts, &shown_names, files);
+    Checked {
+        shown: shown_names,
+        names,
+        texts,
+        imports,
+        exports,
+        program,
+        renamed,
+        mistakes: list,
+        hints,
+    }
+}
+
 /// The tests written in a file, with their lines.
 fn tests_in(program: &Program) -> Vec<(String, usize)> {
     program

@@ -345,13 +345,14 @@ impl<'t> Parser<'t, '_> {
             if !self.at_sign("(") {
                 // `GameState.ActiveGame`, or a field: the checker works out which.
                 let start = value.pos;
-                value = Expr::new(
+                value = Expr::named(
                     ExprKind::Field {
                         of: Box::new(value),
                         name: name.clone(),
                         name_pos: pos,
                     },
                     start,
+                    pos,
                 );
                 continue;
             }
@@ -359,13 +360,14 @@ impl<'t> Parser<'t, '_> {
             // which, and whether named values are allowed.
             let args = self.arguments(name)?;
             let start = value.pos;
-            value = Expr::new(
+            value = Expr::named(
                 ExprKind::Tool {
                     of: Box::new(value),
                     name: name.clone(),
                     args,
                 },
                 start,
+                pos,
             );
         }
         Some(value)
@@ -936,7 +938,11 @@ impl<'t> Parser<'t, '_> {
                 return self.fail(open, missing_bracket(name, open));
             }
             let value = self.expr()?;
-            args.push(Arg { name: named, value });
+            args.push(Arg {
+                written_name: named.clone(),
+                name: named,
+                value,
+            });
             let token = self.peek();
             match token {
                 Some(t) if t.is_sign(",") => {

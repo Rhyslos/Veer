@@ -1,0 +1,719 @@
+//! `veer format`: writes a program out again in Veer's one standard layout, without changing
+//! what it does.
+//!
+//! The layout follows the rulebook's own examples:
+//!
+//! - **4 spaces** for each block, list or bracket left open on an earlier line; a statement
+//!   carried on to the next line gets 4 more.
+//! - **`{` on the same line** as what it belongs to: a `{` starting a line is moved up to the
+//!   end of the line before, unless that line ends a statement or an item, or has a comment.
+//!   In the same way `or` and `error` go up after the `}` before them: `} or {`.
+//! - **One statement per line:** a line holding several (`a: 1; b: 2;`) is split after each
+//!   `;`, and after a block's `}` when another statement follows. A short block written on
+//!   one line (`is hp in 1..5? then { print("Low"); }`) stays on one line.
+//! - **Spaces** after `:`, `,`, `?` and `;`, around signs (`a + b`, `x == 1`, `=>`, `|`), none
+//!   inside brackets, around `.` or `..`, before `(` in a call or `[` reading an item, or after
+//!   a `-` in front of a value (`-1`). An empty block is `{ }`.
+//! - **An `attach`'s values,** one option to a line, are lined up in columns, as the rulebook
+//!   writes them: `Idle:     { speed: 0,   clip: "idle" };`.
+//! - **Comments stay exactly where they were,** on the line with the code they followed, with
+//!   the same spaces before them, so comments lined up stay lined up.
+//! - **Blank lines** are kept, but never more than one in a row, nor at the start or end.
+//! - **Text is kept exactly as written,** values in braces and all. Trailing spaces go.
+//! - **`end` on the last line,** followed by a new line (and any comments written after it).
+//! - Long lines are left as they are: nothing is wrapped.
+//!
+//! Only spaces and line breaks change, never a token, and a line break is only ever added
+//! after a `;` or `}` or before `end`, or taken away before a `{`, `or` or `error`, where Veer
+//! doesn't look at lines. To be
+//! sure, the result is read again: it must have no mistakes and exactly the same tokens, or
+//! the file is left as it was. A file with mistakes that stop it being read is never changed.
+
+use crate::lexer::lex;
+use crate::mistake::{Mistake, Mistakes, Pos};
+use crate::token::{Kind, Piece, Token};
+
+/// One level of indenting.
+pub const INDENT: &str = "    ";
+
+/// A program in the standard layout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Formatted {
+    pub text: String,
+    /// Where each line of the original went: `lines[0]` is the line (from 1) that line 1 is
+    /// on now. A line merged into the one before, or split, gives the line its first code is
+    /// on; a blank line dropped gives the line after it.
+    pub lines: Vec<usize>,
+}
+
+/// `source` in the standard layout, or the mistakes that stop it being read (then it's best
+/// left as it is).
+///
+/// Like translating, it works on a thread of its own with plenty of room
+/// ([`crate::project::ROOM`]), so a deeply nested program never runs out of room.
+pub fn format(source: &str) -> Result<Formatted, Vec<Mistake>> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("veer format".to_string())
+            .stack_size(crate::project::ROOM)
+            .spawn_scoped(scope, || format_here(source))
+            .map(|worker| worker.join())
+    })
+    .unwrap_or_else(|_| Ok(format_here(source)))
+    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+}
+
+fn format_here(source: &str) -> Result<Formatted, Vec<Mistake>> {
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
+    let tokens = read(source)?;
+    let lines: Vec<Vec<char>> = source
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l).chars().collect())
+        .collect();
+    let crlf = source.contains("\r\n");
+    let written = Layout::new(&lines, &tokens)
+        .and_then(|layout| layout.write(crlf))
+        .ok_or_else(veer_went_wrong)?;
+    // Read it again: anything but the same tokens, without mistakes, and it's left alone.
+    match read(&written.text) {
+        Ok(again) if same_tokens(&tokens, &again) => Ok(written),
+        _ => Err(veer_went_wrong()),
+    }
+}
+
+/// The mistake for a file the formatter couldn't lay out without changing it: never the
+/// programmer's fault.
+fn veer_went_wrong() -> Vec<Mistake> {
+    vec![Mistake {
+        pos: Pos::new(1, 1),
+        message: "Veer couldn't lay this file out without changing what it says, so it was left \
+                  as it is. This is a mistake in Veer, not in your code: please tell Veer's \
+                  makers, with the file."
+            .to_string(),
+    }]
+}
+
+/// The program's tokens, if it can be read without mistakes.
+fn read(source: &str) -> Result<Vec<Token>, Vec<Mistake>> {
+    let mut mistakes = Mistakes::default();
+    let tokens = lex(source, &mut mistakes);
+    crate::parser::parse(&tokens, &mut mistakes);
+    if mistakes.is_empty() && !mistakes.too_deep {
+        Ok(tokens)
+    } else {
+        Err(mistakes.into_sorted())
+    }
+}
+
+/// Whether two lists of tokens are the same, wherever they are.
+pub fn same_tokens(a: &[Token], b: &[Token]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| same_kind(&x.kind, &y.kind))
+}
+
+fn same_kind(a: &Kind, b: &Kind) -> bool {
+    match (a, b) {
+        (Kind::Template(x), Kind::Template(y)) => {
+            x.len() == y.len()
+                && x.iter().zip(y).all(|(p, q)| match (p, q) {
+                    (Piece::Text(s), Piece::Text(t)) => s == t,
+                    (Piece::Value(s, _), Piece::Value(t, _)) => same_tokens(s, t),
+                    _ => false,
+                })
+        }
+        (Kind::Float(x), Kind::Float(y)) => x.to_bits() == y.to_bits(),
+        _ => a == b,
+    }
+}
+
+/// Words after which a `-` is a sign in front of a value (`return -1`), and a `(` or `[`
+/// isn't a call or an item read (`loop (…)`, `in [1, 2]`), so it gets a space.
+const WORDS_BEFORE_A_VALUE: &[&str] = &[
+    "return", "by", "is", "either", "or", "not", "in", "then", "await", "assert", "after", "every",
+    "over", "when", "wait", "loop", "error", "tween", "destroy",
+];
+
+/// A line as it will be written: its tokens (by number), and its comment.
+struct Line {
+    tokens: Vec<usize>,
+    comment: Option<String>,
+    /// The spaces before the comment, as written.
+    gap: usize,
+    /// The original line it starts on.
+    from: usize,
+    /// Original lines joined onto it: a `{` moved up.
+    joined: Vec<usize>,
+}
+
+struct Layout<'a> {
+    tokens: &'a [Token],
+    /// Each token as written.
+    written: Vec<String>,
+    lines: Vec<Line>,
+    /// How many lines the original had.
+    original: usize,
+}
+
+impl<'a> Layout<'a> {
+    /// Cuts the original into lines of tokens and comments. `None` if anything can't be
+    /// placed, which never happens with a file the lexer read without mistakes.
+    fn new(source: &[Vec<char>], tokens: &'a [Token]) -> Option<Layout<'a>> {
+        let mut written = Vec::with_capacity(tokens.len());
+        for t in tokens {
+            if t.pos.line != t.last.line {
+                return None;
+            }
+            let line = source.get(t.pos.line - 1)?;
+            written.push(line.get(t.pos.column - 1..t.last.column)?.iter().collect());
+        }
+        let mut lines = Vec::with_capacity(source.len());
+        let mut next = 0;
+        for (i, chars) in source.iter().enumerate() {
+            let number = i + 1;
+            let mut on_line = Vec::new();
+            while next < tokens.len() && tokens[next].pos.line == number {
+                on_line.push(next);
+                next += 1;
+            }
+            let after = on_line.last().map_or(0, |&t| tokens[t].last.column);
+            let rest: String = chars.get(after..)?.iter().collect();
+            let trimmed = rest.trim_start();
+            let (comment, gap) = if trimmed.starts_with("--") {
+                let gap = rest.chars().count() - trimmed.chars().count();
+                (Some(trimmed.trim_end().to_string()), gap.max(1))
+            } else if trimmed.trim_end().is_empty() {
+                (None, 0)
+            } else {
+                return None;
+            };
+            lines.push(Line {
+                tokens: on_line,
+                comment,
+                gap,
+                from: number,
+                joined: Vec::new(),
+            });
+        }
+        if next != tokens.len() {
+            return None;
+        }
+        let mut layout = Layout {
+            tokens,
+            written,
+            lines,
+            original: source.len(),
+        };
+        layout.join_braces();
+        layout.split_statements();
+        Some(layout)
+    }
+
+    fn sign(&self, t: usize) -> Option<&'static str> {
+        match self.tokens[t].kind {
+            Kind::Sign(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    fn is_word(&self, t: usize, word: &str) -> bool {
+        self.tokens[t].is_word(word)
+    }
+
+    /// A `{` starting a line goes up to the end of the line before, when that line carries on
+    /// into it: `method bark()` then `{`.
+    fn join_braces(&mut self) {
+        let mut joined: Vec<Line> = Vec::with_capacity(self.lines.len());
+        for line in std::mem::take(&mut self.lines) {
+            let starts_with_brace = line
+                .tokens
+                .first()
+                .is_some_and(|&t| self.sign(t) == Some("{"));
+            // `or` and `error` go after the `}` before them: `} or {`, `} error (…) {`.
+            let goes_after_brace = line
+                .tokens
+                .first()
+                .is_some_and(|&t| self.is_word(t, "or") || self.is_word(t, "error"));
+            let after_brace = goes_after_brace
+                && joined.last().is_some_and(|before: &Line| {
+                    before.from + 1 + before.joined.len() == line.from
+                        && before.comment.is_none()
+                        && before
+                            .tokens
+                            .last()
+                            .is_some_and(|&t| self.sign(t) == Some("}"))
+                });
+            let joins = after_brace
+                || starts_with_brace
+                    && joined.last().is_some_and(|before: &Line| {
+                        before.from + 1 + before.joined.len() == line.from
+                            && before.comment.is_none()
+                            && before.tokens.last().is_some_and(|&t| {
+                                !matches!(
+                                    self.sign(t),
+                                    Some(";" | "{" | "}" | "," | "(" | "[" | "=>")
+                                ) && !self.is_word(t, "end")
+                            })
+                    });
+            if joins {
+                let before = joined.last_mut().expect("checked above");
+                before.tokens.extend(line.tokens);
+                before.joined.push(line.from);
+                before.comment = line.comment;
+                before.gap = line.gap;
+            } else {
+                joined.push(line);
+            }
+        }
+        self.lines = joined;
+    }
+
+    /// One statement per line: a line is split after a `;` that ends a statement, after a
+    /// block's `}` when another statement follows, and before `end`.
+    fn split_statements(&mut self) {
+        let mut split: Vec<Line> = Vec::with_capacity(self.lines.len());
+        for line in std::mem::take(&mut self.lines) {
+            let mut depth: isize = 0;
+            let mut start = 0;
+            let count = line.tokens.len();
+            for i in 0..count {
+                let t = line.tokens[i];
+                match self.sign(t) {
+                    Some("(" | "[" | "{") => depth += 1,
+                    Some(")" | "]" | "}") => depth -= 1,
+                    _ => {}
+                }
+                let next = line.tokens.get(i + 1).copied();
+                let Some(next) = next else { break };
+                let ends_here = depth <= 0
+                    && (self.sign(t) == Some(";")
+                        || (self.sign(t) == Some("}")
+                            && matches!(self.tokens[next].kind, Kind::Word(_))
+                            && !self.is_word(next, "or")
+                            && !self.is_word(next, "error"))
+                        || self.is_word(next, "end"));
+                if ends_here {
+                    split.push(Line {
+                        tokens: line.tokens[start..=i].to_vec(),
+                        comment: None,
+                        gap: 0,
+                        from: line.from,
+                        joined: Vec::new(),
+                    });
+                    start = i + 1;
+                }
+            }
+            split.push(Line {
+                tokens: line.tokens[start..].to_vec(),
+                ..line
+            });
+        }
+        self.lines = split;
+    }
+
+    /// The program, written out.
+    fn write(&self, crlf: bool) -> Option<Formatted> {
+        let mut out: Vec<String> = Vec::with_capacity(self.lines.len());
+        let mut map = vec![0usize; self.original];
+        // Brackets still open, innermost last.
+        let mut open: Vec<Open> = Vec::new();
+        // The lines that are an attached option's values, lined up after.
+        let mut entries: Vec<(usize, Entry)> = Vec::new();
+        // Whether the last line with code ended in the middle of a statement.
+        let mut carrying_on = false;
+        let mut before: Option<usize> = None;
+        let mut blank_waiting = false;
+        for line in &self.lines {
+            if line.tokens.is_empty() && line.comment.is_none() {
+                blank_waiting = !out.is_empty();
+                continue;
+            }
+            if blank_waiting {
+                out.push(String::new());
+                blank_waiting = false;
+            }
+            let here = out.len();
+            for &from in std::iter::once(&line.from).chain(&line.joined) {
+                if map[from - 1] == 0 {
+                    map[from - 1] = here + 1;
+                }
+            }
+            // Closing brackets at the start come off before the line's indent is worked out.
+            let closing = line
+                .tokens
+                .iter()
+                .take_while(|&&t| matches!(self.sign(t), Some(")" | "]" | "}")))
+                .count();
+            let kept = open.len().saturating_sub(closing);
+            let mut level = levels(&open[..kept]);
+            let in_block = open[..kept].last().is_none_or(|o| o.sign == "{");
+            let in_attach = closing == 0 && open[..kept].last().is_some_and(|o| o.attach);
+            let first_opens = line
+                .tokens
+                .first()
+                .is_some_and(|&t| self.sign(t) == Some("{"));
+            if carrying_on && in_block && closing == 0 && !first_opens {
+                level += 1;
+            }
+            let mut text = INDENT.repeat(level);
+            let mut first = true;
+            for &t in &line.tokens {
+                let next = &self.tokens[t];
+                if let Some(b) = before {
+                    if !first && self.space_between(b, t, &open) {
+                        text.push(' ');
+                    }
+                }
+                first = false;
+                text.push_str(&self.written[t]);
+                match next.kind {
+                    Kind::Sign(sign @ ("(" | "[" | "{")) => {
+                        let state_list = sign == "["
+                            && (before.is_some_and(|b| self.sign(b) == Some("="))
+                                || open.last().is_some_and(|o| o.state_list));
+                        let attach = sign == "{" && self.opens_attach(t);
+                        open.push(Open {
+                            sign,
+                            line: here,
+                            state_list,
+                            attach,
+                        });
+                    }
+                    Kind::Sign(")" | "]" | "}") => {
+                        open.pop();
+                    }
+                    _ => {}
+                }
+                before = Some(t);
+            }
+            if let Some(&last) = line.tokens.last() {
+                carrying_on = !matches!(self.sign(last), Some(";" | "{" | "}" | "(" | "[" | ","))
+                    && !self.is_word(last, "end");
+            }
+            if in_attach {
+                if let Some(mut entry) = self.entry(&line.tokens, level) {
+                    if let Some(comment) = &line.comment {
+                        entry.comment = format!("{}{comment}", " ".repeat(line.gap));
+                    }
+                    entries.push((here, entry));
+                }
+            }
+            if let Some(comment) = &line.comment {
+                if !line.tokens.is_empty() {
+                    text.push_str(&" ".repeat(line.gap));
+                }
+                text.push_str(comment);
+            }
+            out.push(text.trim_end().to_string());
+        }
+        if !open.is_empty() {
+            return None;
+        }
+        line_up(&mut out, entries);
+        // A line that went nowhere (a blank one dropped) is said to be where the next one is.
+        let mut later = out.len().max(1);
+        for slot in map.iter_mut().rev() {
+            if *slot == 0 {
+                *slot = later;
+            } else {
+                later = *slot;
+            }
+        }
+        let new_line = if crlf { "\r\n" } else { "\n" };
+        let mut text = out.join(new_line);
+        text.push_str(new_line);
+        Some(Formatted { text, lines: map })
+    }
+
+    /// Whether the `{` at token `t` opens an `attach Move: Pose { … }`.
+    fn opens_attach(&self, t: usize) -> bool {
+        t >= 4
+            && self.is_word(t - 4, "attach")
+            && matches!(self.tokens[t - 3].kind, Kind::Word(_))
+            && self.sign(t - 2) == Some(":")
+            && matches!(self.tokens[t - 1].kind, Kind::Word(_))
+    }
+
+    /// Tokens written with the usual spaces between them.
+    fn render(&self, tokens: &[usize]) -> String {
+        let mut text = String::new();
+        for (i, &t) in tokens.iter().enumerate() {
+            if i > 0 && self.space_between(tokens[i - 1], t, &[]) {
+                text.push(' ');
+            }
+            text.push_str(&self.written[t]);
+        }
+        text
+    }
+
+    /// An attached option's values on one line, `Run.Fast: { speed: 10, clip: "run" };`, in
+    /// pieces to line up with the lines around it.
+    fn entry(&self, tokens: &[usize], level: usize) -> Option<Entry> {
+        let mut at = 0;
+        while at + 1 < tokens.len() && self.sign(tokens[at + 1]) == Some(".") {
+            at += 2;
+        }
+        let label_ends = at + 1;
+        let is_path = (0..label_ends).all(|i| {
+            if i % 2 == 0 {
+                matches!(self.tokens[tokens[i]].kind, Kind::Word(_))
+            } else {
+                self.sign(tokens[i]) == Some(".")
+            }
+        });
+        if !is_path
+            || tokens.get(label_ends).map(|&t| self.sign(t)) != Some(Some(":"))
+            || tokens.get(label_ends + 1).map(|&t| self.sign(t)) != Some(Some("{"))
+        {
+            return None;
+        }
+        let mut depth = 0;
+        let mut items = Vec::new();
+        let mut item = Vec::new();
+        let mut close = None;
+        for (i, &t) in tokens.iter().enumerate().skip(label_ends + 2) {
+            match self.sign(t) {
+                Some("(" | "[" | "{") => depth += 1,
+                Some("}") if depth == 0 => {
+                    close = Some(i);
+                    break;
+                }
+                Some(")" | "]" | "}") => depth -= 1,
+                Some(",") if depth == 0 => {
+                    items.push(self.render(&item));
+                    item.clear();
+                    continue;
+                }
+                _ => {}
+            }
+            item.push(t);
+        }
+        let close = close?;
+        if !item.is_empty() {
+            items.push(self.render(&item));
+        }
+        let tail = &tokens[close + 1..];
+        if !(tail.is_empty() || (tail.len() == 1 && self.sign(tail[0]) == Some(";"))) {
+            return None;
+        }
+        Some(Entry {
+            level,
+            label: self.render(&tokens[..label_ends]),
+            items,
+            tail: self.render(tail),
+            comment: String::new(),
+        })
+    }
+
+    /// Whether a space goes between tokens `a` and `b` on the same line.
+    fn space_between(&self, a: usize, b: usize, open: &[Open]) -> bool {
+        let (sa, sb) = (self.sign(a), self.sign(b));
+        if self.is_minus_in_front(a) {
+            // `- -x` keeps its space: `--` would start a comment.
+            return sb == Some("-");
+        }
+        if matches!(sa, Some("(" | "[" | "." | "..")) {
+            return false;
+        }
+        if matches!(sb, Some(")" | "]" | "," | ";" | "." | ".." | ":" | "?")) {
+            return false;
+        }
+        if matches!(sb, Some("(" | "[")) {
+            let in_state_list = open.last().is_some_and(|o| o.state_list);
+            if sb == Some("[") && in_state_list && matches!(self.tokens[a].kind, Kind::Word(_)) {
+                return true;
+            }
+            return !self.ends_a_value(a);
+        }
+        true
+    }
+
+    /// Whether token `t` ends a value, so a `(` or `[` straight after calls it or reads an
+    /// item of it.
+    fn ends_a_value(&self, t: usize) -> bool {
+        match &self.tokens[t].kind {
+            Kind::Word(w) => !WORDS_BEFORE_A_VALUE.contains(&w.as_str()),
+            Kind::Int(_) | Kind::Float(_) | Kind::Text(_) | Kind::Template(_) => true,
+            Kind::Sign(s) => matches!(*s, ")" | "]"),
+        }
+    }
+
+    /// Whether token `t` is a `-` in front of a value (`-1`, `by -2`), not one between two.
+    fn is_minus_in_front(&self, t: usize) -> bool {
+        if self.sign(t) != Some("-") {
+            return false;
+        }
+        match t.checked_sub(1) {
+            None => true,
+            Some(b) => !self.ends_a_value(b) && self.sign(b) != Some("}"),
+        }
+    }
+}
+
+/// A bracket still open.
+struct Open {
+    sign: &'static str,
+    /// The line written it's on.
+    line: usize,
+    /// A state's list of options (`state Mood = [Calm, Awake [Alert]]`), where an option's
+    /// inner list gets a space before its `[`.
+    state_list: bool,
+    /// The braces of `attach Move: Pose { … }`, whose lines are lined up.
+    attach: bool,
+}
+
+/// One option's values in an `attach`, in pieces: `Run.Fast`, then `speed: 10` and the like.
+struct Entry {
+    level: usize,
+    label: String,
+    items: Vec<String>,
+    tail: String,
+    /// The comment after it, with the spaces before it, as written.
+    comment: String,
+}
+
+/// How many levels of indent the open brackets give: one for each line that left any open,
+/// so `foo({` on one line indents what follows once, not twice.
+fn levels(open: &[Open]) -> usize {
+    let mut count = 0;
+    let mut last = None;
+    for o in open {
+        if last != Some(o.line) {
+            count += 1;
+            last = Some(o.line);
+        }
+    }
+    count
+}
+
+/// Lines up an `attach`'s options written on lines one after another, as the rulebook does:
+///
+/// ```text
+/// Idle:     { speed: 0,   clip: "idle" };
+/// Run:      { speed: 6.5, clip: "run" };
+/// ```
+fn line_up(out: &mut [String], entries: Vec<(usize, Entry)>) {
+    let mut groups: Vec<Vec<(usize, Entry)>> = Vec::new();
+    for (at, entry) in entries {
+        match groups.last_mut() {
+            Some(group)
+                if group
+                    .last()
+                    .is_some_and(|(b, e)| b + 1 == at && e.level == entry.level) =>
+            {
+                group.push((at, entry))
+            }
+            _ => groups.push(vec![(at, entry)]),
+        }
+    }
+    for group in groups {
+        let label_width = group
+            .iter()
+            .map(|(_, e)| e.label.chars().count())
+            .max()
+            .unwrap_or(0);
+        let columns = group.iter().map(|(_, e)| e.items.len()).max().unwrap_or(0);
+        let widths: Vec<usize> = (0..columns)
+            .map(|i| {
+                group
+                    .iter()
+                    .filter(|(_, e)| e.items.len() > i + 1)
+                    .map(|(_, e)| e.items[i].chars().count())
+                    .max()
+                    .unwrap_or(0)
+            })
+            .collect();
+        for (at, e) in group {
+            let mut text = INDENT.repeat(e.level);
+            text.push_str(&e.label);
+            text.push(':');
+            text.push_str(&" ".repeat(label_width - e.label.chars().count() + 1));
+            if e.items.is_empty() {
+                text.push_str("{ }");
+            } else {
+                text.push_str("{ ");
+                for (i, item) in e.items.iter().enumerate() {
+                    text.push_str(item);
+                    if i + 1 < e.items.len() {
+                        text.push(',');
+                        text.push_str(&" ".repeat(widths[i] - item.chars().count() + 1));
+                    }
+                }
+                text.push_str(" }");
+            }
+            text.push_str(&e.tail);
+            text.push_str(&e.comment);
+            out[at] = text;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format;
+
+    fn f(source: &str) -> String {
+        format(source).expect("formats").text
+    }
+
+    #[test]
+    fn spaces_follow_the_rulebook() {
+        assert_eq!(
+            f("int  lives:3;\nprint(lives+1 , -2);\nend"),
+            "int lives: 3;\nprint(lives + 1, -2);\nend\n"
+        );
+        assert_eq!(
+            f("loop(int i in 10..0 by -2){print(i);}\nend"),
+            "loop (int i in 10..0 by -2) { print(i); }\nend\n"
+        );
+    }
+
+    #[test]
+    fn blocks_are_indented() {
+        assert_eq!(
+            f("is lives==0?then{\nprint(\"Game over\");\n}or{\nprint(1);\n}\nend"),
+            "is lives == 0? then {\n    print(\"Game over\");\n} or {\n    print(1);\n}\nend\n"
+        );
+    }
+
+    #[test]
+    fn a_brace_moves_up_and_statements_split() {
+        assert_eq!(
+            f("method bark()\n{\nprint(1); print(2);\n}\nend"),
+            "method bark() {\n    print(1);\n    print(2);\n}\nend\n"
+        );
+    }
+
+    #[test]
+    fn comments_stay_on_their_line() {
+        assert_eq!(
+            f("int a: 1;      -- one\n  -- alone\n\n\n\nend -- done\n-- after"),
+            "int a: 1;      -- one\n-- alone\n\nend -- done\n-- after\n"
+        );
+    }
+
+    #[test]
+    fn state_lists_keep_a_space_before_inner_options() {
+        assert_eq!(
+            f("state Mood=[Asleep,Awake[Alert,Angry]];\nArray(int) a: [1];\nprint(a[0]);\nend"),
+            "state Mood = [Asleep, Awake [Alert, Angry]];\nArray(int) a: [1];\nprint(a[0]);\nend\n"
+        );
+    }
+
+    #[test]
+    fn minus_twice_never_becomes_a_comment() {
+        assert_eq!(
+            f("int a: - -1;\nint b: a- -a;\nend"),
+            "int a: - -1;\nint b: a - -a;\nend\n"
+        );
+    }
+
+    #[test]
+    fn files_with_mistakes_are_left_alone() {
+        assert!(format("print(\"a\")\nend").is_err());
+        assert!(format("print(\"a\");").is_err());
+    }
+
+    #[test]
+    fn windows_line_ends_are_kept() {
+        assert_eq!(f("print(1);\r\nend\r\n"), "print(1);\r\nend\r\n");
+    }
+}
