@@ -22,7 +22,7 @@ mod rename;
 
 use std::collections::HashMap;
 
-pub use disk::{project_folder, shown_folder, Disk};
+pub use disk::{project_folder, same_file, shown_folder, Disk, Edited};
 
 use crate::ast::{Program, Statement};
 use crate::mistake::{Mistake, Mistakes};
@@ -87,6 +87,9 @@ pub struct Translated {
     /// Only when translated for the debugger ([`translate_for_debugging`]): what it needs to
     /// know. The Luau then has the debugger's marks in it.
     pub debug: Option<crate::luau::notes::DebugNotes>,
+    /// Only when translated for an editor's session ([`translate_for_editor`]): the program's
+    /// shape, which a reload compares with the new code's.
+    pub shape: Option<crate::reload::Shape>,
 }
 
 /// What came of translating a program: the files' names, for messages, then the program or
@@ -136,7 +139,7 @@ pub fn translate_hosted(
     tests: bool,
     host: &Host,
 ) -> Built {
-    translate_on_a_thread(shown, name, text, files, tests, host, false)
+    translate_on_a_thread(shown, name, text, files, tests, host, None)
 }
 
 /// The same as [`translate`], for the debugger (`veer run --debug`): the Luau has a mark before
@@ -148,7 +151,32 @@ pub fn translate_for_debugging(
     text: &str,
     files: &mut dyn Files,
 ) -> Built {
-    translate_on_a_thread(shown, name, text, files, false, &Host::default(), true)
+    let editing = crate::luau::Editing {
+        debug: Some(Vec::new()),
+        reload: false,
+    };
+    translate_for_editor(shown, name, text, files, &editing)
+}
+
+/// The same as [`translate`], for an editor's session (`veer run --debug` or `--reload`), as
+/// `editing` says: with the debugger's marks, or as new code for a program that's running.
+/// [`Translated::shape`] is filled in, for reloading.
+pub fn translate_for_editor(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    editing: &crate::luau::Editing,
+) -> Built {
+    translate_on_a_thread(
+        shown,
+        name,
+        text,
+        files,
+        false,
+        &Host::default(),
+        Some(editing),
+    )
 }
 
 fn translate_on_a_thread(
@@ -158,20 +186,22 @@ fn translate_on_a_thread(
     files: &mut dyn Files,
     tests: bool,
     host: &Host,
-    debug: bool,
+    editing: Option<&crate::luau::Editing>,
 ) -> Built {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("veer translator".to_string())
             .stack_size(ROOM)
             .spawn_scoped(scope, || {
-                translate_here(shown, name, text, files, tests, host, debug)
+                translate_here(shown, name, text, files, tests, host, editing)
             })
             .map(|worker| worker.join())
     })
     .unwrap_or_else(|_| {
         // No thread could be started (very rare): translate on this one instead.
-        Ok(translate_here(shown, name, text, files, tests, host, debug))
+        Ok(translate_here(
+            shown, name, text, files, tests, host, editing,
+        ))
     })
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
@@ -188,7 +218,7 @@ fn translate_here(
     files: &mut dyn Files,
     tests: bool,
     host: &Host,
-    debug: bool,
+    editing: Option<&crate::luau::Editing>,
 ) -> Built {
     let mut mistakes = Mistakes::default();
     let mut loaded = link::load(shown, name, text, files, &mut mistakes);
@@ -214,14 +244,16 @@ fn translate_here(
         let mut file = loaded.files.into_iter().next().expect("the first file");
         let sources = vec![file.text.clone()];
         file.program.strict_allowed = name == "main";
-        crate::checker::check(&mut file.program, &mut mistakes, sources);
+        crate::checker::check(&mut file.program, &mut mistakes, sources.clone());
         let hints = mistakes.hints();
         let result = if mistakes.is_empty() {
-            let (luau, notes) = if debug {
-                let (luau, notes) = crate::luau::write_for_debugging(&file.program);
-                (luau, Some(notes))
-            } else {
-                (crate::luau::write_with(&file.program, tests), None)
+            let (luau, notes, shape) = match editing {
+                Some(editing) => {
+                    let (luau, notes) = crate::luau::write_for_editor(&file.program, editing);
+                    let shape = crate::reload::Shape::of(&file.program, &sources, &names, &[]);
+                    (luau, notes, Some(shape))
+                }
+                None => (crate::luau::write_with(&file.program, tests), None, None),
             };
             Ok(Translated {
                 chunks: vec![luau],
@@ -230,6 +262,7 @@ fn translate_here(
                 tests: test_list,
                 renamed: Vec::new(),
                 debug: notes,
+                shape,
             })
         } else {
             let mut list = mistakes.into_sorted();
@@ -243,7 +276,7 @@ fn translate_here(
             result,
         };
     }
-    let sources = loaded.files.iter().map(|f| f.text.clone()).collect();
+    let sources: Vec<String> = loaded.files.iter().map(|f| f.text.clone()).collect();
     let library = loaded.host_library;
     let joined = link::join(loaded, &mut mistakes);
     let mut program = joined.program;
@@ -251,7 +284,7 @@ fn translate_here(
     if let Some(library) = library {
         program.host_fields = host_fields(&program, library, host, &joined.renamed, &mut mistakes);
     }
-    crate::checker::check(&mut program, &mut mistakes, sources);
+    crate::checker::check(&mut program, &mut mistakes, sources.clone());
     let hints = mistakes.hints();
     if !mistakes.is_empty() {
         let mut list = mistakes.into_sorted();
@@ -264,23 +297,28 @@ fn translate_here(
             result: Err(list),
         };
     }
-    let (chunks, notes) = if debug {
-        let (chunks, notes) = crate::luau::write_files_for_debugging(
-            &program,
-            &joined.end_lines,
-            &joined.order,
-            &joined.renamed,
-        );
-        (chunks, Some(notes))
-    } else {
-        let chunks = crate::luau::write_files(
-            &program,
-            &joined.end_lines,
-            &joined.order,
-            if tests { Some(0) } else { None },
-            &joined.renamed,
-        );
-        (chunks, None)
+    let (chunks, notes, shape) = match editing {
+        Some(editing) => {
+            let (chunks, notes) = crate::luau::write_files_for_editor(
+                &program,
+                &joined.end_lines,
+                &joined.order,
+                &joined.renamed,
+                editing,
+            );
+            let shape = crate::reload::Shape::of(&program, &sources, &names, &joined.renamed);
+            (chunks, notes, Some(shape))
+        }
+        None => {
+            let chunks = crate::luau::write_files(
+                &program,
+                &joined.end_lines,
+                &joined.order,
+                if tests { Some(0) } else { None },
+                &joined.renamed,
+            );
+            (chunks, None, None)
+        }
     };
     Built {
         names,
@@ -293,6 +331,7 @@ fn translate_here(
             tests: test_list,
             renamed: joined.renamed,
             debug: notes,
+            shape,
         }),
     }
 }

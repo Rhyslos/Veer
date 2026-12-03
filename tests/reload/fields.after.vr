@@ -1,0 +1,12 @@
+module Goblin {
+    has {
+        float hp: 2.5;
+        int speed: 4;
+    }
+    method tick() { print("new", hp, speed, score, lives); }
+}
+Goblin g: new Goblin;
+int score: 100;
+int lives: 3;
+every 0.02 { g.tick(); }
+end

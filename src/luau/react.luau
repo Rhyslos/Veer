@@ -59,6 +59,7 @@ do
 		end
 		return found
 	end
+	INSIDE.has_updates = updates
 
 	-- The `update` that runs for a module now, and the option it's written for: the most
 	-- precise one for its state's option, or `update { }`.
@@ -147,6 +148,7 @@ do
 			end
 		end
 	end
+	INSIDE.move = move
 
 	-- `state: Phase.Fighting;` inside one of the module's own methods. While a module is being
 	-- destroyed (its `exit` blocks running), its state doesn't change: it's leaving for good.

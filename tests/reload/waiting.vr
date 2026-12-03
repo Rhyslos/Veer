@@ -1,0 +1,9 @@
+method int speed() { return 1; }
+async method walk() {
+    print("walk starts");
+    wait 1.0;
+    print("walk ends", speed());
+}
+walk();
+every 0.05 { print("tick", speed()); }
+end

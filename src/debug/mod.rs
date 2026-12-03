@@ -20,6 +20,11 @@
 //! `await` or a `wait` lets the game run on until that code goes on, and the editor is told
 //! it's waiting. If that code ends, the next line run anywhere pauses.
 //!
+//! The same session runs `veer run --reload` too: the program is translated without the
+//! debugger's marks, so it runs at full speed, and only `reload` and `stop` steer it. Both
+//! take `reload` (see [`crate::reload`]): the new code is translated at once, and put in at
+//! the next frame boundary, never in the middle of a frame.
+//!
 //! Only `veer` uses this today. An engine may want it later; it's kept apart from
 //! [`crate::run::Game`] until then.
 
@@ -38,10 +43,24 @@ use mlua::{Compiler, Function, Lua, Table, Thread, Value};
 
 use self::json::{Json, Object};
 use crate::luau::notes::DebugNotes;
-use crate::luau::RUNTIME;
+use crate::luau::{Editing, DEBUG_RUNTIME, RELOAD_RUNTIME, RUNTIME};
 use crate::mistake::with_hints_as_json;
 use crate::project::{as_written, Built, Translated};
 use crate::run::{load, problem, shown_problem, store, stuck, Clock, Saves, Stop};
+
+/// Translates the program again for a reload: given the editor's unsaved files (each file's
+/// name as the editor gives it, and its text), and how to write it. `Err` when the program's
+/// first file can't be read, in plain words.
+pub type Rebuild = Box<dyn FnMut(&[(String, String)], &Editing) -> Result<Built, String>>;
+
+/// What kind of session the editor started.
+pub struct Session {
+    /// `veer run --debug`: the debugger's marks are in, and every command works. Otherwise
+    /// `veer run --reload`: only `start`, `reload` and `stop`.
+    pub debugging: bool,
+    /// How to translate the program again for `reload`; without it, `reload` isn't possible.
+    pub rebuild: Option<Rebuild>,
+}
 
 /// The shape of the messages: it only goes up when something is taken away or changes meaning.
 pub const FORMAT: u32 = 1;
@@ -66,6 +85,24 @@ pub fn debug(
     commands: Receiver<String>,
     out: Box<dyn Write>,
 ) -> u8 {
+    let session = Session {
+        debugging: true,
+        rebuild: None,
+    };
+    session_run(built, saves, clock, commands, out, session)
+}
+
+/// Runs a program translated for an editor's session ([`crate::project::translate_for_editor`]),
+/// as `session` says: for the debugger, or only to reload its code while it runs. Otherwise as
+/// [`debug`].
+pub fn session_run(
+    built: &Built,
+    saves: &Saves,
+    clock: Clock,
+    commands: Receiver<String>,
+    out: Box<dyn Write>,
+    session: Session,
+) -> u8 {
     let out = Rc::new(RefCell::new(out));
     let send = {
         let out = out.clone();
@@ -80,6 +117,7 @@ pub fn debug(
         .text("event", "ready")
         .number("format", FORMAT)
         .text("veer", crate::VERSION)
+        .text("mode", if session.debugging { "debug" } else { "reload" })
         .raw(
             "files",
             &json::list(
@@ -106,7 +144,8 @@ pub fn debug(
             return 1;
         }
     };
-    let Some(notes) = program.debug.clone() else {
+    let notes = program.debug.clone();
+    let Some(notes) = notes.or_else(|| (!session.debugging).then(DebugNotes::default)) else {
         send(
             Object::new()
                 .text("event", "error")
@@ -147,6 +186,11 @@ pub fn debug(
         resumed: false,
         started: false,
         problems: 0,
+        debugging: session.debugging,
+        rebuild: session.rebuild,
+        shape: program.shape.clone(),
+        pending: None,
+        asked: Vec::new(),
     }));
     // Before starting: breakpoints, and `start`.
     loop {
@@ -239,6 +283,23 @@ struct Debugger {
     started: bool,
     /// How many problems were shown while the game carried on.
     problems: usize,
+    /// Whether the debugger's marks are in (`--debug`), or only reloading is (`--reload`).
+    debugging: bool,
+    rebuild: Option<Rebuild>,
+    /// The shape of the program running, which a reload compares with the new code's.
+    shape: Option<crate::reload::Shape>,
+    /// New code translated, waiting for the next frame boundary to go in.
+    pending: Option<Pending>,
+    /// The breakpoints the editor asked for, by file as it named it, so they're placed again
+    /// on the new code's lines after a reload.
+    asked: Vec<(String, Vec<usize>)>,
+}
+
+/// New code waiting to go in.
+struct Pending {
+    names: Vec<String>,
+    program: Translated,
+    id: Option<Json>,
 }
 
 impl Debugger {
@@ -326,6 +387,26 @@ impl Debugger {
             return Flow::Stay;
         };
         let paused = frames.is_some();
+        let debugging_only = [
+            "setBreakpoints",
+            "pause",
+            "continue",
+            "stepOver",
+            "stepInto",
+            "stepOut",
+            "values",
+            "expand",
+        ];
+        if !self.debugging && debugging_only.contains(&name) {
+            self.complain(
+                id,
+                &format!(
+                    "\"{name}\" works only with the debugger: start Veer with `veer run --debug` \
+                     instead of `--reload`. Reloading works with both."
+                ),
+            );
+            return Flow::Stay;
+        }
         match name {
             "start" if !self.started => {
                 self.started = true;
@@ -340,6 +421,10 @@ impl Debugger {
                 Flow::Stay
             }
             "stop" => Flow::Quit,
+            "reload" => {
+                self.reload(&command, id, paused);
+                Flow::Stay
+            }
             "pause" if paused => {
                 self.complain(
                     id,
@@ -399,7 +484,7 @@ impl Debugger {
                     &format!(
                         "Veer doesn't know the command \"{other}\". The commands are start, \
                          setBreakpoints, continue, pause, stepOver, stepInto, stepOut, values, \
-                         expand and stop."
+                         expand, reload and stop."
                     ),
                 );
                 Flow::Stay
@@ -427,10 +512,20 @@ impl Debugger {
                 return;
             }
         };
+        if let Some(i) = self.asked.iter().position(|(n, _)| n == name) {
+            self.asked.remove(i);
+        }
+        self.asked.push((name.to_string(), wanted.clone()));
+        self.place_breakpoints(name, &wanted, id);
+    }
+
+    /// Puts a file's breakpoints on the lines wanted, or the next line below each with code,
+    /// and tells the editor where each went.
+    fn place_breakpoints(&mut self, name: &str, wanted: &[usize], id: Option<&Json>) {
         let file = self.file_named(name);
         let mut placed = Vec::new();
         let mut set = BTreeSet::new();
-        for line in wanted {
+        for &line in wanted {
             let at = file.and_then(|f| self.lines[f].range(line..).next().copied());
             if let Some(at) = at {
                 set.insert(at);
@@ -461,6 +556,143 @@ impl Debugger {
                 .raw("lines", &json::list(&placed))
                 .done(),
         );
+    }
+
+    /// `reload`: the program is translated again, with the editor's unsaved files. With
+    /// mistakes, the old code goes on running and the editor is told them; otherwise the new
+    /// code waits for the next frame boundary (see [`apply_pending`]).
+    fn reload(&mut self, command: &Json, id: Option<&Json>, paused: bool) {
+        if !self.started {
+            self.complain(
+                id,
+                "The program hasn't started yet, so there's nothing to reload: send \"start\", \
+                 which reads the files as they are now.",
+            );
+            return;
+        }
+        let texts: Vec<(String, String)> = match command.get("files") {
+            None | Some(Json::Null) => Vec::new(),
+            Some(Json::Object(files)) => {
+                let mut texts = Vec::new();
+                for (name, text) in files {
+                    let Some(text) = text.text() else {
+                        self.complain(
+                            id,
+                            &format!(
+                                "Each of \"files\" is a file's text, as a string: \"{name}\" \
+                                 isn't one. Like {{\"files\": {{\"hero.vr\": \"…\"}}}}."
+                            ),
+                        );
+                        return;
+                    };
+                    texts.push((name.clone(), text.to_string()));
+                }
+                texts
+            }
+            Some(_) => {
+                self.complain(
+                    id,
+                    "\"files\" holds the files not saved yet, each name with its text: \
+                     {\"files\": {\"hero.vr\": \"…\"}}. Leave it out to read every file \
+                     from the disk.",
+                );
+                return;
+            }
+        };
+        let editing = Editing {
+            debug: self.debugging.then(|| self.notes.pieces.clone()),
+            reload: true,
+        };
+        let Some(rebuild) = self.rebuild.as_mut() else {
+            self.complain(id, "This session can't reload its code.");
+            return;
+        };
+        let built = match rebuild(&texts, &editing) {
+            Ok(built) => built,
+            Err(why) => {
+                self.complain(id, &why);
+                return;
+            }
+        };
+        let with_id = |o: Object| match id {
+            Some(id) => o.raw("id", &write_json(id)),
+            None => o,
+        };
+        match built.result {
+            Err(mistakes) => {
+                let list =
+                    with_hints_as_json(&built.names, &mistakes, &built.hints).replace('\n', "");
+                let (s, them) = if mistakes.len() == 1 {
+                    ("", "it")
+                } else {
+                    ("s", "them")
+                };
+                self.tell(
+                    with_id(Object::new().text("event", "reloadMistakes"))
+                        .raw("mistakes", &list)
+                        .text(
+                            "message",
+                            &format!(
+                                "The new code has {} mistake{s}, so the game goes on with the \
+                                 code it had. Put {them} right, then reload again.",
+                                mistakes.len()
+                            ),
+                        )
+                        .done(),
+                );
+            }
+            Ok(program) => {
+                if paused {
+                    self.tell(
+                        with_id(Object::new().text("event", "reloadWaiting"))
+                            .text(
+                                "message",
+                                "The new code is ready. It goes in when the program goes on, \
+                                 once the frame it's paused in has ended.",
+                            )
+                            .done(),
+                    );
+                }
+                self.pending = Some(Pending {
+                    names: built.names,
+                    program,
+                    id: id.cloned(),
+                });
+            }
+        }
+    }
+
+    /// The new code is in: what the session knows of the program becomes the new code's, and
+    /// the breakpoints are put on its lines again.
+    fn take_new(&mut self, names: Vec<String>, program: &Translated) {
+        self.real = names
+            .iter()
+            .map(|n| std::fs::canonicalize(n).ok())
+            .collect();
+        self.names = names;
+        self.renamed = program.renamed.clone();
+        self.shape = program.shape.clone();
+        if let Some(notes) = &program.debug {
+            self.notes = notes.clone();
+        }
+        let files = self.names.len();
+        self.lines = vec![BTreeSet::new(); files];
+        for &(file, line) in &self.notes.lines {
+            if let Some(set) = self.lines.get_mut(file) {
+                set.insert(line);
+            }
+        }
+        if let Some(control) = &self.control {
+            if let Ok(breaks) = control.get::<Function>("breaks") {
+                for f in 0..files.max(self.breaks.len()) {
+                    let _ = breaks.call::<()>((f, Vec::<usize>::new()));
+                }
+            }
+        }
+        self.breaks = vec![BTreeSet::new(); files];
+        for (name, wanted) in self.asked.clone() {
+            self.place_breakpoints(&name, &wanted, None);
+        }
     }
 
     /// The name, kind and place of a frame, as JSON.
@@ -930,8 +1162,11 @@ fn write_json(value: &Json) -> String {
 /// Runs the program under the debugger, until it ends or is stopped.
 fn run(debugger: &Rc<RefCell<Debugger>>, program: &Translated, saves: &Saves, clock: Clock) -> u8 {
     let lua = Lua::new();
-    // Keep variables' names, which the debugger reads.
-    lua.set_compiler(Compiler::new().set_debug_level(2));
+    let debugging = debugger.borrow().debugging;
+    if debugging {
+        // Keep variables' names, which the debugger reads.
+        lua.set_compiler(Compiler::new().set_debug_level(2));
+    }
     let renamed = program.renamed.clone();
     let started = (|| -> mlua::Result<Table> {
         let d = debugger.clone();
@@ -946,19 +1181,30 @@ fn run(debugger: &Rc<RefCell<Debugger>>, program: &Translated, saves: &Saves, cl
             Ok(())
         })?;
         let d = debugger.clone();
-        let names = debugger.borrow().names.clone();
-        let renamed_shown = renamed.clone();
+        // Names as they are when the problem is shown: a reload may have changed them.
         let shown = lua.create_function(move |_, text: String| {
-            let stop = shown_problem(&text, &renamed_shown);
             let mut d = d.borrow_mut();
+            let stop = shown_problem(&text, &d.renamed);
             d.problems += 1;
-            d.tell(problem_json(&names, &stop));
+            d.tell(problem_json(&d.names, &stop));
             Ok(())
         })?;
-        let helpers: Table =
+        let (helpers, inside): (Table, Table) =
             lua.load(RUNTIME)
                 .set_name("=runtime")
                 .call((write, store(&lua, saves)?, shown))?;
+        lua.load(RELOAD_RUNTIME)
+            .set_name("=reloading")
+            .call::<()>((&helpers, &inside))?;
+        if !debugging {
+            debugger
+                .borrow()
+                .tell(Object::new().text("event", "started").done());
+            return Ok(helpers);
+        }
+        lua.load(DEBUG_RUNTIME)
+            .set_name("=debugger")
+            .call::<()>((&helpers, inside))?;
         let d = debugger.clone();
         let hit = lua.create_function(move |lua, (file, line, call): (usize, usize, f64)| {
             Ok(d.borrow_mut().hit(lua, file, line, call as u64))
@@ -983,13 +1229,13 @@ fn run(debugger: &Rc<RefCell<Debugger>>, program: &Translated, saves: &Saves, cl
         }
         Ok(helpers)
     })();
-    let names = debugger.borrow().names.clone();
     let finish = |stop: Option<Stop>| -> u8 {
         let d = debugger.borrow();
+        let names = &d.names;
         let stopped = d.stop_wanted;
         let code = match &stop {
             Some(stop) => {
-                d.tell(problem_json(&names, stop));
+                d.tell(problem_json(names, stop));
                 1
             }
             None if d.problems > 0 && !stopped => 1,
@@ -1005,11 +1251,54 @@ fn run(debugger: &Rc<RefCell<Debugger>>, program: &Translated, saves: &Saves, cl
     if let Err(e) = load(&lua, &helpers, program) {
         return finish(Some(problem(e, &renamed)));
     }
-    match frames(&lua, debugger, &helpers, clock, &renamed) {
+    match frames(&lua, debugger, &helpers, clock) {
         Ok(Ok(())) => finish(None),
         Ok(Err(stop)) => finish(Some(stop)),
-        Err(e) => finish(Some(problem(e, &renamed))),
+        Err(e) => {
+            let renamed = debugger.borrow().renamed.clone();
+            finish(Some(problem(e, &renamed)))
+        }
     }
+}
+
+/// Puts in the new code waiting, if there is some: called between frames only. The debugger
+/// isn't borrowed meanwhile, since the new code's starting values may reach a breakpoint.
+fn apply_pending(lua: &Lua, debugger: &Rc<RefCell<Debugger>>, helpers: &Table) -> Result<(), Stop> {
+    let Some(pending) = debugger.borrow_mut().pending.take() else {
+        return Ok(());
+    };
+    let old = debugger.borrow().shape.clone().unwrap_or_default();
+    let report = crate::reload::apply(lua, helpers, &old, &pending.program)?;
+    let mut d = debugger.borrow_mut();
+    d.take_new(pending.names, &pending.program);
+    let entries = |list: &[crate::reload::Entry]| -> String {
+        json::list(
+            &list
+                .iter()
+                .map(|e| {
+                    Object::new()
+                        .text("name", &e.name)
+                        .text("file", &e.place.file)
+                        .number("line", e.place.line)
+                        .text("message", &e.message)
+                        .done()
+                })
+                .collect::<Vec<_>>(),
+        )
+    };
+    let mut o = Object::new().text("event", "reloaded");
+    if let Some(id) = &pending.id {
+        o = o.raw("id", &write_json(id));
+    }
+    d.tell(
+        o.text("message", &report.summary())
+            .raw("changed", &entries(&report.changed))
+            .raw("kept", &entries(&report.kept))
+            .raw("reset", &entries(&report.reset))
+            .raw("dropped", &entries(&report.dropped))
+            .done(),
+    );
+    Ok(())
 }
 
 /// A problem as JSON for the editor.
@@ -1041,9 +1330,7 @@ fn frames(
     debugger: &Rc<RefCell<Debugger>>,
     helpers: &Table,
     clock: Clock,
-    renamed: &[(String, String)],
 ) -> mlua::Result<Result<(), Stop>> {
-    let _ = lua;
     let frame: Function = helpers.get("frame")?;
     let status: Function = helpers.get("status")?;
     let gap = Duration::from_secs_f64(1.0 / FRAMES_A_SECOND);
@@ -1053,10 +1340,17 @@ fn frames(
         if debugger.borrow_mut().between_frames(lua) {
             return Ok(Ok(()));
         }
+        // New code goes in here, between two frames.
+        if let Err(stop) = apply_pending(lua, debugger, helpers) {
+            return Ok(Err(stop));
+        }
         let (state, message): (String, Option<String>) = status.call(())?;
         match state.as_str() {
             "done" | "quit" => return Ok(Ok(())),
-            "stuck" => return Ok(Err(stuck(&message.unwrap_or_default(), renamed))),
+            "stuck" => {
+                let renamed = debugger.borrow().renamed.clone();
+                return Ok(Err(stuck(&message.unwrap_or_default(), &renamed)));
+            }
             _ => {}
         }
         if clock.frames.is_some_and(|most| count >= most) {

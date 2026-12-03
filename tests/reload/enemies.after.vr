@@ -1,0 +1,6 @@
+export module Goblin {
+    has { int hp: 10; bool alive: true; }
+    method tick() { hp +: 1; print("new", hp, alive); }
+}
+export method hello() { print("hello from now"); }
+end

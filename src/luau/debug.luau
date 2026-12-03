@@ -6,11 +6,15 @@
 -- its call in `_K` and making `_veer` from it (see src/luau/notes.rs). A mark calls the debugger (`hit`, in Rust)
 -- only when it has to: at a breakpoint's line, while stepping or a pause is wanted (`on`), and
 -- every few thousand statements, so the debugger can hear the editor while code runs on.
--- Normal runs never turn any of this on.
+-- Normal runs never load this: it's a chunk of its own, run after the runtime, given its
+-- helpers and the inside table the runtime gives back with them.
 --
 -- It also shows values as Veer shows them, for the editor: each value's text, its type, and
 -- what's inside it (a module's state and fields, a data block's values, an array's items, a
 -- page at a time).
+
+local V, I = ...
+local NONE, HOLE, show = I.NONE, I.HOLE, I.show
 
 do
 	local hit = nil -- the debugger, told of a line: gives back true to stop the program

@@ -417,6 +417,7 @@ fn ran_or_stopped_plainly(source: &str, luau: &str) {
         tests: Vec::new(),
         renamed: Vec::new(),
         debug: None,
+        shape: None,
     };
     // Problems shown while the game carried on must be plain too.
     let mut shown = Vec::new();

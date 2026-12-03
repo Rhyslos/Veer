@@ -61,12 +61,15 @@ impl Writer {
         if let Some(has) = &d.has {
             // `g` holds the fields given in `new Dog { … }`, each in a table of its own (it may
             // be nothing): a field given there doesn't work out its own starting value.
-            self.put(has.pos.line, "M.__own = function(self, g)");
+            // When reloading, `only` picks the fields to give their starting values (see
+            // reload.luau): those new, or whose type changed, in modules already made.
+            let only = if self.reload { ", only" } else { "" };
+            self.put(has.pos.line, &format!("M.__own = function(self, g{only})"));
             self.depth += 1;
             self.in_function = true;
             let outer = std::mem::replace(&mut self.in_module, true);
             // Each field on its own line, in the order written.
-            let mut fields: Vec<(crate::mistake::Pos, String)> = Vec::new();
+            let mut fields: Vec<(crate::mistake::Pos, String, String)> = Vec::new();
             for f in &has.fields {
                 self.line = f.pos.line;
                 let key = format!("v_{}", f.name);
@@ -81,17 +84,26 @@ impl Writer {
                     (None, Type::Module(part)) => format!("self.{key} = V.part(self, C.{part});"),
                     (None, _) => unreachable!("the checker lets only modules be parts"),
                 };
-                fields.push((f.pos, text));
+                fields.push((f.pos, key, text));
             }
             self.in_module = outer;
             self.in_function = false;
             if let Some((at, value)) = &has.state {
                 self.line = at.line;
                 let value = self.value(value);
-                fields.push((*at, format!("self.v_state = {value};")));
+                fields.push((
+                    *at,
+                    "v_state".to_string(),
+                    format!("self.v_state = {value};"),
+                ));
             }
-            fields.sort_by_key(|(pos, _)| *pos);
-            for (pos, text) in fields {
+            fields.sort_by_key(|(pos, _, _)| *pos);
+            for (pos, key, text) in fields {
+                let text = if self.reload {
+                    format!("if not only or only.{key} then {text} end;")
+                } else {
+                    text
+                };
                 self.put(pos.line, &text);
             }
             self.depth -= 1;

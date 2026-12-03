@@ -387,6 +387,27 @@ Building decision 154, the debugger, `veer run --debug`.
 - **The debugger is in the library (`veer::debug`), but not part of `veer::run::Game`:** an engine may want it later, and can then drive the same messages; until then nothing else needs it. (0.15)
 - **The editor closing Veer's standard input stops the program,** since nobody can steer it any more. A message Veer can't follow gets an `error` message saying why, and changes nothing. (0.15)
 
+### Made in 0.16
+
+Building decision 155, changing code while the game runs, `veer run --reload`.
+
+- **`veer run --reload`, and `reload` in `--debug` too, on the same channel:** Ledger already drives `veer run --debug` over standard input and output, so reloading is one more message there, not a second way of talking. `--reload` alone has no debugger's marks, so it runs about as fast as `veer run`. Why not Veer watching the files itself (`--watch`): the editor knows when a change is ready (on save, or with text not saved yet), and an unfinished file half-saved would only give mistakes. (0.16)
+- **The editor asks; Veer reads every file again,** taking the editor's unsaved files (`files`) in their place. (0.16)
+- **New code with mistakes is turned down,** with the mistakes, and the game goes on with the code it had: a running game never breaks because of a half-written change. (0.16)
+- **New code goes in between two frames, never in the middle of one.** While paused at a breakpoint, it waits until the program goes on and that frame ends (`reloadWaiting`). (0.16)
+- **The top of the file doesn't run again,** only the starting values of new variables (and of those whose type changed, and new one-of-a-kind modules). Why: running it again would print twice, make every module twice and start every timer twice. A new `link` or timer written at the top therefore starts only when the program starts again. (0.16)
+- **A variable or field whose type changed starts again at its starting value;** one whose starting value only changed keeps its value (the editor is told the new starting value is for next time, or for modules made from now on). (0.16)
+- **An option taken out of a state:** a module in it goes back to the state's first option, as a change of state, so `exit` and `enter` run; any other value holding it (a variable, field, array item or data block's value) holds the first option too; with the whole state taken out, it holds `nothing`. A module whose state is of another state now, or that has a state for the first time, starts in its starting option, with `stateOrigin` `nothing`. (0.16)
+- **A module taken out:** each made from it is destroyed, as `destroy` does. (0.16)
+- **Code already under way finishes with the code it started with:** a task waiting, a timer's block, a tween, an `enter` or `exit` block. Everything it calls is found anew, so it calls new code. Why: the simplest rule that's always safe; a piece of code half run can't be moved into other code. The one to know: an `every` timer started before the reload keeps its old block for good (its calls reach the new code). (0.16)
+- **A method at the top of a file kept as a value** (in a variable, field, array, or linked to an event) is swapped for the new one, so links to it call the new code. (0.16)
+- **Links written in a module are made again when they change,** for every module made from it; a link taken out stays until it's unlinked. Why: Veer can't tell a link made by the module's `link` lines from one made in its methods. (0.16)
+- **A data block's new shape is used by every data block of it,** even those made before; a value added (or whose type changed) is `nothing` in those, since data blocks have no starting values. (0.16)
+- **`init` doesn't run again** for modules already made, and their fields keep their values; a new starting value is for modules made from now on. (0.16)
+- **The report is four lists, each item a name, a place and a plain sentence,** with one line for the whole reload: `changed`, `kept`, `reset` (started again) and `dropped` (taken out). (0.16)
+- **Breakpoints are placed again on the new code's lines** after a reload, from the lines the editor asked for, and the editor is told where each went. (0.16)
+- **Plain runs load nothing of the debugger's or reloading's:** their Luau is kept apart from the runtime and loaded only for an editor's session. (0.16)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

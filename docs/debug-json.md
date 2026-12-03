@@ -10,6 +10,8 @@ veer run --debug --frames 600 game.vr      at most 600 frames
 
 `--debug` may go anywhere after `run`, and `--step` and `--frames` work as they do for `veer run`.
 
+**The debugger can change the program's code while it runs, too,** keeping its values: the `reload` command, described in [reload-json.md](reload-json.md), with `veer run --reload`, which does only that, without the debugger's marks.
+
 **Standard output carries only Veer's messages.** What the program prints comes as an `output` message too, so an editor never has to tell the program's own text from Veer's. Nothing is written to the error output (unless the command itself can't be carried out: no such file, which ends with 2, as `veer run` does).
 
 The shape is versioned by `"format"`, given in the first message. **It's 1 now, and it only goes up when something is taken away or changes meaning.** New messages and new fields may be added at any time without it changing, so an editor should pass over messages and fields it doesn't know.
@@ -43,6 +45,7 @@ Each is a JSON object with a `"command"`. Any message may carry an `"id"` (any J
 | `stepOut` | | Goes on until the method running now has ended, and stops on the next line after it. |
 | `values` | `frame` | The values seen from a frame of the call stack (counted from 0, the one running now), as `values`. `"frame": null` (or no `frame`) gives only the names at the top of every file, which is all there is when paused between frames. Only while paused. |
 | `expand` | `ref`, `from`, `count` | What's inside a value (see below), as `values`. `from` is where to start (0 unless given), `count` how many (100 unless given, 1000 at most). Only while paused. |
+| `reload` | `files` | Puts new code into the program while it runs, at the next frame boundary (while paused, once it goes on and its frame ends). See [reload-json.md](reload-json.md). |
 | `stop` | | Stops the program wherever it is. Veer says `ended` with `"stopped": true`. |
 
 ## Messages from Veer
@@ -51,7 +54,7 @@ Each is a JSON object with an `"event"`.
 
 | Event | Fields | When |
 | --- | --- | --- |
-| `ready` | `format`, `veer`, `files` | First, once the program is read: the shape's version (1), Veer's version, and every file of the program, the one given first. |
+| `ready` | `format`, `veer`, `mode`, `files` | First, once the program is read: the shape's version (1), Veer's version, `"debug"` (or `"reload"` for `veer run --reload`), and every file of the program, the one given first. |
 | `mistakes` | `mistakes` | The program has mistakes, so nothing runs. Each is exactly as `veer check --json` gives it. `ended` follows. |
 | `breakpoints` | `file`, `veerFile`, `lines` | The answer to `setBreakpoints`: `file` as the editor gave it, `veerFile` as Veer names it (`null` if the program has no such file), and for each line asked for, `{"line": 2, "at": 4}`: where the breakpoint went. A line with no code on it (a blank line, a comment, a method's first line) puts the breakpoint on the next line below it that has code; `"at": null` when there's none. |
 | `started` | | The program has started. |
@@ -61,6 +64,7 @@ Each is a JSON object with an `"event"`.
 | `continued` | | The program goes on after a pause. |
 | `waiting` | `file`, `line` | While stepping over or out: the code being stepped is waiting (`await`, `wait`), so the game runs on until it goes on, and then pauses as the step said. Given once for each step. `file` and `line` are where the step started. |
 | `problem` | `file`, `line`, `message` | A problem was shown, as `veer run` shows it (`line` is `null` when it isn't known). Without `strict;`, the game carries on; a problem that stops the whole program comes just before `ended`. |
+| `reloadMistakes`, `reloadWaiting`, `reloaded` | | Answers to `reload`: see [reload-json.md](reload-json.md). |
 | `error` | `message`, `id` | The editor's message couldn't be followed: it wasn't JSON, the command isn't known, or it can't be done now (`values` while running, say). The message says why in plain words. Nothing else changes. |
 | `ended` | `code`, `stopped` | The program has ended. `code` is what `veer` ends with: 0 when all went well, 1 when there were mistakes or problems. `stopped` is `true` when the editor stopped it. |
 
@@ -148,4 +152,4 @@ When a problem is about to stop a piece of code (a value is `nothing` where it c
 
 ## How quick it is
 
-A program written for the debugger has a mark before each statement, so it runs slower: about 1.5 times as long as `veer run` for code that does a lot of small steps, with no breakpoints set. A breakpoint costs nothing until it's reached. `veer run` without `--debug` is exactly as before: the marks are only written for the debugger.
+A program written for the debugger has a mark before each statement, so it runs slower: about 1.5 times as long as `veer run` for code that does a lot of small steps, with no breakpoints set. A breakpoint costs nothing until it's reached. `veer run` without `--debug` is exactly as before: the marks are only written for the debugger, and the debugger's side of the runtime is only loaded for it.

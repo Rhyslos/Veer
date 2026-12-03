@@ -1,0 +1,6 @@
+import Goblin, hello from "enemies";
+event Rang();
+Goblin g: new Goblin;
+link Rang: hello;
+every 0.02 { g.tick(); send Rang(); }
+end

@@ -146,3 +146,53 @@ impl Files for Disk {
         found
     }
 }
+
+/// A project's files on the disk, with some given in their place: an editor's files not saved
+/// yet, each named as the editor names it (its name as Veer shows it, its full path, or any
+/// path to it).
+pub struct Edited {
+    pub disk: Disk,
+    pub texts: Vec<(String, String)>,
+}
+
+impl Edited {
+    /// The text given for the file at `path`, if any.
+    pub fn given(&self, path: &Path) -> Option<&str> {
+        self.texts
+            .iter()
+            .find(|(name, _)| same_file(name, path))
+            .map(|(_, text)| text.as_str())
+    }
+}
+
+impl Files for Edited {
+    fn read(&mut self, name: &str) -> Option<(String, String)> {
+        let path = self.disk.path_of(name);
+        match self.given(&path) {
+            Some(text) => Some((path.display().to_string(), text.to_string())),
+            None => self.disk.read(name),
+        }
+    }
+
+    fn folder(&self) -> String {
+        self.disk.folder()
+    }
+
+    fn others(&mut self) -> Vec<String> {
+        self.disk.others()
+    }
+}
+
+/// Whether `name`, as an editor gave it, is the file at `path`: the same file on the disk, or
+/// the same path written another way.
+pub fn same_file(name: &str, path: &Path) -> bool {
+    if let (Ok(a), Ok(b)) = (std::fs::canonicalize(name), std::fs::canonicalize(path)) {
+        return a == b;
+    }
+    let tidy = |s: &str| {
+        let s = s.replace('\\', "/");
+        s.strip_prefix("./").unwrap_or(&s).to_string()
+    };
+    let (a, b) = (tidy(name), tidy(&path.display().to_string()));
+    a == b || b.ends_with(&format!("/{a}")) || a.ends_with(&format!("/{b}"))
+}
