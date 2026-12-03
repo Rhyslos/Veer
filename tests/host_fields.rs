@@ -390,7 +390,8 @@ fn every_refusal_says_why_and_how_to_put_it_right() {
         env!("CARGO_MANIFEST_DIR"),
         "/tests/host/refusals.txt"
     ))
-    .unwrap_or_default();
+    .unwrap_or_default()
+    .replace("\r\n", "\n");
     if std::env::var_os("VEER_BLESS").is_some() {
         std::fs::write(
             concat!(env!("CARGO_MANIFEST_DIR"), "/tests/host/refusals.txt"),

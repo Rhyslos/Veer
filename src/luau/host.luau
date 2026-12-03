@@ -672,7 +672,7 @@ do
 			end
 		end
 		if name == "state" and not static then
-			error("A module's `state` is read and changed on its own, since changing it runs `exit` and `enter`: use the host's calls for a module's state instead: one that runs them, and one for loading a save, which doesn't.", 0)
+			error("A module's `state` is read and changed on its own, since changing it runs `exit` and `enter`: use the host's two calls for a module's state instead, one that runs them and one for loading a save, which doesn't.", 0)
 		end
 		local what = if static then "static field" else "field"
 		if #mine == 0 then

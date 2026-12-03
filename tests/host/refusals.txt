@@ -34,4 +34,4 @@ friend: `friend` is a `Goblin`, so it can't hold 3, an `int`. Give it a `Goblin`
 target: `target` is a `Hittable`, so it can't hold a `Goblin`. Give it a module that can `Hittable`.
 reload: `reload` is a `Cooldown`, which only the program's own code can make, so a host can't give it one. Leave it as it is: a save never holds one either.
 count: `count` is a static field of `Goblin`, one value shared by every copy, so it's read and changed through the template, by the module's name.
-state: A module's `state` is read and changed on its own, since changing it runs `exit` and `enter`: use the host's calls for a module's state instead: one that runs them, and one for loading a save, which doesn't.
+state: A module's `state` is read and changed on its own, since changing it runs `exit` and `enter`: use the host's two calls for a module's state instead, one that runs them and one for loading a save, which doesn't.
