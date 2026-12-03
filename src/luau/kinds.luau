@@ -65,8 +65,61 @@ local function described(x): string
 end
 
 -- A value as text, whatever its type. `float` says plain numbers are floats (inside an
--- Array(float), whose numbers aren't boxed). Text inside an array shows in quotes.
-local function show(x, float: boolean?, inside: boolean?): string
+-- Array(float), whose numbers aren't boxed). Text inside an array shows in quotes. `seen` holds
+-- the modules being shown now, the outermost first, so one that holds itself, or holds one
+-- that points back, shows as `…` instead of going round for ever.
+local show
+
+-- How many modules deep a module shows in full: deeper ones show as `Goblin { … }`.
+local MODULES_SHOWN = 3
+
+-- A module as text, as it's written: its name, then its state and fields in braces,
+-- `Goblin { state: Calm, hp: 10, name: "Grub" }`. Its state comes first, then its fields in
+-- the order its `has` gives them (those it gets with `like` first).
+local function show_module(x, meta, seen): string
+	local name = rawget(meta, "__shown") or meta.__name
+	seen = seen or {}
+	if seen[x] then
+		return "…"
+	end
+	local fields = {}
+	local at = meta
+	while at ~= nil do
+		local own = rawget(at, "__fields")
+		if own then
+			table.insert(fields, 1, own)
+		end
+		at = rawget(at, "__parent")
+	end
+	local state = rawget(x, "v_state")
+	if #fields == 0 and state == nil then
+		return name
+	end
+	if #seen >= MODULES_SHOWN then
+		return name .. " { … }"
+	end
+	seen[x] = true
+	table.insert(seen, x)
+	local parts = {}
+	if state ~= nil then
+		parts[1] = "state: " .. state.path
+	end
+	local done = {}
+	for _, own in fields do
+		for _, f in own do
+			local key = f[1]
+			if not done[key] then
+				done[key] = true
+				parts[#parts + 1] = f[2] .. ": " .. show(rawget(x, key), f[3], true, seen)
+			end
+		end
+	end
+	table.remove(seen)
+	seen[x] = nil
+	return name .. " { " .. table.concat(parts, ", ") .. " }"
+end
+
+function show(x, float: boolean?, inside: boolean?, seen): string
 	local t = type(x)
 	if x == nil or x == NONE then
 		return "nothing"
@@ -96,7 +149,7 @@ local function show(x, float: boolean?, inside: boolean?): string
 		local parts = {}
 		if vs == nil then
 			for i = 1, #x do
-				parts[i] = show(x[i], floats, true)
+				parts[i] = show(x[i], floats, true, seen)
 			end
 		else
 			local in_order = true
@@ -111,7 +164,7 @@ local function show(x, float: boolean?, inside: boolean?): string
 			end
 			for _, k in x.ks do
 				if k ~= HOLE then
-					local item = show(vs[k], floats, true)
+					local item = show(vs[k], floats, true, seen)
 					if not in_order then
 						item = show(k, false, true) .. ": " .. item
 					end
@@ -126,7 +179,7 @@ local function show(x, float: boolean?, inside: boolean?): string
 		for y = 0, x.h - 1 do
 			local row = {}
 			for i = 1, x.w do
-				row[i] = show(x.cells[y * x.w + i], floats, true)
+				row[i] = show(x.cells[y * x.w + i], floats, true, seen)
 			end
 			rows[#rows + 1] = "[" .. table.concat(row, ", ") .. "]"
 		end
@@ -146,19 +199,26 @@ local function show(x, float: boolean?, inside: boolean?): string
 			.. V.float_text(x.a)
 			.. "]"
 	elseif veer == "Data" then
-		-- As it's written: { speed: 9.0, clip: "sprint" }
+		-- As it's written, with its name in front: Move { speed: 9.0, clip: "sprint" }
 		local parts = table.create(#meta.keys)
 		for i, k in meta.keys do
-			parts[i] = meta.names[i] .. ": " .. show(x[k], meta.floats[k], true)
+			parts[i] = meta.names[i] .. ": " .. show(x[k], meta.floats[k], true, seen)
 		end
-		return "{ " .. table.concat(parts, ", ") .. " }"
+		return (meta.shown or meta.word) .. " { " .. table.concat(parts, ", ") .. " }"
 	elseif meta == Big then
 		return V.big_text(x)
+	elseif meta and rawget(meta, "__module") then
+		return show_module(x, meta, seen)
 	elseif meta and rawget(meta, "__name") then
 		return rawget(meta, "__shown") or meta.__name
+	elseif meta and rawget(meta, "__shown") then
+		-- A host's own thing, standing in for a module of its library: its name, as the host
+		-- gives it.
+		return meta.__shown
 	end
 	return "value"
 end
+V.show_any = show
 
 function V.show(x): string
 	return show(x)

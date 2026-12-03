@@ -1204,6 +1204,17 @@ pub fn owned_by_data(e: &Expr) -> bool {
     }
 }
 
+/// The sign a short change works with: `+` for `+:`, `-` for `-:`, `*` for `*:` and `/` for
+/// `/:`.
+pub fn short_sign(sign: &str) -> &'static str {
+    match sign {
+        "+:" => "+",
+        "-:" => "-",
+        "*:" => "*",
+        _ => "/",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{a, a_or_an, capital_a};

@@ -1,0 +1,88 @@
+-- Modules and data blocks show as they're written: the name, then the state and fields in
+-- braces. Text shows in quotes, a method kept in a field as `method`, and a destroyed module as
+-- `nothing`. A module already being shown shows as `…`, so one that points back at itself
+-- never goes round for ever, and a module more than three modules deep shows as `Name { … }`.
+
+state Mood = [Calm, Angry];
+
+data Move {
+    float speed;
+    string clip;
+}
+
+module Goblin {
+    has {
+        string name: "Grub";
+        int hp: 10;
+        float speed: 2;
+        Move move: { speed: 3, clip: "walk" };
+        Goblin friend: nothing;
+        method int(int n) rule: nothing;
+        state: Mood.Calm;
+    }
+
+    method rage() {
+        state: Mood.Angry;
+    }
+}
+
+module Shaman like Goblin {
+    has {
+        int mana: 5;
+        int hp: 6;
+    }
+}
+
+module Rock {
+}
+
+module Box {
+    has {
+        Box inside: nothing;
+    }
+}
+
+assembly Hut {
+    has {
+        Box chest;
+        int doors: 1;
+    }
+}
+
+Goblin g: new Goblin { name: "Grøt" };
+print(g);
+print("in text: {g}");
+print("joined: " + g);
+g.rage();
+g.rule: int n => n * 2;
+print(g);
+
+-- Pointing at itself, and at one that points back.
+g.friend: g;
+print(g);
+Goblin h: new Goblin { name: "Åse" };
+g.friend: h;
+h.friend: g;
+print(h);
+
+-- Built on another: its fields first, the ones it gives a new start shown once.
+print(new Shaman);
+
+-- Arrays of modules, and a module with nothing in it.
+Array(Goblin) pack: [g, h];
+print(pack.count(), new Rock);
+print(["boss": new Shaman { name: "Zug" }]);
+
+-- Deep inside one another.
+Box a: new Box { inside: new Box { inside: new Box { inside: new Box } } };
+print(a);
+print(new Hut);
+
+-- Destroyed.
+destroy h;
+print(h, g.friend, pack);
+
+-- Data blocks.
+Move m: { speed: 1, clip: "jump \"high\"" };
+print(m, [m]);
+end

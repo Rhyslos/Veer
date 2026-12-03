@@ -9,13 +9,15 @@
 //! colours, and the `Maths` and `Random` tools; `data.rs` checks data blocks, their values and
 //! `attach`; `time.rs` checks what reacts over time: `update`, `enter` and `exit`, waiting and
 //! the `async` mark, timers and tweens; `events.rs` checks events, `send` and links;
-//! `host.rs` gives every module the fields a host gives modules (section 18);
+//! `host.rs` gives every module the fields a host gives modules (section 18); `kept.rs` has
+//! the mistakes for `stateTime` and `stateOrigin`, which Veer keeps for a module's state;
 //! `written.rs` finds a statement as it was written, for fixes built from the programmer's own line.
 
 mod arrays;
 mod data;
 mod events;
 mod host;
+mod kept;
 mod maths;
 mod modules;
 pub mod problems;

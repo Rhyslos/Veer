@@ -1,10 +1,10 @@
 3 4
-[Enemy, Enemy, Enemy] 3
+[Enemy { name: "Ann", hp: 4 }, Enemy { name: "Bob", hp: 3 }, Enemy { name: "Cat", hp: 2 }] 3
 Cat
-[1: Enemy, 2: Enemy] 2
-true Enemy Bob
-[Enemy, Enemy] Bob
-2 Enemy false
+[1: Enemy { name: "Bob", hp: 3 }, 2: Enemy { name: "Cat", hp: 2 }] 2
+true Enemy { name: "Cat", hp: 2 } Bob
+[Enemy { name: "Bob", hp: 3 }, Enemy { name: "Cat", hp: 2 }] Bob
+2 Enemy { name: "Bob", hp: 3 } false
 Bob
 Cat
-false true [Enemy]
+false true [Enemy { name: "Bob", hp: 3 }]

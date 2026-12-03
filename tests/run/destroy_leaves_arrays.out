@@ -1,13 +1,13 @@
-[0: Enemy, 2: Enemy] 2
+[0: Enemy { name: "Ann" }, 2: Enemy { name: "Cat" }] 2
 Ann Cat true false
-[1: Enemy] 1 Ann
-["ann": Enemy] false
+[1: Enemy { name: "Ann" }] 1 Ann
+["ann": Enemy { name: "Ann" }] false
 [0: 1, 2: "two"] 2
 1 1 Cat
 1 Ann
 true true true
 3 Dan
-[Enemy] 1
+[Enemy { name: "Ann" }] 1
 Eve
 destroying 1
 destroying 2

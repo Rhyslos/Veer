@@ -1,4 +1,4 @@
-Goblin Goblin false
+Goblin { name: "Grub", hp: 3 } Goblin { name: "Grub", hp: 3 } false
 nothing nothing
 true true false true
 The goblin is gone

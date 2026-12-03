@@ -2,5 +2,5 @@ Hi !
 hp: |
 nothing nothing
 !
-{ label: nothing, n: 1 } and ["Ada", nothing]
-{ label: nothing, n: 1 } ["Ada", nothing]
+Spot { label: nothing, n: 1 } and ["Ada", nothing]
+Spot { label: nothing, n: 1 } ["Ada", nothing]

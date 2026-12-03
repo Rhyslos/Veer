@@ -1,0 +1,59 @@
+-- `*:` multiplies a value and `/:` divides it, beside `+:` and `-:`. They follow `*` and `/`:
+-- `/` always gives a `float`, so `/:` changes floats, vectors and parts of them.
+
+data Shot {
+    float power;
+    int count;
+}
+
+module Hero {
+    has {
+        float speed: 4;
+        int coins: 3;
+    }
+
+    method boost() {
+        speed *: 1.5;
+        coins *: 2;
+    }
+}
+
+int score: 7;
+score *: 3;
+print(score);
+float half: 9;
+half /: 2;
+print(half);
+half *: 4;
+print(half);
+
+Hero h: new Hero;
+h.boost();
+print(h.speed, h.coins);
+h.speed /: 3;
+h.coins *: -1;
+print(h.speed, h.coins);
+
+Array(int) bag: [1, 2, 3];
+bag[2] *: 10;
+Array(float) weights: [1.0, 3.0];
+weights[1] /: 4;
+print(bag, weights);
+
+Vector3 at: [1, 2, 4];
+at *: 2;
+print(at);
+at /: 4;
+print(at);
+at.z *: 3;
+print(at);
+
+Shot s: { power: 2, count: 3 };
+s.power /: 4;
+s.count *: 5;
+print(s);
+
+loop (int i: 1; i < 100; i *: 3) {
+    print(i);
+}
+end

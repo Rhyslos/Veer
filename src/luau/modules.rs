@@ -43,6 +43,21 @@ impl Writer {
                 }
             ),
         );
+        if let Some(has) = d.has.as_ref().filter(|h| !h.fields.is_empty()) {
+            // Its fields as text shows them: each one's key, name and whether it's a float.
+            let fields: Vec<String> = has
+                .fields
+                .iter()
+                .map(|f| {
+                    let float = if f.ty == Type::Float { ", true" } else { "" };
+                    format!("{{\"v_{0}\", \"{0}\"{float}}}", f.name)
+                })
+                .collect();
+            self.put(
+                has.pos.line,
+                &format!("M.__fields = {{{}}};", fields.join(", ")),
+            );
+        }
         if let Some(has) = &d.has {
             // `g` holds the fields given in `new Dog { … }`, each in a table of its own (it may
             // be nothing): a field given there doesn't work out its own starting value.
@@ -182,7 +197,12 @@ impl Writer {
             ExprKind::ModuleName(name) => self.name(name),
             ExprKind::FieldOf { of, name } => {
                 let o = self.module_value(of, &format!("its {name} can't be read"));
-                format!("{o}.v_{name}")
+                if name == "stateTime" {
+                    // Worked out from the game's clock and when its state last changed.
+                    format!("V.state_time({o})")
+                } else {
+                    format!("{o}.v_{name}")
+                }
             }
             ExprKind::MethodValue { of: None, name } => self.name(name),
             ExprKind::MethodValue { of: Some(of), name } => {

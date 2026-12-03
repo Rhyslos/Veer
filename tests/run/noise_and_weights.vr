@@ -1,0 +1,70 @@
+-- Smooth noise and weighted picks, with `Random.seed` so they're the same every run.
+
+Random.seed(2026);
+
+-- Noise: a number from -1 to 1, the same for the same place, changing smoothly.
+float a: Maths.noise(10.5);
+print(a == Maths.noise(10.5), a >= -1 && a <= 1);
+float b: Maths.noise(3, 4);
+float c: Maths.noise(3, 4, 5);
+print(b >= -1 && b <= 1, c >= -1 && c <= 1);
+print(Maths.abs(Maths.noise(3, 4) - Maths.noise(3.001, 4)) < 0.01);
+-- Whole numbers give different numbers, not all 0.
+print(Maths.noise(1) != Maths.noise(2), Maths.noise(1) != 0);
+
+-- The seed sets noise too: seeding again gives the same noise, whatever came between.
+float before: Maths.noise(0.3, 0.7);
+print(Random.int(1, 100) > 0);
+Random.seed(2026);
+print(Maths.noise(0.3, 0.7) == before);
+Random.seed(7);
+print(Maths.noise(0.3, 0.7) == before);
+
+-- Across a line: never outside -1 to 1, and never jumping.
+float low: 0;
+float high: 0;
+float last: Maths.noise(0);
+bool smooth: true;
+loop (int i in 1..4000) {
+    float n: Maths.noise(i * 0.01);
+    low: Maths.min(low, n);
+    high: Maths.max(high, n);
+    is Maths.abs(n - last) > 0.1? then {
+        smooth: false;
+    }
+    last: n;
+}
+print(low >= -1, high <= 1, low < -0.3, high > 0.3, smooth);
+
+-- Weighted: an apple five times as often as a sword; a weight of 0 is never picked.
+Random.seed(1);
+Array(int) loot: ["sword": 1, "apple": 5, "nothing here": 0];
+Array(int) found: ["sword": 0, "apple": 0, "nothing here": 0];
+loop 6000 {
+    string item: Random.weighted(loot);
+    found[item] +: 1;
+}
+print(found["nothing here"], found["apple"] > found["sword"] * 4, found["apple"] < found["sword"] * 6);
+
+-- A list's keys are its positions; options can be keys too.
+state Rarity = [Common, Rare];
+Array(float) odds: [Rarity.Common: 9.5, Rarity.Rare: 0.5];
+Rarity r: Random.weighted(odds);
+print(r == Rarity.Common || r == Rarity.Rare);
+int place: Random.weighted([0, 0, 3]);
+print(place);
+
+-- Seeded, the same picks every run.
+Random.seed(5);
+key one: Random.weighted(loot);
+Random.seed(5);
+print(Random.weighted(loot) == one);
+
+-- Nothing to pick from: nothing.
+Array(int) none: [];
+print(Random.weighted(none), Random.weighted([0, 0]));
+
+-- Between two values: how far along, and moved to another range.
+print(Maths.inverseLerp(0, 200, 50), Maths.inverseLerp(10, 0, 5), Maths.inverseLerp(0, 10, 15));
+print(Maths.remap(50, 0, 100, 0, 1), Maths.remap(2, 0, 4, 10, 20), Maths.remap(0.5, 0, 1, 100, 0));
+end

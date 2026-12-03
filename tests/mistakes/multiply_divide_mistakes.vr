@@ -1,0 +1,18 @@
+data Shot {
+    int count;
+}
+
+int x: 3;
+x /: 2;
+x *: 1.5;
+Array(int) bag: [1, 2];
+bag[0] /: 2;
+Shot s: { count: 2 };
+s.count /: 2;
+string name: "Ada";
+name *: 2;
+x *= 2;
+x /= 2;
+lock int most: 10;
+most *: 2;
+end

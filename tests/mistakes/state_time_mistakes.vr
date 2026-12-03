@@ -1,0 +1,39 @@
+state Mood = [Calm, Angry];
+
+module Goblin {
+    has {
+        state: Mood.Calm;
+    }
+
+    method reset() {
+        stateTime: 0;
+        stateOrigin: nothing;
+    }
+}
+
+module Rock {
+    has {
+        int weight: 3;
+        float stateTime: 0;
+    }
+
+    method shown() {
+        print(stateOrigin);
+    }
+
+    method stateOrigin() {
+    }
+}
+
+Goblin g: new Goblin;
+g.stateTime: 1;
+g.stateOrigin: Mood.Calm;
+g.stateTime +: 1;
+Rock r: new Rock;
+print(r.stateTime);
+print(stateTime);
+Goblin h: new Goblin { stateTime: 2 };
+tween g.stateTime: 5 over 1;
+int whole: g.stateTime;
+string text: g.stateOrigin;
+end

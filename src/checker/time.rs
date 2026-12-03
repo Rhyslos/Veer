@@ -578,6 +578,7 @@ impl Checker<'_> {
             },
             ExprKind::FieldOf { of, name } => match &of.ty {
                 Type::Module(m) => match self.field_of(m, name) {
+                    Some(f) if f.kept => Some(self.kept_set(s, name, m)),
                     Some(f) if f.lock => Some(format!(
                         "`{s}` is locked: it keeps the value it starts with, so it can't slide. \
                          Take `lock` off in `{m}`'s `has` (line {}).",

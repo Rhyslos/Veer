@@ -125,6 +125,11 @@ impl Checker<'_> {
                     self.mistakes.add(pos, message);
                     (Type::Unknown, true)
                 }
+                Found::Unknown if super::kept::is_kept(name) => {
+                    let message = self.kept_outside_module(name);
+                    self.mistakes.add(pos, message);
+                    (Type::Unknown, true)
+                }
                 Found::Data => {
                     let example = self.data_example(name);
                     self.mistakes.add(

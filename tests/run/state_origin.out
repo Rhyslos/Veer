@@ -1,0 +1,15 @@
+enter Asleep, from nothing
+nothing
+exit Asleep, going to Awake.Alert from Asleep
+enter Awake, from Asleep
+Asleep Awake.Alert
+same option again, origin still Asleep
+got angry while awake
+Awake.Alert
+was awake
+exit Awake, going to Gone
+enter Awake, from Gone
+came back angry
+exit Awake, going to Asleep
+enter Asleep, from Awake.Angry
+asleep again, after being awake

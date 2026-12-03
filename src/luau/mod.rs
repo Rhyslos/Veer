@@ -189,6 +189,7 @@ pub fn write_files(
         std::rc::Rc::new(program.host_fields.iter().map(|(n, _)| n.clone()).collect());
     let mut chunks = Vec::new();
     let mut start = Writer::new(&top, true, false, 0, &all);
+    start.renamed = renamed.clone();
     let shapes = start.shapes(&all);
     // The runtime shows inside names as written, in messages a `try` catches.
     let shown: Vec<String> = renamed
@@ -553,8 +554,8 @@ mod tests {
         assert!(lines[0].ends_with("end; do local M = V.module(\"Dog\", nil); C.Dog = M;"));
         assert_eq!(
             lines[1],
-            "M.__own = function(self, g) if g and g.v_hp then self.v_hp = g.v_hp[1] else \
-             self.v_hp = 3; end; end;"
+            "M.__fields = {{\"v_hp\", \"hp\"}}; M.__own = function(self, g) if g and g.v_hp then \
+             self.v_hp = g.v_hp[1] else self.v_hp = 3; end; end;"
         );
         assert_eq!(
             lines[2],

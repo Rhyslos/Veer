@@ -17,9 +17,9 @@ maths_mistakes.vr, line 17: Veer has no tool called `.size()` for vectors. Their
 maths_mistakes.vr, line 18: `<` compares numbers, or text alphabetically, and `at` is a `Vector3`. To compare how long it is, write `at.length()`.
 maths_mistakes.vr, line 19: A vector's parts are read without brackets: `at.x`.
 maths_mistakes.vr, line 20: The value in `Maths.sqrt()` is a `float`, but `"16"` is text. Give it a `float` instead, like `1.5`.
-maths_mistakes.vr, line 21: `Maths` has no `pie`. It holds `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `moveTowards`, `wrap`, `sin`, `cos`, `atan2` and `pi`.
+maths_mistakes.vr, line 21: `Maths` has no `pie`. It holds `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `inverseLerp`, `remap`, `moveTowards`, `wrap`, `sin`, `cos`, `atan2`, `noise` and `pi`.
 maths_mistakes.vr, line 22: `Maths.sqrt` is a tool, used with brackets: `Maths.sqrt(16)`.
-maths_mistakes.vr, line 23: `Maths` has no tool called `tan`. It holds `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `moveTowards`, `wrap`, `sin`, `cos`, `atan2` and `pi`.
+maths_mistakes.vr, line 23: `Maths` has no tool called `tan`. It holds `sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `inverseLerp`, `remap`, `moveTowards`, `wrap`, `sin`, `cos`, `atan2`, `noise` and `pi`.
 maths_mistakes.vr, line 24: The value in `Random.int()` is an `int`, but `1.5` is a `float`. Round it first: `.round()`, `.floor()` or `.ceil()`.
 maths_mistakes.vr, line 25: `Random.pick()` picks one item from an array, and `3` is an `int`. Give it an array, like `Random.pick(loot)`.
 maths_mistakes.vr, line 26: `Random.float()` takes no values: write `Random.float()`.

@@ -1,0 +1,73 @@
+-- `stateTime`: how many seconds a module has been in its state's option, counted as the frames
+-- go (every frame here is a quarter of a second), and started again at 0 when its state
+-- changes. Setting the option it's already in isn't a change, so it keeps counting.
+
+state Mood = [Calm, Awake [Alert, Angry]];
+
+module Guard {
+    has {
+        string name: "Bram";
+        state: Mood.Calm;
+    }
+
+    method wake() {
+        state: Mood.Awake.Alert;
+    }
+
+    method stayCalm() {
+        state: Mood.Calm;
+    }
+
+    enter Awake {
+        print("{name} wakes after {stateTime} seconds");
+    }
+
+    update Awake.Alert {
+        is stateTime >= 0.75? then {
+            print("{name} is angry after {stateTime} seconds alert");
+            state: Mood.Awake.Angry;
+        }
+    }
+
+    update Awake.Angry {
+        is stateTime >= 0.5? then {
+            print("{name} calms down after {stateTime} seconds");
+            state: Mood.Calm;
+        }
+    }
+}
+
+-- One of a kind, with a state too.
+module Weather {
+    has {
+        state: Mood.Calm;
+    }
+
+    method storm() {
+        state: Mood.Awake.Angry;
+    }
+}
+
+Guard g: new Guard;
+print(g.stateTime);
+after 0.5 {
+    print("calm for", g.stateTime);
+    g.stayCalm();
+    print("still calm for", g.stateTime);
+}
+after 1 {
+    g.wake();
+    print("just woke", g.stateTime);
+}
+after 3 {
+    -- Read from outside, in maths and a question.
+    float twice: g.stateTime * 2;
+    print(g.state, g.stateTime, twice);
+    string line: either g.stateTime > 1? "long" or "short";
+    print(line);
+    Weather.storm();
+}
+after 3.5 {
+    print("storm for", Weather.stateTime);
+}
+end
