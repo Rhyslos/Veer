@@ -27,7 +27,7 @@ destroy a;
 print(enemies, enemies.count());
 print(enemies[0] == nothing, enemies[0] ?? c, enemies.get(0, b).name);
 print(enemies.find(Enemy e => e.hp < 5), enemies.first(Enemy e => e.hp > 0).name);
-print(enemies.count(Enemy e => e.hp > 0), enemies.first(), enemies.contains(nothing));
+print(enemies.count(Enemy e => e.hp > 0), enemies.first(), enemies.has(value: nothing));
 loop (Enemy e in enemies) {
     is e != nothing? then {
         print(e.name);

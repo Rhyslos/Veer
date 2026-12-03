@@ -22,9 +22,9 @@ Enemy kept: b;
 
 destroy b;
 print(everyone, everyone.count());
-print(everyone[0].name, everyone[2].name, everyone[1] == nothing, everyone.has(1));
+print(everyone[0].name, everyone[2].name, everyone[1] == nothing, everyone.has(key: 1));
 print(twice, twice.count(), twice[1].name);
-print(byName, byName.has("bob"));
+print(byName, byName.has(key: "bob"));
 print(plain, plain.count());
 print(teams[0].count(), teams[1].count(), teams[1][1].name);
 print(found.count(), found[0].name);
@@ -55,7 +55,7 @@ print(wave, wave.count());
 -- Taken out before, then destroyed: nothing else changes.
 Enemy f: new Enemy { name: "Fay" };
 Array(Enemy) list: [a, f];
-list.remove(1);
+list.remove(key: 1);
 list.add(a);
 destroy f;
 print(list.count(), list[0].name, list[1].name);

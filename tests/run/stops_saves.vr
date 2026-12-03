@@ -38,7 +38,7 @@ Save.write("names", names);
 Array(string) names2: Save.read("names");
 print(names2, names2.count());
 Array(Spot) spots: [{ at: [0, 0], label: "home" }];
-spots.remove(0);
+spots.remove(key: 0);
 spots.add({ at: [1, 1], label: "away" });
 Save.write("spots", spots);
 Array(Spot) spots2: Save.read("spots");

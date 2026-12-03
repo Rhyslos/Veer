@@ -21,7 +21,7 @@ print(n, s, b, f, g, m, missing, d.name, inner);
 
 -- Values from a plain Array can be printed, compared and joined as they are.
 print(stuff[3], stuff[1] == "sword", stuff[0] == 10, stuff[3] == 1.5, "first: " + stuff[0]);
-print(stuff[9] ?? "none", stuff.contains(1.5), stuff.contains("sword"), stuff.contains(nothing));
+print(stuff[9] ?? "none", stuff.has(value: 1.5), stuff.has(value: "sword"), stuff.has(value: nothing));
 
 -- Loops and rules say the type they take.
 Array numbers: [3, 1, 2];
@@ -34,7 +34,7 @@ print(numbers.find(int x => x > 1), numbers.count(int x => x > 1));
 Array keys: ["apple", 2];
 Array(int) prices: ["apple": 5, 2: 7];
 loop (key k, int p in prices) {
-    print(k, p, keys.contains(k));
+    print(k, p, keys.has(value: k));
 }
 key firstKey: keys[0];
 print(prices[firstKey], prices[keys[1]]);

@@ -2,6 +2,28 @@
 
 What each version of Veer added, newest first.
 
+## 0.12.0: Saying key or value
+
+The project lead's decision 145. In a list, the keys are numbers too, so `scores.has(2)` on `[1, 2]` answered no (there's no key 2), and `scores.remove(20)` on `[10, 20, 30]` meant key 20, not the value 20: both easy to misread. One `Array` stays, and `has` and `remove` now say which they mean.
+
+- **`scores.has(key: 2)`** asks whether there's a key 2; **`scores.has(value: 20)`** whether any item is 20, compared as `==` compares (a module only when it's the same one, a data block when every value is the same, `nothing` with `nothing`).
+- **`scores.remove(key: 1)`** removes key 1; **`scores.remove(value: 20)`** removes the first item, in the order added, that is 20, and only that one. The other items keep their keys either way, and removing what isn't there does nothing.
+- **Leaving the name out is a mistake caught before running,** with both ways shown in the program's own words: "`has` on an array could mean a key or a value. Say which: `scores.has(key: 2)` or `scores.has(value: 2)`." Both names at once, any other name, no value or two values are mistakes with the fix too.
+- **`contains` is only text's tool now:** `scores.contains(20)` says "Arrays ask with `has`: write `scores.has(value: 20)`." Text keeps `name.contains("Ad")`, and `Save.has("slot1")` is unchanged. Grids have no `has` or `remove`, so they're unchanged.
+- **`in` with an array** now suggests `has(value: …)` and `has(key: …)`.
+
+**Changing your code.** Programs written for 0.11 that use these tools on arrays stop with a mistake until they're changed:
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `scores.has(2)` | `scores.has(key: 2)` |
+| `scores.remove(1)` | `scores.remove(key: 1)` |
+| `scores.contains(20)` | `scores.has(value: 20)` |
+
+New: `scores.remove(value: 20)`, which had no way to be written before.
+
+- **Tests:** a test program for both forms of `has` and `remove` (keys that are numbers, text and state options; values that are numbers, text, modules, data blocks and `nothing`; arrays kept in data blocks; removing every match), a file of mistakes with every wrong form, removing by value and asking by value added to the random test of arrays' two forms, and new pieces for the random-pieces test.
+
 ## 0.11.0: Running inside a host
 
 The rulebook's section 18 (decision 144): a host, such as Veer Game Engine, adds what it needs as its own library, and the language stays the same.

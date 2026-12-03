@@ -8,13 +8,13 @@ use std::rc::Rc;
 
 use super::values::{convert, count, loosely_same};
 use super::Checker;
-use crate::ast::{shown, Expr, ExprKind, ListItem, LoopVar, MethodType, Type};
+use crate::ast::{shown, Arg, Expr, ExprKind, ListItem, LoopVar, MethodType, Type};
 use crate::mistake::Pos;
 
 /// The tools an array has, for the mistake when a tool isn't one of them.
 const ARRAY_TOOLS: &str = "`add`, `remove`, `count`, `has`, `get`, `clear`, `find`, `first`, \
-                           `any`, `all`, `sort`, `sortBy`, `sum`, `min`, `max`, `last`, \
-                           `shuffle` and `contains`";
+                           `any`, `all`, `sort`, `sortBy`, `sum`, `min`, `max`, `last` and \
+                           `shuffle`";
 
 impl Checker<'_> {
     /// `[ … ]`: an array, or a vector, rotation or colour when one of those is wanted.
@@ -339,8 +339,7 @@ impl Checker<'_> {
         let same_list = Type::Array(Rc::new(item.clone()));
         // How many values each tool takes, with an example for the mistake when it's wrong.
         let (takes, example): (&[usize], String) = match name {
-            "add" | "contains" => (&[1], format!("`{s}.{name}(…)`")),
-            "remove" | "has" => (&[1], format!("`{s}.{name}(0)`")),
+            "add" => (&[1], format!("`{s}.add(…)`")),
             "get" => (
                 &[2],
                 format!("`{s}.get(\"pear\", …)`, with a key and a fallback"),
@@ -387,34 +386,13 @@ impl Checker<'_> {
         }
         let numbers = matches!(item, Type::Int | Type::Float | Type::BigInt | Type::Unknown);
         let result = match name {
-            "add" | "remove" | "clear" => {
-                match name {
-                    "add" => self.item_value(&item, &mut args[0], name),
-                    "remove" => self.key_value(&mut args[0]),
-                    _ => {}
+            "add" | "clear" => {
+                if name == "add" {
+                    self.item_value(&item, &mut args[0], name);
                 }
-                if let Some(problem) = self.data_array_problem(of) {
-                    self.mistakes.add(pos, problem);
-                }
-                if as_value {
-                    self.mistakes.add(
-                        pos,
-                        format!(
-                            "`.{name}()` changes `{s}` and gives nothing back, so it can't be \
-                             used as a value. Call it on its own line: `{s}.{name}({});`.",
-                            if name == "clear" { "" } else { "…" }
-                        ),
-                    );
-                }
+                let inside = if name == "clear" { "" } else { "…" };
+                self.changes_array(of, name, inside, pos, as_value);
                 return (Type::Unknown, false);
-            }
-            "contains" => {
-                self.item_value(&item, &mut args[0], name);
-                (Type::Bool, false)
-            }
-            "has" => {
-                self.key_value(&mut args[0]);
-                (Type::Bool, false)
             }
             "get" => {
                 self.key_value(&mut args[0]);
@@ -491,6 +469,117 @@ impl Checker<'_> {
             }
         };
         result
+    }
+
+    /// `.add()`, `.remove()` and `.clear()` change the array they're used on: one kept in a
+    /// data block can't be changed this way, and none of them gives anything back.
+    fn changes_array(&mut self, of: &Expr, name: &str, inside: &str, pos: Pos, as_value: bool) {
+        let s = shown(of);
+        if let Some(problem) = self.data_array_problem(of) {
+            self.mistakes.add(pos, problem);
+        }
+        if as_value {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`.{name}()` changes `{s}` and gives nothing back, so it can't be used as a \
+                     value. Call it on its own line: `{s}.{name}({inside});`."
+                ),
+            );
+        }
+    }
+
+    /// `scores.has(key: 2)`, `scores.has(value: 20)`, `scores.remove(key: 1)` and
+    /// `scores.remove(value: 20)` (decision 145): on an array, `has` and `remove` say whether
+    /// they mean a key or a value, as a list's keys and values are both numbers and easy to
+    /// mix up. `contains` is text's tool; an array asks with `has(value: …)`.
+    pub(super) fn key_or_value(
+        &mut self,
+        of: &mut Expr,
+        name: &str,
+        args: &mut [Arg],
+        pos: Pos,
+        as_value: bool,
+        item: Type,
+    ) -> (Type, bool) {
+        let s = shown(of);
+        let first = args.first().map(|a| shown(&a.value));
+        let problem = if name == "contains" {
+            let v = first.clone().unwrap_or_else(|| "…".to_string());
+            Some(format!(
+                "Arrays ask with `has`: write `{s}.has(value: {v})`."
+            ))
+        } else {
+            let either =
+                |k: &str, v: &str| format!("`{s}.{name}(key: {k})` or `{s}.{name}(value: {v})`");
+            match &*args {
+                [] => Some(format!(
+                    "`.{name}()` takes one value, named `key` or `value`: {}.",
+                    either("0", "…")
+                )),
+                [one] => match named(one) {
+                    Some("key" | "value") => None,
+                    None => {
+                        let v = shown(&one.value);
+                        Some(format!(
+                            "`{name}` on an array could mean a key or a value. Say which: {}.",
+                            either(&v, &v)
+                        ))
+                    }
+                    Some(other) => {
+                        let v = shown(&one.value);
+                        Some(format!(
+                            "`.{name}()` on an array names a `key` or a `value`, not `{other}`: \
+                             write {}.",
+                            either(&v, &v)
+                        ))
+                    }
+                },
+                [a, b]
+                    if matches!(
+                        (named(a), named(b)),
+                        (Some("key"), Some("value")) | (Some("value"), Some("key"))
+                    ) =>
+                {
+                    let (k, v) = if named(a) == Some("key") {
+                        (a, b)
+                    } else {
+                        (b, a)
+                    };
+                    Some(format!(
+                        "`.{name}()` asks about a key or a value, not both at once: write {}.",
+                        either(&shown(&k.value), &shown(&v.value))
+                    ))
+                }
+                more => {
+                    let v = shown(&more[0].value);
+                    Some(format!(
+                        "`.{name}()` takes one value, named `key` or `value`: {}.",
+                        either(&v, &v)
+                    ))
+                }
+            }
+        };
+        if let Some(problem) = problem {
+            for arg in args.iter_mut() {
+                self.expr(&mut arg.value, None);
+            }
+            self.mistakes.add(pos, problem);
+            return (Type::Unknown, false);
+        }
+        let arg = &mut args[0];
+        let by_key = named(arg) == Some("key");
+        if by_key {
+            self.key_value(&mut arg.value);
+        } else {
+            self.item_value(&item, &mut arg.value, name);
+        }
+        if name == "has" {
+            return (Type::Bool, false);
+        }
+        let inside = if by_key { "key: …" } else { "value: …" };
+        self.changes_array(of, name, inside, pos, as_value);
+        (Type::Unknown, false)
     }
 
     /// A value that goes into an array as an item: `scores.add(40)`.
@@ -729,4 +818,9 @@ pub(super) fn plural(item: &Type) -> String {
         Type::Any => "values of any type".to_string(),
         other => format!("`{}`s", other.word()),
     }
+}
+
+/// The name a value is given in a call (`key` in `has(key: 2)`), if any.
+fn named(a: &Arg) -> Option<&str> {
+    a.name.as_ref().map(|(n, _)| n.as_str())
 }

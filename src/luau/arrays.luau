@@ -246,6 +246,28 @@ function V.remove(t, k)
 	end
 end
 
+-- scores.remove(value: v): removes the first item, in the order added, that is the same as v
+-- (as `==` compares them), and only that one; the others keep their keys. When no item is
+-- the same, nothing happens.
+function V.remove_value(t, v)
+	local vs = t.vs
+	if vs == nil then
+		for i = 1, #t do
+			if V.equal(out(t[i]), v) then
+				V.remove(t, i - 1)
+				return
+			end
+		end
+		return
+	end
+	for _, k in t.ks do
+		if k ~= HOLE and V.equal(out(vs[k]), v) then
+			V.remove(t, k)
+			return
+		end
+	end
+end
+
 -- scores.clear(): no items, and a plain list again.
 function V.clear(t)
 	table.clear(t)

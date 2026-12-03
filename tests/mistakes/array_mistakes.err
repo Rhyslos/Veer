@@ -10,7 +10,7 @@ array_mistakes.vr, line 11: `.add()` changes `scores` and gives nothing back, so
 array_mistakes.vr, line 12: `scores.sort()` gives back a new list, but doesn't change `scores`. To keep it, put it in a variable: `Array(int) sorted: scores.sort();`, or give it back to `scores`: `scores: scores.sort();`.
 array_mistakes.vr, line 13: This block is wanted as `method bool(int item)`, so it takes the same values: write `(int item) { … }`.
 array_mistakes.vr, line 14: What the block gives back is a `bool`, but `s + 1` is an `int`. Give it a `bool` instead, like `true`.
-array_mistakes.vr, line 15: Veer has no tool called `.flip()` for arrays. Their tools: `add`, `remove`, `count`, `has`, `get`, `clear`, `find`, `first`, `any`, `all`, `sort`, `sortBy`, `sum`, `min`, `max`, `last`, `shuffle` and `contains`.
+array_mistakes.vr, line 15: Veer has no tool called `.flip()` for arrays. Their tools: `add`, `remove`, `count`, `has`, `get`, `clear`, `find`, `first`, `any`, `all`, `sort`, `sortBy`, `sum`, `min`, `max`, `last` and `shuffle`.
 array_mistakes.vr, line 16: `.get()` takes two values: `scores.get("pear", …)`, with a key and a fallback.
 array_mistakes.vr, line 17: `.sum()` adds up numbers, and `names` holds text. To count the items a rule says yes to, write `names.count(string x => …)`.
 array_mistakes.vr, line 19: `.sort()` goes from smallest to largest, or A to Z, so it works on numbers and text, and `stuff` holds values of any type. A plain `Array` could hold anything: use an `Array(int)`, `Array(float)` or `Array(string)` instead.
@@ -23,7 +23,7 @@ array_mistakes.vr, line 25: `5` is an `int`, and only arrays and grids have item
 array_mistakes.vr, line 26: `scores` holds `int`s, so the loop's variable is an `int`: `loop (int s in scores)`.
 array_mistakes.vr, line 27: An array's keys can be text, options or whole numbers, so the key's variable is a `key`: `loop (key k, int s in scores)`.
 array_mistakes.vr, line 28: A loop through an array has a variable for each item (`loop (int item in scores)`), or a key and an item (`loop (key k, int item in scores)`).
-array_mistakes.vr, line 29: `in` asks about a range (`hp in 1..5`) or a state's option (`now in GameState.ActiveGame`). To ask whether an array holds a value, write `scores.contains(scores)`; for a key, `scores.has(scores)`.
+array_mistakes.vr, line 29: `in` asks about a range (`hp in 1..5`) or a state's option (`now in GameState.ActiveGame`). To ask whether an array holds a value, write `scores.has(value: scores)`; for a key, `scores.has(key: scores)`.
 array_mistakes.vr, line 30: A question needs a yes or no (`true` or `false`), but `scores` is an `Array(int)`. To ask whether it has items, write `scores.count() > 0`.
 array_mistakes.vr, line 31: Put a `,` between the items in `[ … ]`, and close it with `]`.
 array_mistakes.vr, line 32: A key is given its item with `:`, not `=`: `["sword": 10]`.

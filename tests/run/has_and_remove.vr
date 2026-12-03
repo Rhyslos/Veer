@@ -1,0 +1,93 @@
+-- has and remove on an array say whether they mean a key or a value (decision 145).
+state Gun = [Pistol, Rifle];
+module Enemy {
+    has { string name: ""; }
+}
+data Item {
+    string name;
+    int amount;
+}
+
+-- A plain list: keys are positions, so a key and a value are both numbers.
+Array(int) scores: [10, 20, 30, 20];
+print(scores.has(key: 2), scores.has(value: 2));     -- true false
+print(scores.has(key: 20), scores.has(value: 20));   -- false true
+scores.remove(value: 20);                            -- only the first 20
+print(scores);                                       -- [0: 10, 2: 30, 3: 20]
+scores.remove(key: 3);
+print(scores, scores.count());
+scores.remove(value: 99);                            -- not there: nothing happens
+scores.remove(key: 99);
+print(scores);
+scores.add(40);
+print(scores, scores.has(key: 4), scores.has(value: 40));
+
+-- Keys that are text and state options.
+Array(int) prices: ["sword": 10, "apple": 2, "pear": 10];
+print(prices.has(key: "sword"), prices.has(key: "Sword"), prices.has(value: 2));
+prices.remove(value: 10);
+print(prices);
+prices.remove(key: "apple");
+print(prices);
+Array(int) ammo: [Gun.Pistol: 12, Gun.Rifle: 30];
+print(ammo.has(key: Gun.Rifle), ammo.has(value: 12));
+ammo.remove(key: Gun.Pistol);
+print(ammo, ammo.has(key: Gun.Pistol));
+Gun held: Gun.Rifle;
+key k: held;
+print(ammo.has(key: k), ammo.has(key: held));
+
+-- Floats: an int is the same as the float it equals, as with ==.
+Array(float) speeds: [1.5, 2, 0.5];
+print(speeds.has(value: 2), speeds.has(value: 2.0), speeds.has(value: 1.5), speeds.has(value: 1));
+speeds.remove(value: 2);
+print(speeds);
+
+-- Modules are the same only when they're the same one.
+Enemy a: new Enemy { name: "a" };
+Enemy b: new Enemy { name: "a" };
+Array(Enemy) enemies: [a, b];
+print(enemies.has(value: a), enemies.has(value: new Enemy { name: "a" }));
+enemies.remove(value: b);
+print(enemies.count(), enemies[0].name, enemies.has(value: b), enemies.has(key: 1));
+
+-- Data blocks are the same when every value is, as with ==.
+Array(Item) bag: [{ name: "Sword", amount: 1 }, { name: "Coin", amount: 5 }];
+print(bag.has(value: { name: "Coin", amount: 5 }), bag.has(value: { name: "Coin", amount: 4 }));
+bag.remove(value: { name: "Sword", amount: 1 });
+print(bag.count(), bag[1].name, bag.has(key: 0));
+
+-- An array kept in a data block: a copy changes, the original doesn't.
+data Hand { Array(int) cards; }
+Hand mine: { cards: [7, 3, 7] };
+Hand yours: mine;
+yours.cards.remove(value: 7);
+yours.cards.remove(key: 1);
+print(mine.cards, yours.cards, yours.cards.has(value: 7), mine.cards.has(key: 1));
+
+-- nothing: asking for it, and removing the first one.
+Array stuff: [1, nothing, "x", nothing];
+print(stuff.has(value: nothing), stuff.has(value: "x"), stuff.has(value: 1.5));
+stuff.remove(value: nothing);
+print(stuff, stuff.has(key: 1), stuff.has(value: nothing));
+stuff.remove(value: nothing);
+print(stuff, stuff.has(value: nothing));
+Array(int) none: [];
+print(none.has(key: 0), none.has(value: nothing));
+none.remove(value: 0);
+none.remove(key: 0);
+print(none);
+
+-- Removing every 20, as the rulebook shows.
+Array(int) many: [20, 1, 20, 2, 20];
+loop (many.has(value: 20)) { many.remove(value: 20); }
+print(many);
+
+-- A value worked out, and a key in a variable.
+int which: 1;
+Array(string) names: ["Ada", "Bo", "Cy"];
+print(names.has(value: "B" + "o"), names.has(key: which + 1));
+names.remove(key: which);
+names.remove(value: "C" + "y");
+print(names);
+end

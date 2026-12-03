@@ -1,0 +1,25 @@
+-- On an array, `has` and `remove` say whether they mean a key or a value (decision 145).
+Array(int) scores: [10, 20, 30];
+Array stuff: [1, "x"];
+print(scores.has(2));
+scores.remove(1);
+print(stuff.has("x"));
+print(scores.has(key: 2, value: 20));
+scores.remove(value: 20, key: 1);
+print(scores.has(item: 2));
+scores.remove(at: 1);
+print(scores.has());
+scores.remove();
+print(scores.has(1, 2));
+print(scores.contains(20));
+print(stuff.contains(nothing));
+print(scores.contains());
+print(scores.contains(value: 20));
+print(scores.has(value: "twenty"));
+print(scores.has(key: 1.5));
+print(scores.has(key: nothing));
+bool gone: scores.remove(value: 20);
+print(scores.remove(key: 0));
+print(scores in scores);
+print("Ada".contains("Ad"), "Ada".has("A"));
+end

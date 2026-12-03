@@ -379,13 +379,18 @@ loop (int s in scores) { … }    -- each value, in the order added
 ```
 Array(int) scores: [10, 20, 30];
 
-scores.add(40);                     -- to the end: gets the next whole-number key, 3
-scores.remove(1);                   -- removes key 1; the others keep their keys
-print(scores.count());              -- 3
-is scores.has(2)? then { … }        -- is there a key 2?
-scores.clear();                     -- removes every item
+scores.add(40);                       -- to the end: gets the next whole-number key, 3
+scores.remove(key: 1);                -- removes key 1; the others keep their keys
+print(scores.count());                -- 3
+is scores.has(key: 2)? then { … }     -- is there a key 2?
+is scores.has(value: 40)? then { … }  -- is 40 one of the values?
+scores.remove(value: 30);             -- removes the first item that is 30
+scores.clear();                       -- removes every item
 ```
 
+- **`has` and `remove` say whether they mean a key or a value,** by naming it: `key:` or `value:`. In a list the keys are numbers too, so `scores.has(2)` could mean either; leaving the name out is a mistake that shows both ways.
+- **`has(key: 2)`** asks whether there's an item with key 2. **`has(value: 20)`** asks whether any item is 20, compared the same way `==` compares: a module only when it's the same one, a data block when every value is the same. `has(value: nothing)` asks whether any item is `nothing`.
+- **`remove(key: 1)`** removes the item with key 1. **`remove(value: 20)`** removes the first item, in the order added, that is 20, and only that one. Either way, the other items keep their keys, and removing something that isn't there does nothing. To remove every 20: `loop (scores.has(value: 20)) { scores.remove(value: 20); }`.
 - **Reading a key that isn't there gives `nothing`:** `prices["pear"]` is `nothing` when there's no pear.
 - **`get` gives a fallback instead:** `prices.get("pear", 0)` is `0` when there's no pear.
 - **Going through keys and values together** uses the `key` type, which holds text, a state's option or a whole number:
@@ -409,7 +414,7 @@ loop (key k, int price in prices) {
 | `scores.sum()`, `scores.min()`, `scores.max()` | added up; the smallest; the largest |
 | `scores.first()`, `scores.last()` | the first and last item, or `nothing` when it's empty |
 | `scores.shuffle()` | a new list in a random order |
-| `scores.contains(20)` | whether that value is in it (`has` asks about keys) |
+| `scores.has(value: 20)` | whether any item is that value (`has(key: 2)` asks about a key) |
 
 **Tables** are arrays of data blocks: each item is a row, and each value in the data block a column.
 
