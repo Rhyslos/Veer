@@ -12,7 +12,7 @@ module Enemy {
 Array(int) scores: [10, 20, 30];                    -- keys 0, 1 and 2
 Array(int) ammo: [Gun.Pistol: 12, Gun.Rifle: 30];  -- keys chosen yourself
 ammo[Gun.Pistol] -: 1;
-scores.remove(1);                                    -- the others keep their keys
+scores.remove(key: 1);                               -- the others keep their keys
 print(scores);                                       -- [0: 10, 2: 30]
 
 Array(Enemy) enemies: [new Enemy, new Enemy { hp: 3 }];

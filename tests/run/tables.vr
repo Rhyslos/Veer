@@ -21,7 +21,7 @@ print(bag.first(Item i => i.name.contains("o")));
 print(bag.any(Item i => i.amount == 0), bag.all(Item i => i.amount > 0));
 Array(Item) most: bag.sortBy(Item a, Item b => a.amount > b.amount);
 print(most[0].name, most.last().name);
-print(bag.contains({ name: "Sword", amount: 1 }), bag.has("pear"));
+print(bag.has(value: { name: "Sword", amount: 1 }), bag.has(key: "pear"));
 print(bag["pear"] == nothing, bag.get("pear", { name: "Nothing", amount: 0 }));
 
 loop (key k, Item i in bag) {

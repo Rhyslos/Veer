@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.11.0)
+## What works today (version 0.12.0)
 
 Version 0.10 builds the project lead's answers to the choices made while building (decisions 118 to 134, and the [changelog](CHANGELOG.md)):
 
@@ -36,6 +36,8 @@ end
 - **A host's fields are used like any other field,** filled in by the host when it puts the module on one of its things, and `nothing` until then. A module whose own code uses one is a template (decision 112), which the host makes one of for each thing.
 - **A host fills in its library's methods,** so `Input.isHeld(Action.Jump)` asks the engine, while the library's own version stands in outside it.
 - **Where a vector is wanted, a list written out in a sum is one:** `at +: [1, 0] * delta;`.
+
+Version 0.12 makes `has` and `remove` on an array say whether they mean a key or a value (decision 145), since in a list the keys are numbers too: `scores.has(key: 2)` asks about a key, `scores.has(value: 20)` about a value, `scores.remove(key: 1)` removes key 1, and `scores.remove(value: 20)` the first item that is 20. Leaving the name out is a mistake that shows both ways, and `scores.contains(20)` is now `scores.has(value: 20)` (text keeps `name.contains("Ad")`). Code written for 0.11 needs these changes: see the [changelog](CHANGELOG.md).
 
 Version 0.10.5 lets an engine give Veer its own seeded random numbers.
 
@@ -117,7 +119,7 @@ end
 - **One type, `Array`, for lists and maps.** `Array(int)` holds only `int`s, checked before running; a plain `Array` holds anything, and what's taken out of it is checked while running (`int x: stuff[1];` stops with a plain message if it isn't an `int`).
 - **Every item has a key:** positions from 0 when written as a list (`[10, 20, 30]`), or keys you choose with `:` (`["sword": 10]`, `[Gun.Pistol: 12]`, `[1: 100, 50: 900]`), mixed freely. **Keys never change by themselves**, and items stay in the order they were added.
 - **Reading and changing:** `scores[0]`, `prices["shield"]: 25;`, `ammo[Gun.Pistol] -: 1;`. A key that isn't there gives `nothing`; `prices.get("pear", 0)` gives a fallback instead.
-- **The array tools:** `add`, `remove`, `count`, `has`, `get`, `clear`, `find`, `first`, `any`, `all`, `count(rule)`, `sort`, `sortBy`, `sum`, `min`, `max`, `first()`, `last()`, `shuffle` and `contains`. Tools that give a list give a new one, numbered from 0.
+- **The array tools:** `add`, `remove` and `has` (each naming a `key:` or a `value:`, since 0.12), `count`, `get`, `clear`, `find`, `first`, `any`, `all`, `count(rule)`, `sort`, `sortBy`, `sum`, `min`, `max`, `first()`, `last()` and `shuffle`. Tools that give a list give a new one, numbered from 0.
 - **Loops:** `loop (int s in scores)` and `loop (key k, int price in prices)`, with the `key` type for keys.
 - **Arrays of modules** (`Array(Enemy)`) work like tables of data blocks. **A destroyed module leaves every array holding it** (since 0.10.4), as `remove` would, and a grid square holding it holds `nothing`.
 - **`line.split(",")`** gives the pieces of text as an `Array(string)`.
@@ -152,9 +154,9 @@ end
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.11.0-windows-x64.zip` for Windows, or `veer-0.11.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.12.0-windows-x64.zip` for Windows, or `veer-0.12.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.11.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.12.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 

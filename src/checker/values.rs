@@ -1627,6 +1627,12 @@ impl Checker<'_> {
         let ExprKind::Tool { of, name, args } = &mut e.kind else {
             unreachable!("tool() is only given tools");
         };
+        if let Type::Array(item) = &of.ty {
+            if matches!(name.as_str(), "has" | "remove" | "contains") {
+                let (item, name) = ((**item).clone(), name.clone());
+                return self.key_or_value(of, &name, args, e.pos, as_value, item);
+            }
+        }
         if let Some((arg_name, at)) = args.iter().find_map(|a| a.name.clone()) {
             self.mistakes.add(
                 at,

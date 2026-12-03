@@ -814,7 +814,7 @@ impl Checker<'_> {
                         Type::Array(_) => format!(
                             "`in` asks about a range (`hp in 1..5`) or a state's option \
                              (`now in GameState.ActiveGame`). To ask whether an array holds a \
-                             value, write `{}.contains({})`; for a key, `{}.has({})`.",
+                             value, write `{}.has(value: {})`; for a key, `{}.has(key: {})`.",
                             shown(outer),
                             shown(value),
                             shown(outer),

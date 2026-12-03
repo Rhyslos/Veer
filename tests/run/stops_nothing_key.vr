@@ -1,5 +1,5 @@
 Array(int) prices: ["sword": 10];
 string which: nothing;
-print(prices.has("sword"));
+print(prices.has(key: "sword"));
 print(prices[which]);
 end

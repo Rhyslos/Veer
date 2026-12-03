@@ -3,7 +3,7 @@
 //! loses an item from the middle. Both must give the same answers, and both must keep Veer's
 //! rules: keys never change by themselves, and items stay in the order they were added.
 //!
-//! Random mixes of `add`, `remove`, keys given values and `clear` are run on an array in each
+//! Random mixes of `add`, `remove` (by key and by value), keys given values and `clear` are run on an array in each
 //! form, and checked against a small model of the rules written here in Rust. The random
 //! numbers come from a fixed seed, so a failure happens again on every run.
 
@@ -90,6 +90,13 @@ impl Model {
         self.items.retain(|(k, _)| k != key);
     }
 
+    /// `remove(value: v)` takes out only the first item, in the order added, that is `v`.
+    fn remove_value(&mut self, value: i64) {
+        if let Some(i) = self.items.iter().position(|(_, v)| *v == value) {
+            self.items.remove(i);
+        }
+    }
+
     fn get(&self, key: &Key) -> String {
         self.items
             .iter()
@@ -120,6 +127,9 @@ impl Model {
     }
 }
 
+/// The values each round asks about with `has(value: …)`.
+const VALUES: [i64; 3] = [0, 5, 11];
+
 fn random_key(random: &mut Random) -> Key {
     match random.below(10) {
         0 => Key::Text(["a", "b", "c"][random.below(3)]),
@@ -145,28 +155,34 @@ fn random_mixes_keep_keys_and_order_in_both_forms() {
         // `fast` starts as a plain list; `full` is made to switch to the fuller form first.
         let mut source = String::from(
             "state S = [A, B];\nArray(int) fast: [];\nArray(int) full: [];\n\
-             full[\"x\"]: 0;\nfull.remove(\"x\");\nstring keys: \"\";\n",
+             full[\"x\"]: 0;\nfull.remove(key: \"x\");\nstring keys: \"\";\n",
         );
         let mut expected = String::new();
         let watched = [Key::Whole(0), Key::Whole(1), Key::Whole(3), Key::Text("a")];
         for step in 0..40 {
             let op = match random.below(20) {
                 0..=6 => {
-                    let v = random.below(100) as i64;
+                    let v = random.below(12) as i64;
                     model.add(v);
                     format!("add({v});")
                 }
                 7..=11 => {
                     let k = random_key(&mut random);
                     model.remove(&k);
-                    format!("remove({});", k.written())
+                    format!("remove(key: {});", k.written())
+                }
+                // Removing the first item with a value, in the order added.
+                15..=16 => {
+                    let v = random.below(12) as i64;
+                    model.remove_value(v);
+                    format!("remove(value: {v});")
                 }
                 // Removing the last item, which keeps a plain list plain.
                 12..=13 => {
                     let last = model.items.last().map(|(k, _)| k.clone());
                     let k = last.unwrap_or(Key::Whole(0));
                     model.remove(&k);
-                    format!("remove({});", k.written())
+                    format!("remove(key: {});", k.written())
                 }
                 14 if step % 13 == 0 => {
                     model.items.clear();
@@ -174,7 +190,7 @@ fn random_mixes_keep_keys_and_order_in_both_forms() {
                 }
                 _ => {
                     let k = random_key(&mut random);
-                    let v = random.below(100) as i64;
+                    let v = random.below(12) as i64;
                     let written = k.written();
                     model.set(k, v);
                     format!("[{written}]: {v};")
@@ -193,7 +209,8 @@ fn random_mixes_keep_keys_and_order_in_both_forms() {
                 ));
                 let asks: Vec<String> = watched
                     .iter()
-                    .map(|k| format!("{name}.has({0}), {name}[{0}]", k.written()))
+                    .map(|k| format!("{name}.has(key: {0}), {name}[{0}]", k.written()))
+                    .chain(VALUES.iter().map(|v| format!("{name}.has(value: {v})")))
                     .collect();
                 source.push_str(&format!("print({});\n", asks.join(", ")));
                 source.push_str(&format!(
@@ -219,6 +236,11 @@ fn random_mixes_keep_keys_and_order_in_both_forms() {
                         let has = model.items.iter().any(|(m, _)| m == k);
                         format!("{has} {}", model.get(k))
                     })
+                    .chain(
+                        VALUES
+                            .iter()
+                            .map(|v| model.items.iter().any(|(_, m)| m == v).to_string()),
+                    )
                     .collect();
                 expected.push_str(&format!("{}\n", answers.join(" ")));
                 let keys: String = model
@@ -244,9 +266,9 @@ fn random_mixes_keep_keys_and_order_in_both_forms() {
 #[test]
 fn removing_from_the_middle_leaves_a_gap_and_add_goes_after_the_largest_key() {
     let out = run(
-        "Array(int) a: [10, 20, 30];\na.remove(1);\na.add(40);\na.remove(3);\n\
-         a.add(50);\nprint(a);\nArray(int) b: [10, 20, 30];\nb.remove(2);\nb.add(60);\nprint(b);\n\
-         Array(int) c: [5: 1];\nc.remove(5);\nc.add(2);\nprint(c);\nend\n",
+        "Array(int) a: [10, 20, 30];\na.remove(key: 1);\na.add(40);\na.remove(key: 3);\n\
+         a.add(50);\nprint(a);\nArray(int) b: [10, 20, 30];\nb.remove(key: 2);\nb.add(60);\nprint(b);\n\
+         Array(int) c: [5: 1];\nc.remove(key: 5);\nc.add(2);\nprint(c);\nend\n",
     );
     assert_eq!(out, "[0: 10, 2: 30, 3: 50]\n[10, 20, 60]\n[2]\n");
 }
@@ -256,7 +278,7 @@ fn many_removals_keep_order_and_keys() {
     // Enough removals for the fuller form to tidy away the gaps it keeps.
     let out = run(
         "Array(int) a: [];\nloop (int i in 0..99) { a[\"k{i}\"]: i; }\n\
-         loop (int i in 0..99) { is i % 10 != 3? then { a.remove(\"k{i}\"); } }\n\
+         loop (int i in 0..99) { is i % 10 != 3? then { a.remove(key: \"k{i}\"); } }\n\
          a.add(7);\na[\"k3\"]: 33;\nprint(a, a.count());\nend\n",
     );
     assert_eq!(

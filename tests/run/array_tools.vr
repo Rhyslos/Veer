@@ -1,6 +1,6 @@
 -- The array tools. Tools that give a list give a new one, with positions from 0.
 Array(int) scores: [30, 10, 20];
-scores.remove(0);
+scores.remove(key: 0);
 scores.add(50);
 print(scores);
 print(scores.find(int s => s > 15));
@@ -10,7 +10,7 @@ print(scores.count(int s => s > 15), scores.count());
 print(scores.sort(), scores.sortBy(int a, int b => a > b));
 print(scores.sum(), scores.min(), scores.max());
 print(scores.first(), scores.last());
-print(scores.contains(20), scores.contains(30));
+print(scores.has(value: 20), scores.has(value: 30));
 print(scores.shuffle().sort());
 print(scores);                  -- the original keeps its keys and order
 

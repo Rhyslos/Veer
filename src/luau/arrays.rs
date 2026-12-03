@@ -163,6 +163,10 @@ impl Writer {
             // An array kept in a data block is changed as a copy, given back to the data block.
             return self.set_path_with(of, &mut |w: &mut Writer, old| match name {
                 "add" => format!("V.changed({old}, V.add, {})", w.kept_value(&args[0].value)),
+                "remove" if by_value(args) => format!(
+                    "V.changed({old}, V.remove_value, {})",
+                    w.value(&args[0].value)
+                ),
                 "remove" => {
                     let message = format!(
                         "{} is nothing, so it can't be a key in {s}. Ask first: `is {} != \
@@ -195,10 +199,16 @@ impl Writer {
         let rule = |w: &mut Writer, i: usize| w.rule(&s, name, &item, &args[i].value);
         match (name, args.len()) {
             ("add", _) => format!("V.add({a}, {})", self.value(&args[0].value)),
+            ("remove", _) if by_value(args) => {
+                format!("V.remove_value({a}, {})", self.value(&args[0].value))
+            }
             ("remove", _) => format!("V.remove({a}, {})", key(self, 0)),
             ("clear", _) => format!("V.clear({a})"),
             ("count", 0) => format!("V.size({a})"),
             ("count", _) => format!("V.count_where({a}, {})", rule(self, 0)),
+            ("has", _) if by_value(args) => {
+                format!("V.contains_value({a}, {})", self.value(&args[0].value))
+            }
             ("has", _) => format!("V.has({a}, {})", key(self, 0)),
             ("get", _) => {
                 let k = key(self, 0);
@@ -216,9 +226,6 @@ impl Writer {
             ("min", _) => format!("V.min({a})"),
             ("max", _) => format!("V.max({a})"),
             ("shuffle", _) => format!("V.shuffle({a})"),
-            ("contains", _) => {
-                format!("V.contains_value({a}, {})", self.value(&args[0].value))
-            }
             _ => unreachable!("the checker lets only known tools through"),
         }
     }
@@ -359,4 +366,9 @@ impl Writer {
             v.name
         )
     }
+}
+
+/// `has(value: …)` or `remove(value: …)`, rather than `key: …` (decision 145).
+fn by_value(args: &[Arg]) -> bool {
+    matches!(args.first().and_then(|a| a.name.as_ref()), Some((n, _)) if n == "value")
 }
