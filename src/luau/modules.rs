@@ -83,6 +83,9 @@ impl Writer {
                 &format!("M.__fields = {{{}}};", fields.join(", ")),
             );
         }
+        if let (Some(about), Some(has)) = (self.about(d), &d.has) {
+            self.put(has.pos.line, &about);
+        }
         if let Some(has) = &d.has {
             // `g` holds the fields given in `new Dog { … }`, each in a table of its own (it may
             // be nothing): a field given there doesn't work out its own starting value.
@@ -202,6 +205,46 @@ impl Writer {
         self.in_module = outer;
         self.module_name = outer_module;
         self.put(d.close.line, "end; P[#P + 1] = function()");
+    }
+
+    /// What a host needs to know of a module's fields to read and write them by name
+    /// (host.luau): `M.__about`, a function giving each field's key, name, kind (as `Save`'s,
+    /// see [`Writer::host_kind`]), marks (`p` private, `s` static, `l` lock, `a` a part) and
+    /// type as written, and the state its own `state` is of. A function, so the states, modules
+    /// and data blocks it names are all made by the time a host asks.
+    fn about(&self, d: &ModuleDef) -> Option<String> {
+        let has = d.has.as_ref()?;
+        let fields: Vec<String> = has
+            .fields
+            .iter()
+            .map(|f| {
+                let mut marks = String::new();
+                for (on, mark) in [
+                    (f.private, 'p'),
+                    (f.is_static, 's'),
+                    (f.lock, 'l'),
+                    (f.value.is_none(), 'a'),
+                ] {
+                    if on {
+                        marks.push(mark);
+                    }
+                }
+                format!(
+                    "{{\"v_{0}\", \"{0}\", {1}, \"{marks}\", {2}}}",
+                    f.name,
+                    self.host_kind(&f.ty),
+                    luau_text(&f.ty.word())
+                )
+            })
+            .collect();
+        let state = match has.state.as_ref().map(|(_, v)| &v.ty) {
+            Some(Type::State(name)) => format!(", state = {}", self.name(name)),
+            _ => String::new(),
+        };
+        Some(format!(
+            "M.__about = function() return {{ fields = {{{}}}{state} }} end;",
+            fields.join(", ")
+        ))
     }
 
     /// A module's value, stopping the program when it's `nothing` (or destroyed), for

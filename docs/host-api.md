@@ -1,0 +1,162 @@
+# Tools for hosts: running, reloading, debugging and reading fields from Rust
+
+A **host** is a program that runs Veer inside itself, such as a game engine (the rulebook's section 18). Since 0.19, a host written in Rust can do everything `veer run` and an editor can, from its own code and on its own frame loop:
+
+- **run** a program in its own Luau, calling a frame whenever it draws one;
+- **put new code in while the game runs**, keeping every value, at a frame boundary it picks;
+- **debug** it: breakpoints, pausing, stepping, and reading the call stack and values, without any JSON;
+- **read and write a module's fields by name**, with Veer's types, for a Properties panel and for saving a game and loading it back.
+
+Everything here is in the `veer` crate with its default `run` feature: `veer::host`, `veer::debug` and `veer::project`. `veer run --debug` and `veer run --reload` are a thin layer of JSON over the same calls ([debug-json.md](debug-json.md), [reload-json.md](reload-json.md)), so the two always behave the same.
+
+## Running a program: `Hosted`
+
+```rust
+use veer::host::{Hosted, Options, Status};
+use veer::luau::Editing;
+use veer::project::{translate_hosted_for_editor, Host};
+
+let host = Host { library: "game".into(), fields: vec![("entity".into(), "Entity".into())] };
+// For a session that can be reloaded; `debug: Some(Vec::new())` debugs it too.
+let editing = Editing { debug: None, reload: false };
+let built = translate_hosted_for_editor("main.vr", "main", &text, &mut files, &host, &editing);
+let program = built.result.as_ref().expect("no mistakes");   // or show them
+
+let options = Options { print: Box::new(|text| print!("{text}")), ..Options::default() };
+let mut game = Hosted::new(mlua::Lua::new(), program, &built.names, options)?;
+// Set up the host's side here, with game.helpers() (`V`): V.hosted, its things…
+game.start()?;                                    // runs the top of the file
+loop {
+    if !game.is_paused() {
+        game.frame(delta)?;                       // update blocks, timers, waiting code, tweens
+    }
+    // draw, read input…
+    if game.status()? != Status::Busy { break; }
+}
+```
+
+- **`Hosted::new(lua, program, names, options)`** loads Veer's runtime into the host's own Luau (it takes the `Lua`), with reloading's side when the program was translated for an editor's session and the debugger's when for debugging. Nothing of the program runs yet, so the host can set up `V.hosted` and its own Luau first, through **`helpers()`**.
+- **`Options`** says where what's printed goes (`print`), where problems go (`problem`; without it they're kept for `take_problems()`), where `Save` keeps saves (`saves`), the host's own random numbers (`chance`, anything with `float()` and `seed(n)`, so a game plays the same every run), and the debugger's [`Steer`](#debugging-from-rust).
+- **`start()`** runs the top of the file. **`frame(delta)`** runs one frame; it does nothing while the program is paused or stopped. **`status()`** says `Busy`, `Done` or `Quit` (waiting code stuck for good is a problem). **`quit()`** stops the program as `quit;` does.
+- **`attach(module, fields)`** puts a module on one of the host's things, as `V.attach` does, and gives it back as a [`Module`](#reading-and-writing-fields).
+
+Translating: `translate_hosted` (a plain run), `translate_hosted_for_editor` (a run that can be reloaded, and debugged when `editing.debug` is set) and `translate_hosted_for_debugging` (the same, debugging). Each takes the host's `Host`, as `translate_hosted` always has.
+
+## Putting new code in while the game runs
+
+```rust
+let built = translate_hosted_for_editor("main.vr", "main", &new_text, &mut files, &host,
+                                        &game.reload_editing());
+match game.reload(&built)? {
+    Reload::In { report, breakpoints } => println!("{}", report.summary()),
+    Reload::Mistakes { mistakes, message, .. } => println!("{message}"),   // nothing changed
+}
+```
+
+- **The host picks the frame boundary:** call `reload` between two frames (never from inside one; it says so if it's tried). The new code runs from the next frame; every module keeps its fields and state, new fields and variables get their starting values, and the top of the file doesn't run again, exactly as with `veer run --reload`.
+- **`reload_editing()`** says how to translate the new code: as new code for a running program, with the debugger's marks when this one has them.
+- **What comes back is the same as the JSON's:** `Reload::In` holds the `Report` (`changed`, `kept`, `reset` and `dropped`, each thing's name, place and what happened, in plain words, and `summary()`), and, when debugging, where the breakpoints asked for went on the new code's lines. `Reload::Mistakes` holds the mistakes and hints, and the message `reloadMistakes` gives. `Err` only when the new code couldn't be loaded, which leaves the program partly changed.
+
+## Debugging from Rust
+
+Translate for debugging, give `Options` a `steer`, and drive the debugger with `game.debugger(|d| …)`:
+
+```rust
+use veer::debug::{Debugger, Go, Steer};
+
+struct Panel { /* the host's debugger window */ }
+
+impl Steer for Panel {
+    // A pause in the middle of running code: at a breakpoint, after a step, asked for, or
+    // before a problem stops a piece of code. The game stays paused until this answers.
+    fn paused(&mut self, d: &mut Debugger<'_>) -> Go {
+        let pause = d.pause_info().unwrap();          // why, and the call stack
+        let values = d.values(Some(0)).unwrap();      // variables, this, top
+        // … keep drawing the window here, until the user picks:
+        Go::StepOver                                  // Continue, StepOver, StepInto, StepOut, Stop
+    }
+}
+
+game.debugger(|d| d.set_breakpoints("main.vr", &[12, 30]));
+```
+
+**Two kinds of pause.** A pause **between frames** is only a state: `game.is_paused()` is true, `frame()` does nothing, and the host stops calling frames, keeps drawing, and reads values with `game.debugger(|d| d.values(None))`, which gives the names at the top of every file (there's no call stack between frames). It goes on with `d.go(Go::Continue)` (or a step, which pauses on the next line run anywhere, in the next frame). A pause **in the middle of running code** can't hand a half-run frame back to the host, so Veer calls the steer's `paused`, and the program stays paused, inside the frame, until it answers how to go on. That's how debuggers in game engines usually work: the host draws its window and answers its user from inside `paused`.
+
+- **`d.pause()`** pauses at once between frames, or on the next line while code runs (and before `start`, on the first line). **`d.pause_on_next_line()`** always waits for the next line run; if a frame runs none (the game is only waiting, say for a timer), it pauses once that frame ends. **`d.stop()`** stops the program.
+- **`d.set_breakpoints(file, lines)`** sets a file's breakpoints all at once (an empty list clears them), each on the line given or the next one below it with code; it says where each went. They're kept, and put on the new code's lines after a reload.
+- **`d.is_paused()`, `d.pause_info()`** say whether, why (`Reason`: breakpoint, step, pause or problem, with the problem's message) and where: the call stack, each frame's name as Veer shows it (`Goblin.hit`, `update Calm in Goblin`), its kind, module, file and line.
+- **`d.values(frame)`** gives a frame's values in scopes (`variables`, `this`, `top`), each value's name, type, text and a `reference` to look inside it; **`d.expand(reference, from, count)`** gives what's inside, a page at a time. References last only while the program stays paused.
+- The steer's **`running(d)`** is called every few thousand statements while code runs, so a host can pause or stop code that never ends; **`waiting(file, line)`** says the code being stepped over is waiting (`await`, `wait`), so the game runs on until it goes on.
+- Code the host runs while paused (writing a field, `set_state`) never pauses again.
+
+## Reading and writing fields
+
+`game.fields()` gives a `Fields`, which reads and writes a module's fields by name. A host that loads the runtime itself makes one with `Fields::new(&lua, &helpers)`. A module is a `Module`, the Luau table `V.attach` gives back (`Module(table)`), always by reference.
+
+```rust
+let fields = game.fields();
+for field in fields.list(&goblin)? {            // name, type, private, static, locked, part, value
+    println!("{}: {} = {:?}", field.name, field.ty, field.value);
+}
+fields.set(&goblin, "hp", &Value::Int(12))?;
+fields.check(&goblin, "hp", &Value::Float(2.5))?;   // would it fit? changes nothing
+fields.set_state(&goblin, &Value::Option { state: "Mood".into(), option: "Angry".into() })?;
+fields.set_static("Goblin", "count", &Value::Int(0))?;
+```
+
+**Values** (`veer::host::Value`) are Veer's own, each with its type, so an `int` and a `float` are never mixed up:
+
+| Veer | `Value` |
+| --- | --- |
+| `nothing` | `Nothing` (any field may hold it) |
+| `int`, `bigInt`, `float` | `Int(i64)`, `BigInt(digits)`, `Float(f64)` |
+| `bool`, `string` | `Bool`, `Text` |
+| `Vector2`, `Vector3`, `Rotation`, `Colour` | `Vector2([x, y])`, `Vector3([x, y, z])`, `Rotation([x, y, z])` in degrees, `Colour([r, g, b, a])`, each from 0 to 1 |
+| a state's option | `Option { state: "Mood", option: "Combat.Melee" }` |
+| a data block | `Data { name, values }`, every value by name |
+| an array | `Array(vec![(key, item), …])`, keys `Int` (0, 1, 2… for a list), `Text` or `Option` |
+| a grid | `Grid { width, height, squares }`, row by row |
+| a module | `Module(Module)`, by reference: the very one the game holds |
+| a method kept as a value, `Task`, `Timer`, `Cooldown` | `Other { kind, text }`: read only |
+
+**Writing checks first, and changes nothing when the value doesn't fit.** The `Refused` says why in plain words, and what to give instead:
+
+- an `int` given a `float`: "`hp` is an `int`, a whole number, so it can't hold 2.5, a `float`. Give it a whole number, like 3." (An `int` fits where a `float` or a `bigInt` goes, as in Veer.)
+- a field that isn't there: "`Goblin` has no field called `hpp`. Its fields are `hp`, `gold`, …"
+- an option of another state, one that isn't there, or a group: "`mood` holds one of `Mood`'s options, so it can't hold `Weather.Rainy`. Give it one of `Mood`'s options: `Calm`, `Angry`, `Combat.Melee` or `Combat.Ranged`."
+- a data block missing a value or with one too many, an array given a key twice, a grid given the wrong number of squares, a colour outside 0 to 1, a number Veer can't hold (`NaN`, infinity), a module of the wrong kind or one that was destroyed;
+- an assembly's part ("can't be swapped for another. Change the part's own fields instead."), a `Cooldown`, `Timer`, `Task` or method ("only the program's own code can make"), a static field through a copy or a copy's field through the template, and a module that was destroyed.
+
+**Choices made for hosts** (see OPEN.md, "Made in 0.19"):
+
+- **Hosts may read and write `private` and `lock` fields.** A Properties panel shows them (the `Field` says which they are, so it can hide them), and loading a save must put them back.
+- **A module's own state is changed on its own, two ways:** `set_state` puts it in another option as its own code would, so `exit` and `enter` run; `load_state` puts it there quietly, as loading a save does: no `exit` or `enter` runs, what the options it leaves had started stops, `stateTime` counts from now and `stateOrigin` stays as it was. Writing `state` as a field is refused, pointing to these.
+- **Static fields** are reached by the module's name: `statics("Goblin")`, `get_static`, `set_static`. A module built with `like` shares its static values with the module they're written in.
+
+### Saving and loading a module
+
+```rust
+let saved: Snapshot = fields.snapshot(&goblin)?;     // later…
+fields.restore(&fresh_goblin, &saved)?;
+```
+
+A **`Snapshot`** is everything one module holds, as plain values: its module's name, its state's option, every field (private and locked ones too), and each of its parts as a snapshot of its own. Methods kept as values, tasks, timers and cooldowns aren't in it, as a save never holds them. Fields holding other modules hold them by reference, so a host saving to disk swaps each for its own name for that thing, and back when loading.
+
+**`restore`** checks everything (every field, every part, the state) before changing anything, so a snapshot that doesn't fit, say a field taken out of the game since, changes nothing; the `Refused` names the first thing that didn't fit. Fields the snapshot doesn't name keep their values, and the state goes in quietly, as with `load_state`. A host loading saves from an older version of its game can take fields out of the snapshot first: it's plain data.
+
+### A host in Luau
+
+A host's own Luau gets the same calls on `V`, with Veer's own Luau values (an option is the option's table, `V.states.Mood.Angry`; a vector `V.v3(1, 2, 3)`), checked the same way, each refused with a Luau error holding the same message:
+
+| Call | Does |
+| --- | --- |
+| `V.field_list(m)` | the fields, each `{ name, type, private, static, lock, part, value }` |
+| `V.field_get(m, name)`, `V.field_set(m, name, value)` | one field; `field_set` keeps a checked copy of an array or grid given |
+| `V.state_get(m)`, `V.state_set(m, option)`, `V.state_load(m, option)` | the module's own state: `state_set` runs `exit` and `enter`, `state_load` doesn't |
+| `V.static_list(name)`, `V.static_get(name, field)`, `V.static_set(name, field, value)` | static fields, by the module's name |
+
+A number given for an `int` must be whole; one for a `float` may be any.
+
+## The example host
+
+`tests/host_session.rs` is a small host, as a game engine would be: a library giving every module `entity`, its own Luau putting modules on things, a frame loop that stops calling frames while paused, new code put in between frames, and a `Steer` stepping through an `update`. `tests/host_fields.rs` reads and writes every type, checks every refusal's message (`tests/host/refusals.txt`), saves a goblin and loads it into another, and writes thousands of random values, none of which may break anything.

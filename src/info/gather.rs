@@ -204,6 +204,7 @@ impl<'c> Gather<'c> {
             can: Vec::new(),
             path: None,
             members: Vec::new(),
+            start: None,
         });
         id
     }
@@ -407,6 +408,8 @@ impl<'c> Gather<'c> {
                         None,
                     );
                     self.defs[id].locked = d.lock;
+                    self.defs[id].start =
+                        Some(super::start::start_of(&d.ty, &d.value, &self.c.renamed));
                     self.top_name(&d.name, id);
                 }
                 Statement::Method(m) => {
@@ -617,6 +620,11 @@ impl<'c> Gather<'c> {
                 self.defs[field].locked = f.lock;
                 self.defs[field].private = f.private;
                 self.defs[field].is_static = f.is_static;
+                self.defs[field].start = Some(
+                    f.value
+                        .as_ref()
+                        .and_then(|v| super::start::start_of(&f.ty, v, &self.c.renamed)),
+                );
                 self.members.insert((m.name.clone(), f.name.clone()), field);
                 list.push(field);
             }

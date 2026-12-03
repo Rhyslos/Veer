@@ -1,6 +1,6 @@
 # How an editor changes a program's code while it runs
 
-`veer run --reload game.vr` runs a program so that an editor can put new code into it while it runs, **keeping its values**: the game goes on from where it was, with its modules, their fields and states, its variables, timers, waiting code and saves, and the new code runs from the next frame. Ledger uses it to change a game while it plays. `veer run --debug` can do the same, as well as debug (see [debug-json.md](debug-json.md)).
+`veer run --reload game.vr` runs a program so that an editor can put new code into it while it runs, **keeping its values**: the game goes on from where it was, with its modules, their fields and states, its variables, timers, waiting code and saves, and the new code runs from the next frame. Ledger uses it to change a game while it plays. A host, such as a game engine, can do the same from Rust, without JSON: see [host-api.md](host-api.md). `veer run --debug` can do the same, as well as debug (see [debug-json.md](debug-json.md)).
 
 ```
 veer run --reload game.vr                  runs game.vr so its code can be changed, in real time

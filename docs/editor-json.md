@@ -66,6 +66,29 @@ Lines and columns are counted from 1, and a column counts letters, not bytes, as
 | `single` | Only for a module written `single module`, and then always `true`: it's one of a kind, used by its name. |
 | `can` | Only for a module, assembly or ability that has abilities (since 0.18): for a module, every ability it has, named after `can` by it or by a module it's built on with `like`, with the abilities those build on (`["Burnable", "Hittable"]`); for an ability, the abilities it builds on. Left out when there are none. |
 | `members` | Only for a module, assembly, ability, data block or state: what can follow its `.` (see below). |
+| `start` | Only for a module's field and a variable at the top of a file (since 0.19): its starting value, when it's written out plainly, for a Properties panel to show; `null` when it's worked out from other values (`lives * 2`, `new Sword`, text with values in it, an array), and for an assembly's part. See below. |
+
+### Starting values
+
+A field's or top-level variable's `start` is `{"kind": …, "value": …}`, the kind going by the type it's written with:
+
+| `kind` | `value` | Written in Veer |
+| --- | --- | --- |
+| `int` | a whole number | `int lives: 3;`, `int down: -4;` |
+| `bigInt` | its digits, as text, since JSON numbers can't hold them all | `bigInt gold: 12345678901234567890;` |
+| `float` | a number, always with its point | `float speed: 2;` gives `2.0` |
+| `bool` | `true` or `false` | |
+| `string` | the text | `string name: "Grub";` (text with values in it, like `"hi {name}"`, is worked out: `null`) |
+| `nothing` | `null` | `Goblin friend: nothing;` |
+| `Vector2`, `Vector3`, `Rotation` | a list of numbers (a rotation's in degrees) | `Vector3 at: [1, 2.5, -3];` |
+| `Colour` | `[r, g, b, a]`, each from 0 to 1, a web code turned into these | `Colour sky: "#87ceeb";`, `Colour red: [1, 0, 0];` (see-through 1 when left out) |
+| `option` | the option's path, with its state in `"state"` | `Mood mood: Mood.Angry;` gives `{"kind": "option", "state": "Mood", "value": "Angry"}` |
+
+```json
+{"id": 12, "name": "speed", "kind": "field", "type": "float", …, "start": {"kind": "float", "value": 1.5}}
+```
+
+Hints for a Properties panel (a range a number stays in, a label) are planned for a later version; they'll be added beside `start` without changing anything here.
 
 ### Members: what can follow a `.`
 

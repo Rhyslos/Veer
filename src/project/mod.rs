@@ -70,6 +70,7 @@ impl Files for InMemory {
 }
 
 /// A program, translated.
+#[derive(Clone)]
 pub struct Translated {
     /// The Luau to run, in order: one piece for a program of one file; for several, a start,
     /// a piece for each file (in the order they run), and an end. See
@@ -168,15 +169,37 @@ pub fn translate_for_editor(
     files: &mut dyn Files,
     editing: &crate::luau::Editing,
 ) -> Built {
-    translate_on_a_thread(
-        shown,
-        name,
-        text,
-        files,
-        false,
-        &Host::default(),
-        Some(editing),
-    )
+    translate_hosted_for_editor(shown, name, text, files, &Host::default(), editing)
+}
+
+/// The same as [`translate_for_editor`], for a program run inside a host, which gives it
+/// `host`: so a host can reload a program while it runs ([`crate::host::Hosted::reload`]),
+/// or debug it.
+pub fn translate_hosted_for_editor(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    host: &Host,
+    editing: &crate::luau::Editing,
+) -> Built {
+    translate_on_a_thread(shown, name, text, files, false, host, Some(editing))
+}
+
+/// The same as [`translate_for_debugging`], for a program run inside a host, which gives it
+/// `host`. It can be reloaded too.
+pub fn translate_hosted_for_debugging(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    host: &Host,
+) -> Built {
+    let editing = crate::luau::Editing {
+        debug: Some(Vec::new()),
+        reload: false,
+    };
+    translate_hosted_for_editor(shown, name, text, files, host, &editing)
 }
 
 fn translate_on_a_thread(

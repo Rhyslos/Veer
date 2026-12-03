@@ -1,6 +1,6 @@
 # How an editor debugs a Veer program
 
-`veer run --debug game.vr` runs a program while an editor watches it and steers it: it can pause the program at a line (a breakpoint), look at the values there, and go on a line at a time. Ledger uses it for its debugger. The editor and Veer talk over the program's standard input and output, **one JSON message to a line**.
+`veer run --debug game.vr` runs a program while an editor watches it and steers it: it can pause the program at a line (a breakpoint), look at the values there, and go on a line at a time. Ledger uses it for its debugger. A host, such as a game engine, can do the same from Rust, without JSON: see [host-api.md](host-api.md). The editor and Veer talk over the program's standard input and output, **one JSON message to a line**.
 
 ```
 veer run --debug game.vr                   runs game.vr for a debugger, in real time

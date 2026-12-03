@@ -15,6 +15,7 @@
 //! tools.
 
 mod gather;
+pub mod start;
 pub mod tools;
 
 use std::fmt::Write as _;
@@ -75,6 +76,10 @@ pub struct Definition {
     pub path: Option<String>,
     /// For a module, ability, data block or state: what can follow its `.`.
     pub members: Vec<Member>,
+    /// For a module's field or a variable at the top of a file: its starting value when it's
+    /// written out plainly (`Some(Some(…))`), or `Some(None)` when it's worked out from other
+    /// values (or it's an assembly's part); `None` for everything else.
+    pub start: Option<Option<start::Start>>,
 }
 
 /// Something that can follow a `.`.
@@ -147,6 +152,12 @@ pub fn as_json(info: &Info) -> String {
         );
         if let Some(path) = &d.path {
             let _ = write!(out, ", \"path\": {}", text(path));
+        }
+        if let Some(start) = &d.start {
+            let json = start
+                .as_ref()
+                .map_or("null".to_string(), |s| start::as_json(s, text));
+            let _ = write!(out, ", \"start\": {json}");
         }
         marks(&mut out, d.private, d.is_static);
         if d.single {
