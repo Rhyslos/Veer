@@ -380,7 +380,7 @@ impl Core {
             return step.thread.as_ref().is_some_and(|t| {
                 matches!(
                     t.status(),
-                    mlua::ThreadStatus::Finished | mlua::ThreadStatus::Error
+                    mlua::thread::ThreadStatus::Finished | mlua::thread::ThreadStatus::Error
                 )
             });
         }
@@ -486,7 +486,7 @@ impl Core {
         let waiting = step
             .thread
             .as_ref()
-            .is_some_and(|t| t.status() == mlua::ThreadStatus::Resumable);
+            .is_some_and(|t| t.status() == mlua::thread::ThreadStatus::Resumable);
         if waiting && !self.waiting_told {
             self.waiting_told = true;
             let (file, line) = (self.name_of(step.file), step.line);

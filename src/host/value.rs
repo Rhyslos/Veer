@@ -230,7 +230,7 @@ impl Value {
             "bigInt" => Value::BigInt(t.get("v")?),
             "float" => Value::Float(t.get("v")?),
             "bool" => Value::Bool(t.get("v")?),
-            "string" => Value::Text(t.get::<mlua::String>("v")?.to_string_lossy()),
+            "string" => Value::Text(t.get::<mlua::LuaString>("v")?.to_string_lossy()),
             "Vector2" => {
                 let v = numbers(2)?;
                 Value::Vector2([v[0], v[1]])
@@ -286,7 +286,7 @@ impl Value {
             _ => Value::Other {
                 kind: t.get::<Option<String>>("kind")?.unwrap_or_default(),
                 text: t
-                    .get::<Option<mlua::String>>("v")?
+                    .get::<Option<mlua::LuaString>>("v")?
                     .map(|s| s.to_string_lossy())
                     .unwrap_or_default(),
             },

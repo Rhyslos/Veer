@@ -5,10 +5,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use mlua::{Function, Lua, Table};
 use veer::debug::{Debugger, Go, Reason, Steer};
 use veer::host::{Hosted, Module, Options, Reload, Status, Value};
 use veer::luau::Editing;
+use veer::mlua::{Function, Lua, Table};
 use veer::project::{translate_hosted_for_editor, Built, Host, InMemory};
 
 /// The host's library: every module it puts on a thing gets `entity`.

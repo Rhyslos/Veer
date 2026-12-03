@@ -35,6 +35,13 @@ pub mod words;
 
 pub use mistake::{Mistake, Pos};
 
+/// The Luau that Veer runs on (the `mlua` crate), for a host using [`host`]: the host's `Lua`,
+/// `Table` and `Function` must be these very ones. Write `veer::mlua::Lua`, and never add a
+/// `mlua` of your own to Cargo.toml: two copies of `mlua` can't be built into one program, as
+/// each carries its own Luau.
+#[cfg(feature = "run")]
+pub use mlua;
+
 /// Veer's version, as `veer --version` shows it.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

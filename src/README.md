@@ -16,7 +16,7 @@ The other files:
 
 | File | What it holds |
 | --- | --- |
-| `lib.rs` | The library's front door: `check` and `translate`, for a program of one file. |
+| `lib.rs` | The library's front door: `check` and `translate`, for a program of one file, and `mlua` (with the `run` feature), the Luau a host must use (docs/host-api.md). |
 | `walk.rs` | Goes through every value or statement in a program, however deep, for questions about a whole program (whether it uses `Save`, whether a block gives a variable a value). |
 | `ast.rs` | The program's shape: statements, values and types. Each value keeps where the name it ends with is written (`name_at`: `bark` in `pet.bark()`), and each value in a call the name it was written with, for `veer info`. |
 | `token.rs` | The tokens the lexer makes. |

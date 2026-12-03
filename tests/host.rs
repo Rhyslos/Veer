@@ -4,10 +4,10 @@
 //! mirrored), the game's `Action`s and `Input`, and every module given `entity`. The host keeps
 //! its things in a Rust table; their parts are read and written as Veer uses them.
 
-use mlua::{Function, Lua, Table, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use veer::mlua::{Function, Lua, Table, Value};
 use veer::project::{translate_hosted, Host, InMemory};
 
 /// The host's library, as a game engine might write it. The methods are stand-ins for
@@ -177,7 +177,7 @@ impl Engine {
         }
     }
 
-    fn attach(&self, name: &str, id: u32) -> mlua::Result<()> {
+    fn attach(&self, name: &str, id: u32) -> veer::mlua::Result<()> {
         self.attach.call::<Value>((name, id)).map(|_| ())
     }
 

@@ -20,7 +20,8 @@ pub use value::{Module, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use mlua::{Compiler, Function, Lua, Table};
+use mlua::chunk::Compiler;
+use mlua::{Function, Lua, Table};
 
 use crate::debug::core::{Breakpoints, Core, Debugger, Reason, Steer};
 use crate::luau::{DEBUG_RUNTIME, RELOAD_RUNTIME, RUNTIME};
@@ -143,8 +144,10 @@ impl Hosted {
     ) -> Result<Hosted, Stop> {
         let debugging = program.debug.is_some();
         if debugging {
-            // Keep variables' names, which the debugger reads.
-            lua.set_compiler(Compiler::new().set_debug_level(2));
+            // Keep variables' names, which the debugger reads. Luau leaves out a variable that
+            // never changes from its first value (`int n: nothing;`) when it optimises, even
+            // with every name kept, so a debugger's run isn't optimised: every variable shows.
+            lua.set_compiler(Compiler::new().set_debug_level(2).set_optimization_level(0));
         }
         let renamed = Rc::new(RefCell::new(program.renamed.clone()));
         let problems: Rc<RefCell<Vec<Stop>>> = Rc::default();
@@ -152,7 +155,7 @@ impl Hosted {
             debugging.then(|| Rc::new(RefCell::new(Core::new(names, program, options.steer))));
         let made = (|| -> mlua::Result<(Table, Function, Function)> {
             let mut print = options.print;
-            let write = lua.create_function_mut(move |_, text: mlua::String| {
+            let write = lua.create_function_mut(move |_, text: mlua::LuaString| {
                 print(&text.to_string_lossy());
                 Ok(())
             })?;
