@@ -22,7 +22,7 @@ use crate::mistake::{Mistakes, Pos};
 use crate::project::{as_written, Checked};
 use crate::token::{Kind, Piece, Token};
 
-use super::{Definition, Info, Member, Use};
+use super::{Definition, Info, LinkInfo, Member, Use};
 
 /// Where a name can be seen: in a file, from one line to another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,10 +41,12 @@ pub fn gather(c: &Checked) -> Info {
     g.imports();
     g.members();
     g.uses.sort_by_key(|u| u.at);
+    g.links.sort_by_key(|l| l.at);
     Info {
         files: c.shown.clone(),
         definitions: g.defs,
         uses: g.uses,
+        links: g.links,
         mistakes: c.mistakes.clone(),
         hints: c.hints.clone(),
     }
@@ -93,6 +95,10 @@ struct Gather<'c> {
     ends: Vec<usize>,
     /// The module being gone through.
     module: Option<String>,
+    /// Every `link` and `unlink`, as gone through.
+    links: Vec<LinkInfo>,
+    /// Each module's parts (fields written with no value), by its inside name and the field's.
+    parts: HashSet<(String, String)>,
 }
 
 impl<'c> Gather<'c> {
@@ -138,6 +144,24 @@ impl<'c> Gather<'c> {
             scopes: Vec::new(),
             ends: Vec::new(),
             module: None,
+            links: Vec::new(),
+            parts: c
+                .program
+                .statements
+                .iter()
+                .filter_map(|s| match s {
+                    Statement::Module(d) => Some(d),
+                    _ => None,
+                })
+                .flat_map(|d| {
+                    d.has.iter().flat_map(move |h| {
+                        h.fields
+                            .iter()
+                            .filter(|f| f.value.is_none())
+                            .map(move |f| (d.name.clone(), f.name.clone()))
+                    })
+                })
+                .collect(),
         }
     }
 
@@ -989,8 +1013,92 @@ impl<'c> Gather<'c> {
         self.module = outer;
     }
 
+    /// Whether `module`'s field `name` (or one it gets through `like`) is a part.
+    fn is_part(&self, module: &str, name: &str) -> bool {
+        let mut at = Some(module.to_string());
+        let mut seen = 0;
+        while let Some(m) = at {
+            if self.parts.contains(&(m.clone(), name.to_string())) {
+                return true;
+            }
+            seen += 1;
+            if seen > 64 {
+                break;
+            }
+            at = self.likes.get(&m).cloned();
+        }
+        false
+    }
+
+    /// A link as an editor's list of links shows it (see [`LinkInfo`]).
+    fn link_info(&self, l: &LinkDef) -> LinkInfo {
+        let written = |e: &Expr| match &e.kind {
+            ExprKind::Name(name) => Some(name.clone()),
+            ExprKind::Field { name, .. } => Some(name.clone()),
+            _ => None,
+        };
+        let module = self.module.as_ref().map(|m| as_written(m, &self.c.renamed));
+        let unknown = || LinkInfo {
+            unlink: l.unlink,
+            event: written(&l.event).unwrap_or_else(|| "unknown".to_string()),
+            from: "unknown",
+            from_name: None,
+            sender: Some("unknown".to_string()),
+            method: written(&l.method).unwrap_or_else(|| "unknown".to_string()),
+            receiver: Some("unknown".to_string()),
+            module: module.clone(),
+            at: l.pos,
+        };
+        let Some(found) = &l.found else {
+            return unknown();
+        };
+        let known = |ty: &Type| match ty {
+            Type::Unknown => "unknown".to_string(),
+            other => self.type_word(other),
+        };
+        let (from, from_name, sender) = match &found.source {
+            None => ("game", None, None),
+            Some(e) => {
+                let sender = Some(known(&e.ty));
+                match &e.kind {
+                    ExprKind::Me => ("self", None, sender),
+                    ExprKind::FieldOf { of, name } if matches!(of.kind, ExprKind::Me) => {
+                        let host = self.c.program.host_fields.iter().any(|(n, _)| n == name);
+                        let owner = module_name(&of.ty).unwrap_or_default();
+                        let from = if host {
+                            "host"
+                        } else if self.is_part(&owner, name) {
+                            "part"
+                        } else {
+                            "field"
+                        };
+                        (from, Some(name.clone()), sender)
+                    }
+                    ExprKind::Name(name) => ("variable", Some(name.clone()), sender),
+                    ExprKind::ModuleName(name) => {
+                        ("single", Some(as_written(name, &self.c.renamed)), sender)
+                    }
+                    _ => ("value", Some(crate::ast::shown(e)), sender),
+                }
+            }
+        };
+        LinkInfo {
+            unlink: l.unlink,
+            event: found.event.clone(),
+            from,
+            from_name,
+            sender,
+            method: found.method.clone(),
+            receiver: found.target.as_ref().map(|t| known(&t.ty)),
+            module,
+            at: l.pos,
+        }
+    }
+
     /// `link front.Opened: alarm.ring;`: the event, and the method it's linked to.
     fn link(&mut self, l: &LinkDef) {
+        let info = self.link_info(l);
+        self.links.push(info);
         for (e, is_event) in [(&l.event, true), (&l.method, false)] {
             match &e.kind {
                 ExprKind::Name(name) => {

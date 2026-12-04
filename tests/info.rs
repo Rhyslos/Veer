@@ -486,3 +486,56 @@ fn a_program_of_five_thousand_lines_is_quick() {
     // Generous, for slow test machines and unoptimised builds.
     assert!(took.as_secs_f64() < 10.0, "took {took:?}");
 }
+
+/// Every `link` and `unlink` is listed, as the checker placed it; one it couldn't place says
+/// "unknown", never a guess.
+#[test]
+fn links_the_checker_cant_place_are_unknown() {
+    let source = "\
+module Door {
+    event Opened();
+}
+module Alarm {
+    has {
+        Door door: nothing;
+    }
+    link door.Opend: ring;
+    link mystery.Opened: ring;
+    link door.Opened: ring;
+    method ring() { }
+}
+end
+";
+    let info = info_of("main.vr", source);
+    assert!(!info.mistakes.is_empty());
+    let shown: Vec<String> = info
+        .links
+        .iter()
+        .map(|l| {
+            format!(
+                "{} {} from {} {:?}, sent by {:?}, to {:?}.{} in {:?} at {}:{}",
+                if l.unlink { "unlink" } else { "link" },
+                l.event,
+                l.from,
+                l.from_name,
+                l.sender,
+                l.receiver,
+                l.method,
+                l.module,
+                l.at.line,
+                l.at.column
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "link Opend from unknown None, sent by Some(\"unknown\"), to Some(\"unknown\").ring in \
+             Some(\"Alarm\") at 8:5",
+            "link Opened from unknown None, sent by Some(\"unknown\"), to Some(\"unknown\").ring in \
+             Some(\"Alarm\") at 9:5",
+            "link Opened from field Some(\"door\"), sent by Some(\"Door\"), to Some(\"Alarm\").ring \
+             in Some(\"Alarm\") at 10:5",
+        ]
+    );
+}

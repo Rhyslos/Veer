@@ -2,6 +2,7 @@ export ability Component {
     method string label();
 }
 export module Entity {
+    event Landed();
     has {
         Vector2 position: [0, 0];
     }

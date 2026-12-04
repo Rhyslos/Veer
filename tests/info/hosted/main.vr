@@ -9,6 +9,8 @@ module Walker {
     has {
         float speed: 2;
     }
+    link entity.Landed: landed;
+    method landed() { print("landed"); }
     update {
         entity.position +: [speed * delta, 0];
         Vector2 hit: entity.lineTrace([10, 0]);

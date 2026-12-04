@@ -5,7 +5,8 @@ A **host** is a program that runs Veer inside itself, such as a game engine (the
 - **run** a program in its own Luau, calling a frame whenever it draws one;
 - **put new code in while the game runs**, keeping every value, at a frame boundary it picks;
 - **debug** it: breakpoints, pausing, stepping, and reading the call stack and values, without any JSON;
-- **read and write a module's fields by name**, with Veer's types, for a Properties panel and for saving a game and loading it back.
+- **read and write a module's fields by name**, with Veer's types, for a Properties panel and for saving a game and loading it back;
+- **stand in for its own things** with fields and methods of its own (since 0.20.4), and **link** one thing's event to another's method from Rust, as an editor's Links tab does.
 
 Everything here is in the `veer` crate with its default `run` feature: `veer::host`, `veer::debug` and `veer::project`. `veer run --debug` and `veer run --reload` are a thin layer of JSON over the same calls ([debug-json.md](debug-json.md), [reload-json.md](reload-json.md)), so the two always behave the same.
 
@@ -90,9 +91,14 @@ A host's own versions of its library's methods (`V.hosted`) give Veer's values b
 | `V.attach_with(module, fields, values)` | (since 0.20.3) `V.attach` with starting values for the module's own fields, by name, as Veer's values: `V.attach_with("Hit", { entity = e }, { point = V.vector2(1, 2), distance = 2.5 })`. Each is checked as `V.field_set` checks it, every one before anything is made; fields not given start as written. For a call that gives back a module of the host's library, or puts one on a thing |
 | `V.each(array)` | (promised since 0.20.3) each key and item of an array given to the host's call, in order, as they were when it started: `for key, item in V.each(list) do … end`. Keys are as Veer has them: positions counted from 0, or the array's own keys. `nothing` items come as `nil` |
 | `V.send_from(thing, event, …)` | (since 0.20.3) the thing sends its event, as if its own code had: see [Sending a thing's event](#sending-a-things-event) |
+| `V.option_path(value)` | (since 0.20.4) the path of an option a host's call is given, as written: `"Awake.Wary"`. Given anything that isn't an option, it stops plainly |
+| `V.option_state(value)` | (since 0.20.4) the name of that option's state, as written: `"Mood"` |
+| `V.stand_in(module, is_gone)` | (since 0.20.4) a new stand-in for one of the host's things, as a module of its library: see [A host's own things](#a-hosts-own-things-stand-ins-and-their-fields) |
 | `V.stop(message)` | (promised since 0.20.3) stops the code that called the host, with a plain message shown like Veer's own problems, with the caller's file and line: `main.vr, line 12: entity.tileAt( … ) was given nothing: …`. As with Veer's own problems, that piece of code stops and the game goes on (the whole program stops under `strict;`). Write it as Veer's messages are: what's wrong, and how to put it right |
 
 `V.modules` and the runtime's other names aren't promised: find a module by its name (`V.attach("Hit", …)`), or check one against a kind with `V.like`.
+
+An option given to a host's call is read with `V.option_path` and `V.option_state`, never by reaching inside it: `engine.play(self, V.option_path(clip))`. `V.option(state, path)` goes the other way, and `Value::Option { state, option }` does both from Rust.
 
 The rest of Veer's values are Luau's own: a number for an `int` or a `float`, a string for text, `true` and `false`, and `nil` for `nothing`. Each helper given something wrong stops with a plain message saying what it takes, with an example: "`V.vector2` takes 2 numbers (x, y), and y was nothing. Give it ordinary numbers, like `V.vector2(1, 2)`."; "`Mood` has no option `Sleepy`. Its options are `Calm`, `Awake.Alert` and `Awake.Wary`, …"; "`Mood.Awake` holds options of its own, and a value is always one of them: give `Awake.Alert` or `Awake.Wary`."
 
@@ -103,11 +109,65 @@ V.hosted = {
         position = function(self) local x, y = engine.position(self); return V.vector2(x, y) end,
         lineTrace = function(self, to) local hit = engine.trace(self, to.x, to.y, to.z); return V.vector3(hit.x, hit.y, hit.z) end,
         mood = function(self) return V.option("Mood", engine.mood_path(self)) end,
+        play = function(self, clip) engine.play(self, V.option_path(clip)) end,
     },
 }
 ```
 
 Veer checks the game's own code before running, but trusts what the host's methods give back: a method written to give a `Vector2` must give one.
+
+**`V.hosted` is checked against the library as the program starts** (since 0.20.4), and `start()` gives a `Stop::Problem` naming the first thing wrong, so the program doesn't start: a module the program doesn't have; for a module given, a method the library doesn't write in it (with those it does), one it writes that isn't given (every method but its private ones must be, so none is left a stand-in by mistake), and a method that isn't a function; and for the fields it's given, those [below](#a-hosts-own-things-stand-ins-and-their-fields). On a reload it's checked again against the new code.
+
+## A host's own things: stand-ins and their fields
+
+A game engine's entities aren't Veer's modules: their place, layers and clip live in the engine. Since 0.20.4, the host gives an entity to Veer as a **stand-in**, made with `V.stand_in`, whose fields and methods are its own, given in `V.hosted` beside the methods, under `fields`:
+
+```lua
+local ids = setmetatable({}, { __mode = "k" })
+V.hosted = {
+    Entity = {
+        fields = {
+            position = {
+                get = function(self) return V.vector2(engine.position(ids[self])) end,
+                set = function(self, value) engine.set_position(ids[self], value.x, value.y) end,
+            },
+            isOnGround = { get = function(self) return engine.on_ground(ids[self]) end },
+        },
+        lineTrace = function(self, from, to) … end,
+    },
+}
+-- Once the program has started, an entity for each of the engine's:
+local e = V.stand_in("Entity", function(e) return not engine.exists(ids[e]) end)
+ids[e] = id
+```
+
+- **Game code uses a stand-in like any module:** `entity.position` runs the field's `get`, given the stand-in; `entity.position: [1, 2];` (and `+:` and the rest) its `set`, given the stand-in and the value; `entity.lineTrace(…)` the host's method. Values are Veer's own, as for methods.
+- **A field with only `get` can only be read.** It's written `lock` in the library (`lock bool isOnGround: false;`), and setting it is a mistake before running, wherever the checker can see it: "`entity.isOnGround` can only be read: the host keeps it, so game code reads it but never sets it. To change it, look in the host's documents for a method of `Entity` that does." (Changing a part of one, `entity.velocity.x: 2;`, and tweening one are mistakes too.) Should a set get past the checker, it stops plainly as it happens.
+- **Everything given is checked against the library as the program starts:** a field the library's module doesn't have (with those it has), one it has that isn't given (every field but its static ones, parts and private ones), a `set` given for a `lock` field ("Leave its `set` out."), only a `get` for a field that isn't `lock` ("Write it `lock` in `Entity`'s `has` …, or give it a `set` too."), and a field given anything but `{ get = …, set = … }` functions. Each is a plain problem naming it.
+- **`V.stand_in(module, is_gone)`** gives a new, empty table standing for one of the host's things, as a module of its library, by its name as written. The host keeps what it needs about the thing in its own tables, keyed by the stand-in (weakly, as above). `is_gone`, if given, is asked whether the thing is gone; once it says so, the stand-in counts as `nothing` for game code, and what's linked to it no longer hears it. It works once the program has started (`start()`), and only for a module `V.hosted` gives, with `fields` when the module has any. Each refusal says plainly what it takes.
+- **A stand-in is one of its module's kind** everywhere a module is: `entity like Entity`, a field or variable holding an `Entity`, what an event carries (`V.send_from(zone, "Entered", hero)`), and `V.send_from` and `Hosted::send` sending its events.
+- **Modules Veer makes of the same library module** (`new Entity`, `V.attach("Entity", …)`) keep their fields themselves, as written: `fields` is for the host's stand-ins.
+- The keys Veer keeps its fields and methods under are its own, and may change: a host never reads or writes them.
+
+## Linking from the host
+
+An editor's Links tab lists the links each thing is part of (see [`veer info`](#veer-info-for-a-program-run-inside-a-host)), and makes new ones without code. Since 0.20.4:
+
+```rust
+let id = game.link(door.table(), "Opened", alarm.table(), "ring")?;   // as `link door.Opened: alarm.ring;`
+game.unlink(id);
+```
+
+- **`Hosted::link(sender, event, receiver, method) -> Result<LinkId, Stop>`** links `sender`'s event to `receiver`'s method, exactly as `link` written in the receiver's code does: each time the event is sent, by the host or by Veer's own `send`, the method runs on `receiver` with what it carries (alongside, for an `async` method). Each end is one of the program's modules ([`Module::table`](#reading-and-writing-fields)) or one of the host's stand-ins. There's no form in Luau: the host makes these from Rust.
+- **Everything is checked first,** and nothing is linked when anything's wrong. The `Stop::Problem` says why, with the fix:
+  - an event the sender doesn't have: "`Door` has no event called `Opend`. Its events are `Opened` and `Slammed`.";
+  - a method the receiver doesn't have: "`Bell` has no method called `rnig`. Its methods are `ring`, `welcome` and `slowly`.";
+  - a method that doesn't take exactly what the event carries: "`Door.open` takes nothing, but `Entered` carries an `Entity`: write `method open(Entity who)`.";
+  - an end that isn't one of the game's things, or is gone.
+- **`Hosted::unlink(id) -> bool`** cuts it, as `unlink` would, and says whether there was one to cut: a link already cut (by the host, the game's code or a reload), or gone with one of its ends, changes nothing.
+- **When either end is destroyed, the link goes,** as written links do.
+- **Linking what's linked already changes nothing,** as in Veer, and the id given for it then cuts nothing the game's code made.
+- **Through a reload,** each of the host's links is kept while its event and method still fit (a method made `async`, or no longer, is taken up). One that doesn't fit any more is cut, and the reload's [`Report`](#putting-new-code-in-while-the-game-runs) says which and why in **`report.links`**, each a `LinkDropped { id, message }` whose message is the very one `link` would refuse it with now, ready for the engine to show.
 
 ## Sending a thing's event
 
@@ -135,6 +195,8 @@ An editor inside a host (Veer Game Engine's) asks what every name is with **`vee
 
 The `veer` command has no way in for this: `veer info` doesn't know a host's library or fields, and an editor inside the host calls the library instead.
 
+**Links** (since 0.20.4): `Info::links` (`"links"` in the JSON, [docs/editor-json.md](editor-json.md#a-link)) lists every `link` and `unlink` written in the program, in the order written, each a `LinkInfo`: the event's name; where it's from (`from`: `"host"` for the module's own host field such as `entity`, `"field"` for one of its fields such as `door`, `"part"`, `"self"`, `"game"` for a game-wide event, `"variable"`, `"single"` or `"value"`, with `from_name`, the name as written); the sender's type, as the checker knows it; the method it goes to and the receiver's type; the module it's written in; and its place (file, line and column of `link`). A link the checker can't place says `"unknown"`, never a guess. With [`Hosted::link`](#linking-from-the-host), that's an engine's Links tab.
+
 ## Putting new code in while the game runs
 
 ```rust
@@ -148,7 +210,7 @@ match game.reload(&built)? {
 
 - **The host picks the frame boundary:** call `reload` between two frames (never from inside one; it says so if it's tried). The new code runs from the next frame; every module keeps its fields and state, new fields and variables get their starting values, and the top of the file doesn't run again, exactly as with `veer run --reload`.
 - **`reload_editing()`** says how to translate the new code: as new code for a running program, with the debugger's marks when this one has them.
-- **What comes back is the same as the JSON's:** `Reload::In` holds the `Report` (`changed`, `kept`, `reset` and `dropped`, each thing's name, place and what happened, in plain words, and `summary()`), and, when debugging, where the breakpoints asked for went on the new code's lines. `Reload::Mistakes` holds the mistakes and hints, and the message `reloadMistakes` gives. `Err` only when the new code couldn't be loaded, which leaves the program partly changed.
+- **What comes back is the same as the JSON's:** `Reload::In` holds the `Report` (`changed`, `kept`, `reset` and `dropped`, each thing's name, place and what happened, in plain words, and `summary()`; since 0.20.4, `links`: the [host's links](#linking-from-the-host) the reload cut, and why), and, when debugging, where the breakpoints asked for went on the new code's lines. `Reload::Mistakes` holds the mistakes and hints, and the message `reloadMistakes` gives. `Err` only when the new code couldn't be loaded, which leaves the program partly changed.
 
 ## Debugging from Rust
 
@@ -269,4 +331,4 @@ A number given for an `int` must be whole; one for a `float` may be any.
 
 ## The example host
 
-`tests/host_attach.rs` puts modules on things with starting values of every kind and checks every refusal against `Fields::set`'s; `tests/host_helpers.rs` pins the stable Luau helpers. `tests/host_session.rs` is a small host, as a game engine would be: a library giving every module `entity`, its own Luau putting modules on things, a frame loop that stops calling frames while paused, new code put in between frames, a `Steer` stepping through an `update`, and a library whose `get`, `has` and `all` take kinds, filled in by the host. `tests/host_fields.rs` reads and writes every type, gives a field's hints, checks every refusal's message (`tests/host/refusals.txt`), saves a goblin and loads it into another, and writes thousands of random values, none of which may break anything.
+`tests/host_stand_ins.rs` is a host whose entities are stand-ins, with fields read, set and read-only, options read by path and state, and `V.hosted` checked against the library as the program starts, every problem word for word; `tests/host_links.rs` links from the host, refuses every link that can't be, and keeps or cuts links through a reload. `tests/host_attach.rs` puts modules on things with starting values of every kind and checks every refusal against `Fields::set`'s; `tests/host_helpers.rs` pins the stable Luau helpers. `tests/host_session.rs` is a small host, as a game engine would be: a library giving every module `entity`, its own Luau putting modules on things, a frame loop that stops calling frames while paused, new code put in between frames, a `Steer` stepping through an `update`, and a library whose `get`, `has` and `all` take kinds, filled in by the host. `tests/host_fields.rs` reads and writes every type, gives a field's hints, checks every refusal's message (`tests/host/refusals.txt`), saves a goblin and loads it into another, and writes thousands of random values, none of which may break anything.

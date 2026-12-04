@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.20.3",
+  "veer": "0.20.4",
   "file": "modules.vr",
   "files": ["modules.vr"],
   "definitions": [
@@ -57,6 +57,9 @@
     {"file": "modules.vr", "line": 44, "column": 35, "length": 5, "definition": 3},
     {"file": "modules.vr", "line": 44, "column": 42, "length": 5, "definition": 2},
     {"file": "modules.vr", "line": 44, "column": 48, "length": 5, "definition": 4}
+  ],
+  "links": [
+    {"kind": "link", "event": "Hurt", "from": "variable", "fromName": "w", "sender": "Wizard", "method": "ring", "receiver": "Alarm", "module": null, "file": "modules.vr", "line": 34, "column": 1}
   ],
   "mistakes": []
 }

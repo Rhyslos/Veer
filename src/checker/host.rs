@@ -30,6 +30,20 @@ impl Checker<'_> {
         })
     }
 
+    /// Whether `field` is written `lock` in the host's library: the host keeps it, so game code
+    /// can only read it (`entity.isOnGround`).
+    pub(super) fn host_keeps(&self, field: &FieldInfo) -> bool {
+        field.lock && Some(field.pos.file) == self.host_library
+    }
+
+    /// The mistake for setting a field the host keeps: `s` is how it's written.
+    pub(super) fn host_kept_set(&self, s: &str, module: &str) -> String {
+        format!(
+            "`{s}` can only be read: the host keeps it, so game code reads it but never sets it. \
+             To change it, look in the host's documents for a method of `{module}` that does."
+        )
+    }
+
     /// The module being checked uses the host's field `name` at `pos`, so it's one the host
     /// puts on its things: a template, even if the code never says `new` for it.
     pub(super) fn uses_host_field(&mut self, name: &str, pos: Pos) {

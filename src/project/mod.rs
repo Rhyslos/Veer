@@ -306,6 +306,7 @@ fn translate_here(
     program.strict_allowed = name == "main";
     if let Some(library) = library {
         program.host_fields = host_fields(&program, library, host, &joined.renamed, &mut mistakes);
+        program.host_library = Some(library);
     }
     crate::checker::check(&mut program, &mut mistakes, sources.clone());
     let hints = mistakes.hints();
@@ -508,6 +509,7 @@ fn check_here(
     program.strict_allowed = name == "main";
     if let (Some(host), Some(library)) = (host, library) {
         program.host_fields = host_fields(&program, library, host, &renamed, &mut mistakes);
+        program.host_library = Some(library);
     }
     // A file too deep to read to its end isn't checked, as when translating.
     if !deep {

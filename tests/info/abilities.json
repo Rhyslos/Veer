@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.20.3",
+  "veer": "0.20.4",
   "file": "abilities.vr",
   "files": ["abilities.vr"],
   "definitions": [
@@ -40,5 +40,6 @@
     {"file": "abilities.vr", "line": 30, "column": 5, "length": 1, "definition": 14},
     {"file": "abilities.vr", "line": 30, "column": 7, "length": 4, "definition": 4}
   ],
+  "links": [],
   "mistakes": []
 }

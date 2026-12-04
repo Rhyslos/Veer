@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.20.3",
+  "veer": "0.20.4",
   "file": "hints.vr",
   "files": ["hints.vr"],
   "definitions": [
@@ -29,5 +29,6 @@
     {"file": "hints.vr", "line": 23, "column": 16, "length": 1, "definition": 9},
     {"file": "hints.vr", "line": 23, "column": 18, "length": 5, "definition": 2}
   ],
+  "links": [],
   "mistakes": []
 }

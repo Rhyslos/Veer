@@ -66,6 +66,9 @@ impl Writer {
         if let Some(events) = self.events_about(d) {
             self.put(d.pos.line, &events);
         }
+        if let Some(methods) = self.methods_about(d) {
+            self.put(d.pos.line, &methods);
+        }
         if let Some(has) = d
             .has
             .as_ref()
@@ -282,6 +285,40 @@ impl Writer {
             "M.__events = function() return {{{}}} end;",
             events.join(", ")
         ))
+    }
+
+    /// What a host needs to know of a module's own methods (host.luau): to check `V.hosted`
+    /// against them when the program starts, and to link one to an event from the host
+    /// (`Hosted::link`). `M.__methods`, giving each method's name as written, marks (`p`
+    /// private, `s` static, `a` async) and each value it takes, as a pair of its name and its
+    /// type as written. Nothing for a module with no methods of its own.
+    fn methods_about(&self, d: &ModuleDef) -> Option<String> {
+        if d.methods.is_empty() {
+            return None;
+        }
+        let methods: Vec<String> = d
+            .methods
+            .iter()
+            .map(|m| {
+                let mut marks = String::new();
+                for (on, mark) in [(m.private, 'p'), (m.is_static, 's'), (m.is_async, 'a')] {
+                    if on {
+                        marks.push(mark);
+                    }
+                }
+                let takes: Vec<String> = m
+                    .params
+                    .iter()
+                    .map(|p| format!("{{{}, {}}}", luau_text(&p.name), luau_text(&p.ty.word())))
+                    .collect();
+                format!(
+                    "{{{}, \"{marks}\", {{{}}}}}",
+                    luau_text(&m.name),
+                    takes.join(", ")
+                )
+            })
+            .collect();
+        Some(format!("M.__methods = {{{}}};", methods.join(", ")))
     }
 
     /// A module's value, stopping the program when it's `nothing` (or destroyed), for
