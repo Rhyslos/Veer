@@ -92,6 +92,7 @@ pub fn run_luau(luau: &str, out: &mut dyn Write, clock: Clock) -> Result<(), Sto
         renamed: Vec::new(),
         debug: None,
         shape: None,
+        host_modules: None,
     };
     let out = std::cell::RefCell::new(out);
     let names = ["program.vr".to_string()];
@@ -386,6 +387,7 @@ impl Game {
             renamed: Vec::new(),
             debug: None,
             shape: None,
+            host_modules: None,
         };
         Game::start_translated(&program, write, &Saves::Memory)
     }

@@ -567,3 +567,131 @@ fn v_hosted_is_checked_against_the_library_as_the_program_starts() {
         assert_eq!(message(started.expect_err(&hosted)), wanted, "{hosted}");
     }
 }
+
+/// A host's library of three modules, for a host that gives modules no fields of its own, so
+/// the library is loaded only when the game imports from it.
+const SMALL_LIBRARY: &str = "\
+export module Entity {
+    has {
+        Vector2 position: [0, 0];
+    }
+    method move(Vector2 by) { }
+}
+export single module Camera {
+    method shake(float strength) { }
+}
+export single module Input {
+    method bool isPressed(string action) { return false; }
+}
+end
+";
+
+/// The host's versions of all three, as Veer Game Engine gives them whatever the game imports.
+const SMALL_HOSTED: &str = r#"
+local V, say = ...
+V.hosted = {
+    Entity = {
+        fields = { position = { get = function() return V.vector2(0, 0) end, set = function() end } },
+        move = function() end,
+    },
+    Camera = { shake = function(_, strength) say("the camera shakes " .. strength) end },
+    Input = { isPressed = function() return false end },
+}
+"#;
+
+/// The program `game` with `host_luau` set up, run inside a host with no fields of its own:
+/// what `start` gave back, and what was printed.
+fn start_without_fields(game: &str, host_luau: &str) -> (Result<(), Stop>, String) {
+    let mut files = InMemory::default();
+    files
+        .files
+        .insert("game".to_string(), SMALL_LIBRARY.to_string());
+    let host = Host {
+        library: "game".to_string(),
+        fields: Vec::new(),
+    };
+    let built = translate_hosted("main.vr", "main", game, &mut files, false, &host);
+    let program = built.result.unwrap_or_else(|m| {
+        panic!(
+            "mistakes: {:?}",
+            m.iter().map(|m| &m.message).collect::<Vec<_>>()
+        )
+    });
+    let printed: Rc<RefCell<String>> = Rc::default();
+    let into = printed.clone();
+    let options = Options {
+        print: Box::new(move |text| into.borrow_mut().push_str(text)),
+        ..Options::default()
+    };
+    let mut hosted = Hosted::new(Lua::new(), &program, &built.names, options).unwrap();
+    let into = printed.clone();
+    let say = hosted
+        .lua()
+        .create_function(move |_, text: String| {
+            into.borrow_mut().push_str(&format!("{text}\n"));
+            Ok(())
+        })
+        .unwrap();
+    hosted
+        .lua()
+        .load(host_luau)
+        .call::<()>((hosted.helpers(), say))
+        .unwrap();
+    let started = hosted.start();
+    let printed = printed.borrow().clone();
+    (started, printed)
+}
+
+/// A game that imports nothing from the host's library starts: the library's modules the host
+/// gives are passed over quietly, as nothing can call them. One the library doesn't have is
+/// still a plain problem.
+#[test]
+fn a_game_importing_nothing_from_the_library_starts() {
+    let game = "\
+event Scored();
+module Coin {
+    link Scored: counted;
+    method counted() {
+        print(\"counted\");
+    }
+}
+module Crowd { }
+Coin coin: new Coin;
+send Scored();
+end
+";
+    let (started, printed) = start_without_fields(game, SMALL_HOSTED);
+    started.unwrap();
+    assert_eq!(printed, "counted\n");
+    let misspelt = SMALL_HOSTED.replace("    Camera = {", "    Camra = {");
+    let (started, _) = start_without_fields(game, &misspelt);
+    assert_eq!(
+        message(started.unwrap_err()),
+        "`V.hosted` gives `Camra`, and the program has no module called that. Check its name \
+         as it's written in the library."
+    );
+}
+
+/// A game that imports only some of the library starts too, and what it imports is checked as
+/// before: a method left out of one it loaded is still a plain problem.
+#[test]
+fn a_game_importing_some_of_the_library_starts_and_what_it_loads_is_checked() {
+    let game = "\
+import Camera from \"game\";
+Camera.shake(2.5);
+end
+";
+    let (started, printed) = start_without_fields(game, SMALL_HOSTED);
+    started.unwrap();
+    assert_eq!(printed, "the camera shakes 2.5\n");
+    let missing = SMALL_HOSTED.replace(
+        "Camera = { shake = function(_, strength) say(\"the camera shakes \" .. strength) end },",
+        "Camera = { },",
+    );
+    let (started, _) = start_without_fields(game, &missing);
+    assert_eq!(
+        message(started.unwrap_err()),
+        "`V.hosted.Camera` doesn't give `shake`, which the library's `Camera` has. Give the \
+         host's version of every one of its methods: `shake = function(self, …) … end`."
+    );
+}

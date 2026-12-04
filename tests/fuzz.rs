@@ -477,6 +477,7 @@ fn ran_or_stopped_plainly(source: &str, luau: &str) {
         renamed: Vec::new(),
         debug: None,
         shape: None,
+        host_modules: None,
     };
     // Problems shown while the game carried on must be plain too.
     let mut shown = Vec::new();
@@ -2082,6 +2083,7 @@ fn random_missing_keys_stop_or_get_as_a_model_says() {
             renamed: Vec::new(),
             debug: None,
             shape: None,
+            host_modules: None,
         };
         veer::run::run_translated(
             &program,

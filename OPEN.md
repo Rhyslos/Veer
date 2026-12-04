@@ -540,6 +540,13 @@ Host tools for Veer Game Engine (decision 169). The project lead asked Claude to
 - **Linking what's linked already changes nothing,** as in Veer, and gives a new id that cuts nothing the code made: the code's own links are never cut by the host. **`Hosted::unlink` says whether it cut a link** (`bool`), rather than refusing an id already cut or gone, as `unlink` of a link that isn't there changes nothing. (0.20.4)
 - **Through a reload, a host's link is checked with the same words as `Hosted::link`,** and kept while its event and method fit; one whose method was made `async`, or no longer, is kept and runs the new way. The ones cut are in `Report::links` (each `LinkDropped { id, message }`), and the summary counts them ("1 of the host's links cut"); the reload JSON of `veer run --reload` is unchanged, as it has no host links. (0.20.4)
 
+### Made in 0.20.5
+
+A fix to 0.20.4's start check, decided by Claude as before, approved in advance by the project lead (2026-12-05).
+
+- **`V.hosted` is checked against the host's library, not only the modules the program loaded.** Translating for a host notes every module its library writes (`Translated::host_modules`), reading the library on its own when no file imports from it, and the host hands the list to the runtime as the program starts and on each reload. A module the library has but the program didn't load is passed over quietly, since nothing can call it; one the library doesn't have keeps its plain problem, in the same words. A stand-in can't be made for a module that wasn't loaded (`V.stand_in` says there's no such module), as no game code could use it. (0.20.5)
+- **The list is every module written in the library's own file,** exported or not, by its name as written; a library that can't be read gives no list, and the check is then as in 0.20.4 (a missing library is already a mistake when the host gives fields). (0.20.5)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

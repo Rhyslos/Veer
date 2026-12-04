@@ -249,6 +249,7 @@ impl Hosted {
             debug,
             started: false,
         };
+        hosted.know_host_modules(program)?;
         hosted
             .fields()
             .know_names(&program.renamed)
@@ -258,6 +259,25 @@ impl Hosted {
                 message: r.0,
             })?;
         Ok(hosted)
+    }
+
+    /// Tells the runtime every module the host's library writes (`V.host_modules`), so
+    /// `V.hosted` can give one the program never loaded.
+    fn know_host_modules(&self, program: &Translated) -> Result<(), Stop> {
+        let told = (|| -> mlua::Result<()> {
+            let modules = match &program.host_modules {
+                Some(names) => {
+                    let t = self.lua.create_table()?;
+                    for name in names {
+                        t.raw_set(name.as_str(), true)?;
+                    }
+                    Some(t)
+                }
+                None => None,
+            };
+            self.helpers.raw_set("host_modules", modules)
+        })();
+        told.map_err(|e| self.problem(e))
     }
 
     /// The host's Luau.
@@ -547,6 +567,7 @@ impl Hosted {
             });
         }
         let old = self.shape.clone().unwrap_or_default();
+        self.know_host_modules(program)?;
         let mut report = crate::reload::apply(&self.lua, &self.helpers, &old, program)?;
         report.links = self.check_links()?;
         *self.renamed.borrow_mut() = program.renamed.clone();

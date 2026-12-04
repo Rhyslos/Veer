@@ -1359,6 +1359,12 @@ do
 				end
 			end
 			if module == nil then
+				-- A module the host's library writes that the program never loaded (nothing
+				-- imports it): nothing can call it, so it's passed over.
+				local library = V.host_modules
+				if library ~= nil and library[name] == true then
+					continue
+				end
 				error("`V.hosted` gives `" .. name .. "`, and the program has no module called that. Check its name as it's written in the library.", 0)
 			end
 			local shown = rawget(module, "__shown") or module.__name
