@@ -6,7 +6,8 @@
 -- each a table of methods by name, which take the place of the methods written in the library
 -- (often just stand-ins, for running outside the host). Each is called with the module and
 -- the values given, as Veer gives them: a state's option is a table whose `path` names it
--- ("Jump"), a vector a table with `x` and `y` (made with `V.v2(x, y)`).
+-- ("Jump"), a vector a table with `x` and `y` (made with `V.vector2(x, y)`: the stable helpers
+-- are near the end of this file).
 --
 -- It puts a module on one of its things with `V.attach(name, fields)`: a new module of the
 -- template `name`, its host's fields given in `fields` ({ entity = … }) before its `init`
@@ -49,9 +50,9 @@ local function template(name: string)
 	return module
 end
 
--- A module to put on a host's thing: by its name, or a kind (the module's template, as a
--- Veer `Kind` holds it, decision 162).
-function V.attach(name, fields)
+-- The template a host puts on its things: by its name, or a kind (the module's template, as a
+-- Veer `Kind` holds it, decision 162). Its name as written comes with it.
+local function attachable(name)
 	local module = if type(name) == "table" and rawget(name, "__module") == true then name else template(name)
 	if type(name) == "table" then
 		name = rawget(name, "__shown") or name.__name
@@ -69,16 +70,28 @@ function V.attach(name, fields)
 			0
 		)
 	end
-	local given = {}
-	for field, value in fields or {} do
-		table.insert(given, "v_" .. field)
-		table.insert(given, value)
-	end
+	return module
+end
+
+-- A new module of `module`, given `given` (inside field names and values, in turn, `count` of
+-- them in all: a value may be nil) before its `init` runs.
+local function made_from(module, given, count: number)
 	local made = nil
 	V.begin(function()
-		made = V.new(module, table.unpack(given))
+		made = V.new(module, table.unpack(given, 1, count))
 	end)
 	return made
+end
+
+-- A module to put on a host's thing: by its name, or a kind.
+function V.attach(name, fields)
+	local module = attachable(name)
+	local given, count = {}, 0
+	for field, value in fields or {} do
+		given[count + 1], given[count + 2] = "v_" .. field, value
+		count += 2
+	end
+	return made_from(module, given, count)
 end
 
 ---------------------------------------------------------------------------------------------
@@ -903,5 +916,100 @@ do
 
 	function V.state_load(m, option)
 		V.host_set_state(m, plain(option), true)
+	end
+
+	-- For a host in Rust (`Hosted::attach_with`): a module put on one of the host's things, as
+	-- `V.attach` does, with starting values for its own fields, `values` a list of { name,
+	-- plain value }. Each is checked as `V.host_write` checks it, every one before anything is
+	-- made, so a value that doesn't fit makes nothing. They're given before `init` runs, as the
+	-- host's fields are.
+	function V.host_attach(name, fields, values)
+		local module = attachable(name)
+		local shown = rawget(module, "__shown") or module.__name
+		local given, count = {}, 0
+		local seen = {}
+		for _, pair in values or {} do
+			local field_name, p = pair[1], pair[2]
+			if seen[field_name] then
+				error("`" .. tostring(field_name) .. "` was given twice. Give each field one starting value.", 0)
+			end
+			seen[field_name] = true
+			local field = field_of(module, field_name, false)
+			no_parts(field, shown)
+			given[count + 1], given[count + 2] = field.key, build(p, field.kind, "`" .. field_name .. "`")
+			count += 2
+		end
+		for field, value in fields or {} do
+			given[count + 1], given[count + 2] = "v_" .. field, value
+			count += 2
+		end
+		return made_from(module, given, count)
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- Stable helpers for a host's own Luau (docs/host-api.md, "Stable Luau helpers"): what a
+	-- host's own versions of its library's methods use to give Veer its values back. What's
+	-- documented there keeps working between versions, or the changelog says what changed;
+	-- tests/host_helpers.rs pins each one. The runtime's own short names (`V.v2`, `V.rot`, …)
+	-- are the translator's, and may change.
+
+	-- The numbers a helper was given, each checked: `names` says what each is for.
+	local function given_numbers(helper: string, names: { string }, example: string, ...)
+		local values = table.pack(...)
+		for i, part in names do
+			local n = values[i]
+			if not finite(n) then
+				local got = if n == nil then "nothing" elseif type(n) == "number" then tostring(n) elseif type(n) == "string" then "the text \"" .. n .. "\"" else "a " .. type(n)
+				error("`V." .. helper .. "` takes " .. #names .. " numbers (" .. table.concat(names, ", ") .. "), and " .. part .. " was " .. got .. ". Give it ordinary numbers, like `" .. example .. "`.", 0)
+			end
+		end
+	end
+
+	-- A `Vector2`.
+	function V.vector2(x, y)
+		given_numbers("vector2", { "x", "y" }, "V.vector2(1, 2)", x, y)
+		return V.v2(x, y)
+	end
+
+	-- A `Vector3`.
+	function V.vector3(x, y, z)
+		given_numbers("vector3", { "x", "y", "z" }, "V.vector3(1, 2, 3)", x, y, z)
+		return V.v3(x, y, z)
+	end
+
+	-- A `Rotation`: its turns about x, y and z, in degrees.
+	function V.rotation(x, y, z)
+		given_numbers("rotation", { "x", "y", "z" }, "V.rotation(0, 90, 0)", x, y, z)
+		return V.rot(x, y, z)
+	end
+
+	-- A `Colour` from its web code: "#87ceeb", or "#87ceeb80" with how see-through.
+	function V.web_colour(code)
+		if type(code) ~= "string" then
+			error("`V.web_colour` takes a colour's web code as text, like `V.web_colour(\"#87ceeb\")`, and was given " .. (if code == nil then "nothing" else "the " .. type(code) .. " " .. tostring(code)) .. ".", 0)
+		end
+		local digits = string.match(code, "^#(%x+)$")
+		if digits == nil or (#digits ~= 6 and #digits ~= 8) then
+			error("\"" .. code .. "\" isn't a colour's web code. A web code is `#` and six letters from 0 to 9 and a to f, like \"#87ceeb\", with two more for how see-through.", 0)
+		end
+		return V.hex(code, "The colour")
+	end
+
+	-- One of a state's options, by the state's name and the option's path, as written:
+	-- V.option("Mood", "Combat.Melee").
+	function V.option(state_written, path)
+		local state = if type(state_written) == "string" then state_called(state_written) else nil
+		if state == nil then
+			error("There's no state called `" .. tostring(state_written) .. "`. Check its name as it's written in the program, like `V.option(\"Mood\", \"Calm\")`.", 0)
+		end
+		local name = shown_name(state_name(state))
+		local option = if type(path) == "string" then rawget(state, path) else nil
+		if type(option) ~= "table" or option.path == nil then
+			error("`" .. name .. "` has no option `" .. tostring(path) .. "`. Its options are " .. listed(option_paths(state)) .. ", each written as its path from the state, like `V.option(\"" .. name .. "\", \"" .. (option_paths(state)[1] or "Calm") .. "\")`.", 0)
+		end
+		if option.group then
+			error("`" .. name .. "." .. path .. "` holds options of its own, and a value is always one of them: give " .. listed(option_paths(state, path), "or") .. ".", 0)
+		end
+		return option
 	end
 end

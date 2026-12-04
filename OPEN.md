@@ -503,6 +503,15 @@ Moving Veer to mlua 0.12, so Veer Game Engine can use `veer::host::Hosted` with 
 - **A debugger's run is compiled without Luau's optimising** (optimisation level 0). The newer Luau leaves out a variable that never changes from its first value (`int n: nothing;`) when it optimises, even with every name kept, so the debugger couldn't show it. Unoptimised, every variable shows; a debugger's run takes about 4 to 8% longer than with 0.20.0. Plain runs and `--reload` runs are optimised as before. (0.20.1)
 - **Luau's self-checks are turned off in release builds** with `LUAU_CXXFLAGS = "-DNDEBUG"` in `.cargo/config.toml`. mlua 0.12's Luau build no longer turns them off, which made every program about 1.4 to 1.5 times as slow. Debug builds, which the tests use, keep them. A host building Veer in needs the same line in its own `.cargo/config.toml`, since Cargo reads only the top program's; docs/host-api.md says so. (0.20.1)
 
+### Made in 0.20.2
+
+Host tools for Veer Game Engine (decision 167).
+
+- **`attach_with` returns a `Stop`, as `attach` does,** not a `Refused`: a value that doesn't fit is a `Stop::Problem` with no file or line and `Fields::set`'s exact message, and a problem in the module's `init` is a `Stop` as before. One error type for one call. (0.20.2)
+- **Every value is checked before anything is made,** so a refused `attach_with` makes no module and runs no `init`. A field given twice, a part (made with its assembly) and `state` (put in with `set_state` or `load_state` afterwards) are refused; private and locked fields may be given, as `Fields::set` allows. The host's own fields (`entity`) go in `fields`, never in `values`, where they're refused as fields the module doesn't have. (0.20.2)
+- **The stable helpers are new names, beside the old:** `V.vector2`, `V.vector3`, `V.rotation`, `V.web_colour` and `V.option` check what they're given and say plainly what's wrong; `V.colour`, `V.attach`, `V.like` and `V.list` were already clean and are promised as they are. The runtime's short names (`V.v2`, `V.v3`, `V.rot`, `V.hex`, `V.states`) are the translator's own and keep working, without the promise, so the translator stays free to change them. `V.option` takes the state's name and the option's path as two pieces (`"Mood", "Awake.Wary"`), as `Value::Option` does. (0.20.2)
+- **`gather_hosted` is a library call, with no way in from the `veer` command,** since only the host knows its library and fields, and an editor inside the host calls the library. The host's fields (`entity`) have no definition in the info: they're written in no file. (0.20.2)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

@@ -1,6 +1,7 @@
 //! `veer info`, what every name in a program is, for editors:
 //!
-//! - every program in `tests/info/` (and the project in `tests/info/project/`) gives exactly
+//! - every program in `tests/info/` (and the projects in `tests/info/project/` and, run inside a
+//!   host, `tests/info/hosted/`) gives exactly
 //!   the JSON in its `.json` file (without the list of ready-made tools, which is the same for
 //!   every program);
 //! - **renaming is safe:** in every program in `tests/run/` and every project in
@@ -18,8 +19,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use veer::info::{as_json, gather, Info};
-use veer::project::InMemory;
+use veer::info::{as_json, gather, gather_hosted, info_hosted, Info};
+use veer::project::{Host, InMemory};
 use veer::run::{report, report_in, run, run_translated, Clock, Saves};
 
 fn tests_folder(name: &str) -> PathBuf {
@@ -88,7 +89,83 @@ fn programs_give_their_json_files() {
     let main = files.files["main"].clone();
     let got = without_tools(&as_json(&gather("main.vr", "main", &main, &mut files)));
     compare(&project.join("main.json"), &got, &mut failures);
+    // A program run inside a host, which gives every module `entity` from its library `game`.
+    let hosted = folder.join("hosted");
+    let mut files = InMemory::default();
+    for file in vr_files(&hosted) {
+        let name = file.file_stem().unwrap().to_string_lossy().into_owned();
+        files.files.insert(name, fs::read_to_string(&file).unwrap());
+    }
+    let main = files.files["main"].clone();
+    let info = gather_hosted("main.vr", "main", &main, &mut files, &game_host());
+    assert!(
+        info.mistakes.is_empty(),
+        "a hosted program has no false mistakes: {:?}",
+        info.mistakes.iter().map(|m| &m.message).collect::<Vec<_>>()
+    );
+    compare(
+        &hosted.join("main.json"),
+        &without_tools(&as_json(&info)),
+        &mut failures,
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+fn game_host() -> Host {
+    Host {
+        library: "game".to_string(),
+        fields: vec![("entity".to_string(), "Entity".to_string())],
+    }
+}
+
+/// Without the host, `entity` is unknown; with it, the host's library is in the info, though
+/// nothing imports `Entity`, and its names are the library's own.
+#[test]
+fn a_hosted_programs_info_knows_the_hosts_fields_and_library() {
+    let main = "module Walker {\n    update {\n        entity.position +: [1, 0];\n    }\n}\nend\n";
+    let library =
+        "export module Entity {\n    has {\n        Vector2 position: [0, 0];\n    }\n}\nend\n";
+    let mut files = InMemory::default();
+    files.files.insert("game".to_string(), library.to_string());
+    let plain = gather("main.vr", "main", main, &mut files);
+    assert!(
+        !plain.mistakes.is_empty(),
+        "without the host, `entity` is unknown"
+    );
+    let hosted = gather_hosted("main.vr", "main", main, &mut files, &game_host());
+    assert!(hosted.mistakes.is_empty());
+    assert_eq!(hosted.files, ["main.vr", "game.vr"]);
+    let entity = hosted
+        .definitions
+        .iter()
+        .find(|d| d.name == "Entity")
+        .expect("the library's module");
+    assert_eq!((entity.kind, entity.at.file), ("module", 1));
+    let position = hosted
+        .definitions
+        .iter()
+        .find(|d| d.name == "position")
+        .expect("its field");
+    assert_eq!(position.ty, "Vector2");
+    // `entity.position`'s `position` points at the library's field.
+    assert!(hosted
+        .uses
+        .iter()
+        .any(|u| u.at.file == 0 && u.definition == position.id));
+    // The JSON form is the same.
+    let json = info_hosted("main.vr", "main", main, &mut files, &game_host());
+    assert_eq!(json, as_json(&hosted));
+    // A host whose library isn't there says so, plainly.
+    let missing = gather_hosted(
+        "main.vr",
+        "main",
+        main,
+        &mut InMemory::default(),
+        &game_host(),
+    );
+    assert!(missing.mistakes[0]
+        .message
+        .starts_with("The host's library, game.vr, isn't there"));
 }
 
 #[test]

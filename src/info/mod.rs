@@ -21,7 +21,7 @@ pub mod tools;
 use std::fmt::Write as _;
 
 use crate::mistake::{Mistake, Pos};
-use crate::project::Files;
+use crate::project::{Files, Host};
 
 pub use gather::Visible;
 
@@ -128,6 +128,31 @@ pub fn gather(shown: &str, name: &str, text: &str, files: &mut dyn Files) -> Inf
 /// The same, as JSON.
 pub fn info(shown: &str, name: &str, text: &str, files: &mut dyn Files) -> String {
     as_json(&gather(shown, name, text, files))
+}
+
+/// What every name is in a program run inside a host, which gives it `host`, as
+/// [`crate::project::translate_hosted`] does: the host's library is read and checked with
+/// the program (its names and types are in the info, its file among `files`), and the
+/// host's fields (`entity`) are known, so a module using them has no false mistakes.
+pub fn gather_hosted(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    host: &Host,
+) -> Info {
+    crate::project::for_editor_hosted(shown, name, text, files, host, gather::gather)
+}
+
+/// The same, as JSON.
+pub fn info_hosted(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    host: &Host,
+) -> String {
+    as_json(&gather_hosted(shown, name, text, files, host))
 }
 
 /// Info as JSON: see docs/editor-json.md.

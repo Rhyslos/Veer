@@ -1,0 +1,11 @@
+export ability Component {
+    method string label();
+}
+export module Entity {
+    has {
+        Vector2 position: [0, 0];
+    }
+    method K get(Kind(Component) K) { return nothing; }
+    method Vector2 lineTrace(Vector2 to) { return to; }
+}
+end

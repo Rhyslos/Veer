@@ -8,6 +8,8 @@
 //!   ([`Hosted::reload`]), and be debugged from Rust ([`Hosted::debugger`]): breakpoints,
 //!   pausing, stepping, and reading values while paused. `veer run --debug` and
 //!   `veer run --reload` are a thin layer of JSON messages over the same calls.
+//! - [`Hosted::attach_with`] puts a module on a host's thing with starting values for its
+//!   fields, checked as [`Fields::set`] checks them, before its `init` runs.
 //! - [`Fields`] reads and writes a module's fields by name, with Veer's types ([`Value`]), for
 //!   a Properties panel and for saving a game ([`Snapshot`]).
 
@@ -281,6 +283,31 @@ impl Hosted {
         let attach: Function = self.helpers.get("attach").map_err(|e| self.problem(e))?;
         let made: Table = attach.call((module, fields)).map_err(|e| self.problem(e))?;
         Ok(Module(made))
+    }
+
+    /// [`Hosted::attach`], with starting values for the module's own fields, by name: each
+    /// checked as [`Fields::set`] checks it, and given before its `init` runs, as the host's
+    /// fields are. Every value is checked before anything is made, so a value that doesn't fit
+    /// its field, or a field the module doesn't have, makes nothing: the `Stop` says why, naming
+    /// the field, in [`Fields::set`]'s words.
+    pub fn attach_with(
+        &self,
+        module: &str,
+        fields: Table,
+        values: &[(&str, Value)],
+    ) -> Result<Module, Stop> {
+        let made = (|| -> mlua::Result<Table> {
+            let list = self.lua.create_table()?;
+            for (name, value) in values {
+                let pair = self.lua.create_table()?;
+                pair.raw_push(*name)?;
+                pair.raw_push(value.to_plain(&self.lua)?)?;
+                list.raw_push(pair)?;
+            }
+            let attach: Function = self.helpers.get("host_attach")?;
+            attach.call((module, fields, list))
+        })();
+        made.map(Module).map_err(|e| self.problem(e))
     }
 
     fn problem(&self, error: mlua::Error) -> Stop {

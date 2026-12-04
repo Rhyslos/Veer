@@ -58,8 +58,56 @@ loop {
 - **`Options`** says where what's printed goes (`print`), where problems go (`problem`; without it they're kept for `take_problems()`), where `Save` keeps saves (`saves`), the host's own random numbers (`chance`, anything with `float()` and `seed(n)`, so a game plays the same every run), and the debugger's [`Steer`](#debugging-from-rust).
 - **`start()`** runs the top of the file. **`frame(delta)`** runs one frame; it does nothing while the program is paused or stopped. **`status()`** says `Busy`, `Done` or `Quit` (waiting code stuck for good is a problem). **`quit()`** stops the program as `quit;` does.
 - **`attach(module, fields)`** puts a module on one of the host's things, as `V.attach` does, and gives it back as a [`Module`](#reading-and-writing-fields).
+- **`attach_with(module, fields, values)`** (since 0.20.2) does the same with starting values for the module's own fields, given from Rust as [`Value`s](#reading-and-writing-fields), before its `init` runs, as the host's `fields` are:
+
+```rust
+let goblin = game.attach_with("Goblin", host_fields, &[
+    ("hp", Value::Int(4)),
+    ("mood", Value::Option { state: "Mood".into(), option: "Combat.Melee".into() }),
+    ("target", Value::Module(crate_.clone())),
+])?;
+```
+
+Each value is checked exactly as [`Fields::set`](#reading-and-writing-fields) checks it, in the same words, and every one is checked before anything is made: a field the module doesn't have, a value of the wrong type, a static field, a part, a field given twice, or a module that can't be put on a thing (a single module, one that isn't there) is a `Stop::Problem` naming it, and no module is made and no `init` runs. Fields not given start as written. `Value::Nothing` gives a field `nothing`. A module's own state isn't a field: put it in another option afterwards with `set_state` or `load_state`.
 
 Translating: `translate_hosted` (a plain run), `translate_hosted_for_editor` (a run that can be reloaded, and debugged when `editing.debug` is set) and `translate_hosted_for_debugging` (the same, debugging). Each takes the host's `Host`, as `translate_hosted` always has.
+
+## Stable Luau helpers
+
+A host's own versions of its library's methods (`V.hosted`) give Veer's values back from Luau: Veer Game Engine's `position()` gives a `Vector2`, its `lineTrace` a `Vector3`. These helpers, on `V` (`game.helpers()`), make them. **What's documented here keeps working between versions, or the changelog says what changed for hosts;** `tests/host_helpers.rs` pins each one. The runtime's other names (`V.v2`, `V.rot`, `V.hex`, `V.states`, …) are the translator's own and may change; those used before 0.20.2 still work.
+
+| Helper | Gives |
+| --- | --- |
+| `V.vector2(x, y)` | a `Vector2` |
+| `V.vector3(x, y, z)` | a `Vector3` |
+| `V.rotation(x, y, z)` | a `Rotation`: its turns about x, y and z, in degrees, as written in Veer |
+| `V.colour(r, g, b, a)` | a `Colour`, each number from 0 to 1; leave out `a` (how see-through) for 1, solid |
+| `V.web_colour(code)` | a `Colour` from its web code: `"#87ceeb"`, or `"#87ceeb80"` with how see-through |
+| `V.option(state, path)` | one of a state's options, by the state's name and the option's path, as written: `V.option("Mood", "Awake.Wary")`. The same option every time, so `==` works on it. It works once the program has started (`start()`), since its states are made as the top of its files runs |
+| `V.attach(module, fields)` | a new module put on one of the host's things (see [Running a program](#running-a-program-hosted)); `module` is its name or a kind given to the host's method |
+| `V.like(m, kind)` | whether module `m` is a `kind`, or built on one |
+| `V.list(modules, kind.__shown)` | an array of modules of a kind, for a method that gives back `Array(K)` |
+
+The rest of Veer's values are Luau's own: a number for an `int` or a `float`, a string for text, `true` and `false`, and `nil` for `nothing`. Each helper given something wrong stops with a plain message saying what it takes, with an example: "`V.vector2` takes 2 numbers (x, y), and y was nothing. Give it ordinary numbers, like `V.vector2(1, 2)`."; "`Mood` has no option `Sleepy`. Its options are `Calm`, `Awake.Alert` and `Awake.Wary`, …"; "`Mood.Awake` holds options of its own, and a value is always one of them: give `Awake.Alert` or `Awake.Wary`."
+
+```lua
+local V = ...
+V.hosted = {
+    Entity = {
+        position = function(self) local x, y = engine.position(self); return V.vector2(x, y) end,
+        lineTrace = function(self, to) local hit = engine.trace(self, to.x, to.y, to.z); return V.vector3(hit.x, hit.y, hit.z) end,
+        mood = function(self) return V.option("Mood", engine.mood_path(self)) end,
+    },
+}
+```
+
+Veer checks the game's own code before running, but trusts what the host's methods give back: a method written to give a `Vector2` must give one.
+
+## `veer info` for a program run inside a host
+
+An editor inside a host (Veer Game Engine's) asks what every name is with **`veer::info::gather_hosted(shown, name, text, files, &host)`** (since 0.20.2), or `info_hosted` for the JSON, taking the host's `Host` as `translate_hosted` does. The host's library is read and checked with the program, even when nothing imports it, so a module using the host's fields (`entity.position`, `entity.get(Health)`) has no false mistakes, and the library's modules, methods and fields are in the info, among its `files`, with every use in the game's code pointing at them. The host's fields themselves (`entity`) have no definition, as they're written nowhere in a file; the host knows them. `gather` and `veer info` without a host are as before.
+
+The `veer` command has no way in for this: `veer info` doesn't know a host's library or fields, and an editor inside the host calls the library instead.
 
 ## Putting new code in while the game runs
 
@@ -168,7 +216,7 @@ A **`Snapshot`** is everything one module holds, as plain values: its module's n
 
 ### A host in Luau
 
-A host's own Luau gets the same calls on `V`, with Veer's own Luau values (an option is the option's table, `V.states.Mood.Angry`; a vector `V.v3(1, 2, 3)`), checked the same way, each refused with a Luau error holding the same message:
+A host's own Luau gets the same calls on `V`, with Veer's own Luau values, made with the [stable helpers](#stable-luau-helpers) (an option `V.option("Mood", "Angry")`; a vector `V.vector3(1, 2, 3)`), checked the same way, each refused with a Luau error holding the same message:
 
 | Call | Does |
 | --- | --- |
@@ -195,4 +243,4 @@ A number given for an `int` must be whole; one for a `float` may be any.
 
 ## The example host
 
-`tests/host_session.rs` is a small host, as a game engine would be: a library giving every module `entity`, its own Luau putting modules on things, a frame loop that stops calling frames while paused, new code put in between frames, a `Steer` stepping through an `update`, and a library whose `get`, `has` and `all` take kinds, filled in by the host. `tests/host_fields.rs` reads and writes every type, gives a field's hints, checks every refusal's message (`tests/host/refusals.txt`), saves a goblin and loads it into another, and writes thousands of random values, none of which may break anything.
+`tests/host_attach.rs` puts modules on things with starting values of every kind and checks every refusal against `Fields::set`'s; `tests/host_helpers.rs` pins the stable Luau helpers. `tests/host_session.rs` is a small host, as a game engine would be: a library giving every module `entity`, its own Luau putting modules on things, a frame loop that stops calling frames while paused, new code put in between frames, a `Steer` stepping through an `update`, and a library whose `get`, `has` and `all` take kinds, filled in by the host. `tests/host_fields.rs` reads and writes every type, gives a field's hints, checks every refusal's message (`tests/host/refusals.txt`), saves a goblin and loads it into another, and writes thousands of random values, none of which may break anything.
