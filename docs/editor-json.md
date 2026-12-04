@@ -23,6 +23,7 @@ The shape is versioned by `"format"`. **It's 1 now, and it only goes up when som
   "files": ["hero.vr", "enemies.vr"],
   "definitions": [ … ],
   "uses": [ … ],
+  "links": [ … ],
   "mistakes": [ … ],
   "tools": [ … ],
   "words": { … }
@@ -37,6 +38,7 @@ The shape is versioned by `"format"`. **It's 1 now, and it only goes up when som
 | `files` | Every file of the program: the one given first, then each file it imports (and the files those import), by its path from the project folder. Every `file` below is one of these. |
 | `definitions` | Every name defined, in the order they're found (see below). |
 | `uses` | Every place a name is used, in the order they're written, each pointing at its definition. |
+| `links` | Every `link` and `unlink` written in the program, in the order they're written (since 0.20.4; see below). |
 | `mistakes` | The program's mistakes and hints, exactly as `veer check --json` gives them. |
 | `tools` | Veer's ready-made tools, by the type they're used on. The same for every program. |
 | `words` | Veer's own words (since 0.20): `"kept"`, which can never be names, and `"inPlace"`, which have a job in only one place and are names everywhere else (`first`, `error`, `from` …). The same for every program. See below. |
@@ -147,6 +149,28 @@ To suggest what follows `goblin.`, an editor finds the use under `goblin`, its d
 **Renaming** a name means changing its definition's name and every use pointing at it: Veer's own tests do this for every name in every test program, all at once, and check that each program still does exactly the same. A use of an exported name in a file that imports it is listed only when that file is part of the program `veer info` was given: to rename across a whole project, give it `main.vr`, which (usually) imports every file.
 
 Names Veer makes itself are never listed as definitions or uses: its words, the ready-made tools, `state`, `stateTime` and `stateOrigin`, and a host's fields. (A host asking with `veer::info::gather_hosted` gets its library's names, which are written in its library's file, among the definitions; docs/host-api.md.) Nor are the names written in a method's type to explain it (`n` in `method int(int n) triple: …`), which are only labels.
+
+### A link
+
+Every `link` and `unlink` written anywhere: at the top of a file, in a module, and inside methods (since 0.20.4), for an editor that lists the links each thing is part of:
+
+```json
+{"kind": "link", "event": "Landed", "from": "host", "fromName": "entity", "sender": "Entity", "method": "landed", "receiver": "Walker", "module": "Walker", "file": "main.vr", "line": 12, "column": 5}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `kind` | `"link"` or `"unlink"`. |
+| `event` | The event's name. |
+| `from` | Where the event is from: `"self"` (the module's own event), `"host"` (one of the host's fields, such as `entity`), `"field"` (one of the module's fields, such as `door`), `"part"` (one of its parts), `"game"` (a game-wide event), `"variable"` (a variable, such as `front` at the top of a file), `"single"` (a single module, by its name), `"value"` (anything else written, such as `doors[0]`), or `"unknown"`. |
+| `fromName` | The name it's from, as written (`"entity"`, `"door"`, `"doors[0]"`), or `null` for `"self"`, `"game"` and `"unknown"`. |
+| `sender` | The type of the one sending, as the checker knows it (`"Entity"`), or `null` for a game-wide event. |
+| `method` | The method it goes to, by its name. |
+| `receiver` | The type of the module whose method it is, or `null` for a method at the top of a file. |
+| `module` | The module it's written in, or `null` at the top of a file. |
+| `file`, `line`, `column` | Where `link` (or `unlink`) is written. |
+
+A link the checker couldn't place (its event or method isn't there, or the one sending is unknown) says `"unknown"` for `from`, `sender` and `receiver`, never a guess; its `event` and `method` are as written.
 
 ### A mistake
 

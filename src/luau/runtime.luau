@@ -590,7 +590,6 @@ function V.ready(modules)
 	-- Kept so a host can put modules on its things by name (`V.attach`), and its library's
 	-- methods filled in by the host (`V.hosted`).
 	V.modules = modules
-	V.fill_hosted(modules)
 	for _, module in modules do
 		local parent = module.__parentname
 		if parent then
@@ -598,6 +597,8 @@ function V.ready(modules)
 			setmetatable(module, { __index = modules[parent] })
 		end
 	end
+	-- After joining, so a hosted module's methods and fields include those it's built on.
+	V.fill_hosted(modules)
 end
 
 -- Gives `thing` the fields of `module`, in order: those of the module it's built on first, so

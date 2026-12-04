@@ -10,6 +10,8 @@
 //!   `veer run --reload` are a thin layer of JSON messages over the same calls.
 //! - [`Hosted::attach_with`] puts a module on a host's thing with starting values for its
 //!   fields, checked as [`Fields::set`] checks them, before its `init` runs.
+//! - [`Hosted::link`] links one thing's event to another's method from the host, as `link`
+//!   written in the receiver's code does, checked first and kept through reloads while it fits.
 //! - [`Fields`] reads and writes a module's fields by name, with Veer's types ([`Value`]), for
 //!   a Properties panel and for saving a game ([`Snapshot`]).
 
@@ -29,7 +31,9 @@ use crate::debug::core::{Breakpoints, Core, Debugger, Reason, Steer};
 use crate::luau::{DEBUG_RUNTIME, RELOAD_RUNTIME, RUNTIME};
 use crate::mistake::Mistake;
 use crate::project::{Built, Translated};
-use crate::reload::{Report, Shape};
+use crate::reload::{LinkDropped, Report, Shape};
+
+pub use crate::reload::LinkId;
 use crate::run::{load, problem, shown_problem, store, stuck, Saves, Stop};
 
 /// What a host gives a program it runs.
@@ -332,6 +336,64 @@ impl Hosted {
         sent.map_err(|e| self.problem(e))
     }
 
+    /// Links `sender`'s event called `event` to `receiver`'s method called `method`, exactly as
+    /// `link` written in the receiver's code does: from now on, each time `sender` sends the
+    /// event, the method runs on `receiver` with what it carries. Each end is one of the
+    /// program's modules ([`Module::table`]) or one of the host's stand-ins (`V.stand_in`).
+    ///
+    /// Everything is checked first, and nothing is linked when anything's wrong: an end that
+    /// isn't a thing or is gone, an event the sender doesn't have (listing those it has), a
+    /// method the receiver doesn't have (listing its methods), or a method that doesn't take
+    /// exactly what the event carries ("`Door.open` takes nothing, but `Entered` carries an
+    /// `Entity`: write `method open(Entity who)`."). That's a `Stop::Problem`.
+    ///
+    /// The link goes when either end is destroyed, as written links do, and through a reload
+    /// it's kept while its event and method still fit; otherwise it's cut, and the reload's
+    /// [`Report::links`] says which and why. Linking what's linked already changes nothing, as
+    /// in Veer; its [`LinkId`] then unlinks nothing the code made.
+    pub fn link(
+        &self,
+        sender: &Table,
+        event: &str,
+        receiver: &Table,
+        method: &str,
+    ) -> Result<LinkId, Stop> {
+        let linked = (|| -> mlua::Result<u64> {
+            let link: Function = self.helpers.get("host_link")?;
+            link.call((sender, event, receiver, method))
+        })();
+        linked.map(LinkId).map_err(|e| self.problem(e))
+    }
+
+    /// Cuts a link [`Hosted::link`] made, as `unlink` written in the receiver's code does.
+    /// Whether there was one to cut: a link already cut (by the host, the code or a reload),
+    /// gone with one of its ends, or the code's own to begin with, changes nothing.
+    pub fn unlink(&self, id: LinkId) -> bool {
+        let cut = (|| -> mlua::Result<bool> {
+            let unlink: Function = self.helpers.get("host_unlink")?;
+            unlink.call(id.0)
+        })();
+        cut.unwrap_or(false)
+    }
+
+    /// After a reload: the host's links that no longer fit, cut, each with why.
+    fn check_links(&self) -> Result<Vec<LinkDropped>, Stop> {
+        let checked = (|| -> mlua::Result<Vec<LinkDropped>> {
+            let check: Function = self.helpers.get("host_links_check")?;
+            let list: Table = check.call(())?;
+            let mut dropped = Vec::new();
+            for entry in list.sequence_values::<Table>() {
+                let entry = entry?;
+                dropped.push(LinkDropped {
+                    id: LinkId(entry.get("id")?),
+                    message: entry.get("message")?,
+                });
+            }
+            Ok(dropped)
+        })();
+        checked.map_err(|e| self.problem(e))
+    }
+
     fn problem(&self, error: mlua::Error) -> Stop {
         problem(error, &self.renamed.borrow())
     }
@@ -485,7 +547,8 @@ impl Hosted {
             });
         }
         let old = self.shape.clone().unwrap_or_default();
-        let report = crate::reload::apply(&self.lua, &self.helpers, &old, program)?;
+        let mut report = crate::reload::apply(&self.lua, &self.helpers, &old, program)?;
+        report.links = self.check_links()?;
         *self.renamed.borrow_mut() = program.renamed.clone();
         self.names = names.to_vec();
         self.shape = program.shape.clone();

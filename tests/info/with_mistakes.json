@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.20.3",
+  "veer": "0.20.4",
   "file": "with_mistakes.vr",
   "files": ["with_mistakes.vr"],
   "definitions": [
@@ -18,6 +18,7 @@
     {"file": "with_mistakes.vr", "line": 9, "column": 13, "length": 2, "definition": 1},
     {"file": "with_mistakes.vr", "line": 10, "column": 1, "length": 1, "definition": 2}
   ],
+  "links": [],
   "mistakes": [
     {"kind": "mistake", "file": "with_mistakes.vr", "line": 8, "column": 14, "message": "Veer doesn't know `nope`. A variable is made with its type first, as in `int nope: 0;`."},
     {"kind": "mistake", "file": "with_mistakes.vr", "line": 9, "column": 11, "message": "`s` is text, but `g.hp` is an `int`. To make it text, put it in text: `\"{g.hp}\"`."},

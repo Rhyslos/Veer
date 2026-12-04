@@ -4,37 +4,15 @@
 --
 -- Before running the program, the host may set `V.hosted`: modules of its library by name,
 -- each a table of methods by name, which take the place of the methods written in the library
--- (often just stand-ins, for running outside the host). Each is called with the module and
--- the values given, as Veer gives them: a state's option is a table whose `path` names it
--- ("Jump"), a vector a table with `x` and `y` (made with `V.vector2(x, y)`: the stable helpers
--- are near the end of this file).
+-- (often just stand-ins, for running outside the host), and, under `fields`, each field's
+-- `get` and `set`, for the host's own stand-ins (`V.stand_in`). Each method is called with the
+-- module and the values given, as Veer gives them (an option is read with `V.option_path`, a
+-- vector made with `V.vector2(x, y)`: the stable helpers are near the end of this file).
+-- `V.fill_hosted` checks it all against the library as the program starts.
 --
 -- It puts a module on one of its things with `V.attach(name, fields)`: a new module of the
 -- template `name`, its host's fields given in `fields` ({ entity = … }) before its `init`
 -- runs.
-
-function V.fill_hosted(modules)
-	local hosted = V.hosted
-	if hosted == nil then
-		return
-	end
-	for name, methods in hosted do
-		local module = modules[name]
-		if module == nil then
-			for _, m in modules do
-				if m.__shown == name then
-					module = m
-					break
-				end
-			end
-		end
-		if module ~= nil then
-			for method, f in methods do
-				module["v_" .. method] = f
-			end
-		end
-	end
-end
 
 -- The template called `name`: by its inside name or as written.
 local function template(name: string)
@@ -551,8 +529,9 @@ do
 				error(where .. " can't be given a module that was destroyed: it counts as nothing. Give it `nothing`, or a module still in the game.", 0)
 			end
 			local meta = type(m) == "table" and getmetatable(m)
-			if not meta or rawget(meta, "__module") ~= true then
-				error(where .. " can only be given a module Veer made, like the one `V.attach` gives back.", 0)
+			-- A host's stand-in (`V.stand_in`) is one of its library's modules too.
+			if not meta or (rawget(meta, "__module") ~= true and rawget(meta, "__stand_in") ~= true) then
+				error(where .. " can only be given a module Veer made, like the one `V.attach` gives back, or a host's stand-in made with `V.stand_in`.", 0)
 			end
 			if kind.module and not V.like(m, kind.module) then
 				wrong(where, kind, p)
@@ -642,7 +621,8 @@ do
 				values[i] = { meta.names[i], plain(x[k], kind_here, seen) }
 			end
 			return { t = "data", name = meta.shown or meta.word, v = values }
-		elseif meta and rawget(meta, "__module") == true then
+		elseif meta and (rawget(meta, "__module") == true or rawget(meta, "__stand_in") == true) then
+			-- A module Veer made, or a host's stand-in for one of its library's.
 			return { t = "module", v = x }
 		end
 		return { t = "other", kind = V.kind(x), v = show(x) }
@@ -1191,5 +1171,487 @@ do
 			values[i] = build(list[i], c[2], "`" .. shown .. "." .. event .. "`'s `" .. c[1] .. "`")
 		end
 		send_now(thing, event, values)
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- Reading an option a host's call is given (docs/host-api.md, "Stable Luau helpers"): its
+	-- path as written ("Awake.Wary") and its state's name ("Mood"), so a host never reads the
+	-- runtime's own table.
+
+	local function an_option(x, helper: string)
+		if not is_option(x) then
+			V.stop("`V." .. helper .. "` takes one of a state's options, as a host's call is given it, like `V." .. helper .. "(V.option(\"Mood\", \"Awake.Wary\"))`, and was given " .. what_given(x) .. ".")
+		end
+		return x
+	end
+
+	function V.option_path(value)
+		return an_option(value, "option_path").path
+	end
+
+	function V.option_state(value)
+		return shown_name(an_option(value, "option_state").state)
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- The host's own versions of its library's modules (`V.hosted`), checked against the
+	-- library as the program starts, and the host's stand-ins for them (`V.stand_in`).
+	-- Each module says what its own methods are in `M.__methods`, written by the translator:
+	-- { { name, marks, { { value's name, type }, … } }, … }, marks holding "p" for private,
+	-- "s" for static and "a" for async.
+
+	-- Every method of `module`, those of the modules it's built on too: by name, each
+	-- { name, marks, takes }; and their names, in the order written.
+	local function methods_of(module)
+		local chain = {}
+		local at = module
+		while at ~= nil do
+			table.insert(chain, 1, at)
+			at = rawget(at, "__parent")
+		end
+		local methods, names = {}, {}
+		for _, m in chain do
+			for _, method in rawget(m, "__methods") or {} do
+				if methods[method[1]] == nil then
+					table.insert(names, method[1])
+				end
+				methods[method[1]] = { name = method[1], marks = method[2], takes = method[3] }
+			end
+		end
+		return methods, names
+	end
+
+	local function marked(thing, mark: string): boolean
+		return string.find(thing.marks, mark, 1, true) ~= nil
+	end
+
+	-- Keys of a table that are text, sorted, so the first problem found is the same every time;
+	-- or the problem `where` has when one isn't text.
+	local function sorted_names(t, where: string)
+		local names = {}
+		for key in t do
+			if type(key) ~= "string" then
+				error(where .. " gives things by their names, as text, and one of its keys is " .. what_given(key) .. ".", 0)
+			end
+			table.insert(names, key)
+		end
+		table.sort(names)
+		return names
+	end
+
+	-- What each hosted module gives, by its name as written: { shown, template, get, set,
+	-- read_only, fields (whether the host gives them), field_names (those it must give) }, with
+	-- `get`, `set` and `read_only` by the field's key. Made again whenever the program's modules
+	-- are made: as it starts, and on each reload.
+	local hosted_by = {}
+	-- The metatable of each module's stand-ins, by the module's name as written.
+	local stand_in_metas = {}
+
+	-- The fields of `module` a host's stand-in gives (neither static nor parts): by name, and
+	-- their names in order, those the host must give (not private) apart.
+	local function stand_in_fields(module)
+		local by_name, names, needed = {}, {}, {}
+		for _, field in (about(module)) do
+			if not is_static(field) and not string.find(field.marks, "a", 1, true) then
+				by_name[field.name] = field
+				table.insert(names, field.name)
+				if not string.find(field.marks, "p", 1, true) then
+					table.insert(needed, field.name)
+				end
+			end
+		end
+		return by_name, names, needed
+	end
+
+	local function check_methods(module, shown: string, given)
+		local methods, names = methods_of(module)
+		for _, key in sorted_names(given, "`V.hosted." .. shown .. "`") do
+			local f = given[key]
+			if key == "fields" and type(f) ~= "function" then
+				continue
+			end
+			if methods[key] == nil then
+				if #names == 0 then
+					error("`" .. shown .. "` has no methods, so `V.hosted." .. shown .. "` can't give `" .. key .. "`. A module's methods are written in it, like `method move(Vector2 by) { }`.", 0)
+				end
+				error("`" .. shown .. "` has no method called `" .. key .. "`, so `V.hosted." .. shown .. "` can't give it. Its methods are " .. listed(names) .. ".", 0)
+			end
+			if type(f) ~= "function" then
+				error("`V.hosted." .. shown .. "." .. key .. "` is the host's version of the method, a function given the module and what the method takes, like `" .. key .. " = function(self, …) … end`, and it was " .. what_given(f) .. ".", 0)
+			end
+		end
+		for _, name in names do
+			if given[name] == nil and not marked(methods[name], "p") then
+				error("`V.hosted." .. shown .. "` doesn't give `" .. name .. "`, which the library's `" .. shown .. "` has. Give the host's version of every one of its methods: `" .. name .. " = function(self, …) … end`.", 0)
+			end
+		end
+		for _, name in names do
+			local f = given[name]
+			if type(f) == "function" then
+				module["v_" .. name] = f
+			end
+		end
+	end
+
+	local function check_fields(module, shown: string, given, entry)
+		local by_name, names, needed = stand_in_fields(module)
+		local where = "`V.hosted." .. shown .. ".fields`"
+		for _, name in sorted_names(given, where) do
+			local field = by_name[name]
+			if field == nil then
+				if #names == 0 then
+					error("`" .. shown .. "` has no fields, so " .. where .. " can't give `" .. name .. "`. A module's fields are written in its `has`.", 0)
+				end
+				error("`" .. shown .. "` has no field called `" .. name .. "`, so " .. where .. " can't give it. Its fields are " .. listed(names) .. ".", 0)
+			end
+			local locked = string.find(field.marks, "l", 1, true) ~= nil
+			local pair = given[name]
+			local example = "`" .. name .. " = { get = function(self) … end" .. (if locked then "" else ", set = function(self, value) … end") .. " }`"
+			if type(pair) ~= "table" or type(pair.get) ~= "function" or (pair.set ~= nil and type(pair.set) ~= "function") then
+				error("`V.hosted." .. shown .. ".fields." .. name .. "` gives the field's `get`" .. (if locked then "" else " and `set`") .. ", each a function: " .. example .. ".", 0)
+			end
+			for key in pair do
+				if key ~= "get" and key ~= "set" then
+					error("`V.hosted." .. shown .. ".fields." .. name .. "` gives only `get` and `set`, and `" .. tostring(key) .. "` isn't either: " .. example .. ".", 0)
+				end
+			end
+			if locked and pair.set ~= nil then
+				error("`" .. shown .. "." .. name .. "` is written `lock` in the library, so game code only reads it, and `V.hosted." .. shown .. ".fields." .. name .. "` can't give it a `set`. Leave its `set` out.", 0)
+			end
+			if not locked and pair.set == nil then
+				error("`V.hosted." .. shown .. ".fields." .. name .. "` gives only `get`, so `" .. name .. "` could only be read, but the library lets game code set it. Write it `lock` in `" .. shown .. "`'s `has` (`lock " .. written(field.type) .. " " .. name .. ": …;`), or give it a `set` too.", 0)
+			end
+			entry.get[field.key] = pair.get
+			if pair.set ~= nil then
+				entry.set[field.key] = pair.set
+			else
+				entry.read_only[field.key] = name
+			end
+		end
+		for _, name in needed do
+			if given[name] == nil then
+				local locked = string.find(by_name[name].marks, "l", 1, true) ~= nil
+				error(where .. " doesn't give `" .. name .. "`, which the library's `" .. shown .. "` has. Give every one of its fields: `" .. name .. " = { get = function(self) … end" .. (if locked then "" else ", set = function(self, value) … end") .. " }`.", 0)
+			end
+		end
+	end
+
+	-- Checks `V.hosted` against the program's modules and fills in the host's methods, as the
+	-- program starts (and on each reload). Anything given that the library doesn't have, or
+	-- that it has and isn't given, is a plain problem naming it.
+	function V.fill_hosted(modules)
+		table.clear(hosted_by)
+		local hosted = V.hosted
+		if hosted == nil then
+			return
+		end
+		if type(hosted) ~= "table" then
+			error("`V.hosted` holds the host's own versions of its library's modules, by name, like `V.hosted = { Entity = { … } }`, and it was " .. what_given(hosted) .. ".", 0)
+		end
+		for _, name in sorted_names(hosted, "`V.hosted`") do
+			local module = modules[name]
+			if module == nil then
+				for _, m in modules do
+					if m.__shown == name then
+						module = m
+						break
+					end
+				end
+			end
+			if module == nil then
+				error("`V.hosted` gives `" .. name .. "`, and the program has no module called that. Check its name as it's written in the library.", 0)
+			end
+			local shown = rawget(module, "__shown") or module.__name
+			local given = hosted[name]
+			if type(given) ~= "table" then
+				error("`V.hosted." .. shown .. "` holds the host's versions of `" .. shown .. "`'s methods, by name, with its fields under `fields`, like `{ fields = { … }, move = function(self, by) … end }`, and it was " .. what_given(given) .. ".", 0)
+			end
+			check_methods(module, shown, given)
+			local entry = { shown = shown, template = module, get = {}, set = {}, read_only = {}, fields = false }
+			local fields = given.fields
+			if fields ~= nil and type(fields) ~= "function" then
+				if type(fields) ~= "table" then
+					error("`V.hosted." .. shown .. ".fields` holds each field's `get` and `set`, by the field's name, like `{ hp = { get = function(self) … end, set = function(self, value) … end } }`, and it was " .. what_given(fields) .. ".", 0)
+				end
+				check_fields(module, shown, fields, entry)
+				entry.fields = true
+			end
+			local _, _, needed = stand_in_fields(module)
+			entry.needed = needed
+			hosted_by[shown] = entry
+			local meta = stand_in_metas[shown]
+			if meta then
+				meta.__parent = module
+			end
+		end
+	end
+
+	-- What a stand-in's metatable is told to do when `stand_ins` for the module called `shown`.
+	local gone_of = setmetatable({}, { __mode = "k" })
+	local function stand_in_meta(entry)
+		local shown = entry.shown
+		local meta = stand_in_metas[shown]
+		if meta ~= nil then
+			return meta
+		end
+		meta = { __shown = shown, __stand_in = true, __parent = entry.template }
+		meta.__index = function(e, key)
+			if key == "__gone" then
+				local f = gone_of[e]
+				return f ~= nil and f(e) == true
+			end
+			local now = hosted_by[shown]
+			if now == nil then
+				return nil
+			end
+			local get = now.get[key]
+			if get ~= nil then
+				return get(e)
+			end
+			return now.template[key]
+		end
+		meta.__newindex = function(e, key, value)
+			local now = hosted_by[shown]
+			local put = now and now.set[key]
+			if put ~= nil then
+				put(e, value)
+				return
+			end
+			local name = now and now.read_only[key]
+			if name ~= nil then
+				V.stop("`" .. name .. "` of " .. an(shown) .. " can only be read: the host keeps it, so game code reads it but never sets it.")
+			end
+			rawset(e, key, value)
+		end
+		stand_in_metas[shown] = meta
+		return meta
+	end
+
+	-- `V.stand_in(module, is_gone)`: a new stand-in for one of the host's things, as a module
+	-- of its library (`"Entity"`): its fields and methods are those `V.hosted` gives for it.
+	-- `is_gone(stand_in)`, if given, says whether the thing is gone, so it counts as nothing.
+	function V.stand_in(name, is_gone)
+		if type(name) ~= "string" then
+			V.stop("`V.stand_in` takes the name of a module of the host's library, as text, like `V.stand_in(\"Entity\")`, and was given " .. what_given(name) .. ".")
+		end
+		if is_gone ~= nil and type(is_gone) ~= "function" then
+			V.stop("`V.stand_in`'s second value says whether the thing is gone: a function given the stand-in, like `V.stand_in(\"" .. name .. "\", function(e) return not engine.exists(ids[e]) end)`, and it was " .. what_given(is_gone) .. ".")
+		end
+		if V.modules == nil then
+			V.stop("`V.stand_in` works once the program has started (`start()`), since the library's modules are made then.")
+		end
+		local entry = hosted_by[name]
+		if entry == nil then
+			local module = template(name)
+			if module ~= nil then
+				entry = hosted_by[rawget(module, "__shown") or module.__name]
+			end
+			if entry == nil then
+				if module == nil then
+					V.stop("There's no module called `" .. name .. "` for `V.stand_in` to stand in for. Check its name as it's written in the library.")
+				end
+				V.stop("`V.stand_in` makes stand-ins for a module the host gives in `V.hosted`, and it gives no `" .. name .. "`. Give its methods and fields there first: `V.hosted = { " .. name .. " = { fields = { … }, … } }`.")
+			end
+		end
+		if not entry.fields and #entry.needed > 0 then
+			V.stop("`" .. entry.shown .. "` has fields (" .. listed(entry.needed) .. "), and a stand-in's fields come from the host: give them in `V.hosted." .. entry.shown .. ".fields`, each `{ get = …, set = … }`.")
+		end
+		local e = setmetatable({}, stand_in_meta(entry))
+		if is_gone ~= nil then
+			gone_of[e] = is_gone
+		end
+		return e
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- Links made by the host (`Hosted::link` in Rust), as `link` written in the receiver's code:
+	-- checked first, kept through a reload while they still fit, and gone with either end.
+
+	-- Each by its number: { source, name (the event), target, method (its name as written),
+	-- added (false when it was linked already, by the code or the host) }.
+	local host_links = {}
+	local last_link = 0
+
+	-- The module (or the template a host's stand-in stands for) whose events or methods
+	-- `thing` has, or a plain problem. `role` names it: "the one sending", "the one hearing".
+	local function linked_module(thing, role: string)
+		if type(thing) ~= "table" then
+			error("A link joins two of the game's things, and " .. role .. " was " .. what_given(thing) .. ". Give it a module Veer made, or a host's stand-in.", 0)
+		end
+		if V.gone(thing) then
+			error("A link joins two of the game's things, and " .. role .. " is gone. Ask whether it's still there first.", 0)
+		end
+		local meta = getmetatable(thing)
+		if meta and rawget(meta, "__module") == true and rawget(meta, "__static") ~= thing then
+			return meta
+		end
+		local shown = meta and rawget(meta, "__shown")
+		local module = if type(shown) == "string" then template(shown) else nil
+		if module == nil or rawget(module, "__module") ~= true then
+			error("A link joins two of the game's things, and " .. role .. " was " .. what_given(thing) .. ": give it a module Veer made, or a host's stand-in for a module of its library.", 0)
+		end
+		return module
+	end
+
+	-- Types in words: "nothing", "an `Entity`", "an `int` and a `string`".
+	local function types_in_words(types: { string }): string
+		if #types == 0 then
+			return "nothing"
+		end
+		local words = {}
+		for i, t in types do
+			words[i] = an(written(t))
+		end
+		if #words == 1 then
+			return words[1]
+		end
+		return table.concat(words, ", ", 1, #words - 1) .. " and " .. words[#words]
+	end
+
+	-- Why `target_module`'s method can't hear `source_module`'s event, or nothing, and the method.
+	local function link_problem(source_module, event: string, target_module, method: string)
+		local source_shown = rawget(source_module, "__shown") or source_module.__name
+		local target_shown = rawget(target_module, "__shown") or target_module.__name
+		local events, event_names = events_of(source_module)
+		local carries = events[event]
+		if carries == nil then
+			if #event_names == 0 then
+				return "`" .. source_shown .. "` has no events, so it has none called `" .. event .. "`. A module's events are written in it, like `event Landed();`."
+			end
+			return "`" .. source_shown .. "` has no event called `" .. event .. "`. Its events are " .. listed(event_names) .. "."
+		end
+		local methods, all_names = methods_of(target_module)
+		local names = {}
+		for _, name in all_names do
+			if not marked(methods[name], "s") then
+				table.insert(names, name)
+			end
+		end
+		local m = methods[method]
+		if m == nil or marked(m, "s") then
+			if #names == 0 then
+				return "`" .. target_shown .. "` has no methods, so it has none called `" .. method .. "` to hear `" .. event .. "`. A module's methods are written in it, like `method open() { … }`."
+			end
+			return "`" .. target_shown .. "` has no method called `" .. method .. "`. Its methods are " .. listed(names) .. "."
+		end
+		local same = #m.takes == #carries
+		for i, c in carries do
+			if not same or m.takes[i][2] ~= c[3] then
+				same = false
+				break
+			end
+		end
+		if not same then
+			local sends, takes, head = {}, {}, {}
+			for i, c in carries do
+				sends[i] = c[3]
+				head[i] = written(c[3]) .. " " .. c[1]
+			end
+			for i, t in m.takes do
+				takes[i] = t[2]
+			end
+			return "`" .. target_shown .. "." .. method .. "` takes " .. types_in_words(takes) .. ", but `" .. event .. "` carries " .. types_in_words(sends) .. ": write `method " .. method .. "(" .. table.concat(head, ", ") .. ")`."
+		end
+		return nil, m
+	end
+
+	-- The links of `source`'s event `name`, as events.luau keeps them, in order (its list also
+	-- holds a count by name, which this leaves out).
+	local function link_list(source, name: string)
+		local by = rawget(source, "__events")
+		local list = by and by[name]
+		if list == nil then
+			return {}
+		end
+		return table.move(list, 1, #list, 1, {})
+	end
+
+	-- Forgets host links whose ends are gone: their links went with them.
+	local function sweep()
+		for id, l in host_links do
+			if V.gone(l.source) or V.gone(l.target) then
+				host_links[id] = nil
+			end
+		end
+	end
+
+	-- For `Hosted::link`: links `source`'s event to `target`'s method, as `link` written in the
+	-- receiver's code does, and gives back the link's number.
+	function V.host_link(source, event, target, method)
+		local source_module = linked_module(source, "the one sending the event")
+		local target_module = linked_module(target, "the one hearing it")
+		local problem, m = link_problem(source_module, event, target_module, method)
+		if problem ~= nil then
+			error(problem, 0)
+		end
+		local key = "v_" .. method
+		local already = false
+		for _, l in link_list(source, event) do
+			if l.target == target and l.method == key and not l.cut then
+				already = true
+			end
+		end
+		V.link(source, event, target, key, marked(m, "a"))
+		sweep()
+		last_link += 1
+		host_links[last_link] = { source = source, name = event, target = target, method = method, added = not already }
+		return last_link
+	end
+
+	-- For `Hosted::unlink`: cuts a link the host made, if it's still there. Whether it was: not
+	-- when one of its ends is gone, the code cut it already, or it was the code's to begin with.
+	function V.host_unlink(id)
+		local l = host_links[id]
+		if l == nil then
+			return false
+		end
+		host_links[id] = nil
+		if not l.added or V.gone(l.source) or V.gone(l.target) then
+			return false
+		end
+		local key = "v_" .. l.method
+		for _, link in link_list(l.source, l.name) do
+			if link.target == l.target and link.method == key and not link.cut then
+				V.unlink(l.source, l.name, l.target, key)
+				return true
+			end
+		end
+		return false
+	end
+
+	-- After a reload: each host link whose event and method still fit is kept (an `async` mark
+	-- changed is taken up); the others are cut, each with why, in `V.host_link`'s words.
+	function V.host_links_check()
+		sweep()
+		local ids = {}
+		for id in host_links do
+			table.insert(ids, id)
+		end
+		table.sort(ids)
+		local dropped = {}
+		for _, id in ids do
+			local l = host_links[id]
+			local key = "v_" .. l.method
+			local ok, problem, m = pcall(function()
+				return link_problem(linked_module(l.source, "the one sending the event"), l.name, linked_module(l.target, "the one hearing it"), l.method)
+			end)
+			if not ok then
+				m, problem = nil, problem
+			end
+			if problem ~= nil then
+				host_links[id] = nil
+				if l.added then
+					V.unlink(l.source, l.name, l.target, key)
+				end
+				table.insert(dropped, { id = id, message = problem })
+			else
+				for _, link in link_list(l.source, l.name) do
+					if link.target == l.target and link.method == key then
+						link.async = marked(m, "a")
+					end
+				end
+			end
+		end
+		return dropped
 	end
 end

@@ -1,0 +1,44 @@
+event Paused();
+
+module Alarm {
+    method ring() { print("ring"); }
+    method heard(string by) { print("heard", by); }
+}
+
+module Door {
+    event Opened(string by);
+    method open(string by) { send Opened(by); }
+}
+
+module Hinge {
+    event Creaked();
+}
+
+assembly House {
+    has {
+        Door front: new Door;
+        Hinge hinge;
+    }
+    event Sold();
+    link Sold: celebrate;
+    link front.Opened: welcome;
+    link hinge.Creaked: oil;
+    link Paused: rest;
+    method celebrate() { print("sold"); }
+    method welcome(string by) { print("welcome", by); }
+    method oil() { print("oil"); }
+    method rest() { unlink front.Opened: welcome; }
+}
+
+single module Town {
+    event Woke();
+}
+
+method showMenu() { print("menu"); }
+
+Door back: new Door;
+Alarm alarm: new Alarm;
+link back.Opened: alarm.heard;
+link Paused: showMenu;
+link Town.Woke: alarm.ring;
+end

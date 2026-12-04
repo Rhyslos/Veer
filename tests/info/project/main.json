@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.20.3",
+  "veer": "0.20.4",
   "file": "main.vr",
   "files": ["main.vr", "enemies.vr"],
   "definitions": [
@@ -26,5 +26,6 @@
     {"file": "enemies.vr", "line": 4, "column": 20, "length": 4, "definition": 0},
     {"file": "enemies.vr", "line": 4, "column": 25, "length": 4, "definition": 1}
   ],
+  "links": [],
   "mistakes": []
 }

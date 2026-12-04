@@ -36,8 +36,41 @@ pub struct Info {
     pub definitions: Vec<Definition>,
     /// Every use of a name, in the order they're written.
     pub uses: Vec<Use>,
+    /// Every `link` and `unlink` written in the program, in the order they're written.
+    pub links: Vec<LinkInfo>,
     pub mistakes: Vec<Mistake>,
     pub hints: Vec<Mistake>,
+}
+
+/// A `link` or `unlink` written in the program, as the checker placed it: for an editor's list
+/// of the links each thing is part of. What the checker couldn't place is `"unknown"`, never
+/// a guess.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkInfo {
+    /// `unlink` rather than `link`.
+    pub unlink: bool,
+    /// The event's name, as written.
+    pub event: String,
+    /// Where the event is from: `"self"` (the module's own), `"host"` (one of the host's fields,
+    /// `entity`), `"field"` (one of the module's fields, `door`), `"part"` (one of its parts),
+    /// `"game"` (a game-wide event), `"variable"` (a variable, `front`), `"single"` (a single
+    /// module, by its name), `"value"` (anything else written, `doors[0]`), or `"unknown"`.
+    pub from: &'static str,
+    /// The name it's from, as written (`entity`, `door`, `doors[0]`); none for `"self"`,
+    /// `"game"` and `"unknown"`.
+    pub from_name: Option<String>,
+    /// The type of the one sending, as the checker knows it (`Entity`); none for a game-wide
+    /// event, `"unknown"` when the checker couldn't tell.
+    pub sender: Option<String>,
+    /// The method it goes to, as written (its name).
+    pub method: String,
+    /// The type of the module whose method it is; none for a method at the top of a file,
+    /// `"unknown"` when the checker couldn't tell.
+    pub receiver: Option<String>,
+    /// The module it's written in; none at the top of a file.
+    pub module: Option<String>,
+    /// Where `link` (or `unlink`) is written.
+    pub at: Pos,
 }
 
 /// A name defined in the program.
@@ -256,6 +289,33 @@ pub fn as_json(info: &Info) -> String {
         );
     }
     out.push_str(if info.uses.is_empty() {
+        "],\n"
+    } else {
+        "\n  ],\n"
+    });
+    out.push_str("  \"links\": [");
+    for (i, l) in info.links.iter().enumerate() {
+        out.push_str(if i == 0 { "\n" } else { ",\n" });
+        let maybe = |s: &Option<String>| s.as_deref().map_or("null".to_string(), text);
+        let _ = write!(
+            out,
+            "    {{\"kind\": {}, \"event\": {}, \"from\": {}, \"fromName\": {}, \
+             \"sender\": {}, \"method\": {}, \"receiver\": {}, \"module\": {}, \"file\": {}, \
+             \"line\": {}, \"column\": {}}}",
+            text(if l.unlink { "unlink" } else { "link" }),
+            text(&l.event),
+            text(l.from),
+            maybe(&l.from_name),
+            maybe(&l.sender),
+            text(&l.method),
+            maybe(&l.receiver),
+            maybe(&l.module),
+            file(l.at.file),
+            l.at.line,
+            l.at.column,
+        );
+    }
+    out.push_str(if info.links.is_empty() {
         "],\n"
     } else {
         "\n  ],\n"

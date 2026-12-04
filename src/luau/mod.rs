@@ -915,7 +915,10 @@ mod tests {
             lines[0].starts_with("local V = ...; local C = {}; local v_Game, v_d;"),
             "{luau}"
         );
-        assert!(lines[0].ends_with("end; do local M = V.module(\"Dog\", nil); C.Dog = M;"));
+        assert!(lines[0].ends_with(
+            "end; do local M = V.module(\"Dog\", nil); C.Dog = M; M.__methods = \
+             {{\"bark\", \"\", {}}};"
+        ));
         assert_eq!(
             lines[1],
             "M.__fields = {{\"v_hp\", \"hp\"}}; M.__about = function() return { fields = \

@@ -541,6 +541,7 @@ pub fn join(loaded: Loaded, mistakes: &mut Mistakes) -> Joined {
             strict_allowed: false,
             strict: false,
             host_fields: Vec::new(),
+            host_library: None,
         },
         end_lines,
         order,

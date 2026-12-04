@@ -28,6 +28,9 @@ pub struct Program {
     /// The fields a host gives every module it puts on its things (section 18), each with its
     /// type: `entity`, an `Entity` from the host's library. Set before checking.
     pub host_fields: Vec<(String, Type)>,
+    /// The number of the host's library's file, when a host gives one: its `lock` fields can
+    /// only be read by game code, as the host keeps them. Set before checking.
+    pub host_library: Option<usize>,
 }
 
 /// `import Goblin, Mood from "enemies";` or `import all from "tools/paths";`.

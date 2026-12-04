@@ -16,7 +16,7 @@ mod shape;
 #[cfg(feature = "run")]
 use mlua::{Function, Lua, Table, Value};
 
-pub use plan::{Counts, Entry, Moved, Plan, Report};
+pub use plan::{Counts, Entry, LinkDropped, LinkId, Moved, Plan, Report};
 pub use shape::{Place, Shape, TopKind};
 
 #[cfg(feature = "run")]

@@ -79,6 +79,7 @@ impl<'m> Checker<'m> {
             narrowed: Vec::new(),
             also_can: Vec::new(),
             host_fields: Vec::new(),
+            host_library: None,
             in_static: None,
             kind_params: Vec::new(),
             kind_names: HashMap::new(),
@@ -92,6 +93,7 @@ impl<'m> Checker<'m> {
 
     fn check_program(&mut self, program: &mut Program) {
         self.host_fields = program.host_fields.clone();
+        self.host_library = program.host_library;
         let checker = self;
         checker.gather_states(&program.statements);
         checker.gather_data_names(&program.statements);
@@ -222,6 +224,8 @@ struct Checker<'m> {
     also_can: Vec<(String, String)>,
     /// The fields a host gives every module (section 18), from the program.
     host_fields: Vec<(String, Type)>,
+    /// The host's library's file, from the program: its `lock` fields are the host's to keep.
+    host_library: Option<usize>,
     /// Checking a static method or a static field's starting value, which belong to the
     /// template: there's no copy whose fields or methods could be used by name alone.
     /// Holds what's being checked: whether it's a method, and its name.

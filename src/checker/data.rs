@@ -679,8 +679,13 @@ impl Checker<'_> {
                 )),
                 _ => None,
             },
-            ExprKind::FieldOf { of, name } => match &of.ty {
-                Type::Module(m) => match self.field_of(m, name) {
+            ExprKind::FieldOf { of, name: field } => match &of.ty {
+                Type::Module(m) => match self.field_of(m, field) {
+                    Some(f) if self.host_keeps(&f) => Some(format!(
+                        "`{h}` can only be read: the host keeps it, so `{s}` can't change. Keep \
+                         a copy to change: `{} v: {h}; v.{name}: …;`.",
+                        holder.ty.word()
+                    )),
                     Some(f) if f.lock => Some(format!(
                         "`{h}` is locked: it keeps the value it starts with, so `{s}` can't \
                          change. To change it, take `lock` off in `{m}`'s `has` (line {}).",

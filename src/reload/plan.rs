@@ -25,12 +25,32 @@ pub struct Report {
     pub reset: Vec<Entry>,
     /// Things taken out.
     pub dropped: Vec<Entry>,
+    /// Links the host made (`Hosted::link`) whose event or method no longer fit, so they were
+    /// cut: which, and why, in the words `Hosted::link` refuses them with.
+    pub links: Vec<LinkDropped>,
+}
+
+/// A link made by the host, by the number [`crate::host::Hosted::link`] gave it (`veer::host`
+/// with the `run` feature).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LinkId(pub u64);
+
+/// A link the host made that a reload cut, as its event or method no longer fit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkDropped {
+    pub id: LinkId,
+    /// Why, in the words [`crate::host::Hosted::link`] would refuse it with now.
+    pub message: String,
 }
 
 impl Report {
     /// The whole reload in one line.
     pub fn summary(&self) -> String {
-        if self.changed.is_empty() && self.reset.is_empty() && self.dropped.is_empty() {
+        if self.changed.is_empty()
+            && self.reset.is_empty()
+            && self.dropped.is_empty()
+            && self.links.is_empty()
+        {
             return "The new code is in. Nothing changed that the running game uses, so it goes \
                     on as it was."
                 .to_string();
@@ -44,6 +64,7 @@ impl Report {
         count(self.changed.len(), "changed");
         count(self.reset.len(), "started again");
         count(self.dropped.len(), "taken out");
+        count(self.links.len(), "of the host's links cut");
         format!(
             "The new code is in: {}. Everything else kept its value.",
             parts.join(", ")

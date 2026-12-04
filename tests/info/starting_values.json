@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.20.3",
+  "veer": "0.20.4",
   "file": "starting_values.vr",
   "files": ["starting_values.vr"],
   "definitions": [
@@ -38,5 +38,6 @@
     {"file": "starting_values.vr", "line": 16, "column": 25, "length": 5, "definition": 2},
     {"file": "starting_values.vr", "line": 20, "column": 9, "length": 6, "definition": 14}
   ],
+  "links": [],
   "mistakes": []
 }

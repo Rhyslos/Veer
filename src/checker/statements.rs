@@ -409,6 +409,9 @@ impl Checker<'_> {
         let from_outside = field.state && !me;
         if from_outside {
             // Said once the value is checked, since the fix names the option it gives.
+        } else if self.host_keeps(&field) {
+            let message = self.host_kept_set(&s, &module);
+            self.mistakes.add(pos, message);
         } else if field.lock {
             self.mistakes.add(
                 pos,

@@ -294,6 +294,7 @@ impl<'t> Parser<'t, '_> {
             strict_allowed: false,
             strict: false,
             host_fields: Vec::new(),
+            host_library: None,
         };
         loop {
             if let Some(found) = self.gave_up {
