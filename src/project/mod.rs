@@ -434,16 +434,51 @@ pub fn for_editor<R: Send>(
         std::thread::Builder::new()
             .name("veer for an editor".to_string())
             .stack_size(ROOM)
-            .spawn_scoped(scope, || then(&check_here(shown, name, text, files)))
+            .spawn_scoped(scope, || then(&check_here(shown, name, text, files, None)))
             .expect("a thread for the translator")
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
     })
 }
 
-fn check_here(shown: &str, name: &str, text: &str, files: &mut dyn Files) -> Checked {
+/// The same as [`for_editor`], for a program run inside a host, which gives it `host`, as
+/// [`translate_hosted`] does: the host's library is read and checked with the program, and
+/// its fields (`entity`) are known, so a module using them has no false mistakes.
+pub fn for_editor_hosted<R: Send>(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    host: &Host,
+    then: impl FnOnce(&Checked) -> R + Send,
+) -> R {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("veer for an editor".to_string())
+            .stack_size(ROOM)
+            .spawn_scoped(scope, || {
+                then(&check_here(shown, name, text, files, Some(host)))
+            })
+            .expect("a thread for the translator")
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+fn check_here(
+    shown: &str,
+    name: &str,
+    text: &str,
+    files: &mut dyn Files,
+    host: Option<&Host>,
+) -> Checked {
     let mut mistakes = Mistakes::default();
-    let loaded = link::load(shown, name, text, files, &mut mistakes);
+    let mut loaded = link::load(shown, name, text, files, &mut mistakes);
+    // As when translating: a host with fields has its library read, even when nothing imports it.
+    let host = host.filter(|h| !h.fields.is_empty());
+    if let Some(host) = host {
+        link::load_host_library(&mut loaded, &host.library, files, &mut mistakes);
+    }
     let shown_names: Vec<String> = loaded.files.iter().map(|f| f.shown.clone()).collect();
     let names: Vec<String> = loaded.files.iter().map(|f| f.name.clone()).collect();
     let texts: Vec<String> = loaded.files.iter().map(|f| f.text.clone()).collect();
@@ -461,6 +496,7 @@ fn check_here(shown: &str, name: &str, text: &str, files: &mut dyn Files) -> Che
         })
         .collect();
     let deep = mistakes.too_deep;
+    let library = loaded.host_library;
     let (mut program, renamed, facts) = if loaded.files.len() == 1 {
         let facts = link::facts_of(&loaded.files);
         let file = loaded.files.into_iter().next().expect("the first file");
@@ -470,6 +506,9 @@ fn check_here(shown: &str, name: &str, text: &str, files: &mut dyn Files) -> Che
         (joined.program, joined.renamed, joined.files)
     };
     program.strict_allowed = name == "main";
+    if let (Some(host), Some(library)) = (host, library) {
+        program.host_fields = host_fields(&program, library, host, &renamed, &mut mistakes);
+    }
     // A file too deep to read to its end isn't checked, as when translating.
     if !deep {
         crate::checker::check(&mut program, &mut mistakes, texts.clone());

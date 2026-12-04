@@ -146,7 +146,7 @@ To suggest what follows `goblin.`, an editor finds the use under `goblin`, its d
 
 **Renaming** a name means changing its definition's name and every use pointing at it: Veer's own tests do this for every name in every test program, all at once, and check that each program still does exactly the same. A use of an exported name in a file that imports it is listed only when that file is part of the program `veer info` was given: to rename across a whole project, give it `main.vr`, which (usually) imports every file.
 
-Names Veer makes itself are never listed as definitions or uses: its words, the ready-made tools, `state`, `stateTime` and `stateOrigin`, and a host's fields. Nor are the names written in a method's type to explain it (`n` in `method int(int n) triple: …`), which are only labels.
+Names Veer makes itself are never listed as definitions or uses: its words, the ready-made tools, `state`, `stateTime` and `stateOrigin`, and a host's fields. (A host asking with `veer::info::gather_hosted` gets its library's names, which are written in its library's file, among the definitions; docs/host-api.md.) Nor are the names written in a method's type to explain it (`n` in `method int(int n) triple: …`), which are only labels.
 
 ### A mistake
 

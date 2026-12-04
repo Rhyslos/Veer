@@ -2,6 +2,15 @@
 
 What each version of Veer added, newest first.
 
+## 0.20.2: Host tools, a follow-up
+
+Decision 167: Veer Game Engine runs on `veer::host::Hosted`, and its health review found it leaning on Veer's insides; the project lead asked for three tools in their place (2026-12-04). The language is as in 0.20. Choices made while building are in OPEN.md, "Made in 0.20.2".
+
+- **Starting values from Rust: `Hosted::attach_with(module, fields, values)`** puts a module on one of the host's things, as `attach` does, with starting values for its own fields as `veer::host::Value`s: `&[("hp", Value::Int(4)), ("target", Value::Module(crate_))]`. They're given before its `init` runs, as the host's `fields` are, and each is checked exactly as `Fields::set` checks it, in the same words. Every value is checked before anything is made, so a field it doesn't have, a value of the wrong type, a static field, a part or a field given twice is a plain `Stop::Problem` naming the field, and no module is made. Every kind of `Value` that `Fields::set` takes works: numbers, text, vectors, rotations, colours, options by `Option { state, option }`, data blocks, arrays, grids, kinds, modules by reference and `Nothing`.
+- **Stable Luau helpers for a host's own Luau,** so its versions of its library's methods can give Veer's values back without reaching into Veer's insides: `V.vector2(x, y)`, `V.vector3(x, y, z)`, `V.rotation(x, y, z)` (degrees), `V.colour(r, g, b, a)`, `V.web_colour("#87ceeb")` and `V.option("Mood", "Awake.Wary")`, with `V.attach`, `V.like` and `V.list` as before. docs/host-api.md, "Stable Luau helpers", lists them, and **promises that what's documented there keeps working between versions, or this changelog says what changed;** a test pins each one's behaviour. Each given something wrong says so plainly, with an example. The runtime's short names (`V.v2`, `V.v3`, `V.rot`, `V.states`) still work, but aren't promised.
+- **`veer info` for a program run inside a host: `veer::info::gather_hosted(…, &host)`** (and `info_hosted` for the JSON) takes the host's `Host`, as `translate_hosted` does. A module using the host's fields (`entity.position`) has no false mistakes, and the host's library, its modules, methods and fields, is in the info with every use pointing at it. The `veer` command has no way in for this: the engine calls the library.
+- **Tests:** `tests/host_attach.rs` gives every kind of value before `init` runs, checks every refusal word for word against `Fields::set`'s and that nothing was made, and a module given is the very one; `tests/host_helpers.rs` pins every stable helper (what it makes, read in Veer and in Luau, and every refusal); `tests/info.rs` checks a hosted program's info (`tests/info/hosted/`), with no mistakes, against its JSON.
+
 ## 0.20.1: mlua 0.12, for hosts
 
 Decision 166: the project lead asked for Veer to move to mlua 0.12 (2026-12-04), so Veer Game Engine, which uses mlua 0.12, can use `veer::host::Hosted`. The language is as in 0.20. Choices made while building are in OPEN.md, "Made in 0.20.1".

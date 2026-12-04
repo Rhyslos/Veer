@@ -1,0 +1,19 @@
+import Component from "game";
+module Health can Component {
+    has {
+        int hp: 10;
+    }
+    method string label() { return "health " + hp; }
+}
+module Walker {
+    has {
+        float speed: 2;
+    }
+    update {
+        entity.position +: [speed * delta, 0];
+        Vector2 hit: entity.lineTrace([10, 0]);
+        Health h: entity.get(Health);
+        is h != nothing? then { print(h.label(), hit); }
+    }
+}
+end
