@@ -87,6 +87,12 @@ A host's own versions of its library's methods (`V.hosted`) give Veer's values b
 | `V.attach(module, fields)` | a new module put on one of the host's things (see [Running a program](#running-a-program-hosted)); `module` is its name or a kind given to the host's method |
 | `V.like(m, kind)` | whether module `m` is a `kind`, or built on one |
 | `V.list(modules, kind.__shown)` | an array of modules of a kind, for a method that gives back `Array(K)` |
+| `V.attach_with(module, fields, values)` | (since 0.20.3) `V.attach` with starting values for the module's own fields, by name, as Veer's values: `V.attach_with("Hit", { entity = e }, { point = V.vector2(1, 2), distance = 2.5 })`. Each is checked as `V.field_set` checks it, every one before anything is made; fields not given start as written. For a call that gives back a module of the host's library, or puts one on a thing |
+| `V.each(array)` | (promised since 0.20.3) each key and item of an array given to the host's call, in order, as they were when it started: `for key, item in V.each(list) do … end`. Keys are as Veer has them: positions counted from 0, or the array's own keys. `nothing` items come as `nil` |
+| `V.send_from(thing, event, …)` | (since 0.20.3) the thing sends its event, as if its own code had: see [Sending a thing's event](#sending-a-things-event) |
+| `V.stop(message)` | (promised since 0.20.3) stops the code that called the host, with a plain message shown like Veer's own problems, with the caller's file and line: `main.vr, line 12: entity.tileAt( … ) was given nothing: …`. As with Veer's own problems, that piece of code stops and the game goes on (the whole program stops under `strict;`). Write it as Veer's messages are: what's wrong, and how to put it right |
+
+`V.modules` and the runtime's other names aren't promised: find a module by its name (`V.attach("Hit", …)`), or check one against a kind with `V.like`.
 
 The rest of Veer's values are Luau's own: a number for an `int` or a `float`, a string for text, `true` and `false`, and `nil` for `nothing`. Each helper given something wrong stops with a plain message saying what it takes, with an example: "`V.vector2` takes 2 numbers (x, y), and y was nothing. Give it ordinary numbers, like `V.vector2(1, 2)`."; "`Mood` has no option `Sleepy`. Its options are `Calm`, `Awake.Alert` and `Awake.Wary`, …"; "`Mood.Awake` holds options of its own, and a value is always one of them: give `Awake.Alert` or `Awake.Wary`."
 
@@ -102,6 +108,26 @@ V.hosted = {
 ```
 
 Veer checks the game's own code before running, but trusts what the host's methods give back: a method written to give a `Vector2` must give one.
+
+## Sending a thing's event
+
+A host often knows first that something happened to one of its things: an entity landed, a clip's frame came. Since 0.20.3 it sends the thing's own event, written in its library (`event Landed();`, `event Frame(FrameEvent which);` in `Entity`), as if the thing's code had sent it, and the game's code hears it through `link entity.Landed: landed;` as any event.
+
+```rust
+game.send(&entity, "Frame", &[Value::Option { state: "FrameEvent".into(), option: "Step".into() }])?;
+game.send(goblin.table(), "Hurt", &[Value::Int(3)])?;
+```
+
+```lua
+V.send_from(entity, "Landed")
+V.send_from(entity, "Frame", V.option("FrameEvent", "Step"))
+```
+
+- **`Hosted::send(thing, event, values)`** from Rust, with each value a [`Value`](#reading-and-writing-fields), and **`V.send_from(thing, event, …)`** from Luau, with Veer's values.
+- **The thing** is one of the program's modules ([`Module::table`](#reading-and-writing-fields)), or the host's own stand-in for a module of its library: a table whose metatable's `__shown` names the module, as Veer Game Engine's entities are. Its events are those written in its module, and in the modules it's built on.
+- **When it's heard:** between frames, at once, before the call gives back, as an event sent at the top of a file is. From inside running code (a host's call made from `update`, say), as that code ends, as Veer's own `send` is: code after the call isn't interrupted.
+- **Everything is checked first,** and nothing is sent when anything's wrong: a thing that isn't one, an event it doesn't have (with the ones it has: "`Entity` has no event called `Fram`. Its events are `Landed`, `Frame` and `Pushed`."), too many or too few values (with the event as written), and a value of the wrong type, in `Fields::set`'s words. From Rust that's a `Stop::Problem`; from Luau, a problem at the caller's line.
+- A problem inside a linked method is Veer's own, as for any event: that method stops, and the game goes on.
 
 ## `veer info` for a program run inside a host
 

@@ -63,6 +63,9 @@ impl Writer {
                 .collect();
             self.put(d.pos.line, &format!("M.__can = {{{}}};", listed.join(", ")));
         }
+        if let Some(events) = self.events_about(d) {
+            self.put(d.pos.line, &events);
+        }
         if let Some(has) = d
             .has
             .as_ref()
@@ -245,6 +248,39 @@ impl Writer {
         Some(format!(
             "M.__about = function() return {{ fields = {{{}}}{state} }} end;",
             fields.join(", ")
+        ))
+    }
+
+    /// What a host needs to know of a module's own events to send one (host.luau,
+    /// `V.send_from`): `M.__events`, a function giving each event's name as written and each
+    /// of its values' name, kind (as `M.__about`'s) and type as written. A function, for the
+    /// same reason as `M.__about`. Nothing for a module with no events of its own.
+    fn events_about(&self, d: &ModuleDef) -> Option<String> {
+        if d.events.is_empty() {
+            return None;
+        }
+        let events: Vec<String> = d
+            .events
+            .iter()
+            .map(|e| {
+                let values: Vec<String> = e
+                    .params
+                    .iter()
+                    .map(|p| {
+                        format!(
+                            "{{{}, {}, {}}}",
+                            luau_text(&p.name),
+                            self.host_kind(&p.ty),
+                            luau_text(&p.ty.word())
+                        )
+                    })
+                    .collect();
+                format!("{{{}, {{{}}}}}", luau_text(&e.name), values.join(", "))
+            })
+            .collect();
+        Some(format!(
+            "M.__events = function() return {{{}}} end;",
+            events.join(", ")
         ))
     }
 

@@ -2,6 +2,17 @@
 
 What each version of Veer added, newest first.
 
+## 0.20.3: Host tools for events, modules, arrays and problems
+
+Decision 168: Veer Game Engine's events (its step 37) still reached into Veer's runtime for five things, each kept in one helper on its side; the project lead asked for them as documented, stable host tools (2026-12-04). The language is as in 0.20. Choices made while building are in OPEN.md, "Made in 0.20.3".
+
+- **Sending a thing's event from the host: `Hosted::send(thing, event, values)` from Rust, `V.send_from(thing, event, …)` from Luau.** The thing sends its own event, as if its code had: between frames it's heard at once, as an event sent at the top of a file is; from inside running code (a host's call made from `update`), as that code ends, as Veer's own `send` is. The thing is one of the program's modules, or the host's own stand-in for one of its library's (named by its metatable's `__shown`). The event and every value are checked first, against what the event is written to carry, and nothing is sent when anything's wrong: an event it doesn't have, with the ones it has; too many or too few values, with the event as written; a value of the wrong type, in `Fields::set`'s words. To know them, each module now carries its own events for hosts (`M.__events`), as it carries its fields.
+- **A module of the host's library made with values: `V.attach_with(module, fields, values)`,** `V.attach` with starting values for its own fields as Veer's values, each checked as `V.field_set` checks it, every one before anything is made. In place of `V.new`.
+- **Going through an array: `V.each(array)`,** the runtime's own, now promised, giving each key and item; given anything but an array, it says so plainly.
+- **Stopping with a plain message: `V.stop(message)`,** the runtime's own, now promised: it stops the code that called the host, shown like Veer's own problems, with the caller's file and line. Given anything but text, it says so.
+- **`V.modules` stays the translator's own,** not promised: a host finds a module by its name, or checks one with `V.like`.
+- **Tests:** `tests/host_tools.rs`: an event sent from Rust and from Luau heard at once between frames, and as `update` ends from inside it; a program's own module sending its events, and those of the module it's built on; every refusal word for word, with nothing heard; a module made with values and an array gone through by a host's call; `V.attach_with`, `V.each` and `V.stop` refusing plainly; and `V.stop` naming the caller's file and line.
+
 ## 0.20.2: Host tools, a follow-up
 
 Decision 167: Veer Game Engine runs on `veer::host::Hosted`, and its health review found it leaning on Veer's insides; the project lead asked for three tools in their place (2026-12-04). The language is as in 0.20. Choices made while building are in OPEN.md, "Made in 0.20.2".

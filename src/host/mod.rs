@@ -310,6 +310,28 @@ impl Hosted {
         made.map(Module).map_err(|e| self.problem(e))
     }
 
+    /// `thing` sends its event called `event`, carrying `values`, as if its own code had sent
+    /// it: what is linked to the event hears it at once, as an event sent at the top of a file
+    /// is (or, from inside running code, as that code ends, as Veer's own `send` is). `thing` is
+    /// one of the program's modules ([`Module::table`]), or the host's own stand-in for a
+    /// module of its library: a table whose metatable's `__shown` names the module, as Veer
+    /// Game Engine's entities are. The event and each value are checked first, against what the
+    /// event is written to carry, as [`Fields::set`] checks a field's value: a thing with no
+    /// such event, too many or too few values, or one of the wrong type is a `Stop::Problem`
+    /// naming it, and nothing is sent.
+    pub fn send(&self, thing: &Table, event: &str, values: &[Value]) -> Result<(), Stop> {
+        let sent = (|| -> mlua::Result<()> {
+            let list = self.lua.create_table()?;
+            for value in values {
+                list.raw_push(value.to_plain(&self.lua)?)?;
+            }
+            let send: Function = self.helpers.get("host_send")?;
+            send.call((thing, event, list))
+        })();
+        self.after_running();
+        sent.map_err(|e| self.problem(e))
+    }
+
     fn problem(&self, error: mlua::Error) -> Stop {
         problem(error, &self.renamed.borrow())
     }
