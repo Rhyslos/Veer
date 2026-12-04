@@ -355,8 +355,15 @@ local function keys_and_items(t)
 end
 
 -- For `loop (key k, int s in scores)`: each key and item, in order, as they were when the loop
--- started, so adding or removing items inside the loop doesn't upset it.
+-- started, so adding or removing items inside the loop doesn't upset it. A stable helper for
+-- hosts too (docs/host-api.md), going through an array given to a host's call: so it refuses
+-- plainly anything that isn't an array.
 function V.each(t)
+	local meta = type(t) == "table" and getmetatable(t)
+	if not meta or rawget(meta, "__veer") ~= "Array" then
+		local what = if t == nil then "nothing" elseif type(t) == "table" and meta and type(rawget(meta, "__veer")) == "string" then "a `" .. rawget(meta, "__veer") .. "`" else "a " .. type(t)
+		V.stop("`V.each` goes through an array's keys and items, and was given " .. what .. ". Give it an array, like `for key, item in V.each(list) do … end`; ask whether a value is nothing first.")
+	end
 	if t.vs == nil then
 		-- A plain list: its keys are the positions, so only the items are copied.
 		local list = table.clone(t)

@@ -11,7 +11,7 @@ Designed when Veer and the engine meet: input (keys, mouse, controllers, actions
 ### Starting points from the engine builder (2026-12-02)
 
 - How a module sits on an entity: something like `this` for "my entity", and the engine's calls on it.
-- Engine events arriving through `link`.
+- Engine events arriving through `link`. (The host sends them since 0.20.3: `Hosted::send`, `V.send_from`.)
 - The editor's names (clips, sounds, tags, levels) imported as states from an engine file, through `import`.
 - Data blocks as what crosses to and from the engine.
 
@@ -511,6 +511,19 @@ Host tools for Veer Game Engine (decision 167).
 - **Every value is checked before anything is made,** so a refused `attach_with` makes no module and runs no `init`. A field given twice, a part (made with its assembly) and `state` (put in with `set_state` or `load_state` afterwards) are refused; private and locked fields may be given, as `Fields::set` allows. The host's own fields (`entity`) go in `fields`, never in `values`, where they're refused as fields the module doesn't have. (0.20.2)
 - **The stable helpers are new names, beside the old:** `V.vector2`, `V.vector3`, `V.rotation`, `V.web_colour` and `V.option` check what they're given and say plainly what's wrong; `V.colour`, `V.attach`, `V.like` and `V.list` were already clean and are promised as they are. The runtime's short names (`V.v2`, `V.v3`, `V.rot`, `V.hex`, `V.states`) are the translator's own and keep working, without the promise, so the translator stays free to change them. `V.option` takes the state's name and the option's path as two pieces (`"Mood", "Awake.Wary"`), as `Value::Option` does. (0.20.2)
 - **`gather_hosted` is a library call, with no way in from the `veer` command,** since only the host knows its library and fields, and an editor inside the host calls the library. The host's fields (`entity`) have no definition in the info: they're written in no file. (0.20.2)
+
+### Made in 0.20.3
+
+Host tools for Veer Game Engine's events (decision 168). The project lead chose the four marked so (2026-12-04); Claude filled in the rest.
+
+- **A host's event is checked against what's written** (the project lead): each module carries its own events for hosts (`M.__events`, a function as `M.__about` is), with every value's name, kind and type, and those of the modules it's built on count too. A host's stand-in for a library module is known by its metatable's `__shown`. (0.20.3)
+- **One Luau helper picks when its event is heard** (the project lead): `V.send_from` is heard at once between frames, as at the top of a file, and as the running code ends inside it, as `send` is. The runtime counts the pieces of code and tasks running (`W.running`) to tell. `Hosted::send` uses the same. (0.20.3)
+- **`V.each` and `V.stop` are promised as they are** (the project lead), each now refusing plainly what isn't an array or text; making a module with values mirrors Rust, `V.attach_with(module, fields, values)`. (0.20.3)
+- **`V.modules` stays private** (the project lead): a host finds modules by name, or with `V.like`. (0.20.3)
+- **An event's values must all be given,** exactly as many as it carries, `nothing` given as `nil` (or `Value::Nothing`): a value left out isn't filled from a default, since the host has no code to work one out. (0.20.3)
+- **The new helpers' refusals use `V.stop`,** so one made inside a host's call names the Veer line that made it; the 0.20.2 helpers keep their plain `error`, as their tests pin. (0.20.3)
+- **`V.attach_with` checks its values in order of their fields' names,** so the first mistake shown is the same every run. A field can't be given `nothing` this way, since a Luau table can't hold `nil`; leave it out, or give it from Rust with `Value::Nothing`. (0.20.3)
+- **Game-wide events aren't sent by the host yet:** nothing has asked; Veer's code sends those. (0.20.3)
 
 ## Set aside, to bring back if needed
 

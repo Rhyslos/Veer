@@ -1012,4 +1012,184 @@ do
 		end
 		return option
 	end
+
+	-- What a value given to a helper is, in words, for its refusals.
+	local function what_given(x): string
+		if x == nil then
+			return "nothing"
+		end
+		local ty = type(x)
+		if ty == "string" then
+			return 'the text "' .. x .. '"'
+		elseif ty == "number" then
+			return "the number " .. tostring(x)
+		elseif ty == "boolean" then
+			return "`" .. tostring(x) .. "`"
+		end
+		local meta = getmetatable(x)
+		local shown = meta and (rawget(meta, "__veer") or rawget(meta, "__shown"))
+		if type(shown) == "string" then
+			return an(shown)
+		end
+		return "a " .. ty
+	end
+
+	-- `V.attach_with(module, fields, values)`: `V.attach`, with starting values for the module's
+	-- own fields, by name, as Veer's values ({ point = V.vector2(1, 2), distance = 3 }). Each is
+	-- checked as `V.field_set` checks it, every one before anything is made; fields not given
+	-- start as written. For a host's call that gives back a module of its library (a `Hit`),
+	-- or puts one on a thing.
+	function V.attach_with(name, fields, values)
+		local module = attachable(name)
+		local shown = rawget(module, "__shown") or module.__name
+		if values ~= nil and type(values) ~= "table" then
+			V.stop("`V.attach_with` takes the starting values as a table of fields by name, like `{ hp = 4 }`, and was given " .. what_given(values) .. ".")
+		end
+		-- In order of name, so the first mistake is the same every time.
+		local names = {}
+		for field_name in values or {} do
+			if type(field_name) ~= "string" then
+				V.stop("`V.attach_with` takes the starting values by their fields' names, like `{ hp = 4 }`, and was given a value for " .. what_given(field_name) .. ".")
+			end
+			table.insert(names, field_name)
+		end
+		table.sort(names)
+		local given, count = {}, 0
+		for _, field_name in names do
+			local field = field_of(module, field_name, false)
+			no_parts(field, shown)
+			local value = values[field_name]
+			-- Checked only: the very value given is the one the module gets.
+			build(plain(value, field.kind), field.kind, "`" .. field_name .. "`")
+			given[count + 1], given[count + 2] = field.key, value
+			count += 2
+		end
+		for field, value in fields or {} do
+			given[count + 1], given[count + 2] = "v_" .. field, value
+			count += 2
+		end
+		return made_from(module, given, count)
+	end
+
+	-------------------------------------------------------------------------------------------
+	-- A thing's events, sent by the host (docs/host-api.md, "Sending a thing's event"). Each
+	-- module says what its own events are in `M.__events`, written by the translator: a
+	-- function giving { { name, { { value's name, kind, type }, … } }, … }.
+
+	-- Every event of `module`, those of the modules it's built on too: by name, each a list of
+	-- what it carries ({ name, kind, type }); and their names, in the order written.
+	local function events_of(module)
+		local chain = {}
+		local at = module
+		while at ~= nil do
+			table.insert(chain, 1, at)
+			at = rawget(at, "__parent")
+		end
+		local events, names = {}, {}
+		for _, m in chain do
+			local f = rawget(m, "__events")
+			if f then
+				for _, e in f() do
+					if events[e[1]] == nil then
+						table.insert(names, e[1])
+					end
+					events[e[1]] = e[2]
+				end
+			end
+		end
+		return events, names
+	end
+
+	-- The module whose events `thing` sends: one of the program's modules, or a host's own
+	-- stand-in for a module of its library (a table whose metatable's `__shown` names it).
+	local function sender(thing, helper: string)
+		if type(thing) ~= "table" then
+			V.stop("`" .. helper .. "` sends an event of one of the game's things, and was given " .. what_given(thing) .. " instead. Give it the thing, like `" .. helper .. "(entity, \"Landed\")`.")
+		end
+		if V.gone(thing) then
+			V.stop("This thing is gone, so it can't send events any more. Ask whether it's still there first.")
+		end
+		local meta = getmetatable(thing)
+		if meta and rawget(meta, "__module") == true and rawget(meta, "__static") ~= thing then
+			return meta
+		end
+		local shown = meta and rawget(meta, "__shown")
+		local module = if type(shown) == "string" then template(shown) else nil
+		if module == nil or rawget(module, "__module") ~= true then
+			V.stop("`" .. helper .. "` sends an event of one of the game's things: a module Veer made, or the host's own stand-in for a module of its library, with the module's name in its metatable's `__shown`. This was " .. what_given(thing) .. ".")
+		end
+		return module
+	end
+
+	-- The event called `event` of `module`, and what it carries, or a plain problem.
+	local function event_called(module, event, helper: string)
+		local shown = rawget(module, "__shown") or module.__name
+		if type(event) ~= "string" then
+			V.stop("`" .. helper .. "` takes the event's name as text, like `\"Landed\"`, and was given " .. what_given(event) .. ".")
+		end
+		local events, names = events_of(module)
+		local carries = events[event]
+		if carries == nil then
+			if #names == 0 then
+				V.stop("`" .. shown .. "` has no events, so it has none called `" .. event .. "`. A module's events are written in it, like `event Landed();`.")
+			end
+			V.stop("`" .. shown .. "` has no event called `" .. event .. "`. Its events are " .. listed(names) .. ".")
+		end
+		return carries, shown
+	end
+
+	-- How many values an event carries, in words.
+	local function values_word(n: number): string
+		return if n == 0 then "no values" elseif n == 1 then "1 value" else n .. " values"
+	end
+
+	-- `event`'s values, `count` of them, refused plainly when there are too many or too few.
+	local function check_count(shown: string, event: string, carries, count: number)
+		if count ~= #carries then
+			local wanted = {}
+			for _, c in carries do
+				table.insert(wanted, c[3] .. " " .. c[1])
+			end
+			local written = "`event " .. event .. "(" .. table.concat(wanted, ", ") .. ");`"
+			V.stop("`" .. shown .. "." .. event .. "` carries " .. values_word(#carries) .. " (" .. written .. "), and was sent with " .. values_word(count) .. ". Send it with exactly what it carries.")
+		end
+	end
+
+	-- Sends `thing`'s event, its values already checked: heard at once when no code of the
+	-- program is running (between frames, as an event sent at the top of a file is), or as the
+	-- code running ends (inside a host's call, as Veer's own `send` is).
+	local function send_now(thing, event: string, values)
+		if W.running > 0 then
+			V.send(thing, event, table.unpack(values, 1, values.n))
+			return
+		end
+		V.begin(function()
+			V.send(thing, event, table.unpack(values, 1, values.n))
+		end)
+	end
+
+	-- `V.send_from(thing, event, …)`: `thing` sends its event, as if its own code had sent it.
+	-- Each value is checked against what the event carries, as `V.field_set` checks a field's.
+	function V.send_from(thing, event, ...)
+		local module = sender(thing, "V.send_from")
+		local carries, shown = event_called(module, event, "V.send_from")
+		local values = table.pack(...)
+		check_count(shown, event, carries, values.n)
+		for i, c in carries do
+			build(plain(values[i], c[2]), c[2], "`" .. shown .. "." .. event .. "`'s `" .. c[1] .. "`")
+		end
+		send_now(thing, event, values)
+	end
+
+	-- For `Hosted::send` in Rust: the same, with each value a plain table (see src/host).
+	function V.host_send(thing, event, list)
+		local module = sender(thing, "send")
+		local carries, shown = event_called(module, event, "send")
+		local values = { n = #list }
+		check_count(shown, event, carries, values.n)
+		for i, c in carries do
+			values[i] = build(list[i], c[2], "`" .. shown .. "." .. event .. "`'s `" .. c[1] .. "`")
+		end
+		send_now(thing, event, values)
+	end
 end

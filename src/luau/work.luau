@@ -72,6 +72,10 @@ do
 	W.here = game -- where the code running now belongs, for what it starts
 	W.current = nil -- the task running now, if any
 	W.module = nil -- the module whose code is running now, if any
+	-- How many pieces of code and tasks are running now, one inside another: 0 between frames,
+	-- when only the host's own code runs. An event a host sends then is heard at once (see
+	-- `V.send_from`, host.luau).
+	W.running = 0
 
 	-- Puts `thing` in `scope`.
 	function W.adopt(scope, thing)
@@ -270,7 +274,9 @@ do
 		local here, mine = W.here, W.module
 		W.here, W.module = scope, module
 		local mark = #W.queue
+		W.running += 1
 		local ok, err = pcall(f, ...)
+		W.running -= 1
 		W.here, W.module = here, mine
 		if not ok and err ~= STOPPED then
 			if W.passes(err) then
@@ -303,7 +309,9 @@ do
 		W.current, W.here, W.module = t, t, t.module
 		t.mark = #W.queue
 		t.waiting = nil
+		W.running += 1
 		local ok, err = coroutine.resume(t.co, ...)
+		W.running -= 1
 		W.current, W.here, W.module = task, here, mine
 		if not ok then
 			if err == QUIT then

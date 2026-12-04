@@ -53,7 +53,14 @@ local function stop(message: string): never
 	end
 	error(message, 0)
 end
-V.stop = stop
+-- A stable helper for hosts (docs/host-api.md): a host's own call stops the code that called
+-- it, with a plain message and the caller's Veer file and line, as Veer's own problems do.
+function V.stop(message: string): never
+	if type(message) ~= "string" then
+		stop("`V.stop` takes the message to show, as text, like `V.stop(\"entity.tileAt( … ) was given nothing.\")`, and was given " .. (if message == nil then "nothing" else "a " .. type(message)) .. ".")
+	end
+	stop(message)
+end
 
 -- The name of a piece of the program from where Luau says code is (`program`, or `program2`
 -- for the third file of a program made of several), or nothing for the runtime's own code.
