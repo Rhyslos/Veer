@@ -91,6 +91,37 @@ pub struct Translated {
     /// Only when translated for an editor's session ([`translate_for_editor`]): the program's
     /// shape, which a reload compares with the new code's.
     pub shape: Option<crate::reload::Shape>,
+    /// Only when translated for a host ([`translate_hosted`] and the rest): every module its
+    /// library writes, by its name as written, whether the program loaded the library or not.
+    /// `V.hosted` is checked against these as the program starts, so a module the library has
+    /// but the program never loaded (nothing imports it) is passed over quietly.
+    pub host_modules: Option<Vec<String>>,
+}
+
+/// The modules written in the host's library `name`, by their names as written: from the file
+/// as loaded with the program, or read on its own when nothing loaded it. `None` when there's
+/// no host, or its library can't be read (a mistake said elsewhere, when it matters).
+fn host_modules(host: &Host, loaded: &link::Loaded, files: &mut dyn Files) -> Option<Vec<String>> {
+    if host.library.is_empty() {
+        return None;
+    }
+    let modules = |program: &Program| -> Vec<String> {
+        program
+            .statements
+            .iter()
+            .filter_map(|s| match s {
+                crate::ast::Statement::Module(d) => Some(d.name.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    if let Some(file) = loaded.files.iter().find(|f| f.name == host.library) {
+        return Some(modules(&file.program));
+    }
+    let (_, text) = files.read(&host.library)?;
+    let mut quiet = Mistakes::default();
+    let tokens = crate::lexer::lex_file(&text, 0, &mut quiet);
+    Some(modules(&crate::parser::parse_file(&tokens, 0, &mut quiet)))
 }
 
 /// What came of translating a program: the files' names, for messages, then the program or
@@ -248,6 +279,7 @@ fn translate_here(
     if !host.fields.is_empty() {
         link::load_host_library(&mut loaded, &host.library, files, &mut mistakes);
     }
+    let host_modules = host_modules(host, &loaded, files);
     let names: Vec<String> = loaded.files.iter().map(|f| f.shown.clone()).collect();
     let test_list = tests_in(&loaded.files[0].program);
     let tests_of_first = test_list.clone();
@@ -286,6 +318,7 @@ fn translate_here(
                 renamed: Vec::new(),
                 debug: notes,
                 shape,
+                host_modules,
             })
         } else {
             let mut list = mistakes.into_sorted();
@@ -356,6 +389,7 @@ fn translate_here(
             renamed: joined.renamed,
             debug: notes,
             shape,
+            host_modules,
         }),
     }
 }

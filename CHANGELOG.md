@@ -2,6 +2,14 @@
 
 What each version of Veer added, newest first.
 
+## 0.20.5: The host's start check, for games that import nothing from its library
+
+A fix to 0.20.4, decided by Claude as 0.20.4's choices were (OPEN.md, "Made in 0.20.5"). The language is as in 0.20.
+
+- **A game that imports nothing from the host's library starts again.** 0.20.4 checked `V.hosted` against the modules the program had loaded, and a host's library is only loaded when a file imports from it (or the host gives modules fields of their own), so a game with no `import … from "game"` was refused at `start()`: "`V.hosted` gives `Camera`, and the program has no module called that." Now `V.hosted` is checked against the host's library itself: a module the library has but the program didn't load is passed over quietly, since nothing can call it; a module the library doesn't have is still a plain problem. Every other check is as it was.
+- **For hosts:** `Translated` has a new field, `host_modules`, the modules of the host's library by name, filled in by `translate_hosted` and the rest; a host building a `Translated` by hand adds `host_modules: None`.
+- **Tests:** `tests/host_stand_ins.rs`: a hosted game that imports nothing from the library starts (and a misspelt module is still refused), and one importing only some of it starts, with what it loaded checked as before.
+
 ## 0.20.4: Host tools for stand-ins' fields, options and links
 
 Decision 169: two leftovers where Veer Game Engine still leaned on Veer's insides, and what its Links tab (its step 39) needs; the project lead asked for them and had Claude make every choice (2026-12-04). The language is as in 0.20. The choices are in OPEN.md, "Made in 0.20.4".

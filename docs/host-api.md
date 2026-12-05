@@ -116,7 +116,7 @@ V.hosted = {
 
 Veer checks the game's own code before running, but trusts what the host's methods give back: a method written to give a `Vector2` must give one.
 
-**`V.hosted` is checked against the library as the program starts** (since 0.20.4), and `start()` gives a `Stop::Problem` naming the first thing wrong, so the program doesn't start: a module the program doesn't have; for a module given, a method the library doesn't write in it (with those it does), one it writes that isn't given (every method but its private ones must be, so none is left a stand-in by mistake), and a method that isn't a function; and for the fields it's given, those [below](#a-hosts-own-things-stand-ins-and-their-fields). On a reload it's checked again against the new code.
+**`V.hosted` is checked against the library as the program starts** (since 0.20.4), and `start()` gives a `Stop::Problem` naming the first thing wrong, so the program doesn't start: a module the library doesn't have (since 0.20.5, a module the library has that the program never loaded, because nothing imports from the library, is passed over quietly, as nothing can call it); for a module given, a method the library doesn't write in it (with those it does), one it writes that isn't given (every method but its private ones must be, so none is left a stand-in by mistake), and a method that isn't a function; and for the fields it's given, those [below](#a-hosts-own-things-stand-ins-and-their-fields). On a reload it's checked again against the new code.
 
 ## A host's own things: stand-ins and their fields
 
