@@ -115,7 +115,7 @@ fn host_modules(host: &Host, loaded: &link::Loaded, files: &mut dyn Files) -> Op
             })
             .collect()
     };
-    if let Some(file) = loaded.files.iter().find(|f| f.name == host.library) {
+    if let Some(file) = loaded.files.iter().skip(1).find(|f| f.name == host.library) {
         return Some(modules(&file.program));
     }
     let (_, text) = files.read(&host.library)?;
@@ -276,16 +276,23 @@ fn translate_here(
 ) -> Built {
     let mut mistakes = Mistakes::default();
     let mut loaded = link::load(shown, name, text, files, &mut mistakes);
-    if !host.fields.is_empty() {
+    // The program's own file named like the library is the one thing said: whatever else
+    // was found follows from it (`import … from "game"` in it imports itself).
+    let mut clashing = Mistakes::default();
+    let clash = link::clashes_with_host_library(&loaded, &host.library, shown, &mut clashing);
+    if clash {
+        mistakes = clashing;
+    }
+    if !host.fields.is_empty() && !clash {
         link::load_host_library(&mut loaded, &host.library, files, &mut mistakes);
     }
     let host_modules = host_modules(host, &loaded, files);
     let names: Vec<String> = loaded.files.iter().map(|f| f.shown.clone()).collect();
     let test_list = tests_in(&loaded.files[0].program);
     let tests_of_first = test_list.clone();
-    if mistakes.too_deep {
-        // A file couldn't be read to its end: checking the rest would only find knock-on
-        // mistakes.
+    if mistakes.too_deep || clash {
+        // A file couldn't be read to its end, or the program's own file has the library's
+        // name: checking the rest would only find knock-on mistakes.
         return Built {
             names,
             tests: tests_of_first,
@@ -509,8 +516,15 @@ fn check_here(
 ) -> Checked {
     let mut mistakes = Mistakes::default();
     let mut loaded = link::load(shown, name, text, files, &mut mistakes);
+    let mut clashing = Mistakes::default();
+    let clash = host.is_some_and(|h| {
+        link::clashes_with_host_library(&loaded, &h.library, shown, &mut clashing)
+    });
+    if clash {
+        mistakes = clashing;
+    }
     // As when translating: a host with fields has its library read, even when nothing imports it.
-    let host = host.filter(|h| !h.fields.is_empty());
+    let host = host.filter(|h| !h.fields.is_empty() && !clash);
     if let Some(host) = host {
         link::load_host_library(&mut loaded, &host.library, files, &mut mistakes);
     }

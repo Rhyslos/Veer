@@ -55,6 +55,32 @@ pub fn load(
     }
 }
 
+/// Whether the program's own first file has the host's library's name (`library`), which
+/// would make `import … from "game"` mean either: a plain mistake, with the fix, so the
+/// program's file is never taken for the library. `shown` is the file as the person sees it.
+pub fn clashes_with_host_library(
+    loaded: &Loaded,
+    library: &str,
+    shown: &str,
+    mistakes: &mut Mistakes,
+) -> bool {
+    if library.is_empty() || loaded.files.first().is_none_or(|f| f.name != library) {
+        return false;
+    }
+    mistakes.add(
+        Pos {
+            file: 0,
+            line: 1,
+            column: 1,
+        },
+        format!(
+            "`{shown}` has the same name as the library it's run with, `{library}`, so \
+             `import … from \"{library}\"` couldn't tell them apart. Rename the file, like `main.vr`."
+        ),
+    );
+    true
+}
+
 /// Reads the host's library, the file named `name`, if no file imported it already, and
 /// every file it imports. Its number, or `None` (with a mistake) when there's no such file.
 pub fn load_host_library(

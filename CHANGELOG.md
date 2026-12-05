@@ -2,6 +2,13 @@
 
 What each version of Veer added, newest first.
 
+## 0.20.6: A game file named like the host's library
+
+Decision 170, decided by Claude at the project lead's request (2026-12-05; OPEN.md, "Made in 0.20.6"). The language is as in 0.20.
+
+- **A program's own file with the host's library's name is a plain mistake,** said before anything else and on its own: "`game.vr` has the same name as the library it's run with, `game`, so `import … from "game"` couldn't tell them apart. Rename the file, like `main.vr`." Before, Veer took the game's own file for the library: the library's real modules were never read, so 0.20.4's start check refused every module the host gave ("`V.hosted` gives `Camera`, and the program has no module called that"), and before 0.20.4 the library's fields went unread without a word. Translating and checking for an editor (`veer info` with a host) both say it; the library is never taken from the program's own file.
+- **Tests:** `tests/host_stand_ins.rs`: a hosted game named `game.vr` gets the mistake alone, with and without the host's fields and when it imports from `"game"`, and in `gather_hosted`; the same game named `main.vr` has the library read as the library.
+
 ## 0.20.5: The host's start check, for games that import nothing from its library
 
 A fix to 0.20.4, decided by Claude as 0.20.4's choices were (OPEN.md, "Made in 0.20.5"). The language is as in 0.20.
