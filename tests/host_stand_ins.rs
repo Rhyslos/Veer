@@ -695,3 +695,55 @@ end
          host's version of every one of its methods: `shake = function(self, …) … end`."
     );
 }
+
+/// What translating `game`, as the file `shown` named `name`, inside the host says first.
+fn first_mistake(shown: &str, name: &str, game: &str, host: &Host) -> String {
+    let mut files = InMemory::default();
+    files.files.insert("game".to_string(), LIBRARY.to_string());
+    let built = translate_hosted(shown, name, game, &mut files, false, host);
+    let Err(mistakes) = built.result else {
+        panic!("the file is named like the library, so it can't be translated");
+    };
+    assert_eq!(mistakes.len(), 1, "only the one mistake: {mistakes:?}");
+    mistakes[0].message.clone()
+}
+
+#[test]
+fn a_game_file_named_like_the_library_is_a_plain_mistake() {
+    let game = "module Coin { has { int worth: 5; } }\nend\n";
+    let said = "`game.vr` has the same name as the library it's run with, `game`, so \
+                `import … from \"game\"` couldn't tell them apart. Rename the file, like `main.vr`.";
+    // With the host's fields and without: the program's own file is never taken for the library.
+    assert_eq!(first_mistake("game.vr", "game", game, &host()), said);
+    let no_fields = Host {
+        library: "game".to_string(),
+        fields: Vec::new(),
+    };
+    assert_eq!(first_mistake("game.vr", "game", game, &no_fields), said);
+    // Importing from the library in it changes nothing.
+    let importing = "import Entity from \"game\";\nmodule Coin { }\nend\n";
+    assert_eq!(first_mistake("game.vr", "game", importing, &host()), said);
+    // Checking for an editor says the same.
+    let mut files = InMemory::default();
+    files.files.insert("game".to_string(), LIBRARY.to_string());
+    let info = veer::info::gather_hosted("game.vr", "game", game, &mut files, &host());
+    assert!(
+        info.mistakes.iter().any(|m| m.message == said),
+        "{:?}",
+        info.mistakes
+    );
+}
+
+#[test]
+fn a_game_file_with_another_name_beside_the_library_is_fine() {
+    // The same game, named `main`, with the library read as the library.
+    let game = "module Coin { has { int worth: 5; } }\nend\n";
+    let (program, _) = translated(LIBRARY, game);
+    assert_eq!(
+        program
+            .host_modules
+            .as_deref()
+            .map(|m| m.contains(&"Entity".to_string())),
+        Some(true)
+    );
+}

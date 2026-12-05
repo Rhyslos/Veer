@@ -540,6 +540,14 @@ Host tools for Veer Game Engine (decision 169). The project lead asked Claude to
 - **Linking what's linked already changes nothing,** as in Veer, and gives a new id that cuts nothing the code made: the code's own links are never cut by the host. **`Hosted::unlink` says whether it cut a link** (`bool`), rather than refusing an id already cut or gone, as `unlink` of a link that isn't there changes nothing. (0.20.4)
 - **Through a reload, a host's link is checked with the same words as `Hosted::link`,** and kept while its event and method fit; one whose method was made `async`, or no longer, is kept and runs the new way. The ones cut are in `Report::links` (each `LinkDropped { id, message }`), and the summary counts them ("1 of the host's links cut"); the reload JSON of `veer run --reload` is unchanged, as it has no host links. (0.20.4)
 
+### Made in 0.20.6
+
+A fix decided by Claude, approved in advance by the project lead (2026-12-05).
+
+- **A program's first file with the host's library's name is refused, not renamed or worked round:** the name `game` in `import … from "game"` has to mean one file, and the library can't change its name for one game. It's the only mistake said, since everything else found follows from it (a file importing from itself). (0.20.6)
+- **Only the program's own first file can clash:** an `import … from "game"` always asks the host's `Files` for its library, so no other file can take its name. (0.20.6)
+- **The message speaks of "the library it's run with"** rather than naming the host, which Veer doesn't know. (0.20.6)
+
 ### Made in 0.20.5
 
 A fix to 0.20.4's start check, decided by Claude as before, approved in advance by the project lead (2026-12-05).

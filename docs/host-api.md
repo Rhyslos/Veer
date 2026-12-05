@@ -118,6 +118,8 @@ Veer checks the game's own code before running, but trusts what the host's metho
 
 **`V.hosted` is checked against the library as the program starts** (since 0.20.4), and `start()` gives a `Stop::Problem` naming the first thing wrong, so the program doesn't start: a module the library doesn't have (since 0.20.5, a module the library has that the program never loaded, because nothing imports from the library, is passed over quietly, as nothing can call it); for a module given, a method the library doesn't write in it (with those it does), one it writes that isn't given (every method but its private ones must be, so none is left a stand-in by mistake), and a method that isn't a function; and for the fields it's given, those [below](#a-hosts-own-things-stand-ins-and-their-fields). On a reload it's checked again against the new code.
 
+**A game file named like the library** (since 0.20.6) is a plain mistake before anything else: "`game.vr` has the same name as the library it's run with, `game`, so `import … from "game"` couldn't tell them apart. Rename the file, like `main.vr`." A host whose games are files in a folder may want to say the same about any file it's given with that name.
+
 ## A host's own things: stand-ins and their fields
 
 A game engine's entities aren't Veer's modules: their place, layers and clip live in the engine. Since 0.20.4, the host gives an entity to Veer as a **stand-in**, made with `V.stand_in`, whose fields and methods are its own, given in `V.hosted` beside the methods, under `fields`:
