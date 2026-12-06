@@ -4,6 +4,13 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 
 **The design of Veer's first version is complete** (2 December 2026). Nothing below blocks building it.
 
+## To do: the project lead's list (2026-12-06)
+
+Noted by the project lead, not yet designed or decided. Not part of the language until answered.
+
+- **`check`/`when` on values, not only states.** Today `check` only goes through a state's options. The idea: `check` on a number, text or other value, e.g. `check lives { when 0 { … } when 1, 2 { … } or { … } }`. Questions to settle: which kinds of values (numbers, text, ranges like `when 1..3`?), whether an `or { }` for "everything else" is required (a number can't list every option the way a state does), and how it differs from `is … ? then { } or is … ? then { }`. Claude's recommendation comes when it's designed.
+- *(Also raised: `>=` and `<=`. These already exist, since 0.2: rulebook section 9, "Comparing". Nothing to do.)*
+
 ## Next: where Veer meets the engine
 
 Designed when Veer and the engine meet: input (keys, mouse, controllers, actions), collisions and physics, scenes and levels, spawning, sound, animation, camera, particles, pausing and slow motion, tile maps, pathfinding.
