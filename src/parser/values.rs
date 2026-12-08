@@ -513,6 +513,8 @@ impl<'t> Parser<'t, '_> {
                 "state" => ExprKind::Name("state".to_string()),
                 // `base.attack()`, inside a module built on another: the checker says the rest.
                 "base" => ExprKind::Name("base".to_string()),
+                // The module whose code is running: the checker says where it can be used.
+                "self" => ExprKind::SelfWord,
                 "true" => ExprKind::Bool(true),
                 "false" => ExprKind::Bool(false),
                 "nothing" => ExprKind::Nothing,

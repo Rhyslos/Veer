@@ -127,6 +127,21 @@ impl<'t> Parser<'t, '_> {
         };
         let (name, name_pos) = (name.clone(), *name_pos);
         self.at += 1;
+        if name == "self" && self.at_sign(".") {
+            // `send self.Died();`: a module only ever sends its own events, so `self.` adds
+            // nothing.
+            let event = match self.peek_at(1).map(|t| &t.kind) {
+                Some(Kind::Word(event)) => event.clone(),
+                _ => "Opened".to_string(),
+            };
+            return self.fail(
+                name_pos,
+                format!(
+                    "A module only sends its own events, so `send` names the event alone, \
+                     without `self.`: `send {event}( … );`."
+                ),
+            );
+        }
         if self.at_sign(".") {
             return self.fail(
                 name_pos,

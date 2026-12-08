@@ -15,7 +15,7 @@ module_mistakes.vr, line 27: `Loop1` is built on itself: Loop1 is like Loop2 is 
 module_mistakes.vr, line 30: A module is written at the top of the file, not inside a block or method: move `module Inside { … }` out to the top.
 module_mistakes.vr, line 35: Veer doesn't know an event called `Paused`. Declare it in `Late`: `event Paused();`, or at the top of the file for a game-wide one.
 module_mistakes.vr, line 38: A name is missing after `module`. Give it one, as in `module Dog { … }`.
-module_mistakes.vr, line 42: There's already a field called `score` (line 41). A name means one thing at a time, so give this one another name.
+module_mistakes.vr, line 42: There's already a variable called `score` (line 39). A name means one thing at a time, so give this one another name.
 module_mistakes.vr, line 43: Inside `Scorer`'s methods, `score` could mean its field (line 41) or a variable at the top of the file (line 39). Give one of them another name.
 module_mistakes.vr, line 44: There's already a field called `label` (line 41). A name means one thing at a time, so give this one another name.
 module_mistakes.vr, line 46: The `{` on line 46 isn't closed: the module needs a `}` after its last method.

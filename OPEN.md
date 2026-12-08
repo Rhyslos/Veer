@@ -564,6 +564,25 @@ A fix to 0.20.4's start check, decided by Claude as before, approved in advance 
 - **`V.hosted` is checked against the host's library, not only the modules the program loaded.** Translating for a host notes every module its library writes (`Translated::host_modules`), reading the library on its own when no file imports from it, and the host hands the list to the runtime as the program starts and on each reload. A module the library has but the program didn't load is passed over quietly, since nothing can call it; one the library doesn't have keeps its plain problem, in the same words. A stand-in can't be made for a module that wasn't loaded (`V.stand_in` says there's no such module), as no game code could use it. (0.20.5)
 - **The list is every module written in the library's own file,** exported or not, by its name as written; a library that can't be read gives no list, and the check is then as in 0.20.4 (a missing library is already a mistake when the host gives fields). (0.20.5)
 
+### Made in 0.21
+
+Building the project lead's decision 171 (2026-12-08): `self`. Each below is Claude's choice where the decision said "decide" or left a gap.
+
+- **A variable made inside a method can't share a field's name; only a method's values (and a block made on the spot's) can.** The project lead's `method setHp(int hp) { self.hp: hp; }` hides the field in the head, where it's plain to see. `int hp: 2;` inside a method is far more often meant as `hp: 2;` (setting the field), so it stays the mistake it was, and so does a loop's variable. A method's value still can't share a *method's* name, nor a name at the top of the file. (0.21)
+- **`self` itself is never listed in `veer info`,** as no Veer word is: renaming the module must never touch it. What follows `self.` is a use of that field or method, so renaming `hp` renames `self.hp`. Editors colour it from `words.kept`, where it now is. (0.21)
+- **The debugger's scope keeps its name `this`** (docs/debug-json.md): it holds the module's fields, the same as `self` has, and renaming it would change the shape Ledger reads (`"format"` 1). Ledger can look in it for `self.hp`. (0.21)
+- **`self` in a field's starting value is allowed** (`Goblin friend: self;`): starting values are the module's own code, worked out as the module is made. Not in a static field's: there's no one module then. (0.21)
+- **`is self like Wizard? then { … }` and `is self can Hittable? then { … }` count it as a Wizard, or able to Hittable, in the `then` block,** as for a variable, since `self` can't be given another value. (0.21)
+- **`send self.Died();` is a mistake** saying to write `send Died();`: a module only ever sends its own events, so a second way to write the same thing would add nothing. `link self.Hurt: groan;` is fine, since a link names whose event it is. (0.21)
+- **`self: other;` (and `+:` and the rest) is a mistake before running,** with the fix to set a field after `self.`. (0.21)
+- **A static field or method through `self`** (`self.count`) is a mistake saying to write `Goblin.count`, or `count` alone in the module's own code, as through any one module. (0.21)
+- **How far `destroy self;` stops code:** the method it's in and the module's own methods that called it, out to the first code that isn't the module's own (another module's method, the top of the file, a host's call), which carries on. So in `hit` calling `die()`, the rest of `hit` stops too, rather than touching a module that's gone and showing a problem. The module's own `update`, `enter`, `exit`, linked methods and timers stop whole, as destroying a module already stopped its work. A method giving a value gives `nothing`; a method that would otherwise need a `return …;` on that way through doesn't. (0.21)
+- **`destroy self;` inside an `exit` that runs because the module is being destroyed does nothing more,** and still ends that `exit`, so the hint about the lines after it is always true. In an `exit` run by a state change, it destroys the module as usual. (0.21)
+- **A `try` never catches `destroy self;`:** it isn't a problem, so it goes on ending the code, as a module destroyed elsewhere does. (0.21)
+- **The hint is on the first line after `destroy self;` in the same block only,** once, before running (`veer check` and editors; `veer run` shows no hints). Lines after a block holding `destroy self;` inside a question aren't pointed at, since the question may say no. (0.21)
+- **Running it cheaply:** only a program that writes `destroy self;` somewhere notes whose code is running as each of a module's methods runs (`V.guard_own`, or `V.own` with `strict;`, which then has one more `pcall` for each such call). Other programs are written exactly as before. (0.21)
+- **`me` stays a name,** as the decision said; only `self` became one of Veer's words. A program that used `self` as a name must rename it (the changelog says so). (0.21)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

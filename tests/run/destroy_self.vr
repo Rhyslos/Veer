@@ -1,0 +1,108 @@
+-- `destroy self;`: the module goes, and the rest of its own code running stops, quietly.
+state Mood = [Calm, Angry];
+
+single module World {
+    has {
+        Array(Goblin) foes: [];
+    }
+}
+
+event Died(Goblin who);
+
+module Goblin {
+    has {
+        string name: "Grub";
+        int hp: 3;
+        state: Mood.Calm;
+    }
+
+    init {
+        World.foes.add(self);
+        is name == "Stillborn"? then {
+            destroy self;
+        }
+        print(name + " made");
+    }
+
+    method hit(int damage) {
+        hp -: damage;
+        is hp <= 0? then {
+            die();
+            print("never: hit after die");
+        }
+        print(name + " has " + hp);
+    }
+
+    method die() {
+        send Died(self);
+        destroy self;
+    }
+
+    method int worth() {
+        is hp > 1? then {
+            return hp * 10;
+        }
+        destroy self;              -- ends the method too: what it gives back is nothing
+    }
+
+    method countdown() {
+        loop (int i in 1..5) {
+            print(name + " counts " + i);
+            is i == 2? then {
+                try {
+                    destroy self;
+                } error (string message) {
+                    print("never caught: " + message);
+                }
+            }
+        }
+    }
+
+    method later() {
+        after 0.25 {
+            print(name + "'s timer goes");
+            destroy self;
+        }
+    }
+
+    exit Calm {
+        print(name + " leaves Calm");
+        destroy self;              -- when it's already going, nothing happens a second time
+    }
+
+    method anger() {
+        state: Mood.Angry;
+    }
+}
+
+link Died: mourn;
+method mourn(Goblin who) {
+    print("mourned, " + World.foes.count() + " left");
+}
+
+Goblin a: new Goblin { name: "A" };
+Goblin b: new Goblin { name: "B" };
+Goblin c: new Goblin { name: "C" };
+Goblin d: new Goblin { name: "D" };
+Goblin e: new Goblin { name: "E" };
+Goblin s: new Goblin { name: "Stillborn" };
+print(s == nothing, World.foes.count());
+
+a.hit(1);
+a.hit(5);
+print(a == nothing);
+
+b.hp: 1;
+int w: b.worth();
+print(w == nothing, b == nothing);
+
+c.countdown();
+print("after countdown: " + (c == nothing));
+
+d.later();
+wait 0.5;
+print(d == nothing);
+
+e.anger();                     -- leaving Calm, not being destroyed yet: its `exit` destroys it
+print(e == nothing, World.foes.count());
+end

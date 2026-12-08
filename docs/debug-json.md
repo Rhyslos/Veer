@@ -112,7 +112,7 @@ The call stack is that of the code running now. Waiting code (an `async` method,
 | Scope | What it holds |
 | --- | --- |
 | `variables` | The frame's variables made so far (a variable written further down isn't made yet), and the method's values; for a block made on the spot, also the variables it sees around it. |
-| `this` | Only in a module's code: its state, `stateTime` and `stateOrigin` (when it has a state of its own), then its fields, those it gets with `like` first. |
+| `this` | Only in a module's code: the module whose code is running, the one Veer code calls `self` (the scope's name stays `this`, as it was before 0.21): its state, `stateTime` and `stateOrigin` (when it has a state of its own), then its fields, those it gets with `like` first. |
 | `top` | The names made at the top of the frame's file: its variables and single modules, then the static fields of the modules written in it, each named with its module (`Goblin.count`). |
 
 Each value:

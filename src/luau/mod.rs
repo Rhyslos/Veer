@@ -58,7 +58,7 @@ use crate::ast::{Program, Statement};
 /// and modules), `letters.luau` (capitals, small letters and alphabetical order), `arrays.luau`
 /// (arrays and grids), `maths.luau` (vectors, rotations, colours, `Maths` and `Random`),
 /// `data.luau` (data blocks), `kinds.luau` (showing, comparing and checking values of any type),
-/// `work.luau` (waiting code, where work belongs, problems and `quit;`), `events.luau` (events
+/// `work.luau` (waiting code, where work belongs, `destroy self;`, problems and `quit;`), `events.luau` (events
 /// and links), `react.luau` (`update`, `enter`, `exit` and state changes), `time.luau` (timers,
 /// cooldowns, tweens and the frame loop), `problems.luau` (`try` and tests) and `saves.luau`
 /// (`Save`), and `host.luau` (what a host uses: `V.attach` puts a module on one of its things,
@@ -178,6 +178,31 @@ pub fn write_for_editor(
 
 type Notes = std::rc::Rc<std::cell::RefCell<notes::DebugNotes>>;
 
+/// Whether any of the program's statements, however deep, is `destroy self;`.
+/// `self` is only used in a module's own code, so only modules are looked in.
+fn ends_self(all: &[&Statement]) -> bool {
+    let mut found = false;
+    let mut look = |statements: &[Statement]| {
+        crate::walk::each_statement(statements, &mut |s| {
+            found |= crate::checker::destroys_self(s);
+        });
+    };
+    for s in all {
+        if let Statement::Module(d) = s {
+            for m in &d.methods {
+                look(&m.body.statements);
+            }
+            for r in &d.reactions {
+                look(&r.body.statements);
+            }
+            if let Some((_, body)) = &d.init {
+                look(&body.statements);
+            }
+        }
+    }
+    found
+}
+
 fn write_one(
     program: &Program,
     tests: bool,
@@ -197,6 +222,7 @@ fn write_one(
     // Tests always run as strict: a problem fails the test either way.
     let strict = program.strict || tests;
     writer.guard = !strict;
+    writer.ends_self = ends_self(&all);
     let mut start = String::from("local V = ...;");
     if strict {
         start.push_str(" V.strict = true;");
@@ -352,6 +378,7 @@ fn write_files_with(
         writer.renamed = renamed.clone();
         writer.host_fields = host_fields.clone();
         writer.guard = !strict;
+        writer.ends_self = ends_self(&all);
         writer.reload = reload;
         writer.debugging(notes.clone());
         let marks = if debugging {
@@ -493,6 +520,10 @@ struct Writer {
     /// Whether each method that can't wait is guarded (`V.guard`), so a problem inside it
     /// stops only that method and the game carries on: a program without `strict;`.
     guard: bool,
+    /// Whether the program writes `destroy self;` anywhere: then each module's own methods
+    /// that can't wait note whose code is running (`V.guard_own`, `V.own`), so `destroy
+    /// self;` can end the module's own code running, out to the code that called into it.
+    ends_self: bool,
     /// The fields a host gives every module (section 18), for the messages when one is
     /// `nothing`.
     host_fields: std::rc::Rc<Vec<String>>,
@@ -536,6 +567,7 @@ impl Writer {
             renamed: Default::default(),
             no_copy: false,
             guard: false,
+            ends_self: false,
             host_fields: Default::default(),
             notes: None,
             naming: None,
@@ -732,6 +764,7 @@ impl Writer {
             renamed: self.renamed.clone(),
             no_copy: false,
             guard: self.guard,
+            ends_self: self.ends_self,
             host_fields: self.host_fields.clone(),
             notes: self.notes.clone(),
             naming: None,

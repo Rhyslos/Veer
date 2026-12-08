@@ -388,7 +388,7 @@ impl Checker<'_> {
             self.expr(value, None);
             return;
         }
-        let me = matches!(of.kind, ExprKind::Me);
+        let me = matches!(of.kind, ExprKind::Me | ExprKind::SelfWord);
         let module = match &of.ty {
             Type::Module(m) => m.to_string(),
             _ => unreachable!("a field is only read from a module"),
@@ -434,7 +434,11 @@ impl Checker<'_> {
             let held = Expr {
                 kind: ExprKind::FieldOf {
                     of: Box::new(Expr {
-                        kind: ExprKind::Held(if me { String::new() } else { shown(of) }),
+                        kind: ExprKind::Held(if matches!(of.kind, ExprKind::Me) {
+                            String::new()
+                        } else {
+                            shown(of)
+                        }),
                         pos,
                         ty: of.ty.clone(),
                         maybe_nothing: false,
@@ -548,10 +552,8 @@ impl Checker<'_> {
         else {
             return None;
         };
-        let ExprKind::Name(name) = &value.kind else {
-            return None;
-        };
-        if !matches!(self.find(name), Found::Var(_)) {
+        let name = super::own::narrowed_name(value)?;
+        if name != super::own::SELF && !matches!(self.find(name), Found::Var(_)) {
             return None;
         }
         // `is c like K?`, where `K` holds a kind: `c` counts as the module `K` names.
@@ -566,7 +568,7 @@ impl Checker<'_> {
                 changed = true;
             }
         });
-        (!changed).then(|| (name.clone(), counts_as))
+        (!changed).then(|| (name.to_string(), counts_as))
     }
 
     /// For `is thing can Hittable? then { … }`: the variable and the ability it has too in the
@@ -590,13 +592,13 @@ impl Checker<'_> {
         else {
             return None;
         };
-        let ExprKind::Name(name) = &value.kind else {
-            return None;
+        let name = super::own::narrowed_name(value)?;
+        let ty = match self.find(name) {
+            Found::Var(var) => var.ty,
+            _ if name == super::own::SELF => value.ty.clone(),
+            _ => return None,
         };
-        let Found::Var(var) = self.find(name) else {
-            return None;
-        };
-        if !self.is_ability(module) || !matches!(var.ty, Type::Module(_)) {
+        if !self.is_ability(module) || !matches!(ty, Type::Module(_)) {
             return None;
         }
         let mut changed = false;
@@ -605,7 +607,7 @@ impl Checker<'_> {
                 changed = true;
             }
         });
-        (!changed).then(|| (name.clone(), module.clone()))
+        (!changed).then(|| (name.to_string(), module.clone()))
     }
 
     fn question(&mut self, question: &mut crate::ast::Expr) {
@@ -651,6 +653,22 @@ impl Checker<'_> {
             self.statement(statement);
         }
         self.scopes.pop();
+        self.after_destroy_self(block);
+    }
+
+    /// A method's (or a block made on the spot's) statements, with its values: like
+    /// [`Self::block`], except that a value may share a field's name and hide it inside, where
+    /// `self.` still reaches the field (`method setHp(int hp) { self.hp: hp; }`).
+    pub(super) fn method_block(&mut self, block: &mut Block, vars: &[(String, Var)]) {
+        self.scopes.push(HashMap::new());
+        for (name, var) in vars {
+            self.make_value(name, var.clone());
+        }
+        for statement in &mut block.statements {
+            self.statement(statement);
+        }
+        self.scopes.pop();
+        self.after_destroy_self(block);
     }
 
     fn repeat(&mut self, kind: &mut LoopKind, body: &mut Block) {
@@ -791,7 +809,7 @@ impl Checker<'_> {
         };
         let outer_place = std::mem::replace(&mut self.place, place);
         let outer_wait = self.first_wait.take();
-        self.block(&mut m.body, &params);
+        self.method_block(&mut m.body, &params);
         self.needs_async(m);
         self.first_wait = outer_wait;
         self.place = outer_place;
@@ -819,6 +837,8 @@ impl Checker<'_> {
 pub(super) fn always_returns(statements: &[Statement]) -> bool {
     statements.iter().any(|s| match s {
         Statement::Return { .. } => true,
+        // `destroy self;` ends the code it's in, giving back nothing.
+        s if super::own::destroys_self(s) => true,
         Statement::Question {
             asks,
             otherwise: Some(last),

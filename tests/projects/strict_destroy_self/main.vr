@@ -1,0 +1,50 @@
+strict;
+-- With `strict;`, `destroy self;` still ends only the module's own code, quietly: the code
+-- that called into it carries on, and nothing stops the program.
+
+module Goblin {
+    has {
+        int hp: 2;
+    }
+
+    method hit() {
+        hp -: 1;
+        is hp == 0? then {
+            die();
+            print("never");
+        }
+        print("ouch, " + hp + " left");
+    }
+
+    method die() {
+        destroy self;
+    }
+
+    method countdown() {
+        loop (int i in 1..3) {
+            print("counts " + i);
+            try {
+                destroy self;
+            } error (string message) {
+                print("never caught");
+            }
+        }
+    }
+}
+
+module Hunter {
+    method hunt(Goblin prey) {
+        prey.hit();
+        print("the hunter carries on");
+    }
+}
+
+Goblin g: new Goblin;
+Hunter h: new Hunter;
+h.hunt(g);
+h.hunt(g);
+print(g == nothing);
+Goblin other: new Goblin;
+other.countdown();
+print("the top carries on: " + (other == nothing));
+end

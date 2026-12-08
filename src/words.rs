@@ -16,7 +16,7 @@ pub const VEER_WORDS: &[&str] = &[
     "attach", "update", "enter", "exit", "event", "send", "link", "unlink", "async", "await",
     "wait", "after", "every", "all", "first", "tween", "over", "ease", "try", "error", "assert",
     "test", "export", "import", "from", "init", "quit", "strict", "single", "private", "static",
-    "base", "can", "ability", "group",
+    "base", "can", "ability", "group", "self",
     // Ready-made tools.
     "Maths", "Random", "Save", "Ease",
 ];
@@ -44,6 +44,8 @@ const BUILT: &[&str] = &[
     "can", "ability",
     // 0.20: kinds, and field hints.
     "Kind", "group",
+    // 0.21: a module's own code naming the module.
+    "self",
 ];
 
 /// Veer's words that have a job in only one place, and are names everywhere else (decision
@@ -164,10 +166,10 @@ pub fn other_languages_word(word: &str) -> Option<String> {
         "case" => "Veer has no `case`: inside a `check`, each option gets a `when`: \
                    `check mood { when Calm { … } when Angry { … } }`."
             .to_string(),
-        "this" | "self" => format!(
-            "Veer has no `{word}`: inside a module's methods, its own fields and methods are used \
-             by name alone: `hp -: 1;`, not `{word}.hp -: 1;`."
-        ),
+        "this" => "Veer writes `this` as `self`: inside a module's own code, `self` is the module \
+                   whose code is running, as in `self.hp -: 1;` or `World.foes.add(self);`. Its \
+                   own fields and methods can also be used by name alone: `hp -: 1;`."
+            .to_string(),
         "super" => "Veer writes `super` as `base`: inside a module built on another with `like`, \
                     `base.attack();` runs the version of `attack` it replaced."
             .to_string(),
@@ -253,7 +255,6 @@ mod tests {
         "match",
         "case",
         "this",
-        "self",
         "super",
         "implements",
         "throw",

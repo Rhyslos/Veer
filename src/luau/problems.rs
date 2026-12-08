@@ -289,6 +289,10 @@ fn returns_in(statements: &[Statement]) -> Option<bool> {
             let gives = value.is_some();
             found = Some(found.unwrap_or(false) || gives);
         }
+        // `destroy self;` leaves as `return;` does.
+        if crate::checker::destroys_self(s) {
+            found = Some(found.unwrap_or(false));
+        }
     });
     found
 }

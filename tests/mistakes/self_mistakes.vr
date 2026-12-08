@@ -1,0 +1,42 @@
+module Goblin {
+    has {
+        int hp: 10;
+        static int count: 0;
+        static int most: self.hp;
+    }
+
+    static method spawnWave(int size) {
+        print(self);
+    }
+
+    static method make() {
+    }
+
+    method f() {
+        print(self.count);
+        self.make();
+        self: nothing;
+        self +: 1;
+        int hp: 2;
+        loop (int hp in 0..2) {
+            print(hp);
+        }
+        send self.Hurt();
+        destroy self.hp;
+    }
+}
+
+print(self);
+self.hp: 3;
+
+method g() {
+    print(self.hp);
+}
+
+test "a goblin" {
+    destroy self;
+}
+
+int self: 2;
+print(this.hp);
+end

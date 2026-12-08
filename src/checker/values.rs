@@ -31,6 +31,7 @@ impl Checker<'_> {
                 Some(module) => (Type::Module(module.as_str().into()), false),
                 None => (Type::Unknown, false),
             },
+            ExprKind::SelfWord => self.self_word(pos),
             ExprKind::New { .. } => self.new_module(e),
             ExprKind::Like { .. } => self.like(e),
             ExprKind::Block { .. } => self.block_value(e, expect),
@@ -526,7 +527,7 @@ impl Checker<'_> {
             BlockBody::Value(value) => {
                 self.scopes.push(std::collections::HashMap::new());
                 for (name, var) in vars {
-                    self.make_var(&name, var);
+                    self.make_value(&name, var);
                 }
                 let outer = self
                     .method
@@ -555,7 +556,7 @@ impl Checker<'_> {
                     .method
                     .replace(("this block".to_string(), gives.clone()));
                 let loops = std::mem::take(&mut self.loops);
-                self.block(block, &vars);
+                self.method_block(block, &vars);
                 self.loops = loops;
                 self.method = outer;
                 if let Some(ty) = &gives {

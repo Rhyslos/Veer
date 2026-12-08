@@ -177,6 +177,12 @@ impl Writer {
                 let text = self.set_index(target, value);
                 self.put(line, &text);
             }
+            Statement::Destroy { .. } if crate::checker::destroys_self(statement) => {
+                // `destroy self;` ends the code it's written in, quietly: the method (and the
+                // module's own methods that called it), the block or the timer's block.
+                let text = format!("V.destroy_self(self); {}", self.give_back_nothing());
+                self.put(line, &text);
+            }
             Statement::Destroy { value, .. } => {
                 let text = format!("V.destroy({});", self.value(value));
                 self.put(line, &text);

@@ -977,13 +977,21 @@ impl Checker<'_> {
                 } else {
                     format!("{owner}.{name}")
                 };
-                self.mistakes.add(
-                    pos,
+                let message = if matches!(of.kind, ExprKind::SelfWord) {
+                    // Inside its own code, its name alone works too.
+                    let alone = written.trim_start_matches(&format!("{owner}."));
+                    format!(
+                        "`{name}` is static: one {what}, so it's used with the module's name, \
+                         `{written}`, or by its name alone in {owner}'s own code: `{alone}`, \
+                         not through `self`."
+                    )
+                } else {
                     format!(
                         "`{name}` is static: one {what}, so it's used with the module's name: \
                          `{written}`."
-                    ),
-                );
+                    )
+                };
+                self.mistakes.add(pos, message);
             }
             if by_template {
                 // Kept as written (for `veer info`), its type the module it's written in.

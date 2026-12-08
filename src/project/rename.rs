@@ -396,6 +396,7 @@ impl<'a> Renamer<'a> {
             | ExprKind::Bool(_)
             | ExprKind::Nothing
             | ExprKind::Me
+            | ExprKind::SelfWord
             | ExprKind::Held(_)
             | ExprKind::ModuleName(_)
             | ExprKind::StateOption { .. }

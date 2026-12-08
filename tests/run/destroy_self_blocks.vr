@@ -1,0 +1,41 @@
+-- `destroy self;` in a block made on the spot ends that block. Called from code that isn't
+-- the module's own (the top of the file, another module's `update`), that code carries on.
+
+module Balloon {
+    has {
+        string name: "red";
+        method() pop: nothing;
+    }
+
+    init {
+        pop: () {
+            print(name + " pops");
+            destroy self;
+            print("never");
+        };
+    }
+}
+
+module Kid {
+    has {
+        Balloon held: nothing;
+    }
+
+    update {
+        is held != nothing? then {
+            held.pop();
+            print("the kid's update carries on: " + (held == nothing));
+        }
+    }
+}
+
+Balloon red: new Balloon;
+method() popRed: red.pop;
+popRed();
+print("the top carries on: " + (red == nothing));
+
+Kid kid: new Kid { held: new Balloon { name: "blue" } };
+wait 0.25;
+print(kid.held == nothing);
+quit;
+end
