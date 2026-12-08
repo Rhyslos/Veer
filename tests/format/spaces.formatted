@@ -6,8 +6,12 @@ bool alive: lives > 0 && speed != 0;
 Array(int) scores: [10, 20, 30];
 Array(int) prices: ["sword": 10, "apple": 2];
 print(scores[0] + prices["sword"], -lives, Maths.abs(-3));
-loop (int i in 10..0 by -2) { print(i); }
-loop (int i: 0; i < 3; i +: 1) { print(i); }
+loop (int i in 10..0 by -2) {
+    print(i);
+}
+loop (int i: 0; i < 3; i +: 1) {
+    print(i);
+}
 string mood: either lives > 5? "fine" or "hurt";
 string text: mood is? Calm: "relaxed" | Angry: "furious";
 lives -: 1;

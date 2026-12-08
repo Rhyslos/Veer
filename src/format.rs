@@ -9,11 +9,16 @@
 //!   end of the line before, unless that line ends a statement or an item, or has a comment.
 //!   In the same way `or` and `error` go up after the `}` before them: `} or {`.
 //! - **One statement per line:** a line holding several (`a: 1; b: 2;`) is split after each
-//!   `;`, and after a block's `}` when another statement follows. A short block written on
-//!   one line (`is hp in 1..5? then { print("Low"); }`) stays on one line.
+//!   `;`, and after a block's `}` when another statement follows.
+//! - **Every block with something inside is opened onto lines of its own:** the `{` ends
+//!   its line, the insides go below it, one statement to a line, and the `}` starts a line
+//!   of its own (with `or`, `error`, `;` or `)` after it, as written). So
+//!   `is hp in 1..5? then { print("Low"); }` becomes three lines. An empty block stays `{ }`,
+//!   and a data block's values (`{ speed: 0, clip: "idle" }`, `new Dog { name: "Bo" }`) aren't
+//!   a block of code, so they stay on their line.
 //! - **Spaces** after `:`, `,`, `?` and `;`, around signs (`a + b`, `x == 1`, `=>`, `|`), none
 //!   inside brackets, around `.` or `..`, before `(` in a call or `[` reading an item, or after
-//!   a `-` in front of a value (`-1`). An empty block is `{ }`.
+//!   a `-` in front of a value (`-1`). A space always goes before a `{`.
 //! - **An `attach`'s values,** one option to a line, are lined up in columns, as the rulebook
 //!   writes them: `Idle:     { speed: 0,   clip: "idle" };`.
 //! - **Comments stay exactly where they were,** on the line with the code they followed, with
@@ -24,9 +29,8 @@
 //! - Long lines are left as they are: nothing is wrapped.
 //!
 //! Only spaces and line breaks change, never a token, and a line break is only ever added
-//! after a `;` or `}` or before `end`, or taken away before a `{`, `or` or `error`, where Veer
-//! doesn't look at lines. To be
-//! sure, the result is read again: it must have no mistakes and exactly the same tokens, or
+//! after a `;`, `{` or `}`, before a `}` or `end`, or taken away before a `{`, `or` or
+//! `error`, where Veer doesn't look at lines. To be sure, the result is read again: it must have no mistakes and exactly the same tokens, or
 //! the file is left as it was. A file with mistakes that stop it being read is never changed.
 
 use crate::lexer::lex;
@@ -231,6 +235,7 @@ impl<'a> Layout<'a> {
         };
         layout.join_braces();
         layout.split_statements();
+        layout.open_blocks();
         Some(layout)
     }
 
@@ -298,42 +303,147 @@ impl<'a> Layout<'a> {
     fn split_statements(&mut self) {
         let mut split: Vec<Line> = Vec::with_capacity(self.lines.len());
         for line in std::mem::take(&mut self.lines) {
-            let mut depth: isize = 0;
-            let mut start = 0;
-            let count = line.tokens.len();
-            for i in 0..count {
-                let t = line.tokens[i];
-                match self.sign(t) {
-                    Some("(" | "[" | "{") => depth += 1,
-                    Some(")" | "]" | "}") => depth -= 1,
-                    _ => {}
-                }
-                let next = line.tokens.get(i + 1).copied();
-                let Some(next) = next else { break };
-                let ends_here = depth <= 0
-                    && (self.sign(t) == Some(";")
-                        || (self.sign(t) == Some("}")
-                            && matches!(self.tokens[next].kind, Kind::Word(_))
-                            && !self.is_word(next, "or")
-                            && !self.is_word(next, "error"))
-                        || self.is_word(next, "end"));
-                if ends_here {
-                    split.push(Line {
-                        tokens: line.tokens[start..=i].to_vec(),
-                        comment: None,
-                        gap: 0,
-                        from: line.from,
-                        joined: Vec::new(),
-                    });
-                    start = i + 1;
-                }
-            }
-            split.push(Line {
-                tokens: line.tokens[start..].to_vec(),
-                ..line
-            });
+            self.split_line(line, &mut split);
         }
         self.lines = split;
+    }
+
+    /// Every block with something inside, written on one line, is opened onto lines of its
+    /// own: the `{` ends its line, the insides go on the lines below, and the `}` starts the
+    /// line after them, with whatever followed it (`} or {`, `};`, `});`). A data block's
+    /// values (`{ speed: 0, clip: "idle" }`, `new Dog { name: "Bo" }`) aren't a block of code,
+    /// and stay as written; so does an empty block, `{ }`.
+    fn open_blocks(&mut self) {
+        let mut opened: Vec<Line> = Vec::with_capacity(self.lines.len());
+        // Lines still to look at, the next one last.
+        let mut waiting: Vec<Line> = Vec::new();
+        for line in std::mem::take(&mut self.lines).into_iter() {
+            waiting.push(line);
+            while let Some(line) = waiting.pop() {
+                let Some((open, close)) = self.first_block_on(&line) else {
+                    opened.push(line);
+                    continue;
+                };
+                let head = Line {
+                    tokens: line.tokens[..=open].to_vec(),
+                    comment: None,
+                    gap: 0,
+                    from: line.from,
+                    joined: Vec::new(),
+                };
+                let inside = Line {
+                    tokens: line.tokens[open + 1..close].to_vec(),
+                    comment: None,
+                    gap: 0,
+                    from: line.from,
+                    joined: Vec::new(),
+                };
+                let tail = Line {
+                    tokens: line.tokens[close..].to_vec(),
+                    ..line
+                };
+                let mut pieces = Vec::new();
+                for piece in [head, inside, tail] {
+                    self.split_line(piece, &mut pieces);
+                }
+                waiting.extend(pieces.into_iter().rev());
+            }
+        }
+        self.lines = opened;
+    }
+
+    /// The first block of code with something inside that opens and closes on `line`: where
+    /// its `{` and `}` are in the line's tokens.
+    fn first_block_on(&self, line: &Line) -> Option<(usize, usize)> {
+        let tokens = &line.tokens;
+        for (open, &t) in tokens.iter().enumerate() {
+            if self.sign(t) != Some("{") {
+                continue;
+            }
+            let mut depth = 0usize;
+            let mut close = None;
+            for (i, &u) in tokens.iter().enumerate().skip(open) {
+                match self.sign(u) {
+                    Some("(" | "[" | "{") => depth += 1,
+                    Some(")" | "]" | "}") => {
+                        depth -= 1;
+                        if depth == 0 {
+                            close = Some(i);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(close) = close {
+                if self.is_code_block(tokens[open], tokens[close]) {
+                    return Some((open, close));
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether the braces at tokens `open` and `close` hold code (statements, a module's
+    /// insides, a data block's shape) rather than being empty or a data block's values. Values
+    /// are always `name: value`, split by `,`, with no `;`; code always ends in `;` or `}`, and
+    /// never starts with a name and `:` without a `;` after it.
+    fn is_code_block(&self, open: usize, close: usize) -> bool {
+        if close == open + 1 {
+            return false;
+        }
+        let mut depth = 0usize;
+        for t in open + 1..close {
+            match self.sign(t) {
+                Some("(" | "[" | "{") => depth += 1,
+                Some(")" | "]" | "}") => depth = depth.saturating_sub(1),
+                Some(";") if depth == 0 => return true,
+                _ => {}
+            }
+        }
+        let starts_with_a_name =
+            matches!(self.tokens[open + 1].kind, Kind::Word(_)) && self.sign(open + 2) == Some(":");
+        !starts_with_a_name
+    }
+
+    /// Splits one line after each statement in it (see [`Layout::split_statements`]). Brackets
+    /// closed at the line's start don't count, so `} or { a(); }` stays whole.
+    fn split_line(&self, line: Line, split: &mut Vec<Line>) {
+        let mut depth = 0usize;
+        let mut start = 0;
+        let count = line.tokens.len();
+        for i in 0..count {
+            let t = line.tokens[i];
+            match self.sign(t) {
+                Some("(" | "[" | "{") => depth += 1,
+                Some(")" | "]" | "}") => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            let Some(next) = line.tokens.get(i + 1).copied() else {
+                break;
+            };
+            let ends_here = depth == 0
+                && (self.sign(t) == Some(";")
+                    || (self.sign(t) == Some("}")
+                        && matches!(self.tokens[next].kind, Kind::Word(_))
+                        && !self.is_word(next, "or")
+                        && !self.is_word(next, "error"))
+                    || self.is_word(next, "end"));
+            if ends_here {
+                split.push(Line {
+                    tokens: line.tokens[start..=i].to_vec(),
+                    comment: None,
+                    gap: 0,
+                    from: line.from,
+                    joined: Vec::new(),
+                });
+                start = i + 1;
+            }
+        }
+        split.push(Line {
+            tokens: line.tokens[start..].to_vec(),
+            ..line
+        });
     }
 
     /// The program, written out.
@@ -692,7 +802,27 @@ mod tests {
         );
         assert_eq!(
             f("loop(int i in 10..0 by -2){print(i);}\nend"),
-            "loop (int i in 10..0 by -2) { print(i); }\nend\n"
+            "loop (int i in 10..0 by -2) {\n    print(i);\n}\nend\n"
+        );
+    }
+
+    #[test]
+    fn blocks_on_one_line_are_opened() {
+        assert_eq!(
+            f("is 1>0? then{print(1);print(2);}or{print(3);}\nloop 2 {}\nend"),
+            "is 1 > 0? then {\n    print(1);\n    print(2);\n} or {\n    print(3);\n}\nloop 2 { }\nend\n"
+        );
+        assert_eq!(
+            f("Timer t: every 0.5 { print(1); };\nfs.add(() { print(2); });\nend"),
+            "Timer t: every 0.5 {\n    print(1);\n};\nfs.add(() {\n    print(2);\n});\nend\n"
+        );
+    }
+
+    #[test]
+    fn data_values_stay_on_their_line() {
+        assert_eq!(
+            f("Move m: {speed: 2, clip: \"c\"};\nDog d: new Dog { name: \"Bo\" };\nend"),
+            "Move m: { speed: 2, clip: \"c\" };\nDog d: new Dog { name: \"Bo\" };\nend\n"
         );
     }
 

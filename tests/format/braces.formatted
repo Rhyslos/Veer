@@ -1,0 +1,53 @@
+-- 0.21.1: every block with something inside opens onto lines of its own.
+data Move {
+    float speed;
+    string clip;
+}
+state Mood = [Calm, Busy];
+attach Move: Mood {
+    Calm: { speed: 0, clip: "a" };
+    Busy: { speed: 1, clip: "b" };
+}
+method HealthCheck() { }
+int hp: 3;
+is hp <= 0? then { }
+is hp > 1? then {
+    print(1);
+} or {
+    print(2);
+}   -- the note goes after the last `}`
+loop 2 {
+    is hp > 1? then {
+        print(3);
+        print(4);
+    }
+}
+try {
+    print(5);
+} error (string e) {
+    print(e);
+}
+Array(method()) fs: [];
+loop (int i in 1..2) {
+    fs.add(() {
+        print(i);
+    });
+}
+Array(int) xs: [1, 2];
+print(xs.find(int v => v > 1));
+Timer t: every 0.5 {
+    print("tick");
+};
+Move m: { speed: 2, clip: "c" };
+Mood mood: Mood.Calm;
+string s: mood is? Calm: "x" | Busy: "y";
+module Dog {
+    has {
+        string name: "Rex";
+    }
+    method bark() {
+        print(name);
+    }
+}
+Dog d: new Dog { name: "Bo" };
+end
