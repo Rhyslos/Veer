@@ -6,7 +6,7 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.20.2)
+## What works today (version 0.20.7)
 
 Version 0.20 readies the language for Veer Game Engine (decisions 162 to 165, and the [changelog](CHANGELOG.md)). Version 0.20.1 moves Veer to mlua 0.12, the engine's, and gives it to hosts as `veer::mlua` (decision 166). Version 0.20.2 adds three tools the engine asked for (decision 167): starting values for a module's fields from Rust (`Hosted::attach_with`), stable Luau helpers for a host's own Luau (`V.vector2`, `V.option`, …), and `veer info` for a program run inside a host (`veer::info::gather_hosted`).
 
@@ -252,9 +252,9 @@ Version 0.19 gives hosts, such as Veer Game Engine, tools of their own, with no 
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.20.2-windows-x64.zip` for Windows, or `veer-0.20.2-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.20.7-windows-x64.zip` for Windows, or `veer-0.20.7-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.20.2-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.20.7-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 

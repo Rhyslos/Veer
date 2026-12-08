@@ -67,13 +67,10 @@ impl Checker<'_> {
                         None
                     }
                     Found::Module => {
+                        let fix = self.module_set_fix(name);
                         self.mistakes.add(
                             *pos,
-                            format!(
-                                "`{name}` is a module, so it can't be given a value. To change \
-                                 one of its fields, name the field after a `.`: \
-                                 `{name}.field: …;`."
-                            ),
+                            format!("`{name}` is a module, so it can't be given a value. {fix}"),
                         );
                         None
                     }

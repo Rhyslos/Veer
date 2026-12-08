@@ -38,6 +38,7 @@ pub fn parse_file(tokens: &[Token], file: usize, mistakes: &mut Mistakes) -> Pro
         nest: 0,
         links: 0,
         gave_up: None,
+        in_data_shape: false,
     };
     parser.file()
 }
@@ -74,6 +75,9 @@ pub(crate) struct Parser<'t, 'm> {
     /// found before that one. Nothing more of the file is read, and what the parser says while
     /// it leaves the half-read part is let go, since it would only be a knock-on effect.
     gave_up: Option<usize>,
+    /// Set while a data block's shape is read, where values have a type and name but no
+    /// value, so a mistake there shows the right way to write one.
+    in_data_shape: bool,
 }
 
 impl<'t> Parser<'t, '_> {
@@ -152,7 +156,8 @@ impl<'t> Parser<'t, '_> {
                     Some(t) if t.is_sign(")") => {
                         depth -= 1;
                         if depth == 0 {
-                            return Some(at + 1);
+                            at += 1;
+                            break;
                         }
                     }
                     Some(t) if t.is_sign(";") || t.is_sign("{") => return None,
@@ -161,6 +166,16 @@ impl<'t> Parser<'t, '_> {
                 }
                 at += 1;
             }
+        }
+        // `Node? next`: Veer has no `?` after a type, but reading it as one lets the mistake
+        // say so where the type is read, rather than that a name is missing. Each caller still
+        // checks the name after it (`is ready? then` never has a type in it).
+        if self.peek_at(at).is_some_and(|t| t.is_sign("?"))
+            && self
+                .peek_at(at + 1)
+                .is_some_and(|t| t.is_sign("(") || matches!(t.kind, crate::token::Kind::Word(_)))
+        {
+            return Some(at + 1);
         }
         Some(at)
     }

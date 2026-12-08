@@ -132,7 +132,8 @@ impl<'t> Parser<'t, '_> {
                 name_pos,
                 format!(
                     "A module sends only its own events, from inside its methods: write \
-                     `send Event();` there, and call that method: `{name}.open();`."
+                     `send Event();` in one of `{name}`'s methods, and call that method on \
+                     `{name}`."
                 ),
             );
         }

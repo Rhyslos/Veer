@@ -558,6 +558,55 @@ fn random_letters_never_crash() {
     }
 }
 
+/// Types followed by `?` in every place a type is written, each followed by whatever comes
+/// next: Veer has no `?` after a type, and saying so must never crash.
+#[test]
+fn random_question_marks_after_types_never_crash() {
+    const TYPES: &[&str] = &[
+        "int",
+        "Node",
+        "Array(int)",
+        "Grid(Node)",
+        "Kind(Node)",
+        "method(int)",
+    ];
+    const AFTER: &[&str] = &[
+        "",
+        " n",
+        " n;",
+        " n: nothing;",
+        " n: 3;",
+        " then",
+        " after()",
+        "(",
+        ")",
+        " n,",
+        " n)",
+        " n in [1]",
+        " ?",
+    ];
+    const SHAPES: &[&str] = &[
+        "{t}{a}\nend\n",
+        "lock {t}{a}\nend\n",
+        "module Node {{ has {{ {t}{a} }} }}\nend\n",
+        "module Node {{ method {t}{a} {{ }} }}\nend\n",
+        "method f({t}{a}) {{ }}\nend\n",
+        "data D {{ {t}{a} }}\nend\n",
+        "Array({t}{a} xs: [];\nend\n",
+        "loop ({t}{a}) {{ }}\nend\n",
+        "is {t}{a} {{ }}\nend\n",
+    ];
+    let mut random = Random(0x90e5_7105_0000_0207);
+    for _ in 0..1500 {
+        let ty = format!("{}?", TYPES[random.below(TYPES.len())]);
+        let after = AFTER[random.below(AFTER.len())];
+        let shape = SHAPES[random.below(SHAPES.len())];
+        let source = shape.replace("{t}", &ty).replace("{a}", after);
+        let source = source.replace("{{", "{").replace("}}", "}");
+        check_never_panics(&source);
+    }
+}
+
 /// Every test program, broken in small random ways: letters dropped, doubled or swapped.
 #[test]
 fn broken_test_programs_never_crash() {

@@ -2,6 +2,16 @@
 
 What each version of Veer added, newest first.
 
+## 0.20.7: Three message fixes, and two to-dos
+
+Found in a health check (2026-12-08); the project lead asked for them. The language is as in 0.20: only what mistakes say has changed.
+
+- **`?` after a type is a plain mistake.** Veer has no `?` after a type yet (OPEN.md, "Set aside"), but `module Node { has { Node? next; } }` said "A name is missing after `Node`". Now, anywhere a type is written, it says: "Veer has no `?` after a type yet: every value can already be `nothing`. Write `Node next: nothing;`." The fix fits the place: a field or variable (`int count: 3;`, keeping `lock`), a data block's value (`int x;`), a method's value or an event's (`int n`), what a method gives back (`method Node after( … ) { … }`), an array's or grid's items (`Array(Node)`), a method kept as a value, a `Kind(…)`, a loop's variable and `error (…)`.
+- **Asking what a module really is, only when it helps.** For `Hittable h: e; h.roar();`, where `roar` isn't in `ability Hittable`, the mistake suggested `is h like Enemy? then { h.roar( … ); }`, even when `roar` is private to `Enemy`, so that fix was itself a mistake. Now: "`roar` is private to Enemy, so it can't be used from here, even after asking what `h` is. Add a method to Enemy that does what you need." A static one says to use it with the module's name (`Enemy.make( … );`), one no module that can do the ability has says to add it to the ability and each such module, and the module suggested is one that really has it, its call written with `()` when it needs no values. Changing a module's state from outside no longer suggests calling a private or static method of it that does that.
+- **No made-up names for modules.** `single module G { }` then `G g: new G;` suggested `G.start();`, and `G` has no `start`. Now the example is one of the module's own methods or fields the code there may use (never a private one), or with none: "`G` is a single module: there's only one, used by its name, as `G` itself." Also: `Game: 3;` names one of `Game`'s real fields (`Game.score: …;`; for a template, a static field, or making one first: `Dog dog: new Dog;`, then `dog.hp: …;`); `object Game` says to use it "as `Game` itself"; and `send door.Opened();` no longer names a made-up `door.open()`.
+- **OPEN.md's to-do list** has two new items from the health check, not designed yet: saving modules from Veer code, and modules as array keys.
+- **Tests:** `tests/mistakes/`: `type_question_mistakes`, `private_through_ability_mistakes`, `single_example_mistakes`, `module_set_mistakes`, `private_state_changer_mistakes` and `send_from_outside_mistakes`, word for word; `tests/fuzz.rs`: a type with `?` after it, in every place a type is written and followed by anything, never crashes.
+
 ## 0.20.6: A game file named like the host's library
 
 Decision 170, decided by Claude at the project lead's request (2026-12-05; OPEN.md, "Made in 0.20.6"). The language is as in 0.20.

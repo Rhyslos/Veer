@@ -1,5 +1,5 @@
 kinds_from_other_languages.vr, line 1: Veer has no `class`: a module does that job. Write `module Pet { … }`, and make one with `new Pet`.
-kinds_from_other_languages.vr, line 2: Veer has no `object`: a single module is one of a kind. Write `single module Game { … }`, and use it by its name: `Game.start();`.
+kinds_from_other_languages.vr, line 2: Veer has no `object`: a single module is one of a kind. Write `single module Game { … }`, and use it by its name, as `Game` itself.
 kinds_from_other_languages.vr, line 3: Veer has no `struct`: a data block holds plain values. Write `data Item { int hp; string name; }`.
 kinds_from_other_languages.vr, line 4: Veer has no `enum`: a state lists the options. Write `state Mood = [Calm, Angry];`.
 kinds_from_other_languages.vr, line 5: Veer has no `enum`: a state lists the options. Write `state Weather = [Calm, Angry];`.
