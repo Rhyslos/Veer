@@ -898,6 +898,7 @@ impl<'t> Parser<'t, '_> {
                         nest: self.nest,
                         links: self.links,
                         gave_up: None,
+                        in_data_shape: self.in_data_shape,
                     };
                     let value = inner.expr();
                     let left_over = inner.peek();

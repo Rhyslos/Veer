@@ -1,0 +1,18 @@
+-- A single module made with `new`: the example uses one of its real methods or fields that
+-- the code here may use, and makes up no name when it has none.
+single module Empty { }
+single module Quiet {
+    private method hum() { }
+}
+single module Score {
+    has { private int secret: 0; int points: 0; }
+}
+single module Game {
+    private method tick() { }
+    method begin(int level) { }
+}
+Empty a: new Empty;
+Quiet b: new Quiet;
+Score c: new Score;
+Game d: new Game;
+end

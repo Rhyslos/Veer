@@ -1,0 +1,18 @@
+-- A module given a value: the fix names one of its real fields when it has one to change.
+single module Game {
+    has { lock int level: 1; private int secret: 0; int score: 0; }
+}
+single module Empty { }
+module Dog {
+    has { int hp: 1; }
+}
+module Counter {
+    has { static int made: 0; }
+}
+module Bare { }
+Game: 3;
+Empty: 1;
+Dog: 2;
+Counter: 1;
+Bare: 0;
+end

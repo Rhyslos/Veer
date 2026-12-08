@@ -264,6 +264,9 @@ impl Checker<'_> {
                         name: m.name.clone(),
                         sets,
                         needs_values: m.params.iter().any(|p| p.default.is_none()),
+                        private: m.private,
+                        is_static: m.is_static,
+                        owner: d.name.clone(),
                     });
                 }
                 methods.insert(m.name.clone(), signature_of(m));
@@ -1372,8 +1375,8 @@ impl Checker<'_> {
             self.mistakes.add(
                 module_pos,
                 format!(
-                    "`{module}` is a single module: there's only one, used by its name: \
-                     `{example}`. To make many, take out `single`."
+                    "`{module}` is a single module: there's only one, {example}. To make \
+                     many, take out `single`."
                 ),
             );
             for (_, _, value) in fields.iter_mut() {
@@ -1477,10 +1480,12 @@ impl Checker<'_> {
                 .collect::<Vec<_>>()
         };
         if option.is_some() {
-            if let Some(c) = changers()
-                .into_iter()
-                .find(|c| !c.needs_values && c.sets.contains(&wanted))
-            {
+            if let Some(c) = changers().into_iter().find(|c| {
+                !c.needs_values
+                    && !c.is_static
+                    && (!c.private || self.inside_module(&c.owner))
+                    && c.sets.contains(&wanted)
+            }) {
                 return StateFix::Call(c.name.clone());
             }
         }
@@ -1822,21 +1827,72 @@ impl Checker<'_> {
         }
     }
 
-    /// How a single module is used by its name, for a mistake: one of its methods called, or
-    /// one of its fields.
-    fn single_example(&self, module: &str) -> String {
-        let Some(info) = self.modules.get(module) else {
-            return format!("{module}.start();");
+    /// The fix for `Game: 3;`, where `module` is a module: how to change one of its fields,
+    /// named for real when it has one the code here may change.
+    pub(super) fn module_set_fix(&self, module: &str) -> String {
+        let single = self.is_single(module);
+        let inside = self.inside_module(module);
+        let settable = |by_name: bool| {
+            self.all_fields(module).into_iter().find(|f| {
+                !f.state
+                    && !f.kept
+                    && !f.lock
+                    && !f.part
+                    && (inside || !f.private)
+                    && (!by_name || single || f.is_static)
+            })
         };
-        let mut methods: Vec<(&String, &Signature)> = info.methods.iter().collect();
+        if let Some(f) = settable(true) {
+            return format!(
+                "To change one of its fields, name the field after a `.`: `{module}.{}: …;`.",
+                f.name
+            );
+        }
+        if let Some(f) = settable(false).filter(|_| !single) {
+            let lower = lower_first(module);
+            return format!(
+                "To change a field, make one from it and change the field there: \
+                 `{module} {lower}: new {module};`, then `{lower}.{}: …;`.",
+                f.name
+            );
+        }
+        let field = if single {
+            "int count: 0;"
+        } else {
+            "static int count: 0;"
+        };
+        format!(
+            "To keep a value in it, give it a field in its `has`, like `{field}`, and set that: \
+             `{module}.count: …;`."
+        )
+    }
+
+    /// How a single module is used by its name, for a mistake: one of its own methods called,
+    /// or one of its fields, that the code here may use. With neither, no name is made up.
+    fn single_example(&self, module: &str) -> String {
+        let as_itself = format!("used by its name, as `{module}` itself");
+        let Some(info) = self.modules.get(module) else {
+            return as_itself;
+        };
+        let inside = self.inside_module(module);
+        let mut methods: Vec<(&String, &Signature)> = info
+            .methods
+            .iter()
+            .filter(|(_, sig)| inside || !sig.private)
+            .collect();
         methods.sort_by_key(|(_, sig)| sig.pos);
         if let Some((name, sig)) = methods.first() {
             let needs = sig.params.iter().any(|(_, _, d)| d.is_none());
-            return format!("{module}.{name}({});", if needs { " … " } else { "" });
+            let needs = if needs { " … " } else { "" };
+            return format!("used by its name: `{module}.{name}({needs});`");
         }
-        match info.fields.iter().find(|f| !f.state) {
-            Some(f) => format!("print({module}.{});", f.name),
-            None => format!("{module}.start();"),
+        match info
+            .fields
+            .iter()
+            .find(|f| !f.state && (inside || !f.private))
+        {
+            Some(f) => format!("used by its name: `print({module}.{});`", f.name),
+            None => as_itself,
         }
     }
 }
@@ -1982,6 +2038,12 @@ pub struct StateChanger {
     pub sets: Vec<String>,
     /// Whether a call must give it values, having some without a default.
     pub needs_values: bool,
+    /// Marked `private`, so only code inside `owner` (or built on it) may call it.
+    pub private: bool,
+    /// Marked `static`, so it belongs to the template, not to the one whose state changes.
+    pub is_static: bool,
+    /// The module it's written in.
+    pub owner: String,
 }
 
 /// How a mistake suggests changing a module's state from outside it.

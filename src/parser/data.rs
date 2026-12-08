@@ -104,10 +104,13 @@ impl<'t> Parser<'t, '_> {
                 ),
             );
         }
-        let (ty, ty_pos) = self.type_word(&format!(
+        self.in_data_shape = true;
+        let read = self.type_word(&format!(
             "Each value in a data block has its type, then its name: `data {data} {{ float \
              speed; }}`."
-        ))?;
+        ));
+        self.in_data_shape = false;
+        let (ty, ty_pos) = read?;
         let (name, name_pos) = self.new_name(&ty.word())?;
         match self.peek() {
             Some(t) if t.is_sign(":") || t.is_sign("=") => {

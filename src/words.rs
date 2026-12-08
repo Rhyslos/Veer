@@ -208,7 +208,7 @@ pub fn other_languages_kind(word: &str, name: &str) -> Option<String> {
         ),
         "object" => format!(
             "Veer has no `object`: a single module is one of a kind. Write \
-             `single module {name} {{ … }}`, and use it by its name: `{name}.start();`."
+             `single module {name} {{ … }}`, and use it by its name, as `{name}` itself."
         ),
         "struct" | "record" => format!(
             "Veer has no `{word}`: a data block holds plain values. Write \

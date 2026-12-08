@@ -9,6 +9,8 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 Noted by the project lead, not yet designed or decided. Not part of the language until answered.
 
 - **`check`/`when` on values, not only states.** Today `check` only goes through a state's options. The idea: `check` on a number, text or other value, e.g. `check lives { when 0 { … } when 1, 2 { … } or { … } }`. Questions to settle: which kinds of values (numbers, text, ranges like `when 1..3`?), whether an `or { }` for "everything else" is required (a number can't list every option the way a state does), and how it differs from `is … ? then { } or is … ? then { }`. The project lead's thought: `check` as the stricter, more rigid choice next to `is`/`then` (as it is for states, where every option must be covered). Claude's recommendation comes when it's designed.
+- **Saving modules from Veer code** (2026-12-08, from the health check). `Save.write("g", goblin)` is refused today: only a host can keep a snapshot of modules, from Rust, so game code copies what it needs into data blocks by hand. Question to settle: what saving a module keeps (its fields only, its parts, the modules it points at) and what loading one gives back (a new module, with or without its `init` run, and its links).
+- **Modules as array keys** (2026-12-08, from the health check). `loot[goblin]` isn't allowed: keys are whole numbers, text or options. Question to settle: whether a module can be a key, and what happens to its item when that module is destroyed (taken out, as destroyed modules leave arrays today, or kept).
 - *(Also raised: `>=` and `<=`. These already exist, since 0.2: rulebook section 9, "Comparing". Nothing to do.)*
 
 ## Next: where Veer meets the engine

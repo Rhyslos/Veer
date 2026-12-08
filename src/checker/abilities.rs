@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use super::modules::{same_head, ModuleInfo};
+use super::modules::{lower_first, same_head, ModuleInfo};
 use super::{Checker, Signature};
 use crate::ast::{AbilityDef, Statement};
 use crate::mistake::Pos;
@@ -531,18 +531,111 @@ impl Checker<'_> {
                  mean `{close}`?"
             );
         }
-        let used = if call {
-            format!("{of}.{name}( … );")
-        } else {
-            format!("print({of}.{name});")
-        };
-        let module = self
-            .module_that_can(ability)
-            .unwrap_or_else(|| "Crate".to_string());
-        format!(
+        let start = format!(
             "`{of}` is a `{ability}`, an ability, so only its methods can be used through it, \
-             and {listed}. To use `{name}`, ask what it really is first: \
-             `is {of} like {module}? then {{ {used} }}`, or add `{name}` to `ability {ability}`."
+             and {listed}."
+        );
+        // Asking what it really is helps only when a module that can do the ability has
+        // `name` for anyone to use: not private to it, nor static (used by the module's name).
+        let found = self.reached_through(ability, name, call);
+        if let Some(module) = found
+            .iter()
+            .find(|r| !r.is_static && (!r.private || self.inside_module(&r.owner)))
+        {
+            let module = &module.module;
+            let used = if call {
+                format!("{of}.{name}({});", self.call_values(module, name))
+            } else {
+                format!("print({of}.{name});")
+            };
+            return format!(
+                "{start} To use `{name}`, ask what it really is first: \
+                 `is {of} like {module}? then {{ {used} }}`, or add `{name}` to \
+                 `ability {ability}`."
+            );
+        }
+        if let Some(r) = found.iter().find(|r| r.private) {
+            let owner = &r.owner;
+            return format!(
+                "{start} `{name}` is private to {owner}, so it can't be used from here, even \
+                 after asking what `{of}` is. Add a method to {owner} that does what you need."
+            );
+        }
+        if let Some(r) = found.first() {
+            let owner = &r.owner;
+            let written = if call {
+                format!("{owner}.{name}({});", self.call_values(owner, name))
+            } else {
+                format!("print({owner}.{name});")
+            };
+            return format!(
+                "{start} `{name}` is static in {owner}: one shared by every {}, so it's used \
+                 with the module's name, not through `{of}`: `{written}`.",
+                lower_first(owner)
+            );
+        }
+        format!(
+            "{start} No module that can `{ability}` has `{name}` either. To use it through \
+             `{of}`, add `{name}` to `ability {ability}` and to each module that can `{ability}`."
         )
     }
+
+    /// What goes in the brackets of a call to `module`'s method `name`, for an example: ` … `
+    /// when it needs values, nothing when it needs none.
+    fn call_values(&self, module: &str, name: &str) -> &'static str {
+        let needs = self
+            .method_of(module, name)
+            .is_some_and(|sig| sig.params.iter().any(|(_, _, d)| d.is_none()));
+        if needs {
+            " … "
+        } else {
+            ""
+        }
+    }
+
+    /// Whether the code being checked is inside `owner`, or a module built on it, where its
+    /// private fields and methods can be used.
+    pub(super) fn inside_module(&self, owner: &str) -> bool {
+        self.module.as_ref().is_some_and(|m| self.is_like(m, owner))
+    }
+
+    /// Each module that can do `ability` and has `name` (a method, or for a value a field or
+    /// method), first written first: where it's written, and whether it's private or static.
+    fn reached_through(&self, ability: &str, name: &str, call: bool) -> Vec<Reached> {
+        let mut modules: Vec<(&String, Pos)> = self
+            .modules
+            .iter()
+            .filter(|(n, m)| !m.ability && self.fits_module(n, ability))
+            .map(|(n, m)| (n, m.pos))
+            .collect();
+        modules.sort_by_key(|(_, p)| *p);
+        modules
+            .into_iter()
+            .filter_map(|(module, _)| {
+                let (owner, private, is_static) = match self.method_of(module, name) {
+                    Some(sig) => (self.method_owner(module, name)?, sig.private, sig.is_static),
+                    None if !call => {
+                        let f = self.field_of(module, name)?;
+                        (f.owner, f.private, f.is_static)
+                    }
+                    None => return None,
+                };
+                Some(Reached {
+                    module: module.clone(),
+                    owner,
+                    private,
+                    is_static,
+                })
+            })
+            .collect()
+    }
+}
+
+/// A module that has a field or method, for [`Checker::not_in_ability`].
+struct Reached {
+    module: String,
+    /// The module it's written in: `module` or one it's built on.
+    owner: String,
+    private: bool,
+    is_static: bool,
 }

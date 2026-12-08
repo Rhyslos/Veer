@@ -279,6 +279,17 @@ impl<'t> Parser<'t, '_> {
                             format!("Veer has no `++`: to add 1, write `{w} +: 1;`."),
                         )
                     }
+                    // `Node? next: nothing;`: read as a variable, so its type's mistake says
+                    // there's no `?` after a type.
+                    Some(Kind::Sign("?"))
+                        if matches!(self.peek_at(2).map(|t| &t.kind),
+                            Some(Kind::Word(n)) if !is_reserved(n))
+                            && self
+                                .peek_at(3)
+                                .is_some_and(|t| t.is_sign(":") || t.is_sign(";")) =>
+                    {
+                        self.declare(pos, false).map(Statement::Declare)
+                    }
                     Some(Kind::Word(second)) if !is_reserved(second) => {
                         if let Some(hint) = self.other_languages_head(w, second) {
                             return self.fail(pos, hint);
@@ -420,6 +431,90 @@ impl<'t> Parser<'t, '_> {
     }
 
     fn type_word_inside(&mut self, missing: &str) -> Option<(Type, Pos)> {
+        let start = self.at;
+        let (ty, pos) = self.type_word_read(missing)?;
+        if self.at_sign("?") {
+            let message = self.no_question_after_type(&ty, start);
+            return self.fail(pos, message);
+        }
+        Some((ty, pos))
+    }
+
+    /// The mistake for `Node? next`, with the `?` next and the type starting at `start`: Veer
+    /// has no `?` after a type (it's set aside in OPEN.md), as any value can be `nothing`. The
+    /// fix is the same thing written without it, shaped by what follows.
+    fn no_question_after_type(&self, ty: &Type, start: usize) -> String {
+        let ty = ty.word();
+        let name = match self.peek_at(1).map(|t| &t.kind) {
+            Some(Kind::Word(n)) => Some(n.clone()),
+            _ => None,
+        };
+        let after = self.peek_at(2);
+        // `Array(int?)`: the type is an array's or a grid's items.
+        let items_of = match start.checked_sub(2).map(|i| &self.tokens[i..start]) {
+            Some([list, open]) if open.is_sign("(") => match &list.kind {
+                Kind::Word(w) if w == "Array" || w == "Grid" => Some(w.clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        let fix = match name {
+            Some(name) if after.is_some_and(|t| t.is_sign("(")) => {
+                format!(
+                    "Write `method {ty} {name}( … ) {{ … }}`: a method can give back `nothing`."
+                )
+            }
+            Some(name) if after.is_some_and(|t| t.is_sign(",") || t.is_sign(")")) => {
+                format!("Write `{ty} {name}`: it can be given `nothing`.")
+            }
+            Some(name) if after.is_some_and(|t| t.is_word("in")) => {
+                format!("Write `loop ({ty} {name} in …)`.")
+            }
+            Some(name) if self.in_data_shape => format!("Write `{ty} {name};`."),
+            Some(name) => {
+                let lock = start
+                    .checked_sub(1)
+                    .is_some_and(|i| self.tokens[i].is_word("lock"));
+                let lock = if lock { "lock " } else { "" };
+                // The value as written, when it's one word or number: `int lives: 3;`.
+                let value = match (after, self.peek_at(3), self.peek_at(4)) {
+                    (None, _, _) => "nothing".to_string(),
+                    (Some(t), _, _) if t.is_sign(";") => "nothing".to_string(),
+                    (Some(colon), Some(v), Some(end))
+                        if colon.is_sign(":")
+                            && end.is_sign(";")
+                            && matches!(v.kind, Kind::Word(_) | Kind::Int(_) | Kind::Text(_)) =>
+                    {
+                        match &v.kind {
+                            Kind::Text(text) if !text.contains(['"', '\\', '\n', '{']) => {
+                                format!("\"{text}\"")
+                            }
+                            _ => v.shown(),
+                        }
+                    }
+                    _ => "…".to_string(),
+                };
+                format!("Write `{lock}{ty} {name}: {value};`.")
+            }
+            None => match items_of {
+                Some(list) => {
+                    let one = if list == "Grid" {
+                        "a square"
+                    } else {
+                        "an item"
+                    };
+                    format!("Write `{list}({ty})`: {one} can be `nothing`.")
+                }
+                None if self.peek_at(1).is_some_and(|t| t.is_sign("(")) => {
+                    format!("Write `method {ty}( … )`, without the `?`.")
+                }
+                None => format!("Write `{ty}`, without the `?`."),
+            },
+        };
+        format!("Veer has no `?` after a type yet: every value can already be `nothing`. {fix}")
+    }
+
+    fn type_word_read(&mut self, missing: &str) -> Option<(Type, Pos)> {
         let token = self.peek();
         let Some(Token {
             kind: Kind::Word(w),
@@ -539,6 +634,16 @@ impl<'t> Parser<'t, '_> {
             }
         };
         self.at += 1;
+        if self.at_sign("?") {
+            let at = self.here();
+            return self.fail(
+                at,
+                format!(
+                    "Veer has no `?` after a type yet: every value can already be `nothing`. \
+                     Write `Kind({inner})`."
+                ),
+            );
+        }
         if !self.eat_sign(")") {
             let at = self.here();
             return self.fail(

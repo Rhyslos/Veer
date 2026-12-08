@@ -1,0 +1,12 @@
+-- Changing a module's state from outside: a method that does it is suggested only when the
+-- code here may call it, never a private or static one.
+state Mood = [Calm, Angry, Sleepy];
+module Goblin {
+    has { state: Mood.Calm; }
+    private method anger() { state: Mood.Angry; }
+    method rest() { state: Mood.Sleepy; }
+}
+Goblin g: new Goblin;
+g.state: Mood.Angry;
+g.state: Mood.Sleepy;
+end

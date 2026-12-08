@@ -1,0 +1,7 @@
+-- A module's event sent from outside it: the fix names no made-up method.
+module Door {
+    event Opened();
+}
+Door door: new Door;
+send door.Opened();
+end
