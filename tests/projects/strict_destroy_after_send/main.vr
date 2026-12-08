@@ -1,0 +1,57 @@
+strict;
+-- With `strict;`, events a module sent before it was destroyed are still heard with it whole,
+-- in the order sent, and a problem in a listener still stops the program.
+event Died(Goblin who);
+event Score(int points);
+
+module Goblin {
+    has {
+        string name: "Grub";
+        int hp: 1;
+    }
+
+    method hit() {
+        hp -: 1;
+        is hp == 0? then {
+            die();
+        }
+    }
+
+    method die() {
+        send Score(5);
+        send Died(self);
+        destroy self;
+    }
+}
+
+module Hunter {
+    method kill(Goblin g) {
+        send Died(g);
+        destroy g;
+        print("hunter: " + (g == nothing));
+    }
+}
+
+method onDied(Goblin who) {
+    print("died: " + who.name + ", hp " + who.hp);
+    is who.name == "Bad"? then {
+        int none: nothing;
+        print(none + 1);
+    }
+}
+
+method onScore(int points) {
+    print("score " + points);
+}
+
+link Died: onDied;
+link Score: onScore;
+
+Goblin a: new Goblin { name: "A" };
+a.hit();
+print(a == nothing);
+Hunter h: new Hunter;
+h.kill(new Goblin { name: "B" });
+h.kill(new Goblin { name: "Bad" });
+print("never");
+end

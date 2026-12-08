@@ -80,6 +80,8 @@ do
 	-- The module whose own method is running now, in a program that writes `destroy self;`
 	-- (`V.guard_own`, `V.own`): nothing at the start of each piece of code and task.
 	W.me = nil
+	-- Where in the queue the events sent by `W.me`'s code running now start.
+	W.me_mark = 0
 	-- How many pieces of code and tasks are running now, one inside another: 0 between frames,
 	-- when only the host's own code runs. An event a host sends then is heard at once (see
 	-- `V.send_from`, host.luau).
@@ -263,8 +265,9 @@ do
 	-- called into them (code of another module, the top of the file, a timer), which carries
 	-- on. Its own pieces of code (`update`, a timer's block, a linked method) are stopped by
 	-- destroying it already, as `destroy` always stops a module's own work.
+	-- The events its code sent are heard first, in the order sent, as that code ends here.
 	function V.destroy_self(me)
-		V.destroy(me)
+		V.destroy(me, if W.me == me then W.me_mark else nil)
 		if W.me == me then
 			error(ENDED, 0)
 		end
@@ -272,32 +275,39 @@ do
 
 	-- What a method gives back when `destroy self;` ended it, if it's the outermost of its
 	-- module's methods running; or the same, handed on to the one that called it.
-	local function ended(me, outer)
+	-- The outermost one also has the events its code sent heard now, as that code has ended
+	-- (those that involve the module were heard as it was destroyed).
+	local function ended(me, outer, mark: number)
 		if outer == me then
 			error(ENDED, 0)
 		end
+		W.deliver(mark)
 		return nil
 	end
 
 	-- `V.guard` for a module's own method, noting whose code is running.
 	function V.guard_own(f)
 		return function(me, ...)
-			local outer = W.me
+			local outer, outer_mark = W.me, W.me_mark
 			W.me = me
+			local mark = #W.queue
+			if outer ~= me then
+				W.me_mark = mark -- where the events sent by its code running now start
+			end
 			if guarded >= MOST_GUARDED then
 				local value = f(me, ...)
-				W.me = outer
+				W.me, W.me_mark = outer, outer_mark
 				return value
 			end
 			guarded += 1
 			local ok, value = pcall(f, me, ...)
 			guarded -= 1
-			W.me = outer
+			W.me, W.me_mark = outer, outer_mark
 			if ok then
 				return value
 			end
 			if value == ENDED then
-				return ended(me, outer)
+				return ended(me, outer, mark)
 			end
 			if W.passes(value) or (overflow(value) and guarded > 0) then
 				error(value, 0)
@@ -310,15 +320,19 @@ do
 	-- With `strict;`, where nothing is guarded: only noting whose code is running.
 	function V.own(f)
 		return function(me, ...)
-			local outer = W.me
+			local outer, outer_mark = W.me, W.me_mark
 			W.me = me
+			local mark = #W.queue
+			if outer ~= me then
+				W.me_mark = mark -- where the events sent by its code running now start
+			end
 			local ok, value = pcall(f, me, ...)
-			W.me = outer
+			W.me, W.me_mark = outer, outer_mark
 			if ok then
 				return value
 			end
 			if value == ENDED then
-				return ended(me, outer)
+				return ended(me, outer, mark)
 			end
 			error(value, 0)
 		end

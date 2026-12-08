@@ -644,7 +644,7 @@ module Goblin {
 
     method die() {
         send Died(self);             -- whoever hears it knows which goblin died
-        destroy self;
+        destroy self;                -- heard first, with the goblin still whole
     }
 }
 ```
@@ -1105,7 +1105,9 @@ home.front.open();          -- the alarm rings
 destroy goblin;
 ```
 
-- **`exit` runs first** for the option it's in, the inner option first, then the outer ones, while it's still whole. Its waiting code stops as it goes.
+- **Events it sent are heard first,** while it's still whole: an event still waiting that it sent, or that carries it (`send Died(self); destroy self;`, or `send Killed(goblin); destroy goblin;`), is heard as `destroy` happens, in the order sent, so a listener gets the module as it was and can read its fields (`who.hp`). Other events wait for their usual time. After `destroy self;`, every event its own code sent is heard then, in the order sent, as that code ends there.
+- **`exit` runs next** for the option it's in, the inner option first, then the outer ones, while it's still whole, and what it sends is heard before the module goes. Its waiting code stops as it goes.
+- **Then it's gone for everyone,** listeners too: a listener that kept it (`World.dead.add(who);`, `World.last: who;`) finds it gone afterwards, as below, and a listener's `destroy who;` changes nothing, since it's already going.
 - **Everything it owns goes with it:** an assembly's parts, its links (in both directions) and its waiting code.
 - **Every variable and field that held it holds `nothing` afterwards,** so nothing can use a module that's gone by mistake: `is goblin == nothing?` says yes.
 - **It leaves every array that held it,** as if removed with `remove`: the other items keep their keys, and `count()` and loops no longer find it. Where it's an array's key, its item goes the same way. A grid square that held it holds `nothing`, since a square can't be removed.
@@ -1259,7 +1261,7 @@ unlink front.Opened: alarm.ring;    -- not any more
 - **Any method can be linked.** It needs nothing special, so the same alarm works with a door, a window or a tripwire.
 - **`:` here means "make this link active".** One event can be linked to several methods: a new `link` adds to the others rather than replacing them. This is a trial, like `:` for values.
 - **Linking the same event to the same method twice links it once,** so the method still runs once each time the event is sent.
-- **Linked methods run right after the code that sent the event has finished,** never in the middle of it, so nothing changes under the sender's feet.
+- **Linked methods run right after the code that sent the event has finished,** never in the middle of it, so nothing changes under the sender's feet. The one exception is a module being destroyed: events it sent, or that carry it, are heard as `destroy` happens, before it goes, so they're heard with it whole (section 13, "Removing a module: destroy").
 - **Linking to an event or method that doesn't exist** is a mistake, caught before the program runs.
 
 **Events can carry values,** and are linked to a method that takes the same ones:

@@ -1,0 +1,115 @@
+-- Events a module sent before it was destroyed are still heard with it whole (0.22.1): the
+-- events still waiting that it sent, or that carry it, are heard as `destroy` happens, in the
+-- order sent, before its `exit`. Afterwards it's gone as usual, even for a listener that kept it.
+state Mood = [Calm, Angry];
+
+single module World {
+    has {
+        Array(Goblin) foes: [];
+        Array(Goblin) dead: [];
+        Goblin last: nothing;
+    }
+}
+
+event Died(Goblin who);
+event Score(int points);
+event Killed(Goblin who);
+
+module Goblin {
+    has {
+        string name: "Grub";
+        int hp: 3;
+        state: Mood.Calm;
+    }
+    event Hurt(int damage);
+    event Bye(Goblin who);
+
+    init {
+        World.foes.add(self);
+    }
+
+    -- The rulebook's own example (section 13, "self").
+    method die() {
+        send Died(self);
+        destroy self;
+    }
+
+    method hit(int damage) {
+        hp -: damage;
+        is hp <= 0? then {
+            send Died(self);
+            destroy self;
+        }
+        print(name + " has " + hp);
+    }
+
+    -- Several events, then destroyed: all heard, in the order sent.
+    method burst() {
+        send Hurt(3);
+        send Hurt(2);
+        send Score(10);
+        send Died(self);
+        destroy self;
+    }
+
+    exit Calm {
+        print(name + " leaves Calm, hp " + hp);
+        send Bye(self);
+    }
+}
+
+module Hunter {
+    method kill(Goblin g) {
+        send Killed(g);
+        destroy g;
+        print("the hunter goes on: " + (g == nothing));
+    }
+}
+
+method onDied(Goblin who) {
+    print("died: " + who.name + ", hp " + who.hp + ", gone? " + (who == nothing) + ", foes " + World.foes.count());
+    World.dead.add(who);       -- kept, but it goes with the goblin all the same
+    World.last: who;
+}
+
+method onScore(int points) {
+    print("score " + points);
+}
+
+method onKilled(Goblin who) {
+    print("killed: " + who.name + ", hp " + who.hp);
+}
+
+method onHurt(int damage) {
+    print("hurt " + damage);
+}
+
+method onBye(Goblin who) {
+    print("bye from " + who.name);
+}
+
+link Died: onDied;
+link Score: onScore;
+link Killed: onKilled;
+
+Goblin a: new Goblin { name: "A" };
+link a.Bye: onBye;
+a.die();
+print(a == nothing, World.dead.count(), World.last == nothing, World.foes.count());
+
+Goblin b: new Goblin { name: "B" };
+b.hit(1);
+b.hit(5);
+print(b == nothing);
+
+Goblin c: new Goblin { name: "C" };
+link c.Hurt: onHurt;
+link c.Bye: onBye;
+c.burst();
+print(c == nothing);
+
+Goblin d: new Goblin { name: "D" };
+Hunter h: new Hunter;
+h.kill(d);
+print(d == nothing, World.dead.count(), World.foes.count());
+end
