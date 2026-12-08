@@ -2,6 +2,22 @@
 
 What each version of Veer added, newest first.
 
+## 0.22.0: saving modules, modules as keys, and `check` on values
+
+Decisions 172, 173 and 174, decided by the project lead (2026-12-08); Claude's choices while building are in OPEN.md, "Made in 0.22". This changes the language.
+
+- **Saving a module (decision 172):** `Save.write("hero", hero);` keeps its fields (private and locked ones too, not static ones), its parts inside it, and its state's option. `Hero h: Save.read("hero");` makes a new Hero with the saved values, **without running `init` or `enter`**: it's in its saved option as if it had been there all along. A field holding another module comes back as `nothing`, an array of modules empty, and `veer check` gives a hint at the `Save.write` line naming each one. A single module is put back in place: `Save.read("game", Game);` (this works for any module already made). Reading a save of another module as a Hero is a problem while running. Kinds can now be saved too, by their module's name. RULEBOOK.md, section 15.
+- **Modules as keys (decision 173):** `loot[goblin]: 3;`, `[goblin: 3]`, `loot.get(goblin, 0)`, `loot.has(key: goblin)`, and a `key` can hold a module. When a module is destroyed, its item leaves every array keyed by it. A loop names the key `key k`, or the module's type when every key is one: `loop (Goblin g, int n in loot)`. An array with a module as a key can't be saved. RULEBOOK.md, section 10.
+- **`check` on a value and with questions (decision 174):** `check lives { when 0 => gameOver(); when 1, 2 => warn(); when 3..9 => { … } or => { } }` goes by a whole number, text or `true`/`false`, each `when` naming values written out or ranges; `check { when hp <= 0 => …; or => …; }` asks questions, the first yes winning. `or => …` is required in both. Either gives a value where a value goes: `Mood m: check { when hp <= 0 => Mood.Dead; or => Mood.Calm; };`. A state's `check` can use `=>` too: `when Calm => print("calm");`. RULEBOOK.md, section 7.
+- **Mistakes with the fix** for each: a `check` with no `or`, values answered twice, a worked-out value in a `when`, a question that isn't a yes or no, answers of different types, a `check` with nothing after it and no questions, an `or` in a state's `check`, saving an array with a module as a key, reading a save into a single module's type, and `Save.read(name, …)` given something that isn't a module.
+- **`veer format`** puts each `when`, and a `check`'s `or =>`, on a line of its own; `} or {` after a question stays together.
+- **For hosts:** a module's save in Veer holds the same fields as `Fields::snapshot` (docs/host-api.md). The generated Luau now passes a part's field to `V.part`, and `V.made` takes a second value for a module made quietly; neither is one of the stable helpers.
+- **Tests:** `tests/run/save_modules`, `module_keys`, `check_values` and `stops_save_modules`; `tests/mistakes/check_value_mistakes`, `check_value_parse` and `save_module_mistakes`; `tests/format/checks`; in `tests/cli.rs`, the hint naming fields not saved, and a module read from a save made before it gained and lost a field; in `tests/fuzz.rs`, random value checks against a model, random module keys added, removed and destroyed against a model, random modules saved and read back, and the new pieces in the random programs.
+
+### Changing your code
+
+- Nothing written for 0.21 changes meaning. Messages that listed what a key can be now include modules, and a `check` on a state with an `or` now says a state's `check` has no `or`.
+
 ## 0.21.1: `veer format` opens every block
 
 The project lead's wish (2026-12-06). The language is as in 0.21: only how `veer format` lays code out has changed. Claude's choices are in OPEN.md, "Made in 0.21.1".

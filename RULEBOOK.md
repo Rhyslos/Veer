@@ -144,6 +144,59 @@ string short: mood is? Calm, Busy: "fine" | Angry: "furious";
 
 Like `check`, it must cover every option, and a group covers the options inside it. For values that are always the same per option, attaching a data block to the state says it once instead (section 13).
 
+**A short `when`:** `=>` followed by one statement, or by a block, does the same as a block of its own:
+
+```
+check mood {
+    when Calm => print("relaxed");
+    when Angry => {
+        print("watch out");
+        hide();
+    }
+}
+```
+
+**`check` on a value** goes by a whole number, text, or `true` and `false`. Each `when` names values written out, split by `,`, or a range of whole numbers (both ends counted), then `=>`:
+
+```
+check lives {
+    when 0 => gameOver();
+    when 1, 2 => warn();
+    when 3..9 => {
+        music.calm();
+        hud.show();
+    }
+    or => { }
+}
+```
+
+- **`or => …` comes last and must be written:** it runs for every value no `when` names, and an empty `or => { }` says plainly that nothing needs doing. Only a `true`/`false` check with a `when` for each needs none.
+- **Each value is answered once:** a value named twice, or inside two ranges, is a mistake naming both lines.
+- **Only values written out:** `when maxLives` is a mistake, since a `check` on a value is the strict choice: what each `when` answers is plain to see. To ask about values worked out while running, ask questions (below).
+
+**`check` with questions** has no value after it. Each `when` asks a question, and **the first one that says yes runs,** top to bottom; `or => …` is required, for when none does:
+
+```
+check {
+    when hp <= 0 => die();
+    when hp < 3 => limp();
+    or => walk();
+}
+```
+
+**A `check` gives a value** wherever a value goes: each `=>` is followed by a value and `;`, and every value is one type (the type of the place it goes).
+
+```
+state: check {
+    when hp <= 0 => Mood.Dead;
+    when hp < 3 => Mood.Angry;
+    or => Mood.Calm;
+};
+string word: check lives { when 0 => "out"; or => "in"; };
+```
+
+For a state's options, the one-line check above gives a value; a state's `check` has no `or`, since every option gets its own `when`.
+
 ## 8. States
 
 A state is a list of options, and options can hold options of their own:
@@ -393,7 +446,8 @@ ammo[Gun.Pistol] -: 1;
 prices["shield"]: 25;      -- a new key adds an item
 ```
 
-- **A key can be text, a state's option, or a whole number,** and one array can mix them.
+- **A key can be text, a state's option, a whole number or a module,** and one array can mix them: `loot[goblin]: 3;`, `[goblin: 3, ogre: 5]`.
+- **A module's item leaves with it:** when a module is destroyed, its item is taken out of every array that has the module as a key, the other items keeping theirs.
 - **Keys never change by themselves.** When an item is removed, every other item keeps its key: removing key 1 from `[10, 20, 30]` leaves `[0: 10, 2: 30]`.
 - **Items stay in the order they were added,** and a loop goes through them in that order:
 
@@ -420,13 +474,15 @@ scores.clear();                       -- removes every item
 - **`remove(key: 1)`** removes the item with key 1. **`remove(value: 20)`** removes the first item, in the order added, that is 20, and only that one. Either way, the other items keep their keys, and removing something that isn't there does nothing. To remove every 20: `loop (scores.has(value: 20)) { scores.remove(value: 20); }`.
 - **Reading a key that isn't there is a problem:** `prices["pear"]`, when there's no pear, stops that piece of code (section 16) with a message saying how to ask first: "`prices` has no key `\"pear\"`. Use `prices.get(\"pear\")` when it might be missing, or `prices.get(\"pear\", 0)` for a fallback." So a misspelt key shows itself where it's read, not later as a `nothing` far away. `prices["pear"] -: 1;` reads it too, so it's a problem as well; `prices["pear"]: 2;` gives it a value, adding the item.
 - **`get` asks first:** `prices.get("pear")` gives the item, or `nothing` when there's no pear, and `prices.get("pear", 0)` gives `0` instead. An item that holds `nothing` is there: `scores[1]` in `[10, nothing]` is `nothing`, and `??` gives a fallback for it.
-- **Going through keys and values together** uses the `key` type, which holds text, a state's option or a whole number:
+- **Going through keys and values together** uses the `key` type, which holds text, a state's option, a whole number or a module:
 
 ```
 loop (key k, int price in prices) {
     print("{k} costs {price}");
 }
 ```
+
+When every key is a module of one kind, the loop can name it so: `loop (Goblin g, int n in loot) { … }`, each key checked to be a `Goblin` as it's taken out.
 
 **Array tools.** Tools that give a list give a new one, with positions from 0; the original keeps its keys and order:
 
@@ -1052,7 +1108,7 @@ destroy goblin;
 - **`exit` runs first** for the option it's in, the inner option first, then the outer ones, while it's still whole. Its waiting code stops as it goes.
 - **Everything it owns goes with it:** an assembly's parts, its links (in both directions) and its waiting code.
 - **Every variable and field that held it holds `nothing` afterwards,** so nothing can use a module that's gone by mistake: `is goblin == nothing?` says yes.
-- **It leaves every array that held it,** as if removed with `remove`: the other items keep their keys, and `count()` and loops no longer find it. A grid square that held it holds `nothing`, since a square can't be removed.
+- **It leaves every array that held it,** as if removed with `remove`: the other items keep their keys, and `count()` and loops no longer find it. Where it's an array's key, its item goes the same way. A grid square that held it holds `nothing`, since a square can't be removed.
 
 **`destroy self;`** removes the module whose code is running, as `destroy` does, and **the rest of its own code running stops there, quietly,** with no message:
 
@@ -1386,9 +1442,25 @@ is Save.has("slot1")? then { … }
 Save.delete("slot1");
 ```
 
-- **What can be saved:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, data blocks and arrays of them. Modules can't be saved directly, because they're living things; save the data they hold instead.
+- **What can be saved:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, kinds (by their module's name), data blocks and arrays of them, and modules.
 - **Saves hold values only, never what's happening:** timers, tweens, tasks and waiting code are never saved, so loading a save made in the middle of a cutscene doesn't resume the cutscene.
 - **Reading a save whose values don't fit** the type it's read as gives `nothing`, never half a value.
+
+**Saving a module** keeps its fields, its parts inside it, and its state's option:
+
+```
+Save.write("hero", hero);
+Hero h: Save.read("hero");     -- a new Hero, with the saved values
+Save.read("game", Game);       -- a single module, put back in place
+```
+
+- **Every field is kept,** private and locked ones too, but not static ones, which belong to the template, not to one module. **Parts** are saved inside it, with their own fields and parts.
+- **A field holding another module comes back as `nothing`,** and an array of modules comes back empty (a grid of them the same size, every square `nothing`): a save holds values, and another module is a living thing of its own. The `Save.write` line gets a hint before running naming each such field. To find it again, save a value that names it, like its name.
+- **Reading makes a new module without running its `init` or `enter`:** its values are put in as saved, and it's in its saved option as if it had been there all along, `stateTime` counting from 0 and `stateOrigin` `nothing`. A `Cooldown` field starts as written, ready, and a method kept in a field as written; a field holding a `Timer` or a `Task` is `nothing`.
+- **A module changed since the save:** a field it gained starts as written, and a saved field it no longer has is left out.
+- **A save of another module** read as a `Hero` is a problem while running, naming the module the save holds. A module built on a Hero (`like`) can be read as a Hero.
+- **A single module** is never made a second time: `Save.read("game", Game);` puts the save back into it, and works for any module already made (`Save.read("hero", hero);`). A missing save, or one that doesn't fit, changes nothing.
+- **An array with a module as a key** can't be saved: key it by something that can, like the module's name.
 
 ## 16. Finding problems
 

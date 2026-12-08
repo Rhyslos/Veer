@@ -1,0 +1,40 @@
+-- Modules as keys (decision 173): added, read, asked about, looped, removed, and taken out
+-- of every array keyed by them when they're destroyed.
+module Goblin {
+    has {
+        string name: "Grub";
+    }
+}
+Goblin a: new Goblin { name: "A" };
+Goblin b: new Goblin { name: "B" };
+Goblin c: new Goblin { name: "C" };
+Array(int) loot: [];
+loot[a]: 3;
+loot[b]: 5;
+loot[a] +: 1;
+print(loot[a], loot.get(c), loot.get(c, 0), loot.count());
+print(loot.has(key: b), loot.has(key: c));
+print(loot);
+loop (key k, int v in loot) {
+    print(k, v);
+}
+loop (Goblin g, int n in loot) {
+    print(g.name, n);
+}
+Array(string) seen: [a: "first", c: "third", "x": "text"];
+Array(int) more: [b: 1, 0: 2];
+destroy a;
+print(loot, loot.count());
+print(seen);
+loot.remove(key: b);
+print(loot);
+key kept: c;
+Goblin back: kept;
+print(back.name, kept == c);
+destroy b;
+print(more);
+Array(Goblin) list: [c];
+Array(int) score: [c: 1];
+destroy c;
+print(list.count(), score.count());
+end

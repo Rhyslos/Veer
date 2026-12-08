@@ -37,10 +37,10 @@ do
 	local live = setmetatable({}, { __mode = "k" })
 	local count = 0
 	local made = V.made
-	function V.made(m)
+	function V.made(m, quiet)
 		count += 1
 		live[m] = count
-		return made(m)
+		return made(m, quiet)
 	end
 
 	-- The table holding the top of the file's names, kept from one load of the code to the

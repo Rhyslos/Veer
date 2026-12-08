@@ -2,7 +2,9 @@
 //! check `mood is? Calm: "relaxed" | Angry: "furious"`.
 
 use super::Parser;
-use crate::ast::{Branch, Expr, ExprKind, OptionDef, StateDef, Statement, When};
+use crate::ast::{
+    shown, Block, Branch, Case, Expr, ExprKind, OptionDef, StateDef, Statement, When,
+};
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
 use crate::words::is_reserved;
@@ -183,20 +185,153 @@ impl<'t> Parser<'t, '_> {
         Some((path, pos))
     }
 
-    /// `check mood { when Calm { … } when Angry { … } }`
+    /// A `check` as a statement: through a state's options (`check mood { when Calm { … } }`),
+    /// on a value (`check lives { when 0 => gameOver(); or => { } }`), or with questions
+    /// (`check { when hp <= 0 => die(); or => { } }`). Which it is shows in its `when`s: a
+    /// check whose `when`s only name options, with no `or`, goes through a state.
     pub(super) fn check(&mut self, pos: Pos) -> Option<Statement> {
         self.at += 1;
-        let subject = self.expr()?;
+        let parts = self.check_parts(false)?;
+        let state_like = parts.subject.is_some()
+            && parts.or.is_none()
+            && parts.cases.iter().all(|c| {
+                c.broken || (!c.tests.is_empty() && c.tests.iter().all(|t| path_of(t).is_some()))
+            });
+        if state_like {
+            let subject = parts.subject.expect("a state's check has a value");
+            let whens = parts
+                .cases
+                .into_iter()
+                .map(|c| {
+                    if c.broken {
+                        return When::broken(c.pos);
+                    }
+                    let mut paths = c
+                        .tests
+                        .iter()
+                        .map(|t| (path_of(t).expect("only options' names"), option_pos(t)));
+                    let (path, path_pos) = paths.next().expect("a `when` names an option");
+                    When {
+                        pos: c.pos,
+                        path,
+                        path_pos,
+                        also: paths.collect(),
+                        body: c.then.into_block(),
+                        covers: Vec::new(),
+                    }
+                })
+                .collect();
+            return Some(Statement::Check {
+                pos,
+                subject,
+                whens,
+            });
+        }
+        // A check on a value, or with questions: each `when` goes on with `=>`, unless every
+        // one names options (a state's check with an `or`, pointed out by the checker).
+        let named_only = parts.subject.is_some()
+            && parts
+                .cases
+                .iter()
+                .all(|c| c.tests.iter().all(|t| path_of(t).is_some()));
+        if !named_only {
+            if let (Some((at, _)), false) = (&parts.or, parts.or_arrow) {
+                self.mistakes.add(
+                    *at,
+                    "`or` goes on with `=>`, then one statement or a block: `or => { … }`.",
+                );
+            }
+            for c in parts.cases.iter().filter(|c| !c.arrow && !c.broken) {
+                self.mistakes.add(
+                    c.pos,
+                    format!(
+                        "In a `check` {}, each `when` goes on with `=>`, then one statement or a \
+                         block: `when {} => {{ … }}`.",
+                        if parts.subject.is_some() {
+                            "on a value"
+                        } else {
+                            "with questions"
+                        },
+                        c.tests.first().map_or_else(|| "…".to_string(), shown)
+                    ),
+                );
+            }
+        }
+        Some(Statement::Choose {
+            pos,
+            subject: parts.subject,
+            cases: parts
+                .cases
+                .into_iter()
+                .map(|c| Case {
+                    pos: c.pos,
+                    tests: if c.broken { Vec::new() } else { c.tests },
+                    then: c.then.into_block(),
+                })
+                .collect(),
+            or: parts.or.map(|(at, arm)| (at, arm.into_block())),
+        })
+    }
+
+    /// A `check` giving a value, with `check` next: `check lives { when 0 => "out"; or =>
+    /// "in"; }` or `check { when hp <= 0 => Mood.Dead; or => Mood.Calm; }`.
+    pub(super) fn check_value(&mut self) -> Option<Expr> {
+        let pos = self.next()?.pos;
+        let parts = self.nested(|p| p.check_parts(true))?;
+        Some(Expr::new(
+            ExprKind::Choose {
+                subject: parts.subject.map(Box::new),
+                cases: parts
+                    .cases
+                    .into_iter()
+                    .map(|c| Case {
+                        pos: c.pos,
+                        tests: if c.broken { Vec::new() } else { c.tests },
+                        then: c.then.into_value(),
+                    })
+                    .collect(),
+                or: parts.or.map(|(at, arm)| (at, Box::new(arm.into_value()))),
+            },
+            pos,
+        ))
+    }
+
+    /// What follows `check`: the value checked (none, for questions), then its `when`s and
+    /// `or` in braces. `as_value` when the check gives a value, so each `=>` gives one.
+    fn check_parts(&mut self, as_value: bool) -> Option<CheckParts> {
+        let questions = self.at_sign("{");
+        let subject = if questions {
+            None
+        } else {
+            match self.peek() {
+                Some(t) if !t.is_sign(";") && !t.is_sign("}") && !t.is_word("end") => {
+                    Some(self.expr()?)
+                }
+                _ => {
+                    let at = self.here();
+                    return self.fail(
+                        at,
+                        "`check` is followed by the value it checks and a `when` for each value \
+                         (`check lives { when 0 => gameOver(); or => keepGoing(); }`), or \
+                         straight by questions in braces (`check { when hp <= 0 => die(); or \
+                         => heal(); }`).",
+                    );
+                }
+            }
+        };
         let Some(open) = self.peek().filter(|t| t.is_sign("{")).map(|t| t.pos) else {
             let at = self.here();
             return self.fail(
                 at,
-                "`check` is followed by a block with a `when` for each option: \
-                 `check mood { when Calm { … } when Angry { … } }`.",
+                "`check` is followed by a block with its `when`s: \
+                 `check mood { when Calm { … } when Angry { … } }`, or on a value, \
+                 `check lives { when 0 => gameOver(); or => keepGoing(); }`.",
             );
         };
         self.at += 1;
-        let mut whens = Vec::new();
+        let mut cases: Vec<RawCase> = Vec::new();
+        let mut or: Option<(Pos, Arm)> = None;
+        let mut or_arrow = true;
         loop {
             match self.peek() {
                 None => {
@@ -213,67 +348,187 @@ impl<'t> Parser<'t, '_> {
                     break;
                 }
                 Some(t) if t.is_word("when") => {
-                    if let Some(when) = self.when() {
-                        whens.push(when);
+                    if let Some((at, _)) = &or {
+                        self.mistakes.add(
+                            t.pos,
+                            format!(
+                                "`or` comes last in a `check`, after every `when`: it runs when \
+                                 none of them does. Move the `or` on line {} below this `when`.",
+                                at.line
+                            ),
+                        );
+                    }
+                    match self.case(questions, as_value) {
+                        Some(case) => cases.push(case),
+                        None => {
+                            cases.push(RawCase::broken(t.pos));
+                            self.skip_to_next_when();
+                        }
+                    }
+                }
+                Some(t) if t.is_word("or") => {
+                    let at = t.pos;
+                    self.at += 1;
+                    let arrow = self.eat_sign("=>");
+                    // In a statement, an `or {` without `=>` is pointed out once it's known
+                    // whether the check is on a state (which has no `or` at all).
+                    if !arrow && as_value {
+                        self.mistakes
+                            .add(at, "`or` gives its value after `=>`: `or => 0;`.");
+                    }
+                    let arm = if !arrow && as_value {
+                        None
                     } else {
-                        whens.push(When::broken(t.pos));
-                        self.skip_to_next_when();
+                        self.arm(arrow, as_value, "or")
+                    };
+                    match arm {
+                        Some(arm) => {
+                            if or.is_some() {
+                                self.mistakes.add(
+                                    at,
+                                    "A `check` has one `or`, for everything its `when`s don't \
+                                     answer. Put their code together in one.",
+                                );
+                            } else {
+                                or = Some((at, arm));
+                                or_arrow = arrow;
+                            }
+                        }
+                        None => self.skip_to_next_when(),
                     }
                 }
                 Some(t) => {
-                    let message = if t.is_word("or") {
-                        "A `check` has no `or`: every option gets its own `when`, like \
-                         `when Angry { … }`."
-                    } else {
-                        "Inside a `check`, each part starts with `when` and one of the state's \
-                         options: `when Calm { … }`."
-                    };
-                    self.mistakes.add(t.pos, message);
-                    whens.push(When::broken(t.pos));
+                    self.mistakes.add(
+                        t.pos,
+                        "Inside a `check`, each part starts with `when`: `when Calm { … }`, or \
+                         `when 0 => …` on a value, and a last `or => …` for everything else.",
+                    );
+                    cases.push(RawCase::broken(t.pos));
                     self.at += 1;
                     self.skip_to_next_when();
                 }
             }
         }
-        Some(Statement::Check {
-            pos,
+        Some(CheckParts {
             subject,
-            whens,
+            cases,
+            or,
+            or_arrow,
         })
     }
 
-    /// `when ActiveGame.Combat { … }`, with `when` next.
-    fn when(&mut self) -> Option<When> {
+    /// One `when`, with `when` next: what it answers to (options, fixed values, or one
+    /// question when `questions`), then what it runs or gives.
+    fn case(&mut self, questions: bool, as_value: bool) -> Option<RawCase> {
         let pos = self.next()?.pos;
-        let (path, path_pos) = self.option_path(
-            "`when` names one of the state's options, then its block: `when Calm { … }`.",
-        )?;
-        let mut also = Vec::new();
-        while self.eat_sign(",") {
-            also.push(self.option_path(
-                "After a `,`, a `when` names another of the state's options: \
-                 `when Calm, Busy { … }`.",
-            )?);
+        if self.at_sign("{") || self.at_sign("=>") || self.at_sign(";") {
+            let at = self.here();
+            return self.fail(
+                at,
+                if questions {
+                    "`when` asks a question, then `=>`: `when hp <= 0 => die();`."
+                } else {
+                    "`when` names one of the state's options (`when Calm { … }`), or a value it \
+                     answers to (`when 0 => …`)."
+                },
+            );
         }
-        let shown = path.join(".");
-        let body = self.block(&format!(
-            "A `when`'s code goes in braces: `when {shown} {{ … }}`."
-        ))?;
-        Some(When {
+        let mut tests = vec![self.expr()?];
+        while self.eat_sign(",") {
+            tests.push(self.expr()?);
+        }
+        if questions && tests.len() > 1 {
+            let at = tests[1].pos;
+            let joined: Vec<String> = tests.iter().map(shown).collect();
+            self.mistakes.add(
+                at,
+                format!(
+                    "Each `when` in a `check` with questions asks one question. To answer to \
+                     either, join them with `||`: `when {} => …`.",
+                    joined.join(" || ")
+                ),
+            );
+        }
+        let arrow = self.eat_sign("=>");
+        let then = self.arm(arrow, as_value, &format!("when {}", shown(&tests[0])))?;
+        Some(RawCase {
             pos,
-            path,
-            path_pos,
-            also,
-            body,
-            covers: Vec::new(),
+            tests,
+            then,
+            arrow,
+            broken: false,
         })
+    }
+
+    /// What a `when` or `or` runs or gives: after `=>`, a value and `;` (`as_value`), or one
+    /// statement or a block; without `=>`, a block (a state's `when Calm { … }`). `head` is
+    /// the `when …` or `or` as written, for messages.
+    fn arm(&mut self, arrow: bool, as_value: bool, head: &str) -> Option<Arm> {
+        if as_value {
+            if !arrow {
+                let at = self.here();
+                return self.fail(
+                    at,
+                    format!(
+                        "In a `check` that gives a value, each `when` gives its value after \
+                         `=>`, ending with `;`: `{head} => …;`."
+                    ),
+                );
+            }
+            let value = self.expr()?;
+            if !self.eat_sign(";") {
+                let at = self.after_last();
+                return self.fail(
+                    at,
+                    format!(
+                        "Each value a `check` gives ends with `;`, the last one too: \
+                         `{head} => {};`.",
+                        shown(&value)
+                    ),
+                );
+            }
+            return Some(Arm::Value(value));
+        }
+        if self.at_sign("{") {
+            let block = self.block(&format!(
+                "A `when`'s code goes in braces: `{head} {{ … }}`."
+            ))?;
+            return Some(Arm::Block(block));
+        }
+        let ends = match self.peek() {
+            None => true,
+            Some(t) => {
+                t.is_sign("}")
+                    || t.is_sign(";")
+                    || t.is_word("when")
+                    || t.is_word("or")
+                    || t.is_word("end")
+            }
+        };
+        if !arrow || ends {
+            let at = self.here();
+            return self.fail(
+                at,
+                format!(
+                    "After `{head}`, write `=>` and one statement, or a block: \
+                     `{head} => gameOver();` or `{head} => {{ … }}`."
+                ),
+            );
+        }
+        let statement = self.statement_or_skip()?;
+        Some(Arm::Block(Block {
+            statements: vec![statement],
+            close: self.after_last(),
+        }))
     }
 
     /// After a mistake inside a `check`: skips to its next `when`, or to its closing `}`.
     fn skip_to_next_when(&mut self) {
         let mut depth = 0usize;
         while let Some(t) = self.peek() {
-            if t.is_word("end") || (depth == 0 && (t.is_word("when") || t.is_sign("}"))) {
+            if t.is_word("end")
+                || (depth == 0 && (t.is_word("when") || t.is_word("or") || t.is_sign("}")))
+            {
                 return;
             }
             if t.is_sign("{") {
@@ -355,5 +610,86 @@ impl<'t> Parser<'t, '_> {
             },
             pos,
         ))
+    }
+}
+
+/// What follows `check`, as read: see [`Parser::check_parts`].
+struct CheckParts {
+    subject: Option<Expr>,
+    cases: Vec<RawCase>,
+    or: Option<(Pos, Arm)>,
+    /// Whether `or` was written with `=>`.
+    or_arrow: bool,
+}
+
+/// A `when` as read, before the check knows what kind it is.
+struct RawCase {
+    pos: Pos,
+    tests: Vec<Expr>,
+    then: Arm,
+    arrow: bool,
+    /// Couldn't be read, already pointed out: it keeps the check from pointing out what's
+    /// missing because of it.
+    broken: bool,
+}
+
+impl RawCase {
+    fn broken(pos: Pos) -> RawCase {
+        RawCase {
+            pos,
+            tests: Vec::new(),
+            then: Arm::Block(Block {
+                statements: Vec::new(),
+                close: pos,
+            }),
+            arrow: true,
+            broken: true,
+        }
+    }
+}
+
+/// What a `when` runs (a block, or one statement made a block) or gives (a value).
+enum Arm {
+    Block(Block),
+    Value(Expr),
+}
+
+impl Arm {
+    fn into_block(self) -> Block {
+        match self {
+            Arm::Block(b) => b,
+            Arm::Value(v) => Block {
+                statements: Vec::new(),
+                close: v.pos,
+            },
+        }
+    }
+
+    fn into_value(self) -> Expr {
+        match self {
+            Arm::Value(v) => v,
+            Arm::Block(b) => Expr::new(ExprKind::Nothing, b.close),
+        }
+    }
+}
+
+/// An option's path, when a value is written as one: `Calm` or `ActiveGame.Combat`.
+fn path_of(e: &Expr) -> Option<Vec<String>> {
+    match &e.kind {
+        ExprKind::Name(name) => Some(vec![name.clone()]),
+        ExprKind::Field { of, name, .. } => {
+            let mut path = path_of(of)?;
+            path.push(name.clone());
+            Some(path)
+        }
+        _ => None,
+    }
+}
+
+/// Where an option's path is written: its first name.
+fn option_pos(e: &Expr) -> Pos {
+    match &e.kind {
+        ExprKind::Field { of, .. } => option_pos(of),
+        _ => e.pos,
     }
 }

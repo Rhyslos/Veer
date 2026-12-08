@@ -99,6 +99,17 @@ pub enum Statement {
         subject: Expr,
         whens: Vec<When>,
     },
+    /// A `check` on a value (`check lives { when 0 => gameOver(); or => { } }`), or with
+    /// questions and no value (`check { when hp <= 0 => die(); or => { } }`): decision 174.
+    /// The first `when` that answers yes runs; `or` runs when none does.
+    Choose {
+        pos: Pos,
+        /// The value checked, or `None` for questions.
+        subject: Option<Expr>,
+        cases: Vec<Case<Block>>,
+        /// `or => …`, with where `or` is written.
+        or: Option<(Pos, Block)>,
+    },
     /// `module Dog { has { … } method … }`, or `assembly House { … }`.
     Module(ModuleDef),
     /// `ability Hittable { method hit(int damage); }`: a list of methods a module promises to
@@ -497,6 +508,32 @@ pub struct When {
     pub covers: Vec<String>,
 }
 
+/// One `when` of a [`Statement::Choose`] or an [`ExprKind::Choose`]: what it answers to, and
+/// what it runs (a block) or gives (a value).
+#[derive(Clone)]
+pub struct Case<T> {
+    pub pos: Pos,
+    /// For a check on a value, each fixed value or range written after `when`, split by `,`
+    /// (`when 1, 2`, `when 3..9`); with questions, the one question.
+    pub tests: Vec<Expr>,
+    pub then: T,
+}
+
+impl Statement {
+    /// The blocks of a [`Statement::Choose`], each `when`'s and its `or`'s, in order; none
+    /// for any other statement.
+    pub fn choose_blocks(&self) -> Vec<&Block> {
+        match self {
+            Statement::Choose { cases, or, .. } => cases
+                .iter()
+                .map(|c| &c.then)
+                .chain(or.iter().map(|(_, b)| b))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 impl When {
     /// A `when` that couldn't be read, already pointed out: it keeps the `check` from
     /// pointing out options as missing because of it.
@@ -530,6 +567,7 @@ impl Statement {
             Statement::Method(m) => m.pos,
             Statement::State(d) => d.pos,
             Statement::Check { pos, .. }
+            | Statement::Choose { pos, .. }
             | Statement::SetField { pos, .. }
             | Statement::SetIndex { pos, .. }
             | Statement::Destroy { pos, .. } => *pos,
@@ -820,6 +858,13 @@ pub enum ExprKind {
     StateOption {
         state: String,
         path: String,
+    },
+    /// A `check` giving a value (decision 174): on a value, `check lives { when 0 => "out"; or
+    /// => "in"; }`, or with questions, `check { when hp <= 0 => Mood.Dead; or => Mood.Calm; }`.
+    Choose {
+        subject: Option<Box<Expr>>,
+        cases: Vec<Case<Expr>>,
+        or: Option<(Pos, Box<Expr>)>,
     },
     /// A one-line check: `mood is? Calm: "relaxed" | Angry: "furious"`.
     Pick {
@@ -1220,6 +1265,10 @@ pub fn shown(e: &Expr) -> String {
         ExprKind::Field { of, name, .. } => format!("{}.{name}", shown_of(of)),
         ExprKind::StateOption { state, path } => format!("{state}.{path}"),
         ExprKind::Pick { subject, .. } => format!("{} is? …", shown(subject)),
+        ExprKind::Choose { subject, .. } => match subject {
+            Some(subject) => format!("check {} {{ … }}", shown(subject)),
+            None => "check { … }".to_string(),
+        },
         ExprKind::ModuleCall { of, name, args, .. } => {
             let dots = if args.is_empty() { "" } else { "…" };
             format!("{}.{name}({dots})", shown_of(of))

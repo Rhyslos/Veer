@@ -522,6 +522,34 @@ impl Checker<'_> {
     pub(super) fn check_statement(&mut self, pos: Pos, subject: &mut Expr, whens: &mut [When]) {
         self.expr(subject, None);
         self.not_a_range(subject);
+        if matches!(subject.ty, Type::Int | Type::Text | Type::Bool) {
+            // A `check` on a value whose `when`s name things: worked out, or misspelt.
+            let s = shown(subject);
+            let Some((at, named)) = whens.first().map(|w| (w.path_pos, w.path.join("."))) else {
+                self.mistakes.add(
+                    pos,
+                    format!(
+                        "`check {s}` has no `when`: give it one for each value that does \
+                         something, like `when 0 => …`, and an `or => …` last for the rest."
+                    ),
+                );
+                return;
+            };
+            self.mistakes.add(
+                at,
+                format!(
+                    "Each `when` in `check {s}` takes values written out (a number, text, `true` \
+                     or `false`, or a range like `3..9`), with an `or => …` last for every \
+                     other value, and `{named}` isn't one. To ask about a value worked out \
+                     while running, ask questions: `check {{ when {s} == {named} => …; or => …; \
+                     }}`."
+                ),
+            );
+            for when in whens.iter_mut() {
+                self.block(&mut when.body, &[]);
+            }
+            return;
+        }
         let state = self.state_of(subject, "`check`", pos);
         if let Some(state) = state {
             let lists: Vec<Vec<(Vec<String>, Pos)>> = whens

@@ -1,0 +1,15 @@
+-- 0.22: a check on a value or with questions: each `when` and its `or` on a line of its own.
+int lives: 3;
+int hp: 2;
+state Mood = [Calm, Angry, Dead];
+check lives { when 0 => print("a"); when 1, 2 => print("b"); when 3..9 => { print("c"); print("d"); } or => { } }
+Mood m: check { when hp <= 0 => Mood.Dead; when hp < 3 => Mood.Angry; or => Mood.Calm; };
+check m { when Calm => print("x"); when Angry => print("y"); when Dead { print("z"); } }
+print(check lives { when 3 => "three"; or => "other"; });
+check {
+    when hp > 1 => {
+        print("big");
+    };
+    or => print("small");
+}
+end

@@ -174,13 +174,19 @@ impl Checker<'_> {
         (ty, false)
     }
 
-    /// An array's key: a whole number, text or a state's option (or a `key`, which holds one).
+    /// An array's key: a whole number, text, a state's option or a module (or a `key`, which
+    /// holds one).
     pub(super) fn key_value(&mut self, key: &mut Expr) {
         self.expr(key, Some(Type::Key));
         self.not_a_range(key);
         let s = shown(key);
         let fix = match &key.ty {
-            Type::Int | Type::Text | Type::State(_) | Type::Key | Type::Unknown => return,
+            Type::Int
+            | Type::Text
+            | Type::State(_)
+            | Type::Module(_)
+            | Type::Key
+            | Type::Unknown => return,
             Type::Any => {
                 convert(key, Type::Key);
                 return;
@@ -188,8 +194,8 @@ impl Checker<'_> {
             Type::Nothing => {
                 self.mistakes.add(
                     key.pos,
-                    "A key can't be `nothing`: every item has a key. Use a whole number, text \
-                     or a state's option, like `0` or `\"sword\"`.",
+                    "A key can't be `nothing`: every item has a key. Use a whole number, text, \
+                     a state's option or a module, like `0` or `\"sword\"`.",
                 );
                 return;
             }
@@ -200,7 +206,8 @@ impl Checker<'_> {
         self.mistakes.add(
             key.pos,
             format!(
-                "A key is a whole number, text or a state's option, and `{s}` is {}.{fix}",
+                "A key is a whole number, text, a state's option or a module, and `{s}` is \
+                 {}.{fix}",
                 key.ty.plain()
             ),
         );
@@ -736,17 +743,25 @@ impl Checker<'_> {
                 let mut out = Vec::new();
                 if vars.len() == 2 {
                     let k = &vars[0];
-                    if !matches!(k.ty, Type::Key | Type::Unknown) {
-                        self.mistakes.add(
-                            k.ty_pos,
-                            format!(
-                                "An array's keys can be text, options or whole numbers, so the \
-                                 key's variable is a `key`: `loop (key {}, {example} {} in {s})`.",
-                                k.name, vars[1].name
-                            ),
-                        );
+                    if let Type::Module(_) = k.ty {
+                        // Keys that are modules, each checked as it's taken out (0.22).
+                        out.push((k.ty.clone(), false));
+                    } else {
+                        if !matches!(k.ty, Type::Key | Type::Unknown) {
+                            self.mistakes.add(
+                                k.ty_pos,
+                                format!(
+                                    "An array's keys can be text, options, whole numbers or \
+                                     modules, so the key's variable is a `key`: \
+                                     `loop (key {}, {example} {} in {s})`. When every key is a \
+                                     module, it can be that module: `loop (Goblin g, {example} {} \
+                                     in {s})`.",
+                                    k.name, vars[1].name, vars[1].name
+                                ),
+                            );
+                        }
+                        out.push((Type::Key, false));
                     }
-                    out.push((Type::Key, false));
                 }
                 let v = vars.last_mut().expect("a loop has a variable");
                 if *item == Type::Any {

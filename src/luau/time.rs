@@ -365,6 +365,7 @@ pub(super) fn sends(statements: &[Statement]) -> bool {
         }
         Statement::Loop { body, .. } => sends(&body.statements),
         Statement::Check { whens, .. } => whens.iter().any(|w| sends(&w.body.statements)),
+        Statement::Choose { .. } => s.choose_blocks().iter().any(|b| sends(&b.statements)),
         _ => false,
     })
 }

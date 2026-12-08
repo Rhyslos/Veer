@@ -92,12 +92,17 @@ do
 	end
 
 	local encode
+	local encode_module
 
 	local function key_text(k): string
 		if type(k) == "number" then
 			return number_text(k, false)
 		elseif type(k) == "string" then
 			return json_text(k)
+		elseif V.is_module(k) then
+			stop(
+				"A module used as a key (" .. V.show_any(k) .. ") can't be saved: a save holds values, and a module as a key is the living thing itself. Key it by something that can be saved instead, like the module's name: `loot[goblin.name]`."
+			)
 		end
 		-- An option: its state's name and its path.
 		return '{"state": ' .. json_text(k.state) .. ', "option": ' .. json_text(k.path) .. "}"
@@ -152,6 +157,11 @@ do
 			end
 		elseif kind.state then
 			table.insert(out, json_text(x.path))
+		elseif kind.named then
+			-- A `Kind`: the module's name.
+			table.insert(out, json_text(rawget(x, "__shown") or x.__name))
+		elseif kind.module ~= nil or kind.can then
+			encode_module(x, out)
 		elseif kind.data then
 			local shape = getmetatable(x)
 			local kinds = shape_kinds(shape)
@@ -446,6 +456,18 @@ do
 			end
 			local option = kind.state[j]
 			return type(option) == "table" and not option.group, option
+		elseif kind.named then
+			-- A `Kind`, by the module's name: one still in the program, made with `new`, and
+			-- built on (or able to) what the kind names.
+			local module = if type(j) == "string" then V.template_named(j) else nil
+			if module == nil or rawget(module, "__module") ~= true or rawget(module, "__one") then
+				return false
+			end
+			local one = setmetatable({}, module)
+			if (kind.module and not V.like(one, kind.module)) or (kind.can and not V.can(one, kind.can)) then
+				return false
+			end
+			return true, module
 		elseif kind.data then
 			if getmetatable(j) ~= OBJECT then
 				return false
@@ -528,6 +550,260 @@ do
 		return false
 	end
 
+
+	-------------------------------------------------------------------------------------------
+	-- Modules (decision 172). A module is saved as {"module": its name, "state": its option,
+	-- "fields": {…}, "parts": {…}}: every field but its static ones (which belong to the
+	-- template), private and locked ones too, as a host's snapshot has them (host.luau's
+	-- `V.module_about`), and each part the same way, inside it. What holds other modules (a
+	-- module that isn't a part, an array or grid of them, a plain Array, which could hold
+	-- them) isn't saved: it comes back as nothing, an empty array, or a grid of the same size
+	-- with nothing in its squares. Timers and tasks are what's happening, so they come back
+	-- as nothing; cooldowns and methods kept as values come back as they start.
+
+	local function shown_of(module): string
+		return rawget(module, "__shown") or module.__name
+	end
+
+	local function an(word: string): string
+		if string.match(word, "^[AEIOUaeiou]") then
+			return "an `" .. word .. "`"
+		end
+		return "a `" .. word .. "`"
+	end
+
+	local function holds_modules(kind): boolean
+		if type(kind) == "string" then
+			return kind == "any"
+		elseif kind.named then
+			return false
+		elseif kind.module ~= nil or kind.can then
+			return true
+		elseif kind.array then
+			return holds_modules(kind.array)
+		elseif kind.grid then
+			return holds_modules(kind.grid)
+		end
+		return false
+	end
+
+	-- How a field is kept: "value" (saved), "part", "modules" (holds modules: not saved),
+	-- "activity" (comes back as nothing) or "start" (comes back as it starts).
+	local function kept_as(field): string
+		local kind = field.kind
+		if string.find(field.marks, "a", 1, true) then
+			return "part"
+		elseif kind == "Task" or kind == "Timer" then
+			return "activity"
+		elseif kind == "Cooldown" or kind == "method" then
+			return "start"
+		elseif holds_modules(kind) then
+			return "modules"
+		end
+		return "value"
+	end
+
+	-- A module's fields but its static ones, and the state its own `state` is of.
+	local function fields_of(module)
+		local all, state = V.module_about(module)
+		local fields = {}
+		for _, f in all do
+			if not string.find(f.marks, "s", 1, true) then
+				table.insert(fields, f)
+			end
+		end
+		return fields, state
+	end
+
+	function encode_module(x, out)
+		local module = getmetatable(x)
+		local fields, state = fields_of(module)
+		table.insert(out, '{"module": ' .. json_text(shown_of(module)))
+		local option = rawget(x, "v_state")
+		if state ~= nil and option ~= nil then
+			table.insert(out, ', "state": ' .. json_text(option.path))
+		end
+		table.insert(out, ', "fields": {')
+		local parts = {}
+		local count = 0
+		for _, f in fields do
+			local how = kept_as(f)
+			local value = rawget(x, f.key)
+			local grid = how == "modules" and type(f.kind) == "table" and f.kind.grid and not V.gone(value)
+			if how == "value" or grid then
+				if count > 0 then
+					table.insert(out, ", ")
+				end
+				count += 1
+				table.insert(out, json_text(f.name) .. ": ")
+				if grid then
+					-- Only its size: its squares hold modules.
+					table.insert(out, '{"width": ' .. value.w .. ', "height": ' .. value.h .. "}")
+				else
+					encode(value, f.kind, out)
+				end
+			elseif how == "part" then
+				table.insert(parts, f)
+			end
+		end
+		table.insert(out, "}")
+		if #parts > 0 then
+			table.insert(out, ', "parts": {')
+			for i, f in parts do
+				if i > 1 then
+					table.insert(out, ", ")
+				end
+				table.insert(out, json_text(f.name) .. ": ")
+				local part = rawget(x, f.key)
+				if V.gone(part) then
+					table.insert(out, "null")
+				else
+					encode_module(part, out)
+				end
+			end
+			table.insert(out, "}")
+		end
+		table.insert(out, "}")
+	end
+
+	local function object_or_none(j)
+		if j == nil then
+			return true, nil
+		end
+		return getmetatable(j) == OBJECT, j
+	end
+
+	-- A plan for making (or putting back) a module of `module` from `j`, a save of one:
+	-- { given = { [key] = { value } }, activity = { keys }, parts = { [key] = plan }, state }.
+	-- Everything is fitted before anything is made, so a save that doesn't fit makes nothing:
+	-- `false` then. Fields the save doesn't have start as written; saved fields the module no
+	-- longer has are left out.
+	local plan_of
+
+	function plan_of(j, module)
+		local ok_fields, fields_j = object_or_none(j.map.fields)
+		local ok_parts, parts_j = object_or_none(j.map.parts)
+		if not ok_fields or not ok_parts then
+			return false
+		end
+		local fields, state = fields_of(module)
+		local plan = { given = {}, activity = {}, parts = {}, state = nil }
+		for _, f in fields do
+			local how = kept_as(f)
+			local saved = fields_j and fields_j.map[f.name]
+			if how == "value" then
+				if saved ~= nil then
+					local ok, v = fit(saved, f.kind)
+					if not ok then
+						return false
+					end
+					plan.given[f.key] = { v }
+				end
+			elseif how == "part" then
+				local part_j = parts_j and parts_j.map[f.name]
+				local part = type(f.kind) == "table" and f.kind.module
+				-- A part saved as another module (changed since) is made afresh.
+				if getmetatable(part_j) == OBJECT and part and part_j.map.module == shown_of(part) then
+					local sub = plan_of(part_j, part)
+					if not sub then
+						return false
+					end
+					plan.parts[f.key] = sub
+				end
+			elseif how == "modules" then
+				local kind = f.kind
+				if type(kind) == "table" and kind.array then
+					plan.given[f.key] = { V.list({}, kind.tag) }
+				elseif type(kind) == "table" and kind.grid and getmetatable(saved) == OBJECT and whole(saved.map.width) and whole(saved.map.height) and saved.map.width >= 0 and saved.map.height >= 0 then
+					plan.given[f.key] = { V.grid(saved.map.width, saved.map.height, nil, kind.tag) }
+				else
+					plan.given[f.key] = { nil }
+				end
+			elseif how == "activity" then
+				table.insert(plan.activity, f.key)
+			end
+		end
+		local option = j.map.state
+		if state ~= nil and option ~= nil and option ~= JNULL then
+			local ok, o = fit(option, { state = state })
+			if not ok or o == nil then
+				return false
+			end
+			plan.state = o
+		end
+		return plan
+	end
+
+	-- The module a save of one names, checked to be what it's read as, or a stop saying why.
+	-- `fits(module)` says whether it is; `as` is what it's read as, in words.
+	local function saved_module(j, save: string, fits, as: string)
+		local name = j.map.module
+		local module = if type(name) == "string" then V.template_named(name) else nil
+		if module == nil or rawget(module, "__module") ~= true then
+			stop(
+				'The save "'
+					.. save
+					.. '" holds '
+					.. an(tostring(name))
+					.. ", which this program doesn't have any more, so it can't be read as "
+					.. as
+					.. '. Take it away with `Save.delete("'
+					.. save
+					.. '")`, or save '
+					.. as
+					.. " under that name first."
+			)
+		end
+		if not fits(module) then
+			stop(
+				'The save "'
+					.. save
+					.. '" holds '
+					.. an(shown_of(module))
+					.. ", so it can't be read as "
+					.. as
+					.. ". Read it as "
+					.. an(shown_of(module))
+					.. ", or save "
+					.. as
+					.. " under another name."
+			)
+		end
+		return module
+	end
+
+	-- The parts' plans, made quietly with them (runtime.luau's `V.new_quiet`).
+	local function made_from(module, plan)
+		for _, key in plan.activity do
+			plan.given[key] = { nil }
+		end
+		for _, sub in plan.parts do
+			for _, key in sub.activity do
+				sub.given[key] = { nil }
+			end
+		end
+		return V.new_quiet(module, plan)
+	end
+
+	-- Puts a plan's values back into module `m`, its parts' into its parts, and its state in
+	-- quietly. What's happening (timers, tasks) is left as it is.
+	local put_back
+
+	function put_back(m, plan)
+		for key, v in plan.given do
+			rawset(m, key, v[1])
+		end
+		for key, sub in plan.parts do
+			local part = rawget(m, key)
+			if not V.gone(part) then
+				put_back(part, sub)
+			end
+		end
+		if plan.state ~= nil then
+			V.load_state(m, plan.state)
+		end
+	end
+
 	-------------------------------------------------------------------------------------------
 	-- Save.write, Save.read, Save.has, Save.delete
 
@@ -542,7 +818,8 @@ do
 		end
 	end
 
-	function V.save_read(name: string, kind)
+	-- What a save holds, read, or nil when there's none, or it isn't a Veer save.
+	local function saved_value(name: string)
 		local file = check_name(name)
 		local text = the_store().read(file)
 		if text == nil then
@@ -553,7 +830,61 @@ do
 		if not read or getmetatable(j) ~= OBJECT or j.map.veer ~= 1 or j.map.value == nil then
 			return nil
 		end
-		local ok, value = fit(j.map.value, kind)
+		return j.map.value
+	end
+
+	-- A save of a module (decision 172) read as a new one: `Hero h: Save.read("hero");`.
+	local function read_module(name: string, j, kind)
+		if getmetatable(j) ~= OBJECT then
+			return nil
+		end
+		local as = an(if kind.module then shown_of(kind.module) else tostring(V.host_names and V.host_names[kind.can] or kind.can))
+		local module = saved_module(j, name, function(module)
+			if rawget(module, "__one") then
+				return true -- said below
+			end
+			local one = setmetatable({}, module)
+			if kind.module then
+				return V.like(one, kind.module)
+			end
+			return V.can(one, kind.can)
+		end, as)
+		if rawget(module, "__one") then
+			stop('The save "' .. name .. '" holds the single module `' .. shown_of(module) .. "`, and there's only ever one of it, so it can't be read as a new one. Read it back into it: `Save.read(\"" .. name .. '", ' .. shown_of(module) .. ");`.")
+		end
+		local plan = plan_of(j, module)
+		if not plan then
+			return nil
+		end
+		return made_from(module, plan)
+	end
+
+	-- `Save.read("game", Game);`: a save of a module put back into `m`, which must be the
+	-- same module. A missing save, or one that doesn't fit, changes nothing.
+	function V.save_read_into(name: string, m)
+		local j = saved_value(name)
+		if getmetatable(j) ~= OBJECT then
+			return
+		end
+		local mine = getmetatable(m)
+		local module = saved_module(j, name, function(module)
+			return module == mine
+		end, an(shown_of(mine)))
+		local plan = plan_of(j, module)
+		if plan then
+			put_back(m, plan)
+		end
+	end
+
+	function V.save_read(name: string, kind)
+		local j = saved_value(name)
+		if j == nil then
+			return nil
+		end
+		if type(kind) == "table" and kind.named == nil and (kind.module ~= nil or kind.can) then
+			return read_module(name, j, kind)
+		end
+		local ok, value = fit(j, kind)
 		if not ok then
 			return nil
 		end

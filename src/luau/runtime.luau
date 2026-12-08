@@ -646,9 +646,36 @@ function V.new(module, ...)
 	return thing
 end
 
--- A part of an assembly: made with it, and destroyed with it.
-function V.part(owner, module)
-	local thing = V.new(module)
+-- What's being read from a save (saves.luau), by the module being made: each of its parts'
+-- own plans, by the part's key. Its parts are made quietly too, from their plans.
+local quietly = setmetatable({}, { __mode = "k" })
+
+-- A module read from a save: made from `module` with the fields in `plan.given` (as `new`'s
+-- braces give them, each in a table of its own), its parts from `plan.parts` (by key), and
+-- its state `plan.state` when there is one. Its `init` doesn't run, and it comes into its
+-- option without `enter`, as if it had been in it all along. Fields not given start as
+-- written.
+function V.new_quiet(module, plan)
+	local thing = setmetatable({}, module)
+	quietly[thing] = plan.parts or {}
+	own_fields(module, thing, plan.given)
+	quietly[thing] = nil
+	if plan.state ~= nil and rawget(thing, "v_state") ~= nil then
+		rawset(thing, "v_state", plan.state)
+	end
+	V.made(thing, true)
+	return thing
+end
+
+-- A part of an assembly, `key` its field: made with it, and destroyed with it.
+function V.part(owner, module, key)
+	local plans = quietly[owner]
+	local thing
+	if plans then
+		thing = V.new_quiet(module, plans[key] or {})
+	else
+		thing = V.new(module)
+	end
 	local parts = rawget(owner, "__parts")
 	if parts == nil then
 		parts = {}
@@ -663,6 +690,15 @@ end
 -- count skip it, and never hand it back.
 function V.gone(thing): boolean
 	return thing == nil or (type(thing) == "table" and thing.__gone == true)
+end
+
+-- Whether a value is a module Veer made (not a template held as a kind).
+function V.is_module(x): boolean
+	if type(x) ~= "table" or rawget(x, "__module") == true then
+		return false
+	end
+	local meta = getmetatable(x)
+	return meta ~= nil and rawget(meta, "__module") == true
 end
 
 -- A module that mustn't be nothing (or destroyed) here.

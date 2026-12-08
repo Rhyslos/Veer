@@ -305,6 +305,8 @@ A **`Snapshot`** is everything one module holds, as plain values: its module's n
 
 **`restore`** checks everything (every field, every part, the state) before changing anything, so a snapshot that doesn't fit, say a field taken out of the game since, changes nothing; the `Refused` names the first thing that didn't fit. Fields the snapshot doesn't name keep their values, and the state goes in quietly, as with `load_state`. A host loading saves from an older version of its game can take fields out of the snapshot first: it's plain data.
 
+**Veer's own `Save` keeps modules the same way** (since 0.22, decision 172): `Save.write("hero", hero);` in game code holds the same fields as a `Snapshot` (every field but static ones, private and locked ones too, each part inside, and the state's option), from the same list of fields, and `Save.read` puts a module's state in quietly, as `load_state` does. Two differences: a save can't hold other modules by reference, so a field holding one (or an array or grid of them) isn't in it and comes back as `nothing` (or empty); and a save is a JSON file in the store `Save` is given (`{"veer": 1, "value": {"module": "Hero", "state": …, "fields": {…}, "parts": {…}}}`), while a `Snapshot` is plain data the host keeps as it likes. A module read with `Save.read` is a new module, not put on any of the host's things, so the host's own fields (`entity`) are `nothing` in it.
+
 ### A host in Luau
 
 A host's own Luau gets the same calls on `V`, with Veer's own Luau values, made with the [stable helpers](#stable-luau-helpers) (an option `V.option("Mood", "Angry")`; a vector `V.vector3(1, 2, 3)`), checked the same way, each refused with a Luau error holding the same message:

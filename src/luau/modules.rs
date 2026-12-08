@@ -126,7 +126,9 @@ impl Writer {
                              {value}; end;"
                         )
                     }
-                    (None, Type::Module(part)) => format!("self.{key} = V.part(self, C.{part});"),
+                    (None, Type::Module(part)) => {
+                        format!("self.{key} = V.part(self, C.{part}, \"{key}\");")
+                    }
                     (None, _) => unreachable!("the checker lets only modules be parts"),
                 };
                 fields.push((f.pos, key, text, f.is_static));

@@ -1,0 +1,21 @@
+door made
+hero made
+grr
+false
+--- read back
+7 4 Ann Stats { str: 1, dex: 2 } 9 nothing 0 [1, 2]
+2 3 nothing Ogre Angry.Hot 0.0 nothing
+true
+1
+false
+10 9
+--- nothing saved there
+nothing
+--- read as the module it's built on
+Ogre { hp: 5 } true
+Ogre
+--- a single module, back in place
+5 nothing
+5
+--- a module put back into one already there
+7

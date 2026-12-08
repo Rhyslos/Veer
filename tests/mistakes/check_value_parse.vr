@@ -1,0 +1,27 @@
+-- Mistakes in how a `check` on a value or with questions is written (decision 174).
+int lives: 3;
+check lives {
+    when 0 => print("a");
+    or => print("b");
+    when 1 => print("c");
+}
+check lives {
+    when 0 => print("a");
+    or { print("b"); }
+}
+check {
+    when lives > 1, lives < 5 => print("a");
+    or => { }
+}
+check {
+    when => print("a");
+    or => { }
+}
+int n: check lives { when 0 => 1; or => 2 };
+int m: check lives { when 0 { 1 } or => 2; };
+check lives {
+    when 0 =>
+    or => { }
+}
+check;
+end

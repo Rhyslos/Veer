@@ -1,0 +1,70 @@
+-- Mistakes in a `check` on a value or with questions (decision 174).
+state Mood = [Calm, Angry];
+int lives: 3;
+int most: 9;
+float speed: 1.5;
+Mood mood: Mood.Calm;
+check lives {
+    when 0 => print("a");
+}
+check lives {
+    when 1..5 => print("a");
+    when 4 => print("b");
+    or => { }
+}
+check lives {
+    when most => print("a");
+    or => { }
+}
+check lives {
+    when "x" => print("a");
+    or => { }
+}
+check speed {
+    when 1 => print("a");
+    or => { }
+}
+check {
+    when lives => print("a");
+    or => { }
+}
+check {
+    when lives > 2 => print("a");
+}
+string s: check { when lives > 1 => "a"; when lives > 2 => 3; or => "c"; };
+check mood {
+    when Calm => print("a");
+    or => print("b");
+}
+check lives {
+    when 0 { print("a"); }
+    or => { }
+}
+check true {
+    when true => print("a");
+    when false => print("b");
+    or => print("c");
+}
+check lives {
+    when 9..3 => print("a");
+    or => { }
+}
+check {
+}
+check lives {
+    when most => print("a");
+}
+int n: check mood { when Calm => 1; when Angry => 2; };
+check lives {
+    when 1..5 by 2 => print("a");
+    or => { }
+}
+check lives {
+    when 1 => print("a");
+    when 2..4, 0..1 => print("b");
+    or => { }
+}
+check lives {
+}
+string t: check lives { when 1 => "one"; };
+end

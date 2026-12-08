@@ -394,13 +394,31 @@ impl Writer {
             let names: Vec<String> = vars.iter().map(|v| format!("v_{}", v.name)).collect();
             return format!("for {} in V.grid_each({a}) do", names.join(", "));
         }
+        let mut check = String::new();
         let key = match vars.len() {
+            2 if matches!(vars[0].ty, Type::Module(_)) => {
+                // `loop (Goblin g, int n in loot)`: each key is checked to be a Goblin.
+                let k = &vars[0];
+                let held = self.hidden("k");
+                let before = format!("A key of `{s}` is ");
+                let after = format!(
+                    ", but the loop's `{}` is {}. Keep only {} as keys in `{s}`, or loop with \
+                     `key {}` and ask what each is.",
+                    k.name,
+                    k.ty.plain(),
+                    super::values::plural(&k.ty),
+                    k.name
+                );
+                let c = self.taken_out(&held, &k.ty, &before, &after);
+                check = format!(" local v_{} = {c};", k.name);
+                held
+            }
             2 => format!("v_{}", vars[0].name),
             _ => "_".to_string(),
         };
         let v = vars.last().expect("a loop has a variable");
         if !v.checked {
-            return format!("for {key}, v_{} in V.each({a}) do", v.name);
+            return format!("for {key}, v_{} in V.each({a}) do{check}", v.name);
         }
         let held = self.hidden("v");
         let before = format!("An item of `{s}` is ");
@@ -414,7 +432,7 @@ impl Writer {
         );
         let c = self.taken_out(&held, &v.ty, &before, &after);
         format!(
-            "for {key}, {held} in V.each({a}) do local v_{} = {c};",
+            "for {key}, {held} in V.each({a}) do{check} local v_{} = {c};",
             v.name
         )
     }

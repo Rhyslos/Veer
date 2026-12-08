@@ -201,12 +201,23 @@ impl Writer {
         match name {
             "write" => {
                 let value = &args[1].value;
-                let kind = self.save_kind(&value.ty);
+                let kind = self.host_kind(&value.ty);
                 let v = self.value(value);
                 format!("V.save_write({save}, {v}, {kind})")
             }
+            "read" if args.len() == 2 => {
+                // `Save.read("game", Game);`: put back into a module (decision 172).
+                let target = &args[1].value;
+                let message = format!(
+                    "{} is nothing, so the save has no module to go back into. Make one first, \
+                     or read it as a new one: `Hero h: Save.read(\"hero\");`.",
+                    shown(target)
+                );
+                let m = self.checked(target, &message);
+                format!("V.save_read_into({save}, {m})")
+            }
             "read" => {
-                let kind = self.save_kind(&e.ty);
+                let kind = self.host_kind(&e.ty);
                 format!("V.save_read({save}, {kind})")
             }
             "has" => format!("V.save_has({save})"),
@@ -275,6 +286,7 @@ impl Writer {
                 luau_text(&item.tag())
             ),
             Type::Data(name) => format!("{{ data = D.{name} }}"),
+            Type::Kind(_) => self.host_kind(ty),
             _ => "\"any\"".to_string(),
         }
     }
@@ -335,6 +347,11 @@ fn walk(statements: &[Statement], f: &mut dyn FnMut(&Statement, usize)) {
                 Statement::Check { whens, .. } => {
                     for w in whens {
                         go(&w.body.statements, loops, f);
+                    }
+                }
+                Statement::Choose { .. } => {
+                    for b in s.choose_blocks() {
+                        go(&b.statements, loops, f);
                     }
                 }
                 Statement::Try(t) => {

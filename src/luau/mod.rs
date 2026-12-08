@@ -37,6 +37,7 @@
 //! each `attach` between the pieces, like a state, into `A`.
 
 mod arrays;
+mod choose;
 mod data;
 mod maths;
 mod modules;

@@ -18,6 +18,7 @@
 
 mod abilities;
 mod arrays;
+mod choose;
 mod data;
 mod events;
 mod hints;
@@ -600,6 +601,13 @@ fn uses_names(e: &Expr, is_state: &dyn Fn(&str) -> bool) -> bool {
         },
         ExprKind::Pick { subject, branches } => {
             uses_names(subject) || branches.iter().any(|b| uses_names(&b.value))
+        }
+        ExprKind::Choose { subject, cases, or } => {
+            subject.as_deref().is_none_or(&uses_names)
+                || cases
+                    .iter()
+                    .any(|c| c.tests.iter().any(&uses_names) || uses_names(&c.then))
+                || or.as_ref().is_some_and(|(_, v)| uses_names(v))
         }
         ExprKind::Int(_)
         | ExprKind::Float(_)

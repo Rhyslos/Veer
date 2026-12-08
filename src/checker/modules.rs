@@ -2009,6 +2009,10 @@ fn changes_state(statements: &[Statement]) -> bool {
         }
         Statement::Loop { body, .. } => changes_state(&body.statements),
         Statement::Check { whens, .. } => whens.iter().any(|w| changes_state(&w.body.statements)),
+        Statement::Choose { .. } => s
+            .choose_blocks()
+            .iter()
+            .any(|b| changes_state(&b.statements)),
         _ => false,
     })
 }
@@ -2032,6 +2036,11 @@ fn options_set(statements: &[Statement], sets: &mut Vec<String>) {
             Statement::Check { whens, .. } => {
                 for w in whens {
                     options_set(&w.body.statements, sets);
+                }
+            }
+            Statement::Choose { .. } => {
+                for b in s.choose_blocks() {
+                    options_set(&b.statements, sets);
                 }
             }
             _ => {}

@@ -40,6 +40,8 @@ impl Checker<'_> {
         }
         let wanted = match name.as_str() {
             "write" => 2,
+            // `Save.read("game", Game);` puts a save back into a module (decision 172).
+            "read" if args.len() == 2 => 2,
             "read" | "has" | "delete" => 1,
             _ => {
                 for arg in args.iter_mut() {
@@ -65,7 +67,10 @@ impl Checker<'_> {
             for arg in args.iter_mut() {
                 self.expr(&mut arg.value, None);
             }
-            let takes = if wanted == 2 {
+            let takes = if name == "read" {
+                "a save's name, and a module to put it back into if you like \
+                 (`Save.read(\"game\", Game);`)"
+            } else if wanted == 2 {
                 "a save's name, then the value to save"
             } else {
                 "a save's name"
@@ -81,15 +86,54 @@ impl Checker<'_> {
                 self.expr(value, None);
                 self.not_a_range(value);
                 self.saveable(value);
+                if let Type::Module(module) = &value.ty {
+                    if !self.is_ability(module) {
+                        let module = module.to_string();
+                        self.unsaved_hint(pos, value, &module);
+                    }
+                }
                 self.gives_nothing(pos, "write", as_value)
+            }
+            "read" if args.len() == 2 => {
+                let target = &mut args[1].value;
+                self.expr(target, None);
+                self.not_a_range(target);
+                if !matches!(target.ty, Type::Module(_) | Type::Unknown) {
+                    self.mistakes.add(
+                        target.pos,
+                        format!(
+                            "`Save.read(name, …)` puts a save of a module back into that module, \
+                             and `{}` is {}. To read other values, keep them in a variable: \
+                             `Progress p: Save.read(\"slot1\");`.",
+                            shown(target),
+                            target.ty.plain()
+                        ),
+                    );
+                }
+                self.gives_nothing(pos, "read", as_value)
             }
             "delete" => self.gives_nothing(pos, "delete", as_value),
             "has" => (Type::Bool, false),
             _ => match expect {
                 Some(ty) if !matches!(ty, Type::Unknown | Type::Nothing) => {
-                    if let Some(why) = self.not_saveable(&ty) {
-                        self.mistakes
-                            .add(pos, format!("This can't be read from a save: {why}"));
+                    match &ty {
+                        Type::Module(module) if self.is_single(module) => {
+                            self.mistakes.add(
+                                pos,
+                                format!(
+                                    "`{module}` is a single module, and there's only ever one, so \
+                                     a save can't make another: put the save back into it, \
+                                     `Save.read(\"game\", {module});`."
+                                ),
+                            );
+                        }
+                        Type::Module(_) => {}
+                        _ => {
+                            if let Some(why) = self.not_saveable(&ty) {
+                                self.mistakes
+                                    .add(pos, format!("This can't be read from a save: {why}"));
+                            }
+                        }
                     }
                     (ty, true)
                 }
@@ -115,7 +159,11 @@ impl Checker<'_> {
                 format!(
                     "`Save.{name}( … )` gives nothing back, so it can't be used as a value: \
                      write it on a line of its own, like `Save.{name}(\"slot1\"{});`.",
-                    if name == "write" { ", progress" } else { "" }
+                    match name {
+                        "write" => ", progress",
+                        "read" => ", Game",
+                        _ => "",
+                    }
                 ),
             );
         }
@@ -167,9 +215,109 @@ impl Checker<'_> {
             );
             return;
         }
+        if let Type::Module(_) = e.ty {
+            // A module is saved whole: its fields, parts and state (decision 172).
+            return;
+        }
+        if let (ExprKind::List(items), Type::Array(_)) = (&e.kind, &e.ty) {
+            if let Some(key) = items
+                .iter()
+                .filter_map(|i| i.key.as_ref())
+                .find(|k| matches!(k.ty, Type::Module(_)))
+            {
+                self.mistakes.add(
+                    key.pos,
+                    format!(
+                        "An array with a module as a key (`{}`) can't be saved: a save holds \
+                         values, and a module as a key is the living thing itself. Key it by \
+                         something that can be saved instead, like its name: `{}.name`.",
+                        shown(key),
+                        shown(key)
+                    ),
+                );
+                return;
+            }
+        }
         if let Some(why) = self.not_saveable(&e.ty) {
             self.mistakes
                 .add(e.pos, format!("`{}` can't be saved: {why}", shown(e)));
+        }
+    }
+
+    /// Saving a module leaves out the fields holding other modules, which come back as
+    /// `nothing` (or empty): a hint names them, parts' too (`front.owner`).
+    fn unsaved_hint(&mut self, pos: Pos, value: &Expr, module: &str) {
+        let mut nothing: Vec<String> = Vec::new();
+        let mut empty: Vec<String> = Vec::new();
+        self.unsaved_fields(module, "", &mut nothing, &mut empty, 0);
+        if nothing.is_empty() && empty.is_empty() {
+            return;
+        }
+        let listed = |names: &[String]| {
+            let quoted: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
+            match quoted.len() {
+                1 => quoted[0].clone(),
+                n => format!("{} and {}", quoted[..n - 1].join(", "), quoted[n - 1]),
+            }
+        };
+        let mut parts = Vec::new();
+        let comes = |names: &[String]| if names.len() == 1 { "comes" } else { "come" };
+        if !nothing.is_empty() {
+            parts.push(format!(
+                "{} {} back as nothing",
+                listed(&nothing),
+                comes(&nothing)
+            ));
+        }
+        if !empty.is_empty() {
+            parts.push(format!("{} {} back empty", listed(&empty), comes(&empty)));
+        }
+        let what = if nothing.len() + empty.len() == 1 {
+            "holds another module, so it isn't saved"
+        } else {
+            "hold other modules, so they aren't saved"
+        };
+        let all: Vec<String> = nothing.iter().chain(empty.iter()).cloned().collect();
+        self.mistakes.hint(
+            pos,
+            format!(
+                "{} {what}: {}. A save holds values, and a module is a living thing of its own. \
+                 To find one again after reading `{}`, save a value that names it, like its \
+                 name, in a field of its own.",
+                listed(&all),
+                parts.join(", and "),
+                shown(value)
+            ),
+        );
+    }
+
+    /// The fields of `module` (and of its parts, after `prefix`) that hold modules: `nothing`
+    /// those that come back as nothing, `empty` arrays and grids, which come back empty.
+    fn unsaved_fields(
+        &self,
+        module: &str,
+        prefix: &str,
+        nothing: &mut Vec<String>,
+        empty: &mut Vec<String>,
+        depth: usize,
+    ) {
+        if depth > 20 {
+            return;
+        }
+        for f in self.all_fields(module) {
+            if f.is_static || f.state || f.kept {
+                continue;
+            }
+            let name = format!("{prefix}{}", f.name);
+            match &f.ty {
+                Type::Module(part) if f.part => {
+                    let part = part.to_string();
+                    self.unsaved_fields(&part, &format!("{name}."), nothing, empty, depth + 1);
+                }
+                Type::Module(_) | Type::KindOf(..) => nothing.push(name),
+                Type::Array(_) | Type::Grid(_) if holds_modules(&f.ty) => empty.push(name),
+                _ => {}
+            }
         }
     }
 
@@ -206,9 +354,9 @@ impl Checker<'_> {
                     .map(|why| format!("it holds {}, and {why}", item.plain()))
             }
             Type::Module(name) => Some(format!(
-                "`{name}` is a module, a living thing, so it can't be saved directly. Save the \
-                 values it holds instead, like a data block kept in one of its fields: \
-                 `Save.write(\"hero\", hero.stats);`."
+                "`{name}` is a module, a living thing. A module is saved on its own, \
+                 `Save.write(\"hero\", hero);`, not inside an array or a grid: save each one \
+                 under a name of its own, or the values that matter from them."
             )),
             Type::Method(_) => Some(
                 "a method is code, and a save holds only values. Save the values it works with \
@@ -220,12 +368,13 @@ impl Checker<'_> {
                  the values the game needs to pick up again instead, like the seconds left.",
                 crate::ast::a(&ty.word())
             )),
-            Type::Kind(_) | Type::KindOf(..) => Some(
-                "a `Kind` names one of the program's modules, and a save holds only plain \
-                 values. Save a state's option for each kind instead, and pick the kind from it \
-                 with a one-line check when loading."
-                    .to_string(),
-            ),
+            // A kind is saved by its module's name (decision 172).
+            Type::Kind(_) => None,
+            Type::KindOf(k) => Some(format!(
+                "it's the module `{}` names, whichever the call gives. Keep it in a variable of \
+                 its module's own type first, and save that.",
+                k.name
+            )),
             Type::Any => Some(
                 "a value from a plain `Array` could be anything. Take it out into a variable \
                  of its type first."
@@ -273,6 +422,15 @@ pub fn bad_name_message(name: &str) -> String {
              file's name on every computer, and \"{name}\" has something else in it. Try \
              \"{fixed}\"."
         )
+    }
+}
+
+/// Whether a type is or holds modules, or might (a plain `Array`'s items could be anything).
+fn holds_modules(ty: &Type) -> bool {
+    match ty {
+        Type::Module(_) | Type::KindOf(..) | Type::Any => true,
+        Type::Array(item) | Type::Grid(item) => holds_modules(item),
+        _ => false,
     }
 }
 
