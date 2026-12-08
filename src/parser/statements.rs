@@ -147,6 +147,29 @@ impl<'t> Parser<'t, '_> {
                 self.semicolon()?;
                 Some(Statement::Call(value))
             }
+            "self" => {
+                // `self.hp: 3;`, `self.hit();`: checked by the checker, which knows the module.
+                if self
+                    .peek_at(1)
+                    .is_some_and(|t| [":", "+:", "-:", "*:", "/:"].iter().any(|s| t.is_sign(s)))
+                {
+                    return self.fail(
+                        pos,
+                        "`self` is the module whose code is running, so it can't be given \
+                         another value. To change one of its fields, write the field after \
+                         `self.`, like `self.hp: 3;`.",
+                    );
+                }
+                let value = self.expr()?;
+                if let Some(sign) = [":", "+:", "-:", "*:", "/:"]
+                    .into_iter()
+                    .find(|s| self.at_sign(s))
+                {
+                    return self.set_field(pos, value, sign);
+                }
+                self.semicolon()?;
+                Some(Statement::Call(value))
+            }
             "destroy" => self.destroy(pos),
             "data" => self.data_def(pos),
             "attach" => self.attach(pos),

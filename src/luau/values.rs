@@ -631,6 +631,7 @@ pub(super) fn has_call(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Call { .. } | ExprKind::ModuleCall { .. } | ExprKind::CallValue { .. } => true,
         ExprKind::Me
+        | ExprKind::SelfWord
         | ExprKind::Held(_)
         | ExprKind::ModuleName(_)
         | ExprKind::KindValue(_)

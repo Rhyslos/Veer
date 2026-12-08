@@ -204,6 +204,7 @@ pub fn expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
         | ExprKind::Nothing
         | ExprKind::Name(_)
         | ExprKind::Me
+        | ExprKind::SelfWord
         | ExprKind::Held(_)
         | ExprKind::ModuleName(_)
         | ExprKind::KindValue(_)

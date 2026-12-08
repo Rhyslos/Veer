@@ -463,6 +463,10 @@ const PIECES: &[&str] = &[
     "xs[9]",
     "xs.get(9)",
     "xs.get(9, 0)",
+    "self",
+    "self.",
+    "destroy self;",
+    "this",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -542,6 +546,56 @@ fn random_pieces_never_crash() {
         let source: String = (0..count)
             .map(|_| PIECES[random.below(PIECES.len())])
             .collect();
+        check_never_panics(&source);
+    }
+}
+
+/// `self` (0.21) in random places: in a module's methods, static or not, `init`, a block made
+/// on the spot, a timer, and the top of the file; right or wrong, before or after `destroy
+/// self;`. Each must be a plain mistake, or run (or stop) plainly.
+#[test]
+fn random_self_uses_never_crash() {
+    const LINES: &[&str] = &[
+        "print(self.hp);",
+        "self.hp -: 1;",
+        "self.hp: hp;",
+        "destroy self;",
+        "World.all.add(self);",
+        "send Hurt(self);",
+        "print(self == other);",
+        "self.poke();",
+        "is self like Goblin? then { print(self.hp); }",
+        "method() later: () { destroy self; print(1); }; later();",
+        "after 0.25 { destroy self; }",
+        "self: nothing;",
+        "print(self.count);",
+        "loop 2 { destroy self; }",
+        "try { destroy self; } error (string m) { print(m); }",
+        "print(this.hp);",
+        "Goblin g: self;",
+    ];
+    const PLACES: &[&str] = &["method", "static method", "init", "top"];
+    let mut random = Random(0x5eed_5e1f_0021_0001);
+    for _ in 0..600 {
+        let mut code = [String::new(), String::new(), String::new(), String::new()];
+        for _ in 0..random.below(6) + 1 {
+            let place = random.below(PLACES.len());
+            code[place].push_str(LINES[random.below(LINES.len())]);
+            code[place].push('\n');
+        }
+        let source = format!(
+            "single module World {{ has {{ Array(Goblin) all: []; }} }}\n\
+             event Hurt(Goblin who);\n\
+             module Goblin {{\n\
+             has {{ int hp: 3; static int count: 0; Goblin other: nothing; }}\n\
+             init {{\n{}}}\n\
+             method poke() {{ print(\"poked\"); }}\n\
+             method go(int hp) {{\n{}}}\n\
+             static method make() {{\n{}}}\n\
+             }}\n\
+             Goblin g: new Goblin;\ng.go(2);\ng.go(1);\n{}end\n",
+            code[2], code[0], code[1], code[3]
+        );
         check_never_panics(&source);
     }
 }

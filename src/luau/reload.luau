@@ -198,7 +198,7 @@ do
 
 	local function quietly(f, ...)
 		local ok, err = pcall(f, ...)
-		if not ok and err ~= W.STOPPED then
+		if not ok and err ~= W.STOPPED and err ~= W.ENDED then
 			if W.passes(err) then
 				error(err, 0)
 			end

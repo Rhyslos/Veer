@@ -26,6 +26,8 @@ mod kept;
 mod kinds;
 mod maths;
 mod modules;
+mod own;
+pub(crate) use own::destroys_self;
 pub mod problems;
 mod saves;
 mod statements;
@@ -395,13 +397,26 @@ impl Checker<'_> {
 
     /// Makes a variable inside a block or method, unless its name can already be seen.
     fn make_var(&mut self, name: &str, var: Var) {
+        self.make_named(name, var, false);
+    }
+
+    /// Makes one of a method's (or a block's) values: like [`Self::make_var`], except that it
+    /// may share a field's name, and then hides the field inside (decision 171).
+    fn make_value(&mut self, name: &str, var: Var) {
+        self.make_named(name, var, true);
+    }
+
+    fn make_named(&mut self, name: &str, var: Var, hides_field: bool) {
         let earlier = self
             .scopes
             .iter()
             .rev()
             .find_map(|s| s.get(name))
             .map(|v| ("a variable", v.pos))
-            .or_else(|| self.member(name))
+            .or_else(|| {
+                self.member(name)
+                    .filter(|(what, _)| !(hides_field && *what == "a field"))
+            })
             .or_else(|| self.named_at_top(name));
         if let Some((what, at)) = earlier {
             self.mistakes.add(
@@ -568,6 +583,7 @@ fn uses_names(e: &Expr, is_state: &dyn Fn(&str) -> bool) -> bool {
         | ExprKind::FieldOf { .. }
         | ExprKind::KindValue(_)
         | ExprKind::Me
+        | ExprKind::SelfWord
         | ExprKind::Held(_)
         | ExprKind::ModuleName(_)
         | ExprKind::MethodValue { .. }

@@ -1,0 +1,26 @@
+event Gone(Hero who);
+
+module Hero {
+    has {
+        int hp: 10;
+    }
+
+    event Hurt(int left);
+
+    link self.Hurt: groan;
+
+    method setHp(int hp) {
+        self.hp: hp;
+        send Hurt(self.hp);
+    }
+
+    method groan(int left) {
+        print(left);
+    }
+
+    method leave() {
+        send Gone(self);
+        destroy self;
+    }
+}
+end

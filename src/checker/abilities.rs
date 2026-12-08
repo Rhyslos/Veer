@@ -339,9 +339,7 @@ impl Checker<'_> {
     /// For `thing.name`, where `thing` is a variable asked `is thing can Hittable?` around
     /// here and its own type has no `name`: the ability whose method `name` is.
     pub(super) fn also_can_owner(&self, of: &crate::ast::Expr, name: &str) -> Option<String> {
-        let crate::ast::ExprKind::Name(var) = &of.kind else {
-            return None;
-        };
+        let var = super::own::narrowed_name(of)?;
         self.also_can
             .iter()
             .rev()
@@ -353,7 +351,7 @@ impl Checker<'_> {
     /// Whether `e` is a variable asked `is e can …?` around here, for an ability that fits
     /// where `want` is asked for.
     pub(super) fn also_fits(&self, e: &crate::ast::Expr, want: &str) -> bool {
-        let crate::ast::ExprKind::Name(var) = &e.kind else {
+        let Some(var) = super::own::narrowed_name(e) else {
             return false;
         };
         self.also_can

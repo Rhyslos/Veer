@@ -510,3 +510,42 @@ fn a_host_without_its_library_says_so() {
         list[0].message
     );
 }
+
+#[test]
+fn self_is_the_module_put_on_a_thing_not_the_thing() {
+    // `self` is the Veer module (decision 171); `entity` is the host's thing it's on.
+    let game = Engine::start(
+        r#"
+single module World {
+    has { Array(Spinner) all: []; }
+}
+
+module Spinner {
+    init {
+        World.all.add(self);
+        print(self.entity == entity, World.all.count());
+    }
+
+    update {
+        self.entity.turn +: 90;
+        is World.all.count() > 1? then {
+            destroy self;
+        }
+    }
+}
+end
+"#,
+    );
+    game.things.borrow_mut().insert(2, Thing::default());
+    game.attach("Spinner", 1).unwrap();
+    game.tick(vec![]);
+    game.attach("Spinner", 2).unwrap();
+    game.tick(vec![]);
+    game.tick(vec![]);
+    assert_eq!(game.printed(), "true 1\ntrue 2\n");
+    // The first turned twice, then saw two and went; the second, made later, turned twice
+    // with only itself left in the array.
+    assert!((game.thing(1).turn - std::f64::consts::PI).abs() < 1e-12);
+    assert!((game.thing(2).turn - std::f64::consts::PI).abs() < 1e-12);
+    assert!(game.problems.borrow().is_empty(), "{:?}", game.problems);
+}

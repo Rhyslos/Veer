@@ -1061,8 +1061,10 @@ impl<'c> Gather<'c> {
             Some(e) => {
                 let sender = Some(known(&e.ty));
                 match &e.kind {
-                    ExprKind::Me => ("self", None, sender),
-                    ExprKind::FieldOf { of, name } if matches!(of.kind, ExprKind::Me) => {
+                    ExprKind::Me | ExprKind::SelfWord => ("self", None, sender),
+                    ExprKind::FieldOf { of, name }
+                        if matches!(of.kind, ExprKind::Me | ExprKind::SelfWord) =>
+                    {
                         let host = self.c.program.host_fields.iter().any(|(n, _)| n == name);
                         let owner = module_name(&of.ty).unwrap_or_default();
                         let from = if host {
@@ -1151,6 +1153,7 @@ impl<'c> Gather<'c> {
             | ExprKind::Bool(_)
             | ExprKind::Nothing
             | ExprKind::Me
+            | ExprKind::SelfWord
             | ExprKind::Held(_)
             | ExprKind::Library(_)
             | ExprKind::LibValue { .. }
@@ -1245,7 +1248,7 @@ impl<'c> Gather<'c> {
                 self.expr(of);
                 let found = match (&of.kind, &of.ty) {
                     (_, Type::Data(d)) => self.values.get(&(d.to_string(), name.clone())).copied(),
-                    (ExprKind::Me, ty) => module_name(ty)
+                    (ExprKind::Me | ExprKind::SelfWord, ty) => module_name(ty)
                         .or_else(|| self.module.clone())
                         .and_then(|m| self.member(&m, name)),
                     (_, ty) => module_name(ty).and_then(|m| self.member(&m, name)),

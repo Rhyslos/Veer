@@ -5,7 +5,7 @@ module Dog {
 
     method hit() {
         this.hp -: 1;
-        print(self.hp);
+        print(this);
     }
 }
 

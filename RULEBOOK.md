@@ -562,6 +562,48 @@ Game.addPoint();
 - **A module a host puts on its things** (section 18) is a template, one for each thing.
 - `.` reads a field and calls a method: `pet.name`, `pet.bark()`.
 
+### self: the module itself
+
+Inside a module's own code, **`self`** is the module whose code is running: this very goblin, not goblins in general. Its fields and methods can be used by name alone (`hp -: 1;`); `self` is for when the module itself is needed, as a value:
+
+```
+event Died(Goblin who);
+
+module Goblin {
+    has {
+        int hp: 10;
+    }
+
+    init {
+        World.foes.add(self);        -- the world keeps a list of every goblin
+    }
+
+    method setHp(int hp) {
+        self.hp: hp;                 -- the field, set from the value of the same name
+    }
+
+    method bool isMe(Goblin other) {
+        return other == self;
+    }
+
+    method die() {
+        send Died(self);             -- whoever hears it knows which goblin died
+        destroy self;
+    }
+}
+```
+
+- **It can be used in the module's own code:** its methods, `init`, `update`, `enter` and `exit`, its fields' starting values, its links, and the blocks made on the spot and timers written in any of these, which keep it (`after 2 { destroy self; }`).
+- **It works anywhere a module value does:** in arrays (`World.foes.add(self)`), fields of other modules (`World.leader: self;`), events (`send Died(self);`), `==` (`other == self`), methods kept as values, questions (`is self like Wizard? then { … }`, `is self can Hittable? then { … }`, after which it counts as a Wizard, or can Hittable's methods too, in the `then` block) and `link self.Hurt: groan;`. It fits wherever an ability the module can is asked for: `Hittable h: self;`.
+- **`self.hp` is the field `hp`,** read or set. Through `self`, the module's private fields and methods can be used too, as its own code can.
+- **A method's value may have a field's name,** and then inside that method the name means the value, while `self.hp` still reaches the field: `method setHp(int hp) { self.hp: hp; }`. The same goes for the values of a block made on the spot. A variable made inside a method can't share a field's name: `int hp: 2;` there is a mistake, since it would look like setting the field.
+- **Its type is the module it's written in.** In a module built on another with `like`, `self` is that module: a Wizard's `self` is a Wizard. A Hero's method running on a Wizard is checked as a Hero's (the code is written in Hero), and while running, `self` is the Wizard it really is.
+- **In a single module,** `self` is the module itself, the same as its name: `self == Game` is true.
+- **A static method has no `self`:** it belongs to the template, not to one module made from it, so `self` there is a mistake: "`spawnWave` is static: it belongs to Goblin, not to one goblin, so it has no `self`. Give it a Goblin to work on: `static method spawnWave(Goblin goblin)`, then use `goblin`." A static field's starting value can't use it either. **A static field or method through `self`** (`self.count`) is a mistake too: it's used with the module's name, `Goblin.count`, or by its name alone in the module's own code, `count`.
+- **Outside a module's own code** (at the top of a file, in a method at the top of a file, in a `test`), `self` is a mistake: "`self` only means something inside a module's own code …".
+- **`self` can't be given a value** (`self: other;` is a mistake): it always means the module whose code is running. Nor can it be a name. A module only sends its own events, so `send self.Died();` is a mistake that says to write `send Died();`.
+- **A host's field is something else:** Veer Game Engine's `entity` is the engine's thing the module is on, and `self` is the Veer module itself (section 18).
+
 ### Setup when a module is made
 
 A field's starting value can be worked out: a new module, a method's answer, a random number. They're worked out in order, each time a module is made, so a field can use the fields above it. Then `init { }` runs, once:
@@ -1012,6 +1054,15 @@ destroy goblin;
 - **Every variable and field that held it holds `nothing` afterwards,** so nothing can use a module that's gone by mistake: `is goblin == nothing?` says yes.
 - **It leaves every array that held it,** as if removed with `remove`: the other items keep their keys, and `count()` and loops no longer find it. A grid square that held it holds `nothing`, since a square can't be removed.
 
+**`destroy self;`** removes the module whose code is running, as `destroy` does, and **the rest of its own code running stops there, quietly,** with no message:
+
+- The method it's written in stops, and so do the module's own methods that called it, out to the code that called into the module (another module's code, the top of the file, a timer's block), which carries on: after `goblin.hit(5);` at the top of the file, where `hit` calls `die()`, which destroys it, the next line runs. A method that gives something back gives `nothing`.
+- In the module's own `update`, `enter`, `exit`, linked method or timer's block, that whole piece of code stops, as destroying a module always stops its own work.
+- In a block made on the spot, that block stops.
+- **A line after `destroy self;` in the same block never runs,** and gets a hint before running: "This line never runs: `destroy self;` above it (line 30) ends this code. …"
+- **When the module is already being destroyed** (`destroy self;` in an `exit` that runs because it's being destroyed), nothing happens a second time, and the rest of that `exit` still stops. In an `exit` that runs because its state changed, it's destroyed as usual.
+- **A `try` doesn't catch it:** it isn't a problem.
+
 ### Data blocks
 
 A `data` block is a named group of plain values: no methods, no state, nothing it does. Its shape is written once:
@@ -1419,5 +1470,6 @@ Veer stays small: the language is the same wherever it runs. A program that runs
 
 - **A host's library is brought in with `import`,** like any other file: `import Input, Action from "game";`. What it holds (modules, states, methods) is described in the host's own documents, not here.
 - **A host can put modules on its own things,** and give those modules fields of their own, filled by the host and named in its documents. They're used like any other field. Those modules are templates, one for each thing, so a single module can't use a host's fields.
+- **`self` is always the Veer module,** wherever it runs: in a module a host puts on one of its things, `self` is that module, and the host's own field for the thing (Veer Game Engine's `entity`) is the thing it's on. The host's stand-ins for its own things are never `self`.
 - **A host's methods can take kinds** (section 13): Veer Game Engine's library writes `method K get(Kind K)`, and the host's own version of it receives the module named, as its template, and gives back one of those modules or `nothing`.
 - **A host can run frames on its own clock,** in steps of the same length, so a game plays the same however fast the screen draws. `delta` is then always one step's length.

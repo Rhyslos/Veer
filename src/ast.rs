@@ -738,6 +738,10 @@ pub enum ExprKind {
     /// The module whose method is running. Never written in Veer: the checker puts it in for
     /// a field or method named on its own inside a module's method.
     Me,
+    /// `self`, written: the module whose code is running, as a value (`World.foes.add(self)`)
+    /// or before a `.` (`self.hp`). Like [`ExprKind::Me`], but written, so messages show it
+    /// and a static field reached through it is a mistake.
+    SelfWord,
     /// A value already worked out by the statement around it, so it isn't worked out twice:
     /// the module in `pet.hp +: 1;`, the item in `scores[0] +: 1;`, or the vector in
     /// `at.y +: 1;`. Holds how it was written, for messages.
@@ -1227,6 +1231,7 @@ pub fn shown(e: &Expr) -> String {
             _ => format!("{}.{name}", shown_of(of)),
         },
         ExprKind::Me => "it".to_string(),
+        ExprKind::SelfWord => "self".to_string(),
         ExprKind::Held(written) => written.clone(),
         ExprKind::ModuleName(name) | ExprKind::KindValue(name) => name.clone(),
         ExprKind::MethodValue { of, name } => match of.as_deref() {

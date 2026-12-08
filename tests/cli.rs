@@ -651,3 +651,27 @@ fn info_gives_json_for_editors() {
     let out = veer(&["info", "nowhere.vr"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn a_line_after_destroy_self_gets_a_hint() {
+    let folder = fresh_folder("hints-021");
+    let file = folder.join("main.vr");
+    std::fs::write(
+        &file,
+        "module Goblin {\n    method die() {\n        destroy self;\n        print(\"gone\");\n    \
+         }\n}\nend\n",
+    )
+    .unwrap();
+    let file = file.display().to_string();
+    let out = veer(&["check", &file]);
+    assert!(out.status.success());
+    let printed = text(&out.stdout);
+    assert!(
+        printed.contains(
+            "main.vr, line 4: Hint: This line never runs: `destroy self;` above it (line 3) ends \
+             this code. Move it above `destroy self;`, or take it out."
+        ),
+        "{printed}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}

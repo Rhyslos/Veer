@@ -1,5 +1,5 @@
-names_from_other_languages.vr, line 7: Veer has no `this`: inside a module's methods, its own fields and methods are used by name alone: `hp -: 1;`, not `this.hp -: 1;`.
-names_from_other_languages.vr, line 8: Veer has no `self`: inside a module's methods, its own fields and methods are used by name alone: `hp -: 1;`, not `self.hp -: 1;`.
+names_from_other_languages.vr, line 7: Veer writes `this` as `self`: inside a module's own code, `self` is the module whose code is running, as in `self.hp -: 1;` or `World.foes.add(self);`. Its own fields and methods can also be used by name alone: `hp -: 1;`.
+names_from_other_languages.vr, line 8: Veer writes `this` as `self`: inside a module's own code, `self` is the module whose code is running, as in `self.hp -: 1;` or `World.foes.add(self);`. Its own fields and methods can also be used by name alone: `hp -: 1;`.
 names_from_other_languages.vr, line 12: Veer has no `void`: a method that gives nothing back has no type in front of its name: `method greet() { … }`.
 names_from_other_languages.vr, line 13: A module is made with `new Dog`, without brackets. To give its fields values, add them in braces: `new Dog { hp: 5 }`.
 names_from_other_languages.vr, line 14: Veer shows values with `print`: `print("Hello");`.

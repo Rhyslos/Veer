@@ -5,7 +5,7 @@
 -- and line it happened on. Code being stopped (its module destroyed, its option left) isn't
 -- a problem, so it isn't caught: it goes on stopping.
 function V.caught(err): string
-	if err == W.STOPPED or err == W.QUIT then
+	if err == W.STOPPED or err == W.QUIT or err == W.ENDED then
 		error(err, 0)
 	end
 	local text = if type(err) == "string" then err else tostring(err)

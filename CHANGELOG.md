@@ -2,6 +2,24 @@
 
 What each version of Veer added, newest first.
 
+## 0.21.0: `self`, a module naming itself
+
+Decision 171, decided by the project lead (2026-12-08); Claude's choices while building are in OPEN.md, "Made in 0.21". This changes the language.
+
+- **`self` is the module whose code is running.** Inside a module's own code (its methods, `init`, `update`, `enter`, `exit`, its fields' starting values and links, and the blocks made on the spot and timers written there, which keep it), it works anywhere a module value does: `World.foes.add(self);`, `send Died(self);`, `other == self`, `World.leader: self;`, `link self.Hurt: groan;`, `Hittable h: self;`, `is self like Wizard? then { self.cast(); }`. Its type is the module it's written in; while running, it's the module it really is (a Wizard running a Hero's method). In a single module it's the module itself. RULEBOOK.md, section 13, "self: the module itself".
+- **`self.hp` is the field `hp`,** read and set, private ones included. **A method's value may now share a field's name** (`method setHp(int hp) { self.hp: hp; }`), hiding the field inside that method, where `self.hp` reaches it; so may a block made on the spot's. A variable made inside a method still can't.
+- **`destroy self;`** removes the module, as `destroy` does, and quietly ends the rest of its own code running: the method it's in and the module's own methods that called it, out to the code that called into the module, which carries on (its `update`, `enter`, `exit`, timers and linked methods stop whole). A line after it in the same block gets a hint before running: "This line never runs: `destroy self;` above it (line 30) ends this code. Move it above `destroy self;`, or take it out." A `try` doesn't catch it. Inside an `exit` run because the module is already being destroyed, nothing happens a second time.
+- **Mistakes, each with the fix:** `self` in a static method ("`spawnWave` is static: it belongs to Goblin, not to one goblin, so it has no `self`. Give it a Goblin to work on: `static method spawnWave(Goblin goblin)`, then use `goblin`.") or a static field's starting value; `self` outside a module's own code; a static field or method through `self` (`self.count`, which is `Goblin.count`, or `count` alone); `self: …;`; `send self.Died();` (write `send Died();`); and `self` as a name.
+- **`this` points to `self`:** "Veer writes `this` as `self`: inside a module's own code, `self` is the module whose code is running, as in `self.hp -: 1;` or `World.foes.add(self);`. …" The old message saying Veer has no `self` is gone. `me` stays an ordinary name.
+- **Tools:** `veer info` lists the field or method after `self.` as a use (so renaming `hp` renames `self.hp`), never `self` itself, and `"self"` is among `words.kept`; a link written `link self.Hurt: …` is `"from": "self"`. `veer format` lays it out as any value. The debugger's `this` scope, which holds the same module's fields, keeps its name.
+- **For hosts:** in a module the host puts on one of its things, `self` is that Veer module and `entity` the host's thing; a host's stand-ins are never `self`. Nothing changes in the host API. A program that writes `destroy self;` has each of its modules' methods wrapped once more as it runs (`V.guard_own`, or `V.own` with `strict;`), the runtime's own names.
+- **Tests:** `tests/run/`: `self_values` (lists, events, links, `==`, a field set from a value of its name, like-children, single modules, abilities, `is self like`, blocks and timers keeping it), `destroy_self` (mid-method, from an own method called by another, in a loop inside a `try`, in a method giving a value, in `init`, in a timer, in `exit` both ways), `destroy_self_blocks` (a block made on the spot called from the top of the file and from another module's `update`); `tests/projects/strict_destroy_self` (the same under `strict;`); `tests/mistakes/self_mistakes` word for word; `tests/info/self` (`self.hp` renamed with the field, a value of the same name kept apart); `tests/host.rs`: `self` in a module the host puts on its thing, beside `entity`; `tests/cli.rs`: the hint after `destroy self;`; `tests/fuzz.rs`: `self` in random places, right or wrong, never crashes. `names_from_other_languages` now uses `me` where it used `self` as a name.
+
+### Changing your code
+
+- **`self` is now one of Veer's words,** so it can no longer be a name. A variable, field, method or value called `self` gets the mistake "`self` is one of Veer's own words, so it can't be used as a name. Give it another name, like `mySelf`." Rename it (to `me`, say, which stays a name).
+- Before 0.21, writing `self` gave a message saying Veer has no `self`; such code can now use it as above.
+
 ## 0.20.7: Three message fixes, and two to-dos
 
 Found in a health check (2026-12-08); the project lead asked for them. The language is as in 0.20: only what mistakes say has changed.

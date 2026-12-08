@@ -119,6 +119,7 @@ fn plain(e: &Expr) -> bool {
         | ExprKind::Nothing
         | ExprKind::Name(_)
         | ExprKind::Me
+        | ExprKind::SelfWord
         | ExprKind::ModuleName(_)
         | ExprKind::StateOption { .. }
         | ExprKind::LibValue { .. }

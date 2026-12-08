@@ -1,4 +1,5 @@
--- Words other languages use as keywords are fine as Veer names.
+-- Words other languages use as keywords are fine as Veer names (but not `self`, which is
+-- Veer's own since 0.21).
 int match: 3;
 match +: 1;
 print(match);
@@ -13,7 +14,7 @@ print(case);
 
 module Pet {
     has {
-        int self: 1;
+        int me: 1;
         string this: "a pet";
     }
 
@@ -22,9 +23,9 @@ module Pet {
     }
 }
 
-Pet self: new Pet;
-self.switch(2);
-print(self.self);
+Pet me: new Pet;
+me.switch(2);
+print(me.me);
 
 method int len(string text) {
     return text.count();

@@ -177,11 +177,7 @@ impl Writer {
             self.put(pos.line, "M.__init = function(self)");
             self.naming = Some(("init", "init".to_string()));
             self.function_body(pos.line, body.close.line, &body.statements, true);
-            let guard = if self.guard {
-                " M.__init = V.guard(M.__init);"
-            } else {
-                ""
-            };
+            let guard = self.own_guard("M.__init", false);
             self.put(body.close.line, &format!("end;{guard}"));
         }
         for m in &d.methods {
@@ -197,12 +193,14 @@ impl Writer {
                 &format!("M.v_{} = function({})", m.name, params.join(", ")),
             );
             self.function_body(m.pos.line, m.body.close.line, &m.body.statements, true);
-            if self.guard && !m.is_async {
-                let guard = format!("end; M.v_{0} = V.guard(M.v_{0});", m.name);
-                self.put(m.body.close.line, &guard);
+            let guard = self.own_guard(&format!("M.v_{}", m.name), m.is_async || m.is_static);
+            let guard = if self.guard && !m.is_async && guard.is_empty() {
+                // A static method has no module of its own: guarded as one at the top is.
+                format!(" M.v_{0} = V.guard(M.v_{0});", m.name)
             } else {
-                self.put(m.body.close.line, "end;");
-            }
+                guard
+            };
+            self.put(m.body.close.line, &format!("end;{guard}"));
         }
         for r in &d.reactions {
             self.reaction(r);
@@ -325,7 +323,7 @@ impl Writer {
     /// `what` to be done with it: "pet is nothing, so bark() can't be called on it."
     pub(super) fn module_value(&mut self, of: &Expr, what: &str) -> String {
         match &of.kind {
-            ExprKind::Me => "self".to_string(),
+            ExprKind::Me | ExprKind::SelfWord => "self".to_string(),
             ExprKind::Held(_) => self.held.clone().unwrap_or_else(|| "self".to_string()),
             ExprKind::FieldOf { name, .. } if self.host_fields.contains(name) => {
                 let s = shown(of);
@@ -353,7 +351,7 @@ impl Writer {
         let ExprKind::FieldOf { of, name } = &target.kind else {
             unreachable!("the checker lets only fields through");
         };
-        if matches!(of.kind, ExprKind::Me) {
+        if matches!(of.kind, ExprKind::Me | ExprKind::SelfWord) {
             self.held = Some("self".to_string());
             let v = self.value(value);
             self.held = None;
@@ -378,10 +376,24 @@ impl Writer {
         format!("do local {held} = {o}; {held}.v_{name} = {v}; end;")
     }
 
+    /// How one of a module's methods (or its `init`), kept at `at`, is wrapped: guarded
+    /// (`V.guard`) without `strict;`, so a problem stops only it, and, when the program writes
+    /// `destroy self;`, noting whose code is running (`V.guard_own`, or `V.own` with
+    /// `strict;`). An `async` method runs as waiting code of its module, which destroying it
+    /// stops already, and a static one has no module of its own: `alone` leaves those out.
+    fn own_guard(&self, at: &str, alone: bool) -> String {
+        match (self.guard, self.ends_self && !alone) {
+            (true, true) => format!(" {at} = V.guard_own({at});"),
+            (true, false) if !alone => format!(" {at} = V.guard({at});"),
+            (false, true) => format!(" {at} = V.own({at});"),
+            _ => String::new(),
+        }
+    }
+
     /// Values to do with modules; `None` for every other value.
     pub(super) fn module_kinds(&mut self, e: &Expr) -> Option<String> {
         Some(match &e.kind {
-            ExprKind::Me => "self".to_string(),
+            ExprKind::Me | ExprKind::SelfWord => "self".to_string(),
             ExprKind::Held(_) => self.held.clone().unwrap_or_else(|| "self".to_string()),
             // A template by its name stands for its static fields and methods.
             // Its type is the module the static part is written in, so built-on modules share it.

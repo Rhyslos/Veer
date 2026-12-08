@@ -39,6 +39,11 @@ local QUIT = table.freeze({})
 W.QUIT = QUIT
 W.quit = false
 
+-- Thrown by `destroy self;` to end the module's own code that's running, out to the code that
+-- called into it, where it's caught quietly (`V.guard_own`, `V.own`). Never shown.
+local ENDED = table.freeze({})
+W.ENDED = ENDED
+
 do
 	function W.next_seq(): number
 		W.seq += 1
@@ -72,6 +77,9 @@ do
 	W.here = game -- where the code running now belongs, for what it starts
 	W.current = nil -- the task running now, if any
 	W.module = nil -- the module whose code is running now, if any
+	-- The module whose own method is running now, in a program that writes `destroy self;`
+	-- (`V.guard_own`, `V.own`): nothing at the start of each piece of code and task.
+	W.me = nil
 	-- How many pieces of code and tasks are running now, one inside another: 0 between frames,
 	-- when only the host's own code runs. An event a host sends then is heard at once (see
 	-- `V.send_from`, host.luau).
@@ -195,7 +203,7 @@ do
 
 	-- Whether a problem goes on past a piece of code rather than stopping only it.
 	function W.passes(err): boolean
-		return err == STOPPED or err == QUIT or V.strict or trying()
+		return err == STOPPED or err == QUIT or err == ENDED or V.strict or trying()
 	end
 
 	-- Shows a problem while the game carries on, once for each line it happens on.
@@ -249,6 +257,73 @@ do
 		end
 	end
 
+	-- `destroy self;` (decision 171). Each of the module's own methods that can't wait notes
+	-- whose code is running in `W.me` as it runs, in a program that writes `destroy self;`.
+	-- Destroyed by its own code, the module's methods running end, out to the code that
+	-- called into them (code of another module, the top of the file, a timer), which carries
+	-- on. Its own pieces of code (`update`, a timer's block, a linked method) are stopped by
+	-- destroying it already, as `destroy` always stops a module's own work.
+	function V.destroy_self(me)
+		V.destroy(me)
+		if W.me == me then
+			error(ENDED, 0)
+		end
+	end
+
+	-- What a method gives back when `destroy self;` ended it, if it's the outermost of its
+	-- module's methods running; or the same, handed on to the one that called it.
+	local function ended(me, outer)
+		if outer == me then
+			error(ENDED, 0)
+		end
+		return nil
+	end
+
+	-- `V.guard` for a module's own method, noting whose code is running.
+	function V.guard_own(f)
+		return function(me, ...)
+			local outer = W.me
+			W.me = me
+			if guarded >= MOST_GUARDED then
+				local value = f(me, ...)
+				W.me = outer
+				return value
+			end
+			guarded += 1
+			local ok, value = pcall(f, me, ...)
+			guarded -= 1
+			W.me = outer
+			if ok then
+				return value
+			end
+			if value == ENDED then
+				return ended(me, outer)
+			end
+			if W.passes(value) or (overflow(value) and guarded > 0) then
+				error(value, 0)
+			end
+			V.report(value)
+			return nil
+		end
+	end
+
+	-- With `strict;`, where nothing is guarded: only noting whose code is running.
+	function V.own(f)
+		return function(me, ...)
+			local outer = W.me
+			W.me = me
+			local ok, value = pcall(f, me, ...)
+			W.me = outer
+			if ok then
+				return value
+			end
+			if value == ENDED then
+				return ended(me, outer)
+			end
+			error(value, 0)
+		end
+	end
+
 	-- Each file's top of the file, in a program of several files.
 	function V.top(f)
 		local ok, err = pcall(f)
@@ -271,14 +346,14 @@ do
 	-- a linked method).
 
 	function W.piece(module, scope, f, ...)
-		local here, mine = W.here, W.module
-		W.here, W.module = scope, module
+		local here, mine, me = W.here, W.module, W.me
+		W.here, W.module, W.me = scope, module, nil
 		local mark = #W.queue
 		W.running += 1
 		local ok, err = pcall(f, ...)
 		W.running -= 1
-		W.here, W.module = here, mine
-		if not ok and err ~= STOPPED then
+		W.here, W.module, W.me = here, mine, me
+		if not ok and err ~= STOPPED and err ~= ENDED then
 			if W.passes(err) then
 				error(err, 0)
 			end
@@ -305,19 +380,19 @@ do
 		if t.stopped or t.done then
 			return
 		end
-		local task, here, mine = W.current, W.here, W.module
-		W.current, W.here, W.module = t, t, t.module
+		local task, here, mine, me = W.current, W.here, W.module, W.me
+		W.current, W.here, W.module, W.me = t, t, t.module, nil
 		t.mark = #W.queue
 		t.waiting = nil
 		W.running += 1
 		local ok, err = coroutine.resume(t.co, ...)
 		W.running -= 1
-		W.current, W.here, W.module = task, here, mine
+		W.current, W.here, W.module, W.me = task, here, mine, me
 		if not ok then
 			if err == QUIT then
 				error(err, 0)
 			end
-			if err ~= STOPPED then
+			if err ~= STOPPED and err ~= ENDED then
 				local awaited_in_try = false
 				for _, w in t.awaiters do
 					if w.task and (W.trying[w.task.co] or 0) > 0 then
