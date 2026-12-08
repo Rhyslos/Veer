@@ -6,7 +6,10 @@ state GameState = [
     ]
 ];
 state Mood = [Asleep, Awake [Alert, Angry]];
-data Move { float speed; string clip; }
+data Move {
+    float speed;
+    string clip;
+}
 attach Move: Mood {
     Asleep:      { speed: 0,   clip: "sleep" };
     Awake:       { speed: 6.5, clip: "walk" };
@@ -14,7 +17,9 @@ attach Move: Mood {
 }
 Mood m: Mood.Awake.Alert;
 check m {
-    when Asleep { print("zzz"); }
+    when Asleep {
+        print("zzz");
+    }
     when Awake.Alert, Awake.Angry {
         print(m.speed);
     }

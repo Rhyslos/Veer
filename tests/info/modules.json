@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.21.0",
+  "veer": "0.21.1",
   "file": "modules.vr",
   "files": ["modules.vr"],
   "definitions": [

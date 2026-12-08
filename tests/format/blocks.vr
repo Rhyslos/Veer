@@ -1,4 +1,4 @@
--- Blocks indented by 4, `{` on the same line, one statement per line.
+-- Blocks indented by 4, `{` on the same line, one statement per line, every block opened.
 module Dog
 {
 has {
@@ -11,7 +11,7 @@ method bark()
 print(name + " says woof!"); print("again");
 }
 }
-is 1 == 1? then { print("short blocks stay on one line"); }
+is 1 == 1? then { print("a block on one line is opened"); }
 is 1 == 2? then {
 print("no");
 }

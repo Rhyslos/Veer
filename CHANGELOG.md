@@ -2,6 +2,26 @@
 
 What each version of Veer added, newest first.
 
+## 0.21.1: `veer format` opens every block
+
+The project lead's wish (2026-12-06). The language is as in 0.21: only how `veer format` lays code out has changed. Claude's choices are in OPEN.md, "Made in 0.21.1".
+
+- **Every block with something inside opens onto lines of its own:** the `{` ends its line, the insides go on the lines below, one statement to a line, 4 spaces in, and the `}` goes on a line of its own below them. Before, a short block written on one line stayed on one line; now `is x? then { a(); }` becomes
+  ```
+  is x? then {
+      a();
+  }
+  ```
+  This goes for every kind of block: methods, questions (`} or {` and `} error (…) {` stay together on the `}` line), loops, `check`/`when`, modules, `has`, a data block's shape (`data Move { float speed; string clip; }`), `attach` (each option's values still one to a line, lined up), a block made on the spot (`fs.add(() {`, then `print(i);`, then `});`) and a timer (`Timer t: every 0.5 {`, …, `};`).
+- **Always a space before `{`,** and an empty block stays `{ }` on its line: `method HealthCheck() { }`, `is hp <= 0? then { }`.
+- **Left as they were:** a data block's values (`{ speed: 0, clip: "idle" }`, `new Dog { name: "Bo" }`), `[ … ]` lists, `=>` (`xs.find(int v => v > 1)`) and the one-line check (`mood is? Calm: "x" | Busy: "y"`), which aren't blocks of code.
+- **Every safety rule stays:** only spaces and line breaks change, the result is read again and must have exactly the same tokens, and a file with mistakes is left as it is.
+- **Tests:** `tests/format/braces` (every kind of block, empty blocks, data values, a comment after a block), the other `tests/format/` files laid out again, and unit tests in `src/format.rs`. The test that runs every program in `tests/run/` before and after laying it out now traces a problem's line number back to the line it was written on, since one line can now become several.
+
+### Changing your code
+
+- Nothing to change, but **`veer format --check` will report most existing files once,** since almost every program has a short block on one line somewhere. Run `veer format` over them once (or let your editor format on save) and they're back to standard.
+
 ## 0.21.0: `self`, a module naming itself
 
 Decision 171, decided by the project lead (2026-12-08); Claude's choices while building are in OPEN.md, "Made in 0.21". This changes the language.

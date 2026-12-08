@@ -360,7 +360,7 @@ Building the project lead's decisions of 2026-12-03 (146 to 152).
 Building decision 153, `veer format` and `veer info` for Ledger.
 
 - **The layout comes from the rulebook's own examples:** 4 spaces for each block; `{` on the line it belongs to (a `{` starting a line moves up, unless the line before ends a statement or an item, or has a comment); `} or {` and `} error (…) {` together; one statement per line, split after a `;` or a block's `}`; a space after `:`, `,`, `?` and a `;` inside a line, around signs (`+`, `==`, `&&`, `??`, `=`, `=>`, `|`, `+:` and the rest); none inside brackets, around `.` and `..` (`1..6`), before the `(` of a call or the `[` of an item (`scores[0]`), or after a `-` in front of a value (`-1`, `by -2`); a space before an inner option's `[` in a state (`Awake [Alert, Angry]`), as the rulebook writes it. (0.14)
-- **A short block written on one line stays on one line** (`is hp in 1..5? then { print("Low"); }`, `data Move { float speed; string clip; }`), as the rulebook writes many; a block over several lines gets one statement per line. Why: both are the rulebook's own style, and joining or splitting blocks would move comments. (0.14)
+- **(Replaced in 0.21.1: every block with something inside now opens onto lines of its own.)** **A short block written on one line stays on one line** (`is hp in 1..5? then { print("Low"); }`, `data Move { float speed; string clip; }`), as the rulebook writes many; a block over several lines gets one statement per line. Why: both are the rulebook's own style, and joining or splitting blocks would move comments. (0.14)
 - **A statement carried on to the next line gets 4 more spaces** (`int total: 1 +` then `    2;`); lines inside brackets get 4 more for each line that left a bracket open, so `foo({` indents once, not twice. (0.14)
 - **An empty block is `{ }`,** as the rulebook writes `or { }`. (0.14)
 - **An `attach`'s values are lined up in columns,** one option to a line, as the rulebook writes them (`Idle:     { speed: 0,   clip: "idle" };`). Nothing else is lined up. (0.14)
@@ -582,6 +582,18 @@ Building the project lead's decision 171 (2026-12-08): `self`. Each below is Cla
 - **The hint is on the first line after `destroy self;` in the same block only,** once, before running (`veer check` and editors; `veer run` shows no hints). Lines after a block holding `destroy self;` inside a question aren't pointed at, since the question may say no. (0.21)
 - **Running it cheaply:** only a program that writes `destroy self;` somewhere notes whose code is running as each of a module's methods runs (`V.guard_own`, or `V.own` with `strict;`, which then has one more `pcall` for each such call). Other programs are written exactly as before. (0.21)
 - **`me` stays a name,** as the decision said; only `self` became one of Veer's words. A program that used `self` as a name must rename it (the changelog says so). (0.21)
+
+### Made in 0.21.1
+
+The project lead's wish for `veer format` (2026-12-06): a space before every `{`, and every block with something inside opened onto lines of its own. Each below is Claude's choice where the wish left a gap.
+
+- **This replaces 0.14's "a short block written on one line stays on one line".** Every block of code with something inside opens: the `{` ends its line, the insides go below, one statement to a line, and the `}` starts a line of its own. (0.21.1)
+- **An empty block stays `{ }` on one line** (`method HealthCheck() { }`, `is hp <= 0? then { }`): there's nothing to put on a line of its own, and three lines for nothing would only stretch the file. (0.21.1)
+- **`} or {` and `} error (…) {` stay together on the `}` line,** as in 0.14; so do `};` (a timer, a block made on the spot kept in a variable) and `});` (a block made on the spot handed to a call). (0.21.1)
+- **A block made on the spot opens too** (`fs.add(() {`, then `print(i);`, then `});`), the same as any block, so the rule has no exceptions to learn. (0.21.1)
+- **What isn't a block of code is left alone:** a data block's values (`{ speed: 0, clip: "idle" }`, `new Dog { name: "Bo" }`), `[ … ]` lists, `=>` (`xs.find(int v => v > 1)`) and the one-line check (`mood is? Calm: … | Busy: …`). Why: they're values, short and read as one thing, like a number or a piece of text. Braces count as a data block's values when they hold `name: value` items with no `;`. (0.21.1)
+- **`attach` opens like any block,** with each option's values on a line of its own, still lined up in columns. (0.21.1)
+- **A comment after a block written on one line goes after its last `}`** (`} -- note`), since it followed that code; comments still never move to another place in the code. (0.21.1)
 
 ## Set aside, to bring back if needed
 

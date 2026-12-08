@@ -2,7 +2,7 @@
 //!
 //! - every program in `tests/format/` must be laid out exactly as its `.formatted` file says;
 //! - every program in `tests/run/`, laid out, must print exactly what it printed before (a
-//!   problem's line number moved with its line);
+//!   problem's line number traced back to the line it was on before);
 //! - laying out twice gives the same text as once, and only spaces and line breaks change;
 //! - programs with their spaces and indents shuffled at random, and random broken programs,
 //!   must give the same layout, or be left alone with their mistakes, never crash.
@@ -103,8 +103,10 @@ fn printed(source: &str) -> String {
     }
 }
 
-/// `text` with every "line N" given the line it moved to.
-fn lines_moved(text: &str, lines: &[usize]) -> String {
+/// `text`, printed by the laid-out program, with every "line N" given the original line it
+/// came from: the last original line starting at or before it. A line opened onto several
+/// (`is x? then { a(); }`) has its insides below where it starts.
+fn lines_back(text: &str, lines: &[usize]) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(at) = rest.find("line ") {
@@ -112,8 +114,8 @@ fn lines_moved(text: &str, lines: &[usize]) -> String {
         rest = &rest[at + 5..];
         let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
         if let Ok(n) = digits.parse::<usize>() {
-            let moved = lines.get(n - 1).copied().unwrap_or(n);
-            out.push_str(&moved.to_string());
+            let back = lines.iter().rposition(|&at| at <= n).map_or(n, |i| i + 1);
+            out.push_str(&back.to_string());
             rest = &rest[digits.len()..];
         }
     }
@@ -166,8 +168,8 @@ fn every_run_program_prints_the_same_once_laid_out() {
                 continue;
             }
         };
-        let before = lines_moved(&printed(&source), &formatted.lines);
-        let after = printed(&formatted.text);
+        let before = printed(&source);
+        let after = lines_back(&printed(&formatted.text), &formatted.lines);
         if before != after {
             failures.push(format!(
                 "{name}\n--- before ---\n{before}--- after ---\n{after}--- laid out ---\n{}",
