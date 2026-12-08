@@ -2215,3 +2215,172 @@ fn random_missing_keys_stop_or_get_as_a_model_says() {
         assert_eq!(got, expected, "{source}");
     }
 }
+
+/// A random `check` on a whole number (decision 174): random values, lists and ranges, with or
+/// without an `or`. With values answered twice or no `or`, it must be a mistake, as a model
+/// says; otherwise each number from -3 to 12 runs the first `when` answering to it, or `or`.
+#[test]
+fn random_value_checks_pick_as_a_model_says() {
+    let mut random = Random(0x0c4e_c400_0022_0001);
+    for _ in 0..200 {
+        let mut whens: Vec<Vec<(i64, i64)>> = Vec::new();
+        for _ in 0..1 + random.below(4) {
+            let mut answers = Vec::new();
+            for _ in 0..1 + random.below(2) {
+                let low = random.below(14) as i64 - 3;
+                let high = if random.below(2) == 0 {
+                    low
+                } else {
+                    low + random.below(4) as i64
+                };
+                answers.push((low, high));
+            }
+            whens.push(answers);
+        }
+        let or = random.below(4) != 0;
+        let all: Vec<(i64, i64)> = whens.iter().flatten().copied().collect();
+        let overlap =
+            (0..all.len()).any(|i| (0..i).any(|j| all[i].0 <= all[j].1 && all[j].0 <= all[i].1));
+        let mut source = String::from("loop (int n in -3..12) {\n    check n {\n");
+        for (i, answers) in whens.iter().enumerate() {
+            let written: Vec<String> = answers
+                .iter()
+                .map(|(l, h)| {
+                    if l == h {
+                        format!("{l}")
+                    } else {
+                        format!("{l}..{h}")
+                    }
+                })
+                .collect();
+            source.push_str(&format!(
+                "        when {} => print(\"{i}\");\n",
+                written.join(", ")
+            ));
+        }
+        if or {
+            source.push_str("        or => print(\"or\");\n");
+        }
+        source.push_str("    }\n}\nend\n");
+        let mistakes = veer::check(&source);
+        if overlap || !or {
+            assert!(!mistakes.is_empty(), "{source}");
+            continue;
+        }
+        assert!(mistakes.is_empty(), "{source}\n{mistakes:?}");
+        let mut expected = String::new();
+        for n in -3..=12i64 {
+            let found = whens
+                .iter()
+                .position(|a| a.iter().any(|(l, h)| *l <= n && n <= *h));
+            match found {
+                Some(i) => expected.push_str(&format!("{i}\n")),
+                None => expected.push_str("or\n"),
+            }
+        }
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Random goblins as keys (decision 173): items given, removed and goblins destroyed at
+/// random must leave the keys a model in Rust says, in the order added.
+#[test]
+fn random_module_keys_leave_with_their_module() {
+    let mut random = Random(0x6e75_0b1e_0022_0002);
+    for _ in 0..60 {
+        let mut source = String::from(
+            "module G {\n    has {\n        int id: 0;\n    }\n}\nArray(int) loot: [];\n",
+        );
+        for i in 0..5 {
+            source.push_str(&format!("G g{i}: new G {{ id: {i} }};\n"));
+        }
+        let mut model: Vec<(usize, i64)> = Vec::new();
+        let mut alive = [true; 5];
+        for step in 0..20 {
+            let g = random.below(5);
+            match random.below(4) {
+                0 | 1 if alive[g] => {
+                    let v = step as i64;
+                    source.push_str(&format!("loot[g{g}]: {v};\n"));
+                    match model.iter_mut().find(|(k, _)| *k == g) {
+                        Some(item) => item.1 = v,
+                        None => model.push((g, v)),
+                    }
+                }
+                2 if alive[g] => {
+                    source.push_str(&format!("loot.remove(key: g{g});\n"));
+                    model.retain(|(k, _)| *k != g);
+                }
+                3 if alive[g] => {
+                    source.push_str(&format!("destroy g{g};\n"));
+                    alive[g] = false;
+                    model.retain(|(k, _)| *k != g);
+                }
+                _ => {}
+            }
+        }
+        source.push_str(
+            "loop (G g, int v in loot) {\n    print(g.id, v);\n}\nprint(loot.count());\nend\n",
+        );
+        let mut expected = String::new();
+        for (k, v) in &model {
+            expected.push_str(&format!("{k} {v}\n"));
+        }
+        expected.push_str(&format!("{}\n", model.len()));
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Random modules with random fields saved and read back (decision 172) must print the same
+/// values, but for fields holding other modules, which come back as nothing.
+#[test]
+fn random_saved_modules_come_back_the_same() {
+    let mut random = Random(0x5a7e_d00d_0022_0003);
+    const FIELDS: &[(&str, &[&str])] = &[
+        ("int", &["0", "-7", "123456"]),
+        ("float", &["0.5", "-2.25", "3"]),
+        ("string", &["\"\"", "\"a b\"", "\"é\\\"q\""]),
+        ("bool", &["true", "false"]),
+        ("Vector3", &["[1, 2, 3]", "[0, -1.5, 2]"]),
+        ("Array(int)", &["[]", "[1, 2, 3]", "[\"a\": 1, \"b\": 2]"]),
+        ("Mood", &["Mood.Calm", "Mood.Angry"]),
+    ];
+    for _ in 0..60 {
+        let mut has = String::new();
+        let mut given = Vec::new();
+        let mut shown = Vec::new();
+        for i in 0..1 + random.below(6) {
+            let (ty, values) = FIELDS[random.below(FIELDS.len())];
+            let start = values[random.below(values.len())];
+            let value = values[random.below(values.len())];
+            has.push_str(&format!("        {ty} f{i}: {start};\n"));
+            given.push(format!("f{i}: {value}"));
+            shown.push(format!("m.f{i}"));
+        }
+        let source = format!(
+            "state Mood = [Calm, Angry];\nmodule M {{\n    has {{\n{has}        M other: nothing;\n    }}\n}}\n\
+             M m: new M {{ {} }};\nm.other: m;\nprint({});\nSave.write(\"m\", m);\nm: Save.read(\"m\");\n\
+             print({});\nprint(m.other);\nend\n",
+            given.join(", "),
+            shown.join(", "),
+            shown.join(", ")
+        );
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        let printed = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = printed.lines().collect();
+        assert_eq!(lines.len(), 3, "{source}\n{printed}");
+        assert_eq!(lines[0], lines[1], "{source}");
+        assert_eq!(lines[2], "nothing", "{source}");
+    }
+}

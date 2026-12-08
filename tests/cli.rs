@@ -675,3 +675,54 @@ fn a_line_after_destroy_self_gets_a_hint() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn saving_a_module_names_the_fields_it_leaves_out() {
+    let folder = fresh_folder("hints-022");
+    let file = folder.join("main.vr");
+    std::fs::write(
+        &file,
+        "module Goblin { }\nassembly Door {\n    has {\n        Goblin owner: nothing;\n    }\n}\n\
+         assembly Hero {\n    has {\n        int hp: 3;\n        Goblin target: nothing;\n        \
+         Array(Goblin) foes: [];\n        Door front;\n    }\n}\nHero h: new Hero;\n\
+         Save.write(\"hero\", h);\nend\n",
+    )
+    .unwrap();
+    let file = file.display().to_string();
+    let out = veer(&["check", &file]);
+    assert!(out.status.success());
+    let printed = text(&out.stdout);
+    assert!(
+        printed.contains(
+            "main.vr, line 16: Hint: `target`, `front.owner` and `foes` hold other modules, so \
+             they aren't saved: `target` and `front.owner` come back as nothing, and `foes` comes \
+             back empty."
+        ),
+        "{printed}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_module_read_from_an_older_save_gets_its_new_fields_starting_values() {
+    let folder = fresh_folder("saves-022");
+    let file = folder.join("main.vr");
+    let before = "module Hero {\n    has {\n        int hp: 3;\n        int gone: 1;\n    }\n}\n\
+                  Hero h: new Hero { hp: 7 };\nSave.write(\"hero\", h);\nend\n";
+    std::fs::write(&file, before).unwrap();
+    let file_name = file.display().to_string();
+    let out = veer(&["run", &file_name]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let saved = std::fs::read_to_string(folder.join("saves").join("hero.json")).unwrap();
+    assert!(saved.contains("\"module\": \"Hero\""), "{saved}");
+    // The module gains a field and loses one: the new one starts as written, the old one is
+    // left out, quietly.
+    let after =
+        "module Hero {\n    has {\n        int hp: 3;\n        string name: \"Bo\";\n    }\n\
+                 }\nHero h: Save.read(\"hero\");\nprint(h.hp, h.name);\nend\n";
+    std::fs::write(&file, after).unwrap();
+    let out = veer(&["run", &file_name]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "7 Bo\n");
+    let _ = std::fs::remove_dir_all(&folder);
+}

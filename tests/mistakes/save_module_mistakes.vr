@@ -1,0 +1,26 @@
+-- Mistakes in saving modules (decision 172) and module keys (decision 173).
+module Goblin {
+    has {
+        int hp: 2;
+    }
+}
+single module Game {
+    has {
+        int score: 0;
+    }
+}
+Goblin g: new Goblin;
+Array(Goblin) foes: [g];
+Save.write("loot", [g: 1]);
+Save.write("foes", foes);
+Game copy: Save.read("game");
+Save.read("game", 3);
+int x: Save.read("game", Game);
+Save.read("game", Game, g);
+Array(int) loot: [g: 1, g: 2];
+float f: 1.5;
+loot[f]: 2;
+loop (int k, int v in loot) {
+    print(k);
+}
+end

@@ -1,0 +1,13 @@
+4 nothing 0 2
+true false
+[Goblin { name: "A" }: 4, Goblin { name: "B" }: 5]
+Goblin { name: "A" } 4
+Goblin { name: "B" } 5
+A 4
+B 5
+[Goblin { name: "B" }: 5] 1
+[Goblin { name: "C" }: "third", "x": "text"]
+[]
+C true
+[2]
+0 0

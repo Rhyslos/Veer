@@ -182,6 +182,12 @@ impl Checker<'_> {
                 subject,
                 whens,
             } => self.check_statement(*pos, subject, whens),
+            Statement::Choose {
+                pos,
+                subject,
+                cases,
+                or,
+            } => self.choose_statement(*pos, subject, cases, or),
             Statement::State(d) => {
                 if !self.at_top() {
                     self.mistakes.add(
@@ -856,6 +862,11 @@ pub(super) fn always_returns(statements: &[Statement]) -> bool {
         Statement::Check { whens, .. } => {
             !whens.is_empty() && whens.iter().all(|w| always_returns(&w.body.statements))
         }
+        // With an `or`, one of its blocks always runs.
+        Statement::Choose { or: Some(_), .. } => s
+            .choose_blocks()
+            .iter()
+            .all(|b| always_returns(&b.statements)),
         // Either the `try` block runs to its end, or the `error` block runs.
         Statement::Try(t) => {
             always_returns(&t.body.statements) && always_returns(&t.handler.statements)
@@ -875,6 +886,7 @@ fn stops(statements: &[Statement]) -> bool {
                 || otherwise.as_ref().is_some_and(|b| stops(&b.statements))
         }
         Statement::Check { whens, .. } => whens.iter().any(|w| stops(&w.body.statements)),
+        Statement::Choose { .. } => s.choose_blocks().iter().any(|b| stops(&b.statements)),
         Statement::Try(t) => stops(&t.body.statements) || stops(&t.handler.statements),
         _ => false,
     })

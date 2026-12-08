@@ -221,6 +221,9 @@ impl Writer {
                 format!("{}[{}]", self.name(state), luau_text(path))
             }
             ExprKind::Pick { subject, branches } => self.pick(subject, branches),
+            ExprKind::Choose { subject, cases, or } => {
+                self.choose_value(subject.as_deref(), cases, or.as_ref())
+            }
             ExprKind::List(items) => self.list(e, items),
             ExprKind::Index { of, keys } => self.index(of, keys),
             ExprKind::LibValue { lib, name } => self.library_value(lib, name),
@@ -666,6 +669,13 @@ pub(super) fn has_call(e: &Expr) -> bool {
         ExprKind::Field { of, .. } => has_call(of),
         ExprKind::Pick { subject, branches } => {
             has_call(subject) || branches.iter().any(|b| has_call(&b.value))
+        }
+        ExprKind::Choose { subject, cases, or } => {
+            subject.as_deref().is_some_and(has_call)
+                || cases
+                    .iter()
+                    .any(|c| c.tests.iter().any(has_call) || has_call(&c.then))
+                || or.as_ref().is_some_and(|(_, v)| has_call(v))
         }
         ExprKind::List(items) => items
             .iter()

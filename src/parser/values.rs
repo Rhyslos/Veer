@@ -575,6 +575,7 @@ impl<'t> Parser<'t, '_> {
                     return self.together(w == "first")
                 }
                 "after" | "every" => return self.timer(w == "every"),
+                "check" => return self.check_value(),
                 "Ease" => {
                     return self.fail(
                         pos,

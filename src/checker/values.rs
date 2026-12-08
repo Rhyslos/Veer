@@ -200,6 +200,7 @@ impl Checker<'_> {
             ExprKind::Field { .. } => self.field(e),
             ExprKind::StateOption { state, .. } => (Type::State(state.as_str().into()), false),
             ExprKind::Pick { .. } => self.pick(e, expect),
+            ExprKind::Choose { .. } => self.choose_value(e, expect),
             ExprKind::Call { .. } => self.call(e, true),
             ExprKind::CallValue { .. } => self.call_value(e, true),
             ExprKind::Tool { .. } => self.tool(e, true, expect),
@@ -980,9 +981,10 @@ impl Checker<'_> {
                     ),
                 );
             }
-            (Type::Key, Type::Int | Type::Text | Type::State(_)) => {}
+            (Type::Key, Type::Int | Type::Text | Type::State(_) | Type::Module(_)) => {}
             // Taken out of a plain `Array`, or out of a `key`: checked while running.
-            (_, Type::Any) | (Type::Int | Type::Text | Type::State(_), Type::Key) => {
+            (_, Type::Any)
+            | (Type::Int | Type::Text | Type::State(_) | Type::Module(_), Type::Key) => {
                 convert(e, target.clone())
             }
             (Type::Colour, Type::Text) => {
@@ -2043,8 +2045,10 @@ impl Checker<'_> {
             (x, y) if x == y => Some(x.clone()),
             (Type::Method(_), Type::Any) | (Type::Any, Type::Method(_)) => None,
             (Type::Any, _) | (_, Type::Any) => Some(Type::Any),
-            (Type::Key, Type::Int | Type::Text | Type::State(_))
-            | (Type::Int | Type::Text | Type::State(_), Type::Key) => Some(Type::Key),
+            (Type::Key, Type::Int | Type::Text | Type::State(_) | Type::Module(_))
+            | (Type::Int | Type::Text | Type::State(_) | Type::Module(_), Type::Key) => {
+                Some(Type::Key)
+            }
             (Type::Array(x), Type::Array(y)) if loosely_same(x, y) => Some(a.clone()),
             (Type::Grid(x), Type::Grid(y)) if loosely_same(x, y) => Some(a.clone()),
             (Type::Int, Type::Float) | (Type::Float, Type::Int) => Some(Type::Float),

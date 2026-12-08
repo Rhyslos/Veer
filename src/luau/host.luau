@@ -28,6 +28,8 @@ local function template(name: string)
 	return module
 end
 
+V.template_named = template
+
 -- The template a host puts on its things: by its name, or a kind (the module's template, as a
 -- Veer `Kind` holds it, decision 162). Its name as written comes with it.
 local function attachable(name)
@@ -684,6 +686,9 @@ do
 		end
 		return fields, state
 	end
+
+	-- For saving modules from Veer code (saves.luau): the same fields a host's snapshot has.
+	V.module_about = about
 
 	local function is_static(field): boolean
 		return string.find(field.marks, "s", 1, true) ~= nil

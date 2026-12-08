@@ -17,8 +17,10 @@
 --
 -- An item that is nothing is kept as NONE, so it still has its key. A destroyed module is taken
 -- out of every array holding it, as `remove` would (the other items keep their keys), and a
--- grid square holding it holds nothing. So that destroying one never looks through every
--- array, each module that goes into an array or grid notes which ones hold it (`holders`).
+-- grid square holding it holds nothing. A module can be a key too (0.22): its item goes when
+-- it's destroyed, the same way. So that destroying one never looks through every array, each
+-- module that goes into an array or grid, as an item or a key, notes which ones hold it
+-- (`holders`).
 --
 -- Every array's metatable says what its items are (`of`: "int", "Dog", "any" for a plain
 -- Array), so it shows its floats as floats and can be checked when taken out of a plain Array.
@@ -132,6 +134,9 @@ local function put(t, k, v)
 		vs = t.vs
 	end
 	if vs[k] == nil then
+		if type(k) == "table" then
+			hold(t, k) -- a module as a key leaves with it when it's destroyed
+		end
 		local ks = t.ks
 		local i = #ks + 1
 		ks[i] = k
@@ -173,6 +178,8 @@ local function key_written(k): string
 		return '"' .. k .. '"'
 	elseif type(k) == "table" and k.path then
 		return k.state .. "." .. k.path
+	elseif type(k) == "table" then
+		return V.show_any(k) -- a module
 	end
 	return V.int_text(k)
 end
@@ -833,8 +840,12 @@ function V.let_go(thing)
 				end
 			end
 		else
-			-- Its keys first, then each removed, so removing doesn't upset the looking.
+			-- Its keys first, then each removed, so removing doesn't upset the looking. The
+			-- module itself may be a key too.
 			local keys = {}
+			if t.vs ~= nil and t.vs[thing] ~= nil then
+				keys[1] = thing
+			end
 			if t.vs == nil then
 				for i, v in t do
 					if v == thing then
@@ -843,7 +854,7 @@ function V.let_go(thing)
 				end
 			else
 				for _, k in t.ks do
-					if k ~= HOLE and t.vs[k] == thing then
+					if k ~= HOLE and k ~= thing and t.vs[k] == thing then
 						keys[#keys + 1] = k
 					end
 				end
@@ -890,6 +901,9 @@ function V.copy_held(x)
 		local vs = table.clone(x.vs)
 		for k, v in vs do
 			vs[k] = V.copy_held(v)
+			if type(k) == "table" then
+				hold(copy, k)
+			end
 		end
 		copy.vs = vs
 		hold_all(copy, vs)

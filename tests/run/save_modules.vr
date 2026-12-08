@@ -1,0 +1,105 @@
+-- Saving modules (decision 172): fields (private and locked too, not static ones), parts
+-- inside, and the state; a module elsewhere comes back as nothing, an array of them empty;
+-- reading makes a new one without `init` or `enter`; a single module is read back in place.
+state Mood = [Calm, Angry [Hot, Cold]];
+data Stats {
+    int str;
+    int dex;
+}
+module Door {
+    has {
+        int strength: 3;
+    }
+    init {
+        print("door made");
+    }
+}
+module Goblin {
+    has {
+        int hp: 2;
+    }
+}
+module Ogre like Goblin { }
+assembly Hero {
+    has {
+        int hp: 10;
+        private int secret: 4;
+        lock string name: "Ann";
+        static int count: 0;
+        Stats stats: { str: 1, dex: 2 };
+        Door front;
+        Goblin target: nothing;
+        Array(Goblin) foes: [];
+        Grid(Goblin) map: Grid.filled(2, 3, nothing);
+        Kind(Goblin) spawns: Goblin;
+        Array(int) loot: [1, 2];
+        Cooldown rest: 2;
+        state: Mood.Calm;
+    }
+    init {
+        print("hero made");
+        Hero.count +: 1;
+    }
+    enter Angry.Hot {
+        print("grr");
+    }
+    method heat() {
+        state: Mood.Angry.Hot;
+    }
+    method show() {
+        print(hp, secret, name, stats, front.strength, target, foes.count(), loot);
+        print(map.width(), map.height(), map[1, 2], spawns, state, stateTime, stateOrigin);
+        print(rest.ready());
+    }
+}
+Hero h: new Hero { hp: 7, target: new Goblin, spawns: Ogre };
+h.foes.add(new Goblin);
+h.front.strength: 9;
+h.heat();
+h.rest.start();
+print(h.rest.ready());
+Save.write("hero", h);
+
+print("--- read back");
+Hero back: Save.read("hero");
+back.show();
+print(Hero.count);
+print(back == h);
+back.front.strength +: 1;
+print(back.front.strength, h.front.strength);
+
+print("--- nothing saved there");
+Hero none: Save.read("nobody");
+print(none);
+
+print("--- read as the module it's built on");
+Ogre o: new Ogre { hp: 5 };
+Save.write("ogre", o);
+Goblin g: Save.read("ogre");
+print(g, g like Ogre);
+Kind(Goblin) kind: Ogre;
+Save.write("kind", kind);
+Kind(Goblin) kindBack: Save.read("kind");
+print(kindBack);
+
+print("--- a single module, back in place");
+single module Game {
+    has {
+        int score: 0;
+        Hero best: nothing;
+    }
+}
+Game.score: 5;
+Game.best: h;
+Save.write("game", Game);
+Game.score: 1;
+Save.read("game", Game);
+print(Game.score, Game.best);
+Save.read("nothing-here", Game);
+print(Game.score);
+
+print("--- a module put back into one already there");
+h.hp: 1;
+Save.read("hero", h);
+print(h.hp);
+end

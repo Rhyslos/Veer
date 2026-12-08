@@ -1,0 +1,63 @@
+-- Problems while running with saved modules, module keys and `check` on a value: each stops
+-- only its own piece of code.
+module Goblin {
+    has {
+        int hp: 2;
+    }
+}
+module Hero {
+    has {
+        int hp: 10;
+        Array(int) loot: [];
+        key best: 0;
+    }
+}
+single module Game {
+    has {
+        int score: 0;
+    }
+}
+method readWrong() {
+    Save.write("goblin", new Goblin);
+    Hero h: Save.read("goblin");
+    print("not reached");
+}
+method intoWrong() {
+    Hero h: new Hero;
+    Save.read("goblin", h);
+    print("not reached");
+}
+method keyed() {
+    Goblin g: new Goblin;
+    Array(int) loot: [];
+    loot[g]: 1;
+    Save.write("loot", loot);
+    print("not reached");
+}
+method keyedField() {
+    Hero h: new Hero;
+    h.best: new Goblin;
+    Save.write("hero", h);
+    print("not reached");
+}
+method checkNothing() {
+    int lives: nothing;
+    check lives {
+        when 0 => print("none");
+        or => print("some");
+    }
+}
+method intoNothing() {
+    Hero h: nothing;
+    Save.read("goblin", h);
+}
+readWrong();
+intoWrong();
+keyed();
+keyedField();
+checkNothing();
+intoNothing();
+Save.write("game", Game);
+Goblin fromGame: Save.read("game");
+print("the end");
+end

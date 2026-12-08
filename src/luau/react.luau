@@ -171,7 +171,9 @@ do
 
 	-- A module has just been made, its fields set: the links written in it are made, it joins
 	-- the frame loop if it has `update` blocks, and `enter` runs for the option it starts in.
-	function V.made(m)
+	-- `quiet` when it's read from a save (saves.luau): it's put in the option it's in without
+	-- `enter` running, as `V.load_state` does.
+	function V.made(m, quiet)
 		rawset(m, "__made", true)
 		rawset(m, "__since", W.now)
 		local module = getmetatable(m)
@@ -190,7 +192,11 @@ do
 			table.insert(W.updaters, m)
 		end
 		if rawget(m, "v_state") ~= nil then
-			move(m)
+			if quiet then
+				V.load_state(m, rawget(m, "v_state"))
+			else
+				move(m)
+			end
 		end
 	end
 

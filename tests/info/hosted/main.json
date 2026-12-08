@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "veer": "0.21.1",
+  "veer": "0.22.0",
   "file": "main.vr",
   "files": ["main.vr", "game.vr"],
   "definitions": [

@@ -179,6 +179,20 @@ impl<'a> Renamer<'a> {
                     self.block(&mut w.body);
                 }
             }
+            Statement::Choose {
+                subject, cases, or, ..
+            } => {
+                if let Some(subject) = subject {
+                    self.expr(subject);
+                }
+                for c in cases {
+                    c.tests.iter_mut().for_each(|t| self.expr(t));
+                    self.block(&mut c.then);
+                }
+                if let Some((_, b)) = or {
+                    self.block(b);
+                }
+            }
             Statement::Module(d) => {
                 self.top_name(&mut d.name);
                 if let Some((like, _)) = &mut d.like {
@@ -366,6 +380,18 @@ impl<'a> Renamer<'a> {
             ExprKind::Pick { subject, branches } => {
                 self.expr(subject);
                 branches.iter_mut().for_each(|b| self.expr(&mut b.value));
+            }
+            ExprKind::Choose { subject, cases, or } => {
+                if let Some(subject) = subject {
+                    self.expr(subject);
+                }
+                for c in cases {
+                    c.tests.iter_mut().for_each(|t| self.expr(t));
+                    self.expr(&mut c.then);
+                }
+                if let Some((_, v)) = or {
+                    self.expr(v);
+                }
             }
             ExprKind::List(items) => {
                 for i in items {

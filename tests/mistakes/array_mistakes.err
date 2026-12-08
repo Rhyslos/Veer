@@ -2,8 +2,8 @@ array_mistakes.vr, line 2: Each item is an `int`, but `"twenty"` is text. Give i
 array_mistakes.vr, line 3: This array gives keys to some items and not others. Give every item a key (`[0: 10, "sword": 5]`), or none (`[10, 5]`).
 array_mistakes.vr, line 4: The key `"a"` is in this array twice (line 4). Give each item its own key.
 array_mistakes.vr, line 6: An empty `[]` needs to know what it will hold: make a variable with its type first, like `Array(int) scores: [];`.
-array_mistakes.vr, line 7: A key is a whole number, text or a state's option, and `1.5` is a `float`. Round it first: `1.5.round()`.
-array_mistakes.vr, line 8: A key is a whole number, text or a state's option, and `true` is a `bool`. Use one of those instead, like `0` or `"sword"`.
+array_mistakes.vr, line 7: A key is a whole number, text, a state's option or a module, and `1.5` is a `float`. Round it first: `1.5.round()`.
+array_mistakes.vr, line 8: A key is a whole number, text, a state's option or a module, and `true` is a `bool`. Use one of those instead, like `0` or `"sword"`.
 array_mistakes.vr, line 9: An array's item is read with one key: `scores[0]`.
 array_mistakes.vr, line 10: The value in `.add()` is an `int`, but `"forty"` is text. Give it an `int` instead, like `3`.
 array_mistakes.vr, line 11: `.add()` changes `scores` and gives nothing back, so it can't be used as a value. Call it on its own line: `scores.add(…);`.
@@ -21,7 +21,7 @@ array_mistakes.vr, line 23: `count` is an `int`, but `scores` is an `Array(int)`
 array_mistakes.vr, line 24: `count` is a tool, used with brackets: `.count()`.
 array_mistakes.vr, line 25: `5` is an `int`, and only arrays and grids have items to read with `[ ]`. Make an array to hold items, like `Array(int) scores: [10, 20];`.
 array_mistakes.vr, line 26: `scores` holds `int`s, so the loop's variable is an `int`: `loop (int s in scores)`.
-array_mistakes.vr, line 27: An array's keys can be text, options or whole numbers, so the key's variable is a `key`: `loop (key k, int s in scores)`.
+array_mistakes.vr, line 27: An array's keys can be text, options, whole numbers or modules, so the key's variable is a `key`: `loop (key k, int s in scores)`. When every key is a module, it can be that module: `loop (Goblin g, int s in scores)`.
 array_mistakes.vr, line 28: A loop through an array has a variable for each item (`loop (int item in scores)`), or a key and an item (`loop (key k, int item in scores)`).
 array_mistakes.vr, line 29: `in` asks about a range (`hp in 1..5`) or a state's option (`now in GameState.ActiveGame`). To ask whether an array holds a value, write `scores.has(value: scores)`; for a key, `scores.has(key: scores)`.
 array_mistakes.vr, line 30: A question needs a yes or no (`true` or `false`), but `scores` is an `Array(int)`. To ask whether it has items, write `scores.count() > 0`.
@@ -31,7 +31,7 @@ array_mistakes.vr, line 33: Write the type of the items between the brackets, li
 array_mistakes.vr, line 35: A plain `Array` can't hold methods, since what they take can't be checked as they come out. Keep them in an array of their own type, like `Array(method int(int n)) rules: [ … ];`.
 array_mistakes.vr, line 36: `.count()` takes no values or a rule: `scores.count()`, or with a rule.
 array_mistakes.vr, line 37: `stuff[0]` is a value from a plain `Array`, which could be of any type, so its tools aren't known until it's taken out into a variable of its own type, like `string text: stuff[0];`, then `text.upper()`.
-array_mistakes.vr, line 39: A key can't be `nothing`: every item has a key. Use a whole number, text or a state's option, like `0` or `"sword"`.
+array_mistakes.vr, line 39: A key can't be `nothing`: every item has a key. Use a whole number, text, a state's option or a module, like `0` or `"sword"`.
 array_mistakes.vr, line 40: `Random.int(…)` works out a value but does nothing with it. To show it, write `print(Random.int(1, 6));`.
 array_mistakes.vr, line 41: `scores.first()` works out a value but does nothing with it. To show it, write `print(scores.first());`.
 Nothing was run.

@@ -250,6 +250,11 @@ impl<'a> Layout<'a> {
         self.tokens[t].is_word(word)
     }
 
+    /// Whether the `or` at `t` is a `check`'s, `or => …`, rather than a question's `} or {`.
+    fn check_or(&self, t: usize) -> bool {
+        self.tokens.get(t + 1).is_some_and(|n| n.is_sign("=>"))
+    }
+
     /// A `{` starting a line goes up to the end of the line before, when that line carries on
     /// into it: `method bark()` then `{`.
     fn join_braces(&mut self) {
@@ -259,11 +264,11 @@ impl<'a> Layout<'a> {
                 .tokens
                 .first()
                 .is_some_and(|&t| self.sign(t) == Some("{"));
-            // `or` and `error` go after the `}` before them: `} or {`, `} error (…) {`.
-            let goes_after_brace = line
-                .tokens
-                .first()
-                .is_some_and(|&t| self.is_word(t, "or") || self.is_word(t, "error"));
+            // `or` and `error` go after the `}` before them: `} or {`, `} error (…) {`. A
+            // `check`'s `or =>` is a line of its own, as each `when` is.
+            let goes_after_brace = line.tokens.first().is_some_and(|&t| {
+                (self.is_word(t, "or") && !self.check_or(t)) || self.is_word(t, "error")
+            });
             let after_brace = goes_after_brace
                 && joined.last().is_some_and(|before: &Line| {
                     before.from + 1 + before.joined.len() == line.from
@@ -426,7 +431,7 @@ impl<'a> Layout<'a> {
                 && (self.sign(t) == Some(";")
                     || (self.sign(t) == Some("}")
                         && matches!(self.tokens[next].kind, Kind::Word(_))
-                        && !self.is_word(next, "or")
+                        && !(self.is_word(next, "or") && !self.check_or(next))
                         && !self.is_word(next, "error"))
                     || self.is_word(next, "end"));
             if ends_here {

@@ -6,11 +6,8 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 
 ## To do: the project lead's list (2026-12-06)
 
-Noted by the project lead, not yet designed or decided. Not part of the language until answered.
+Noted by the project lead, not yet designed or decided. Not part of the language until answered. `check` on values, saving modules and modules as keys were decided on 2026-12-08 (decisions 172 to 174) and built in 0.22.
 
-- **`check`/`when` on values, not only states.** Today `check` only goes through a state's options. The idea: `check` on a number, text or other value, e.g. `check lives { when 0 { … } when 1, 2 { … } or { … } }`. Questions to settle: which kinds of values (numbers, text, ranges like `when 1..3`?), whether an `or { }` for "everything else" is required (a number can't list every option the way a state does), and how it differs from `is … ? then { } or is … ? then { }`. The project lead's thought: `check` as the stricter, more rigid choice next to `is`/`then` (as it is for states, where every option must be covered). Claude's recommendation comes when it's designed.
-- **Saving modules from Veer code** (2026-12-08, from the health check). `Save.write("g", goblin)` is refused today: only a host can keep a snapshot of modules, from Rust, so game code copies what it needs into data blocks by hand. Question to settle: what saving a module keeps (its fields only, its parts, the modules it points at) and what loading one gives back (a new module, with or without its `init` run, and its links).
-- **Modules as array keys** (2026-12-08, from the health check). `loot[goblin]` isn't allowed: keys are whole numbers, text or options. Question to settle: whether a module can be a key, and what happens to its item when that module is destroyed (taken out, as destroyed modules leave arrays today, or kept).
 - *(Also raised: `>=` and `<=`. These already exist, since 0.2: rulebook section 9, "Comparing". Nothing to do.)*
 
 ## Next: where Veer meets the engine
@@ -594,6 +591,47 @@ The project lead's wish for `veer format` (2026-12-06): a space before every `{`
 - **What isn't a block of code is left alone:** a data block's values (`{ speed: 0, clip: "idle" }`, `new Dog { name: "Bo" }`), `[ … ]` lists, `=>` (`xs.find(int v => v > 1)`) and the one-line check (`mood is? Calm: … | Busy: …`). Why: they're values, short and read as one thing, like a number or a piece of text. Braces count as a data block's values when they hold `name: value` items with no `;`. (0.21.1)
 - **`attach` opens like any block,** with each option's values on a line of its own, still lined up in columns. (0.21.1)
 - **A comment after a block written on one line goes after its last `}`** (`} -- note`), since it followed that code; comments still never move to another place in the code. (0.21.1)
+
+### Made in 0.22
+
+Building the project lead's decisions 172 (saving modules), 173 (modules as keys) and 174 (`check` on values and questions), all 2026-12-08. Each below is Claude's choice where the decisions said "decide" or left a gap.
+
+**Saving modules (decision 172)**
+
+- **What a module's save holds is what a host's snapshot holds** (decision 161): every field but static ones, its parts, its state's option, from the same list of fields (`M.__about`). The file is `{"veer": 1, "value": {"module": "Hero", "state": "Angry.Hot", "fields": {…}, "parts": {"front": {…}}}}`, each field by its name as written, so the file shows what it holds. A Rust host's `Snapshot` has no file of its own; the two keep the same fields, but a snapshot holds other modules by reference, which a save can't. (0.22)
+- **Statics aren't saved:** they belong to the template, shared by every copy, so one copy's save can't own them. Save them in a field or variable of their own when needed. (0.22)
+- **The state only:** a module read back is in its saved option without `enter`, `stateTime` counting from 0 and `stateOrigin` `nothing`, as the host's `load_state` does for a fresh module. (0.22)
+- **What holds modules, and what comes back instead:** a module field that isn't a part comes back as `nothing`; an `Array` of modules comes back empty; a `Grid` of modules comes back the same size with every square `nothing` (the file keeps only its size); a plain `Array` or `Grid` counts as holding modules (it could), so it comes back empty too. Each is named in the one hint at the `Save.write` line (fields of parts as `front.owner`). (0.22)
+- **What's happening:** a `Timer` or `Task` field comes back `nothing`; a `Cooldown` field and a method kept in a field come back as they start (so a cooldown is ready). Links written in a module's code are made again, as for any module made. (0.22)
+- **Fields gained and lost since the save, quietly:** a new field starts as written, a field the module no longer has is left out, and a part saved as another module (its type changed) is made afresh. A hint while running would show on every load of an older save, every play, for something the game's maker already knows about. (0.22)
+- **A save of another module** is a problem while running ("The save \"hero\" holds a `Goblin`, so it can't be read as a `Hero`…"), and so is a save of a module the program no longer has. A save of a Wizard built on Hero (`like`) can be read as a Hero: it's made as the Wizard it is. A value that doesn't fit (a field of another type since) still gives `nothing`, as for every save. (0.22)
+- **`Save.read("game", Game);` puts a save back into a module already there:** the least surprising form beside `Save.read("slot1")`, using the same tool with the module given. It works for any module, not only single ones, as the host's `restore` does, and needs the very same module (not one built on it). Fields the save doesn't have keep their values; fields holding modules become `nothing` (or empty) as when reading a new one; timers and tasks keep running; the state is put in quietly. A missing save, or one that doesn't fit, changes nothing (ask with `Save.has` first). It gives nothing back. Reading a single module as a new one is a mistake before running, or a problem while running when Veer can't see it. (0.22)
+- **A module read as a new one is a plain Veer module:** a host's fields (Veer Game Engine's `entity`) are `nothing`, as outside a host. (0.22)
+- **Kinds can be saved anywhere, by their module's name,** not only in a module's fields: the same value saved the same way everywhere. Reading one back gives `nothing` when the program no longer has that module, or it no longer fits the kind. (0.22)
+- **An array of modules saved directly** (`Save.write("foes", foes)`) stays a mistake: save each module under a name of its own. (0.22)
+
+**Modules as keys (decision 173)**
+
+- **Any module can be a key,** and keys of one array may be any modules, mixed with numbers, text and options, as keys already mix; a `key` holds a module too. (0.22)
+- **In a loop, the key is `key k`, or the module's type** (`loop (Goblin g, int n in loot)`), each key checked as it's taken out, as a plain `Array`'s items are: a key that isn't a Goblin stops that piece of code with a plain message. Other types (`int k`) stay a mistake, since only a module key needed the shorter form. `Goblin g: k;` takes one out of a `key` the same way. (0.22)
+- **A module that's `nothing` as a key** stops the piece of code ("… is nothing, so it can't be a key in loot"), as for any key. (0.22)
+- **An array with a module as a key can't be saved:** a mistake before running when it's written out in `Save.write` (`Save.write("loot", [g: 1])`), otherwise a problem while running, also for such an array in a module's field or a `key` field holding a module (Veer can't see the keys before running). (0.22)
+- **Printing** shows the module as text, as it shows any module: `[Goblin { name: "A" }: 4]`. **Sorting by key** doesn't exist in Veer (`sort` and `sortBy` sort items), so there was nothing to decide. A host writing an array still gives only whole numbers, text and options as keys. (0.22)
+
+**`check` on values and questions (decision 174)**
+
+- **How Veer tells a state's `check` from one on a value:** by what it's given, before running. A `check` whose `when`s only name options, with no `or`, is a state's; anything else is one on a value (or questions, with nothing after `check`). So `check lives { when maxLives => … }` is a mistake saying `maxLives` is worked out, with the questions form to use instead. (0.22)
+- **`=>` is required in a `check` on a value and with questions** (`when 0 { … }` is a mistake showing `when 0 => { … }`); a state's `check` keeps `when Calm { … }` and gains `when Calm => …` as a short form. One way to write the new forms, while the old one stays as it was. (0.22)
+- **A state's `check` still has no `or`,** even written with `=>`: every option gets its own `when`, so a new option is pointed out wherever it's needed, which is what a state's `check` is for. An `or` there is a mistake saying so. (0.22)
+- **A state's `check` doesn't give a value:** that's the one-line check's job (`mood is? Calm: … | Angry: …`), and the mistake shows it. (0.22)
+- **What follows `=>`:** in a statement, one statement (ending with its own `;`) or a block, after which a `;` is free (decision 136); as a value, a value and `;`, the last one too. Every `when` and the `or` each go on a line of their own in `veer format`, and a block after `=>` opens as any block does. (0.22)
+- **`or` comes last,** once: a `when` after it, or a second `or`, is a mistake. (0.22)
+- **Values in a `check` on a value:** `int`, `string` and `bool`. A `float` is a mistake (a number with a fraction is seldom exactly one value), with questions to use instead; so are other types. A range is written smaller end first (`3..9`, both ends counted), without `by`; `9..3` and `1..9 by 2` are mistakes showing the right way. `-1` and `-3..-1` are written out too. (0.22)
+- **`true` and `false` each with a `when`** need no `or`, and an `or` then is a mistake ("never runs"). (0.22)
+- **A value that's `nothing`** stops the piece of code, as a state's `check` on `nothing` does, saying to give it a value or use `??`. (0.22)
+- **With questions, one question per `when`:** `when a, b =>` is a mistake showing `when a || b =>`. A question that's `nothing` stops the piece of code, as in `is … ?`. (0.22)
+- **As a value, the answers' type:** the type of the place it goes when there is one, or else the type they share (an `int` beside `float`s is a `float`), as in the one-line check. A `check` giving a value may be written anywhere a value goes, even after a sign, since its braces close it. (0.22)
+- **A method whose `check` has an `or` and returns in every block** counts as always returning, as an `is … or { }` does. (0.22)
 
 ## Set aside, to bring back if needed
 

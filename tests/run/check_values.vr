@@ -1,0 +1,81 @@
+-- `check` on a value and with questions (decision 174): fixed values, lists of them and
+-- ranges, the first yes winning, `or` for the rest, as statements and as values, and the
+-- short `=>` form in a state's `check`.
+state Mood = [Calm, Angry, Dead];
+
+method warn(int lives) {
+    check lives {
+        when 0 => print(lives, "game over");
+        when 1, 2 => print(lives, "careful");
+        when 3..5 => {
+            print(lives, "fine");
+            print("  really");
+        };
+        when -3..-1 => print(lives, "below nothing");
+        or => print(lives, "plenty");
+    }
+}
+
+method Mood mood(int health) {
+    return check {
+        when health <= 0 => Mood.Dead;
+        when health < 3 => Mood.Angry;
+        when health < 1 => Mood.Dead;
+        or => Mood.Calm;
+    };
+}
+
+method string sign(string word) {
+    check word {
+        when "yes", "y" => {
+            return "agreed";
+        }
+        when "" => return "nothing said";
+        or => { }
+    }
+    return "unsure";
+}
+
+loop (int n in -2..7) {
+    warn(n);
+}
+print(mood(0), mood(2), mood(9));
+print(sign("y"), sign("yes"), sign(""), sign("maybe"));
+
+int hp: 4;
+string shown: check hp {
+    when 4 => "four";
+    or => "not four";
+};
+print(shown, check hp > 3 { when true => 1; when false => 0; });
+float speed: check { when hp > 3 => 2; or => 0.5; };
+print(speed);
+
+Mood now: Mood.Angry;
+check now {
+    when Calm => print("calm");
+    when Angry => print("angry");
+    when Dead {
+        print("dead");
+    }
+}
+
+-- The first yes wins, even when a later question would say yes too.
+check {
+    when hp > 1 => print("more than 1");
+    when hp > 3 => print("more than 3");
+    or => print("small");
+}
+check true {
+    when true => print("yes");
+    when false => print("no");
+}
+int count: 0;
+loop (int i in 1..3) {
+    check i {
+        when 2 => skip;
+        or => count +: i;
+    }
+}
+print(count);
+end

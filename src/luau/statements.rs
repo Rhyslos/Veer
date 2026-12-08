@@ -94,7 +94,7 @@ impl Writer {
         }
     }
 
-    fn block(&mut self, block: &Block) {
+    pub(super) fn block(&mut self, block: &Block) {
         self.depth += 1;
         self.block_depth += 1;
         if self.block_depth.is_multiple_of(ROOM_BLOCKS) {
@@ -208,6 +208,9 @@ impl Writer {
             }
             Statement::Loop { kind, body, .. } => self.repeat(line, kind, body),
             Statement::Check { subject, whens, .. } => self.check(line, subject, whens),
+            Statement::Choose {
+                subject, cases, or, ..
+            } => self.choose(line, subject.as_ref(), cases, or.as_ref()),
             Statement::Stop(_) => {
                 let text = self.stop_word();
                 self.put(line, &text);

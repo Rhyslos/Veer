@@ -832,6 +832,20 @@ impl<'c> Gather<'c> {
                     self.block(&w.body);
                 }
             }
+            Statement::Choose {
+                subject, cases, or, ..
+            } => {
+                if let Some(subject) = subject {
+                    self.expr(subject);
+                }
+                for c in cases {
+                    c.tests.iter().for_each(|t| self.expr(t));
+                    self.block(&c.then);
+                }
+                if let Some((_, block)) = or {
+                    self.block(block);
+                }
+            }
             Statement::Module(m) => self.module_body(m),
             Statement::Ability(a) => {
                 for (name, pos) in &a.can {
@@ -1357,6 +1371,18 @@ impl<'c> Gather<'c> {
                         self.path(state.as_deref(), *pos, path);
                     }
                     self.expr(&b.value);
+                }
+            }
+            ExprKind::Choose { subject, cases, or } => {
+                if let Some(subject) = subject {
+                    self.expr(subject);
+                }
+                for c in cases {
+                    c.tests.iter().for_each(|t| self.expr(t));
+                    self.expr(&c.then);
+                }
+                if let Some((_, value)) = or {
+                    self.expr(value);
                 }
             }
             ExprKind::List(items) => {

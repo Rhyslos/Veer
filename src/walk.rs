@@ -78,6 +78,20 @@ fn statement(s: &Statement, f: &mut dyn FnMut(&Expr)) {
                 block(&w.body.statements, f);
             }
         }
+        Statement::Choose {
+            subject, cases, or, ..
+        } => {
+            if let Some(subject) = subject {
+                expr(subject, f);
+            }
+            for c in cases {
+                c.tests.iter().for_each(|t| expr(t, f));
+                block(&c.then.statements, f);
+            }
+            if let Some((_, b)) = or {
+                block(&b.statements, f);
+            }
+        }
         Statement::Module(d) => {
             if let Some(has) = &d.has {
                 for field in &has.fields {
@@ -167,6 +181,11 @@ pub fn each_statement(statements: &[Statement], f: &mut dyn FnMut(&Statement)) {
             Statement::Check { whens, .. } => {
                 whens.iter().map(|w| w.body.statements.as_slice()).collect()
             }
+            Statement::Choose { cases, or, .. } => cases
+                .iter()
+                .map(|c| c.then.statements.as_slice())
+                .chain(or.iter().map(|(_, b)| b.statements.as_slice()))
+                .collect(),
             Statement::Try(t) => vec![
                 t.body.statements.as_slice(),
                 t.handler.statements.as_slice(),
@@ -277,6 +296,20 @@ pub fn expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
         ExprKind::Pick { subject, branches } => {
             expr(subject, f);
             branches.iter().for_each(|b| expr(&b.value, f));
+        }
+        ExprKind::Choose {
+            subject, cases, or, ..
+        } => {
+            if let Some(subject) = subject {
+                expr(subject, f);
+            }
+            for c in cases {
+                c.tests.iter().for_each(|t| expr(t, f));
+                expr(&c.then, f);
+            }
+            if let Some((_, v)) = or {
+                expr(v, f);
+            }
         }
         ExprKind::List(items) => {
             for i in items {
