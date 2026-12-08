@@ -821,13 +821,22 @@ end
 
 -- `destroy goblin;`: it's emptied and counts as nothing from now on, for everything holding it,
 -- and its parts go with it. Destroying something already gone does nothing.
-function V.destroy(thing)
+-- `ending` is given by `destroy self;`: where the events its own code sent start in the queue.
+function V.destroy(thing, ending: number?)
 	if V.gone(thing) or rawget(thing, "__destroying") then
 		return
 	end
-	-- `exit` runs for the option it's in, the innermost first, while it's still whole.
 	rawset(thing, "__destroying", true)
+	-- Events it sent, or that carry it, still waiting are heard first, while it's whole: they
+	-- were sent before it went (`send Died(self); destroy self;`), and with `destroy self;`,
+	-- every event its code sent, as that code ends. Then `exit` runs for the option it's in,
+	-- the innermost first, and what `exit` sent is heard too.
+	V.last_words(thing, ending)
 	V.leave_all(thing)
+	if V.gone(thing) then
+		return
+	end
+	V.last_words(thing)
 	if V.gone(thing) then
 		return
 	end

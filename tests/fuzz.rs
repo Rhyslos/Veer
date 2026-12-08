@@ -2384,3 +2384,72 @@ fn random_saved_modules_come_back_the_same() {
         assert_eq!(lines[2], "nothing", "{source}");
     }
 }
+
+/// Random goblins sending events and destroyed by their own code or another's (0.22.1): every
+/// event sent before a goblin went is heard, in the order sent, with the goblin still whole,
+/// before its `exit`; as a model says.
+#[test]
+fn random_last_events_are_heard_before_destroy() {
+    let mut random = Random(0x6e75_0b1e_0022_0101);
+    for _ in 0..40 {
+        let mut source = String::from(
+            "state Mood = [Calm];\nevent Note(G who, int n);\n\
+             module G {\n    has {\n        int id: 0;\n        state: Mood.Calm;\n    }\n    event Ping(int n);\n\
+             \x20   method act(int k, bool die) {\n        loop (int i in 1..k) {\n            \
+             is i % 2 == 0? then {\n                send Ping(i);\n            } or {\n                \
+             send Note(self, i);\n            }\n        }\n        is die? then {\n            \
+             destroy self;\n        }\n        print(\"done \" + id);\n    }\n\
+             \x20   exit Calm {\n        print(\"exit \" + id);\n    }\n}\n\
+             module Hunter {\n    method kill(G g, int n) {\n        send Note(g, n);\n        \
+             destroy g;\n        print(\"hunter \" + (g == nothing));\n    }\n}\n\
+             method onNote(G who, int n) {\n    print(\"note \" + who.id + \" \" + n);\n}\n\
+             method onPing(int n) {\n    print(\"ping \" + n);\n}\n\
+             link Note: onNote;\nHunter h: new Hunter;\n",
+        );
+        for i in 0..4 {
+            source.push_str(&format!(
+                "G g{i}: new G {{ id: {i} }};\nlink g{i}.Ping: onPing;\n"
+            ));
+        }
+        let mut expected = String::new();
+        let mut alive = [true; 4];
+        for _ in 0..8 {
+            let g = random.below(4);
+            if !alive[g] {
+                continue;
+            }
+            if random.below(3) == 0 {
+                let n = random.below(9);
+                source.push_str(&format!("h.kill(g{g}, {n});\n"));
+                expected.push_str(&format!("note {g} {n}\nexit {g}\nhunter true\n"));
+                alive[g] = false;
+                continue;
+            }
+            let k = 1 + random.below(4);
+            let die = random.below(2) == 0;
+            source.push_str(&format!("g{g}.act({k}, {die});\n"));
+            let mut heard = String::new();
+            for i in 1..=k {
+                if i % 2 == 0 {
+                    heard.push_str(&format!("ping {i}\n"));
+                } else {
+                    heard.push_str(&format!("note {g} {i}\n"));
+                }
+            }
+            if die {
+                expected.push_str(&heard);
+                expected.push_str(&format!("exit {g}\n"));
+                alive[g] = false;
+            } else {
+                expected.push_str(&format!("done {g}\n"));
+                expected.push_str(&heard);
+            }
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}

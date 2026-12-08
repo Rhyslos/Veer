@@ -1,0 +1,19 @@
+died: A, hp 3, gone? false, foes 1
+A leaves Calm, hp 3
+bye from A
+true 0 true 0
+B has 2
+died: B, hp -3, gone? false, foes 1
+B leaves Calm, hp -3
+true
+hurt 3
+hurt 2
+score 10
+died: C, hp 3, gone? false, foes 1
+C leaves Calm, hp 3
+bye from C
+true
+killed: D, hp 3
+D leaves Calm, hp 3
+the hunter goes on: true
+true 0 0

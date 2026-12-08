@@ -633,6 +633,18 @@ Building the project lead's decisions 172 (saving modules), 173 (modules as keys
 - **As a value, the answers' type:** the type of the place it goes when there is one, or else the type they share (an `int` beside `float`s is a `float`), as in the one-line check. A `check` giving a value may be written anywhere a value goes, even after a sign, since its braces close it. (0.22)
 - **A method whose `check` has an `or` and returns in every block** counts as always returning, as an `is … or { }` does. (0.22)
 
+### Made in 0.22.1
+
+Fixing the bug the project lead asked to fix (2026-12-08): an event sent with `self` just before `destroy self;` was heard after the module was gone. Each below is Claude's choice.
+
+- **Which fix: a module's last events are heard as it's destroyed, before it goes.** When a module is destroyed, every event still waiting that it sent, or that carries it as one of its values, is heard at once, in the order sent, while it's whole; then its `exit` runs; then it goes. Why: for `destroy self;` this is exactly section 14's timing, since the code that sent them ends there. The other ways considered were worse: putting off the destroy until the code finished would break "every variable that held it holds `nothing` afterwards" (`destroy g; print(g == nothing);` would say false), and keeping a ghost of the module readable only by listeners would make `== nothing` answer differently in different places at the same moment. (0.22.1)
+- **`destroy other` after a send** (`send Killed(goblin); destroy goblin;`) hears those events at the `destroy` line, in the middle of the code that sent them: the one exception to "never in the middle", and the rulebook says so in section 14. Why: the alternative is the listener getting `nothing`, the bug itself. (0.22.1)
+- **Only events that involve it are pulled forward,** besides `destroy self;` (below); other events waiting keep their usual time, so other code isn't run early. "Involve" means sent by it (or by one of its parts), or carrying it (or a part) directly as one of the event's values; a module inside an array or data block an event carries isn't looked for. (0.22.1)
+- **With `destroy self;`, every event its own code sent is heard then,** in the order sent, the ones not involving it too (`send Score(10); send Died(self); destroy self;` is heard Score, then Died), as that code ends there. Before, those not involving it waited until outer code next finished, sometimes a frame later. "Its own code" is from where the outermost of its own methods running began, as `destroy self;` ends that much. In its `update`, `enter`, `exit` or a timer's block, only the events involving it are pulled forward, and the rest are heard as that piece of code ends, straight after. (0.22.1)
+- **Events first, then `exit`:** they were sent first. What `exit` sends that involves the module is heard before it goes, too. (0.22.1)
+- **Listeners can't bring it back:** while its events are heard it's already being destroyed, so a listener's `destroy who;` does nothing a second time, its state can't change, and anything a listener does with it (adding it to an array, keeping it in a field, starting its timers) is undone as it goes, as for any module destroyed. An `async` listener that waits finds it gone afterwards. (0.22.1)
+- **Hosts:** `Hosted::send` and `V.send_from` from inside running code put the event in the same queue, so it follows the same rule; between frames they're heard at once, as before. (0.22.1)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

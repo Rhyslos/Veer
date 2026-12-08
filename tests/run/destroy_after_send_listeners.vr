@@ -1,0 +1,71 @@
+-- A module's last events heard as it's destroyed: a listener that waits sees it go, a listener
+-- destroying it again changes nothing, and a module destroyed by a listener while events are
+-- being heard still has its own waiting events heard first.
+event Died(Goblin who);
+
+module Goblin {
+    has {
+        string name: "Grub";
+    }
+    event Shout(string what);
+
+    method die() {
+        send Shout("argh");
+        send Died(self);
+        destroy self;
+    }
+
+    method again() {
+        destroy self;
+        print("never");
+    }
+}
+
+module Mourner {
+    async method grieve(Goblin who) {
+        print("grieving " + who.name);
+        wait 0.25;
+        print("later, gone? " + (who == nothing));
+    }
+
+    method finish(Goblin who) {
+        destroy who;               -- already going: nothing happens a second time
+        who.again();               -- its `destroy self;` does nothing more, and ends `again`
+        print("finished " + who.name);
+    }
+}
+
+module Chain {
+    has {
+        Goblin next: nothing;
+    }
+    method onDied(Goblin who) {
+        print("chain heard " + who.name);
+        is next != nothing? then {
+            Goblin n: next;
+            next: nothing;
+            n.die();               -- destroyed while an event is being heard
+        }
+    }
+}
+
+method onShout(string what) {
+    print("shout: " + what);
+}
+
+Mourner m: new Mourner;
+Chain chain: new Chain;
+link Died: m.grieve;
+link Died: m.finish;
+link Died: chain.onDied;
+
+Goblin a: new Goblin { name: "A" };
+Goblin b: new Goblin { name: "B" };
+link a.Shout: onShout;
+link b.Shout: onShout;
+chain.next: b;
+a.die();
+print(a == nothing, b == nothing);
+wait 0.5;
+print("done");
+end

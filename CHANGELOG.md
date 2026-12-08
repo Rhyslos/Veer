@@ -2,6 +2,20 @@
 
 What each version of Veer added, newest first.
 
+## 0.22.1: events sent just before `destroy` are heard
+
+A bug fix, found on 2026-12-08 while writing Ledger's guide, and fixed at the project lead's request. No rule changes, except that the rulebook's own `self` example now works as written. Claude's choices are in OPEN.md, "Made in 0.22.1".
+
+- **The bug:** `send Died(self); destroy self;` (the rulebook's own example in section 13) sent an event that was heard only after the goblin was gone, so it was never heard at all (its links went with it), and a game-wide event carrying it gave the listener `nothing`, often much later than it should have.
+- **Now:** when a module is destroyed, the events still waiting that it sent, or that carry it, are heard first, in the order sent, while it's still whole: a listener `method onDied(Goblin who)` gets the goblin and can read `who.hp`. With `destroy self;`, every event its own code sent is heard then, in the order sent, as that code ends there. The same goes for `send Killed(goblin); destroy goblin;` from another module's code, where they're heard at the `destroy` line. Then its `exit` runs (what it sends is heard too), then it goes, for everyone: a listener that kept it in an array or a field finds it gone afterwards.
+- **Also fixed:** after `destroy self;`, events its code sent that don't involve it (`send Score(10);`) were heard only when some outer code next finished, sometimes a frame later; they're now heard as that code ends, as section 14 says.
+- **For hosts:** nothing changes in the host API; an event a host sends with `Hosted::send` or `V.send_from` from inside running code follows the same rule.
+- **Tests:** `tests/run/destroy_after_send` (the rulebook's example with a listener reading `who.hp` and keeping it, several events then `destroy self;` in order, `destroy other` after `send`, `exit` after the events and its own event heard), `tests/run/destroy_after_send_listeners` (an `async` listener seeing it go after a `wait`, a listener destroying it again, one module destroyed by a listener while another's events are heard), `tests/projects/strict_destroy_after_send` (the same under `strict;`, with a problem in a listener stopping the program); `tests/run/destroy_self.out` now shows the mourning right when the goblin dies; in `tests/fuzz.rs`, random goblins sending events and destroyed by their own code or another's, against a model. Every run program also runs under the debugger and reloading, unchanged.
+
+### Changing your code
+
+- Nothing to change. A listener of an event sent just before `destroy` now runs (earlier than before), and gets the module rather than `nothing`.
+
 ## 0.22.0: saving modules, modules as keys, and `check` on values
 
 Decisions 172, 173 and 174, decided by the project lead (2026-12-08); Claude's choices while building are in OPEN.md, "Made in 0.22". This changes the language.

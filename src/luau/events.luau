@@ -5,6 +5,9 @@
 -- the end of the method that sent it, when the task that sent it waits or ends, or (at the top
 -- of the file) right after its own line. Hearing it runs every method linked to it, in the
 -- order they were linked; a linked `async` method runs alongside.
+--
+-- A module's last words: when a module is destroyed, the events still waiting that it sent, or
+-- that carry it, are heard first, while it's still whole (`V.last_words`, from `V.destroy`).
 
 do
 	-- A module's links are in its `__events` (event name → list); game-wide ones in `wide`. Each
@@ -88,6 +91,10 @@ do
 		table.insert(W.queue, { source = source, name = name, values = table.pack(...) })
 	end
 
+	-- What's left in the queue where an event was heard early, as a module's last words: the
+	-- queue keeps its length, so every mark into it still points where it did.
+	local HEARD = table.freeze({})
+
 	-- Everyone linked to an event hears it, in the order they were linked.
 	local function hear(event)
 		local source = event.source
@@ -128,12 +135,71 @@ do
 		local ok, err = pcall(function()
 			while #queue > mark do
 				local event = table.remove(queue, mark + 1)
-				hear(event)
+				if event ~= HEARD then
+					hear(event)
+				end
 			end
 		end)
 		hearing = false
 		if not ok then
 			error(err, 0)
+		end
+	end
+
+	-- Whether a waiting event was sent by one of `going`, or carries one of them as a value.
+	local function involves(event, going): boolean
+		if event == HEARD then
+			return false
+		end
+		local source = event.source
+		if source ~= nil and going[source] then
+			return true
+		end
+		local values = event.values
+		for i = 1, values.n do
+			local v = values[i]
+			if type(v) == "table" and going[v] then
+				return true
+			end
+		end
+		return false
+	end
+
+	-- A module being destroyed and its parts, and theirs, as a set.
+	local function going_with_parts(thing, going)
+		going[thing] = true
+		local parts = rawget(thing, "__parts")
+		if parts then
+			for _, part in parts do
+				if not V.gone(part) then
+					going_with_parts(part, going)
+				end
+			end
+		end
+		return going
+	end
+
+	-- `thing` is being destroyed: every event still waiting that it (or one of its parts)
+	-- sent, or that carries one of them, is heard now, in the order sent, while they're still
+	-- whole, so a listener gets the module as it was when the event was sent. With `ending`
+	-- (`destroy self;`), every event after that place in the queue is heard too, being sent by
+	-- the code that ends here. Other events wait for their usual time. Events the listeners
+	-- send that involve them are heard too, being sent before the module went.
+	function V.last_words(thing, ending: number?)
+		local queue = W.queue
+		if #queue == 0 then
+			return
+		end
+		local going = going_with_parts(thing, {})
+		local from = ending or math.huge
+		local i = 1
+		while i <= #queue do
+			local event = queue[i]
+			if event ~= HEARD and (i > from or involves(event, going)) then
+				queue[i] = HEARD
+				hear(event)
+			end
+			i += 1
 		end
 	end
 
