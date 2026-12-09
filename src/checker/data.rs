@@ -854,7 +854,7 @@ fn reads_attached(e: &Expr) -> bool {
         ExprKind::Binary { left, right, .. } => reads_attached(left) || reads_attached(right),
         ExprKind::List(items) => items.iter().any(|i| reads_attached(&i.value)),
         ExprKind::Template(pieces) => pieces.iter().any(|p| match p {
-            crate::ast::TextPiece::Value(v) => reads_attached(v),
+            crate::ast::TextPiece::Value(v, _) => reads_attached(v),
             crate::ast::TextPiece::Text(_) => false,
         }),
         _ => false,

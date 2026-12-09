@@ -39,6 +39,8 @@ impl Checker<'_> {
                     has_init: false,
                     ability: true,
                     can: Vec::new(),
+                    takes: Vec::new(),
+                    filled: None,
                 },
             );
         }

@@ -273,7 +273,10 @@ impl Writer {
             Type::Module(ability) if self.is_ability(ability) => {
                 format!("V.as_can({v}, {}, {b}, {a})", luau_text(ability))
             }
-            Type::Module(module) => format!("V.as_module({v}, C.{module}, {b}, {a})"),
+            Type::Module(module) => format!(
+                "V.as_module({v}, {}, {b}, {a})",
+                crate::luau::module_ref(module)
+            ),
             Type::Array(_)
             | Type::Grid(_)
             | Type::Vector2

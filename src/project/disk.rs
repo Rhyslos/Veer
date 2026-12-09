@@ -19,6 +19,7 @@ pub fn project_folder(file: &Path) -> (PathBuf, String) {
     let mut at = Some(own.as_path());
     while let Some(folder) = at {
         if as_folder(folder).join("main.vr").is_file() {
+            let folder = game_folder(folder);
             if let Some(name) = name_from(folder, file) {
                 return (folder.to_path_buf(), name);
             }
@@ -30,6 +31,7 @@ pub fn project_folder(file: &Path) -> (PathBuf, String) {
         let mut at = real.parent();
         while let Some(folder) = at {
             if folder.join("main.vr").is_file() {
+                let folder = game_folder(folder);
                 if let Some(name) = name_from(folder, &real) {
                     return (folder.to_path_buf(), name);
                 }
@@ -42,6 +44,19 @@ pub fn project_folder(file: &Path) -> (PathBuf, String) {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     (own, stem)
+}
+
+/// The game's folder for a folder holding a `main.vr`: a library's own folder
+/// (`game/libraries/veer-kit`) belongs to the game around it, when that has a `main.vr`, so a
+/// library's file is named from the game as when the game imports it.
+fn game_folder(folder: &Path) -> &Path {
+    let library = folder
+        .parent()
+        .filter(|p| p.file_name().is_some_and(|n| n == "libraries"));
+    match library.and_then(Path::parent) {
+        Some(game) if as_folder(game).join("main.vr").is_file() => game,
+        _ => folder,
+    }
 }
 
 /// A folder as shown in messages: where it really is on the computer.
@@ -112,6 +127,14 @@ impl Files for Disk {
         format!("the project folder ({})", shown_folder(&self.folder))
     }
 
+    fn is_folder(&mut self, name: &str) -> bool {
+        let mut path = as_folder(&self.folder).to_path_buf();
+        for part in name.split('/') {
+            path.push(part);
+        }
+        path.is_dir()
+    }
+
     fn others(&mut self) -> Vec<String> {
         let mut found = Vec::new();
         let mut folders = vec![as_folder(&self.folder).to_path_buf()];
@@ -180,6 +203,10 @@ impl Files for Edited {
 
     fn others(&mut self) -> Vec<String> {
         self.disk.others()
+    }
+
+    fn is_folder(&mut self, name: &str) -> bool {
+        self.disk.is_folder(name)
     }
 }
 

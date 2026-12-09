@@ -726,3 +726,53 @@ fn a_module_read_from_an_older_save_gets_its_new_fields_starting_values() {
     assert_eq!(text(&out.stdout), "7 Bo\n");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// A game with a library in its `libraries/` folder (0.25): `veer test` and `veer format` on
+/// the game's folder go through the library's files too, each checked as part of the game,
+/// `veer check` on a library's own file finds the game around it, and a library's `strict;`
+/// is a hint.
+#[test]
+fn libraries_work_with_test_format_and_check() {
+    let folder = fresh_folder("libraries");
+    let kit = folder.join("libraries").join("kit");
+    std::fs::create_dir_all(kit.join("parts")).unwrap();
+    std::fs::write(
+        folder.join("main.vr"),
+        "import twice from \"kit\";\nprint(twice(2));\nend\n",
+    )
+    .unwrap();
+    std::fs::write(
+        kit.join("main.vr"),
+        "strict;\nimport half from \"parts/half\";\nexport method int twice(int n) { return n * 2; }\n\ntest \"twice doubles\" {\n    assert twice(3) == 6;\n    assert half(6) == 3;\n}\nend\n",
+    )
+    .unwrap();
+    std::fs::write(
+        kit.join("parts").join("half.vr"),
+        "export method int half(int n) {\n    return (n / 2).floor();\n}\nend\n",
+    )
+    .unwrap();
+    let out = veer_in(&folder, &["run", "main.vr"]);
+    assert_eq!(text(&out.stdout), "4\n", "{}", text(&out.stderr));
+    let out = veer_in(&folder, &["test", "."]);
+    let shown = text(&out.stdout);
+    assert!(shown.contains("passed: twice doubles"), "{shown}");
+    assert_eq!(out.status.code(), Some(0), "{shown}");
+    let out = veer_in(&folder, &["format", "."]);
+    let shown = text(&out.stdout);
+    assert!(shown.contains("main.vr laid out."), "{shown}");
+    let laid = std::fs::read_to_string(kit.join("main.vr")).unwrap();
+    assert!(
+        laid.contains("export method int twice(int n) {\n    return n * 2;\n}"),
+        "{laid}"
+    );
+    let part = kit.join("parts").join("half.vr").display().to_string();
+    let out = veer_in(&folder, &["check", &part]);
+    assert_eq!(out.status.code(), Some(0), "{}", text(&out.stdout));
+    let out = veer_in(&folder, &["check", "main.vr"]);
+    assert!(
+        text(&out.stdout).contains("Hint: `strict;` in a library has no effect"),
+        "{}",
+        text(&out.stdout)
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}

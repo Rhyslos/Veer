@@ -64,7 +64,40 @@ pub fn translate(source: &str) -> Result<String, Vec<Mistake>> {
     let mut none = project::InMemory::default();
     // Named `main`, as the file a game starts from, so it may start with `strict;`.
     let built = project::translate("program.vr", "main", source, &mut none, false);
-    built
-        .result
-        .map(|t| t.chunks.into_iter().next().unwrap_or_default())
+    built.result.map(|t| {
+        if t.several {
+            in_one(&t)
+        } else {
+            t.chunks.into_iter().next().unwrap_or_default()
+        }
+    })
+}
+
+/// A program written in pieces (one with modules that take a type, whose filled-in modules
+/// each have a piece of their own) as one chunk of Luau, which loads each piece with its own
+/// name, so every piece keeps its own line numbers: `program0` for the file's pieces.
+fn in_one(t: &project::Translated) -> String {
+    let quoted = |text: &str| {
+        let mut level = String::new();
+        while text.contains(&format!("]{level}]")) {
+            level.push('=');
+        }
+        format!("[{level}[\n{text}]{level}]")
+    };
+    let mut out = String::from("local V = ...; ");
+    let first = t.chunks.first().map_or("", String::as_str);
+    out.push_str(&format!(
+        "local S = loadstring({}, \"=veer\")(V); ",
+        quoted(first)
+    ));
+    for (i, file) in t.order.iter().enumerate() {
+        let piece = t.chunks.get(i + 1).map_or("", String::as_str);
+        out.push_str(&format!(
+            "loadstring({}, \"=program{file}\")(V, S); ",
+            quoted(piece)
+        ));
+    }
+    let last = t.chunks.last().map_or("", String::as_str);
+    out.push_str(&format!("loadstring({}, \"=veer\")(V, S)\n", quoted(last)));
+    out
 }

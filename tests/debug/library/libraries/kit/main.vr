@@ -1,0 +1,8 @@
+export module Pool(T) {
+    has { Array(T) free: []; }
+    method add(T thing) {
+        free.add(thing);
+        print("added", free.count());
+    }
+}
+end

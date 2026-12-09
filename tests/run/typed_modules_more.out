@@ -1,0 +1,9 @@
+2
+5
+hi nothing
+apple Box(Item) { held: Item { name: "apple", amount: 3 } }
+Angry
+1
+2
+Box(Card) { held: nothing }
+005 Box(int) { held: 5 }

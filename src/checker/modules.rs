@@ -38,6 +38,10 @@ pub(super) struct ModuleInfo {
     pub ability: bool,
     /// The abilities it names after `can`, once each is known to be one.
     pub can: Vec<String>,
+    /// `module Pool(T)`: the types it takes (it's used filled in, `Pool(Bullet)`).
+    pub takes: Vec<crate::ast::TypeParam>,
+    /// A module filled in from one that takes types: where from, and with what.
+    pub filled: Option<crate::ast::Filled>,
 }
 
 #[derive(Clone)]
@@ -104,6 +108,8 @@ impl Checker<'_> {
                     has_init: d.init.is_some(),
                     ability: false,
                     can: Vec::new(),
+                    takes: d.takes.clone(),
+                    filled: d.filled.clone(),
                 },
             );
         }
@@ -123,6 +129,23 @@ impl Checker<'_> {
                      To promise its methods, write `can`: `{} {} can {parent} {{ … }}`.",
                     if d.assembly { "assembly" } else { "module" },
                     d.name
+                ))
+            } else if let Some(problem) = self
+                .modules
+                .get(parent)
+                .and_then(|m| m.filled.as_ref())
+                .and_then(|f| f.problem.clone())
+            {
+                Some(problem)
+            } else if self
+                .modules
+                .get(parent)
+                .is_some_and(|m| !m.takes.is_empty())
+            {
+                Some(format!(
+                    "`{parent}` takes a type, given in brackets: `module {} like {}`.",
+                    d.name,
+                    self.typed_example(parent)
                 ))
             } else if self.modules.get(parent).is_some_and(|m| m.single) {
                 Some(format!(
@@ -220,8 +243,11 @@ impl Checker<'_> {
             let fields = self.module_fields(d);
             let mut methods = HashMap::new();
             let mut changers = Vec::new();
+            let own_kinds = self.own_kinds(d);
             for m in &mut d.methods {
+                let outer_kinds = std::mem::replace(&mut self.kind_params, own_kinds.clone());
                 self.head_types(&mut m.gives, &mut m.params);
+                self.kind_params = outer_kinds;
                 if let Some(first) = methods.get(&m.name).map(|s: &Signature| s.pos) {
                     self.mistakes.add(
                         m.name_pos,
@@ -1319,7 +1345,7 @@ impl Checker<'_> {
     }
 
     /// `new Dog { name: "Bo" }`
-    pub(super) fn new_module(&mut self, e: &mut Expr) -> (Type, bool) {
+    pub(super) fn new_module(&mut self, e: &mut Expr, expect: Option<Type>) -> (Type, bool) {
         let ExprKind::New {
             module,
             module_pos,
@@ -1354,6 +1380,23 @@ impl Checker<'_> {
         }
         if kind.is_some() {
             return self.new_from_kind(e);
+        }
+        if self
+            .modules
+            .get(module.as_str())
+            .is_some_and(|m| !m.takes.is_empty())
+        {
+            match self.filled_to_make(module, expect.as_ref()) {
+                Some(filled) => *module = filled,
+                None => {
+                    let message = self.new_needs_type(module);
+                    self.mistakes.add(*module_pos, message);
+                    for (_, _, value) in fields.iter_mut() {
+                        self.expr(value, None);
+                    }
+                    return (Type::Unknown, false);
+                }
+            }
         }
         let (module, module_pos) = (module.clone(), *module_pos);
         if !self.modules.contains_key(&module) {
@@ -1682,6 +1725,23 @@ impl Checker<'_> {
                 }
             }
             Type::Unknown => {}
+            // A type a module takes, with a limit: always a module, so it can be asked.
+            Type::BlueprintOf(k) if k.bound.is_some() => {}
+            Type::BlueprintOf(k) if k.given => {
+                self.mistakes.add(
+                    value.pos,
+                    format!(
+                        "`like` asks what a module really is, and `{}` is a `{}`, which could be \
+                         any type, like `int`. Give `{}` a limit, so it's always a module: \
+                         `module {}({} like Card)`.",
+                        shown(value),
+                        k.name,
+                        k.name,
+                        self.module.clone().unwrap_or_else(|| "Pool".to_string()),
+                        k.name
+                    ),
+                );
+            }
             other => {
                 self.mistakes.add(
                     value.pos,
@@ -1791,6 +1851,8 @@ impl Checker<'_> {
             return;
         }
         let outer = self.module.replace(d.name.clone());
+        let own_kinds = self.own_kinds(d);
+        let outer_kinds = std::mem::replace(&mut self.kind_params, own_kinds);
         if let Some(has) = &mut d.has {
             // Starting values are worked out in order as each one is made, like a method's
             // code: they can use what's at the top of the file, and the fields above them.
@@ -1821,6 +1883,7 @@ impl Checker<'_> {
         }
         self.module_reactions(d);
         self.module = outer;
+        self.kind_params = outer_kinds;
     }
 
     /// Inside a module's methods, a name that's both one of its fields or methods and

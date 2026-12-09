@@ -724,7 +724,7 @@ fn visit(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     match &e.kind {
         ExprKind::Template(pieces) => {
             for p in pieces {
-                if let crate::ast::TextPiece::Value(v) = p {
+                if let crate::ast::TextPiece::Value(v, _) = p {
                     visit(v, f);
                 }
             }

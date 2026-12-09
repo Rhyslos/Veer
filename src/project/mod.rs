@@ -18,7 +18,7 @@
 
 mod disk;
 mod link;
-mod rename;
+pub(crate) mod rename;
 
 use std::collections::HashMap;
 
@@ -43,6 +43,14 @@ pub trait Files: Send {
     fn others(&mut self) -> Vec<String> {
         Vec::new()
     }
+
+    /// Whether there's a folder named `name` from the project folder (`"libraries/veer-kit"`):
+    /// how a library is found (RULEBOOK section 17). None by default, so a [`Files`] written
+    /// before libraries came has none.
+    fn is_folder(&mut self, name: &str) -> bool {
+        let _ = name;
+        false
+    }
 }
 
 /// Files kept in memory, by their names from the project folder: for tests and engines.
@@ -66,6 +74,11 @@ impl Files for InMemory {
         let mut names: Vec<String> = self.files.keys().cloned().collect();
         names.sort();
         names
+    }
+
+    fn is_folder(&mut self, name: &str) -> bool {
+        let inside = format!("{name}/");
+        self.files.keys().any(|k| k.starts_with(&inside))
     }
 }
 
@@ -275,7 +288,7 @@ fn translate_here(
     editing: Option<&crate::luau::Editing>,
 ) -> Built {
     let mut mistakes = Mistakes::default();
-    let mut loaded = link::load(shown, name, text, files, &mut mistakes);
+    let mut loaded = link::load(shown, name, text, files, &host.library, &mut mistakes);
     // The program's own file named like the library is the one thing said: whatever else
     // was found follows from it (`import … from "game"` in it imports itself).
     let mut clashing = Mistakes::default();
@@ -306,9 +319,55 @@ fn translate_here(
         let mut file = loaded.files.into_iter().next().expect("the first file");
         let sources = vec![file.text.clone()];
         file.program.strict_allowed = name == "main";
+        file.program.library_files = library_files(&[name.to_string()]);
         crate::checker::check(&mut file.program, &mut mistakes, sources.clone());
         let hints = mistakes.hints();
         let result = if mistakes.is_empty() {
+            only_written(&mut file.program);
+            let filled = crate::luau::pieces_of(&file.program, &[0]);
+            if filled.len() > 1 {
+                // Modules filled in from one that takes types are written in pieces of their
+                // own, as for a program of several files.
+                let end_lines = vec![file.program.end_line];
+                let (chunks, notes, shape) = match editing {
+                    Some(editing) => {
+                        let (chunks, notes) = crate::luau::write_files_for_editor(
+                            &file.program,
+                            &end_lines,
+                            &filled,
+                            &[],
+                            editing,
+                        );
+                        let shape = crate::reload::Shape::of(&file.program, &sources, &names, &[]);
+                        (chunks, notes, Some(shape))
+                    }
+                    None => {
+                        let chunks = crate::luau::write_files(
+                            &file.program,
+                            &end_lines,
+                            &filled,
+                            if tests { Some(0) } else { None },
+                            &[],
+                        );
+                        (chunks, None, None)
+                    }
+                };
+                return Built {
+                    names,
+                    tests: tests_of_first,
+                    hints,
+                    result: Ok(Translated {
+                        chunks,
+                        several: true,
+                        order: filled,
+                        tests: test_list,
+                        renamed: Vec::new(),
+                        debug: notes,
+                        shape,
+                        host_modules,
+                    }),
+                };
+            }
             let (luau, notes, shape) = match editing {
                 Some(editing) => {
                     let (luau, notes) = crate::luau::write_for_editor(&file.program, editing);
@@ -341,9 +400,11 @@ fn translate_here(
     }
     let sources: Vec<String> = loaded.files.iter().map(|f| f.text.clone()).collect();
     let library = loaded.host_library;
+    let file_names: Vec<String> = loaded.files.iter().map(|f| f.name.clone()).collect();
     let joined = link::join(loaded, &mut mistakes);
     let mut program = joined.program;
     program.strict_allowed = name == "main";
+    program.library_files = library_files(&file_names);
     if let Some(library) = library {
         program.host_fields = host_fields(&program, library, host, &joined.renamed, &mut mistakes);
         program.host_library = Some(library);
@@ -361,12 +422,14 @@ fn translate_here(
             result: Err(list),
         };
     }
+    only_written(&mut program);
+    let order = crate::luau::pieces_of(&program, &joined.order);
     let (chunks, notes, shape) = match editing {
         Some(editing) => {
             let (chunks, notes) = crate::luau::write_files_for_editor(
                 &program,
                 &joined.end_lines,
-                &joined.order,
+                &order,
                 &joined.renamed,
                 editing,
             );
@@ -377,7 +440,7 @@ fn translate_here(
             let chunks = crate::luau::write_files(
                 &program,
                 &joined.end_lines,
-                &joined.order,
+                &order,
                 if tests { Some(0) } else { None },
                 &joined.renamed,
             );
@@ -391,7 +454,7 @@ fn translate_here(
         result: Ok(Translated {
             chunks,
             several: true,
-            order: joined.order,
+            order,
             tests: test_list,
             renamed: joined.renamed,
             debug: notes,
@@ -515,7 +578,8 @@ fn check_here(
     host: Option<&Host>,
 ) -> Checked {
     let mut mistakes = Mistakes::default();
-    let mut loaded = link::load(shown, name, text, files, &mut mistakes);
+    let library = host.map_or("", |h| h.library.as_str());
+    let mut loaded = link::load(shown, name, text, files, library, &mut mistakes);
     let mut clashing = Mistakes::default();
     let clash = host.is_some_and(|h| {
         link::clashes_with_host_library(&loaded, &h.library, shown, &mut clashing)
@@ -555,6 +619,7 @@ fn check_here(
         (joined.program, joined.renamed, joined.files)
     };
     program.strict_allowed = name == "main";
+    program.library_files = library_files(&names);
     if let (Some(host), Some(library)) = (host, library) {
         program.host_fields = host_fields(&program, library, host, &renamed, &mut mistakes);
         program.host_library = Some(library);
@@ -578,6 +643,28 @@ fn check_here(
         mistakes: list,
         hints,
     }
+}
+
+/// Leaves out what's checked but never run: modules that take types (`module Pool(T)`),
+/// whose filled-in modules (`Pool(Bullet)`) are what's written as Luau, and those filled in
+/// only for checking them.
+fn only_written(program: &mut Program) {
+    program.statements.retain(|s| match s {
+        Statement::Module(d) => {
+            d.takes.is_empty() && d.filled.as_ref().is_none_or(|f| !f.checking_only)
+        }
+        _ => true,
+    });
+}
+
+/// The numbers of the files that belong to a library, from each file's name.
+fn library_files(names: &[String]) -> Vec<usize> {
+    names
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| link::library_of(n).is_some())
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// The tests written in a file, with their lines.

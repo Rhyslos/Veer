@@ -679,3 +679,26 @@ fn a_module_given_an_ability_has_it_at_once_and_one_that_no_longer_keeps_it_is_t
         .filter(|l| l.starts_with("old"))
         .all(|l| l.ends_with(" 3")));
 }
+
+/// A library's file (0.25) changed while the game runs: the module filled in from it
+/// (`Counter(int)`) takes the new code, keeping its values.
+#[test]
+fn a_librarys_files_are_reloaded_too() {
+    let mut s = Session::reloading("reload/library/main.vr");
+    s.printed_until("old", 2);
+    s.reload(
+        "reload/library/libraries/kit/main.vr",
+        "reload/kit.after.vr",
+    );
+    s.until("reloaded");
+    s.printed_until("new", 2);
+    let (_, s) = s.stop();
+    let first = s.printed.iter().position(|l| l.starts_with("new")).unwrap();
+    let last_old = number(s.printed[first - 1].as_str());
+    assert_eq!(
+        number(s.printed[first].as_str()),
+        last_old + 1,
+        "{:?}",
+        s.printed
+    );
+}

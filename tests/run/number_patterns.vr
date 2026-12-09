@@ -1,0 +1,29 @@
+-- Number patterns in text (0.25): zeros, widths, decimals and `+`.
+int gold: 7;
+float price: 3.5;
+int hp: 7;
+print("{gold:000}");             -- 007
+print("{price:0.00}");           -- 3.50
+print("[{hp:3}]");               -- [  7]
+print("{price:000.0}");          -- 003.5
+print("{gold:+0} {-3:+0} {0:+0}");
+print("{-7:000} [{-7:4}]");      -- -007 [  -7]
+print("{2.345:0.00} {2.5:0}");
+print("[{price:6.00}]");         -- [  3.50]
+print("{gold:0.0}");             -- 7.0
+print("{1234567:00}");           -- longer than the pattern: all kept
+print("{gold * 2:000}");
+print("{either gold > 5? 1 or 2}");
+state Mood = [Calm, Angry];
+Mood mood: Mood.Calm;
+print("{mood is? Calm: 1 | Angry:2}");
+print("{(mood is? Calm: 1 | Angry: 2):00}");
+int best: nothing;
+print("[{best:000}]");           -- nothing shows as no text
+bigInt huge: 123456789012345678901234567890;
+print("{huge:+0.00}");
+Array stuff: [4, 2.25, "x"];
+print("{stuff[0]:00} {stuff[1]:0.0}");
+print("{-0.001:0.00}");          -- never -0.00
+print("time {gold:00}:{hp:00}");
+end

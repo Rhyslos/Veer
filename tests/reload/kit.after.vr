@@ -1,0 +1,5 @@
+export module Counter(T) {
+    has { int n: 0; Array(T) seen: []; }
+    method tick() { n +: 1; print("new", n); }
+}
+end

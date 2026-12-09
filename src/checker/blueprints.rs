@@ -84,7 +84,9 @@ impl Checker<'_> {
                 self.kind_names.entry(k.clone()).or_insert(p.pos);
             }
         }
-        let outer = std::mem::replace(&mut self.kind_params, kinds);
+        let mut all = self.kind_params.clone();
+        all.extend(kinds);
+        let outer = std::mem::replace(&mut self.kind_params, all);
         if let Some((ty, at)) = gives {
             self.known_type(ty, *at);
         }
@@ -135,7 +137,7 @@ impl Checker<'_> {
         let mut names: Vec<&String> = self
             .modules
             .iter()
-            .filter(|(_, m)| !m.single && !m.ability)
+            .filter(|(_, m)| !m.single && !m.ability && m.takes.is_empty() && m.filled.is_none())
             .map(|(n, _)| n)
             .collect();
         names.sort();

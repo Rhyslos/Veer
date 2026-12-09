@@ -1,0 +1,119 @@
+-- Modules that take a type (0.25): `module Pool(T)`, made as `Pool(Bullet) p: new Pool;`.
+module Bullet {
+    has {
+        int speed: 10;
+    }
+}
+
+module Pool(T) {
+    has {
+        Array(T) free: [];
+    }
+
+    method add(T thing) {
+        free.add(thing);
+    }
+
+    method T take() {
+        T last: free.last();
+        free.remove(key: free.count() - 1);
+        return last;
+    }
+
+    method int count() {
+        return free.count();
+    }
+}
+
+Pool(Bullet) bullets: new Pool;
+bullets.add(new Bullet { speed: 3 });
+bullets.add(new Bullet);
+Bullet b: bullets.take();
+print(b.speed, bullets.count());
+
+Pool(int) numbers: new Pool;
+numbers.add(4);
+numbers.add(5);
+print(numbers.take() + 1);
+print(numbers);
+
+-- Several types, and a limit.
+module Card {
+    has {
+        int cost: 1;
+    }
+}
+
+module Imp like Card {
+    has { cost: 2; }
+}
+
+module Pair(K, V) {
+    has {
+        Array(K) keys: [];
+        Array(V) values: [];
+    }
+
+    method put(K k, V v) {
+        keys.add(k);
+        values.add(v);
+    }
+}
+
+Pair(string, Card) named: new Pair;
+named.put("imp", new Imp);
+print(named.keys[0], named.values[0].cost);
+
+module Deck(T like Card) {
+    has {
+        Array(T) cards: [];
+    }
+
+    method int total() {
+        int sum: 0;
+        loop (T c in cards) {
+            sum +: c.cost;
+        }
+        return sum;
+    }
+}
+
+Deck(Imp) imps: new Deck { cards: [new Imp, new Imp] };
+print(imps.total());
+
+-- Built on a filled-in module, and one that takes a type built on another.
+module BulletPool like Pool(Bullet) {
+    method fill(int n) {
+        loop (int i in 1..n) {
+            add(new Bullet { speed: i });
+        }
+    }
+}
+
+BulletPool bp: new BulletPool;
+bp.fill(3);
+print(bp.count(), bp.take().speed);
+
+module Stack(T) like Pool(T) {
+    method T top() {
+        return free.last();
+    }
+}
+
+Stack(string) words: new Stack;
+words.add("a");
+words.add("b");
+print(words.top(), words.count());
+
+-- Arrays of them, method values, and a call's value.
+Array(Pool(int)) pools: [new Pool, new Pool];
+pools[0].add(7);
+print(pools[0].count(), pools[1].count());
+
+method int sizeOf(Pool(int) p) {
+    return p.count();
+}
+print(sizeOf(new Pool));
+method int(Pool(int) p) measure: sizeOf;
+print(measure(numbers));
+end

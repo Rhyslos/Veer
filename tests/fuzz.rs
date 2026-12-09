@@ -2545,3 +2545,234 @@ fn fix_blocks(source: &str) -> String {
     }
     out
 }
+
+/// What a number's pattern in text gives (decision 180), as a small model: the sign first, the
+/// whole part filled with zeros, decimals rounded as Rust rounds them (as Luau's `%.Nf` does),
+/// then spaces in front to the width.
+fn pattern_model(n: f64, plus: bool, zeros: usize, width: usize, decimals: usize) -> String {
+    let mut digits = format!("{:.*}", decimals, n.abs());
+    let minus = n < 0.0 && digits.chars().any(|c| c != '0' && c != '.');
+    let whole = digits.find('.').unwrap_or(digits.len());
+    if whole < zeros {
+        digits = "0".repeat(zeros - whole) + &digits;
+    }
+    let sign = if minus {
+        "-"
+    } else if plus {
+        "+"
+    } else {
+        ""
+    };
+    format!("{:>width$}", format!("{sign}{digits}"))
+}
+
+/// Random numbers with random patterns (`"{x:+000.00}"`) print what the model says, and
+/// random broken patterns are plain mistakes.
+#[test]
+fn random_number_patterns_show_as_a_model_says() {
+    let mut random = Random(0x0a77_e125_0025_0001);
+    for _ in 0..40 {
+        let mut source = String::new();
+        let mut want = String::new();
+        for _ in 0..30 {
+            let float = random.below(2) == 0;
+            // Quarters only, so a float's decimals are exact and round the same everywhere.
+            let quarters = random.below(8001) as i64 - 4000;
+            let n = if float {
+                quarters as f64 / 4.0
+            } else {
+                quarters as f64
+            };
+            let plus = random.below(3) == 0;
+            let (zeros, width) = if random.below(2) == 0 {
+                (1 + random.below(6), 0)
+            } else {
+                (0, 1 + random.below(9))
+            };
+            let decimals = if random.below(2) == 0 {
+                None
+            } else {
+                Some(1 + random.below(4))
+            };
+            let mut pattern = String::new();
+            if plus {
+                pattern.push('+');
+            }
+            if zeros > 0 {
+                pattern.push_str(&"0".repeat(zeros));
+            } else {
+                pattern.push_str(&width.to_string());
+            }
+            if let Some(d) = decimals {
+                pattern.push('.');
+                pattern.push_str(&"0".repeat(d));
+            }
+            let value = if float {
+                format!("{n:?}")
+            } else {
+                format!("{}", n as i64)
+            };
+            let value = if value.starts_with('-') {
+                format!("({value})")
+            } else {
+                value
+            };
+            source.push_str(&format!("print(\"[{{{value}:{pattern}}}]\");\n"));
+            let shown = pattern_model(n, plus, zeros.max(1), width, decimals.unwrap_or(0));
+            want.push_str(&format!("[{shown}]\n"));
+        }
+        source.push_str("end\n");
+        let luau = veer::translate(&source).unwrap_or_else(|m| panic!("{source}\n{m:?}"));
+        let mut out = Vec::new();
+        let program = veer::project::Translated {
+            chunks: vec![luau],
+            several: false,
+            order: vec![0],
+            tests: Vec::new(),
+            renamed: Vec::new(),
+            debug: None,
+            shape: None,
+            host_modules: None,
+        };
+        veer::run::run_translated(
+            &program,
+            &mut out,
+            &mut |_| {},
+            CLOCK,
+            &veer::run::Saves::Memory,
+        )
+        .unwrap();
+        assert_eq!(String::from_utf8(out).unwrap(), want, "{source}");
+    }
+    // Broken patterns: each a mistake, never a crash.
+    const BITS: &[&str] = &[
+        "0", "1", "9", ".", "+", "-", "#", ",", "a", " ", ":", "?", "\"",
+    ];
+    for _ in 0..400 {
+        let count = random.below(7);
+        let pattern: String = (0..count).map(|_| BITS[random.below(BITS.len())]).collect();
+        check_never_panics(&format!("int x: 7;\nprint(\"{{x:{pattern}}}\");\nend\n"));
+    }
+}
+
+/// Random modules that take types, used right and wrong, never crash the translator, and what
+/// it writes runs or stops plainly.
+#[test]
+fn random_typed_modules_never_crash() {
+    const LINES: &[&str] = &[
+        "module Bullet { has { int speed: 3; } }",
+        "module Card { has { int cost: 1; } }",
+        "module Imp like Card { }",
+        "ability Hittable { method hit(); }",
+        "module Crate can Hittable { method hit() { print(\"hit\"); } }",
+        "module Pool(T) { has { Array(T) free: []; } method add(T t) { free.add(t); } method T last() { return free.last(); } }",
+        "module Pair(K, V) { has { K k: nothing; V v: nothing; } }",
+        "module Deck(T like Card) { has { Array(T) cards: []; } method int total() { int s: 0; loop (T c in cards) { s +: c.cost; } return s; } }",
+        "module Hits(T can Hittable) { method go(T t) { t.hit(); } }",
+        "module Stack(T) like Pool(T) { method T top() { return free.last(); } }",
+        "module Grow(T) { has { Grow(Array(T)) g: nothing; } }",
+        "module Bad(T like Hittable) { }",
+        "Pool(Bullet) p: new Pool;",
+        "Pool(int) q: new Pool;",
+        "Pool p2: new Pool;",
+        "print(new Pool);",
+        "Pool(Bulet) p3: new Pool;",
+        "Deck(Imp) d: new Deck { cards: [new Imp] };",
+        "Deck(Crate) d2: new Deck;",
+        "Hits(Crate) h: new Hits;",
+        "Pair(string, Card) pr: new Pair;",
+        "Stack(string) s: new Stack;",
+        "Grow(int) g: new Grow;",
+        "p.add(new Bullet);",
+        "q.add(4);",
+        "q.add(\"x\");",
+        "print(p, q);",
+        "print(d.total());",
+        "h.go(new Crate);",
+        "s.add(\"a\"); print(s.top());",
+        "Array(Pool(int)) ps: [new Pool];",
+        "Pool(Bullet) p4: new Pool(Bullet);",
+        "Card(int) c: new Card;",
+        "module Up like Pool(Bullet) { }",
+        "Up u: new Up;",
+    ];
+    let mut random = Random(0x7e9e_0025_0000_0002);
+    for _ in 0..300 {
+        let count = 1 + random.below(10);
+        let mut source: String = (0..count)
+            .map(|_| LINES[random.below(LINES.len())])
+            .collect::<Vec<_>>()
+            .join("\n");
+        source.push_str("\nend\n");
+        check_never_panics(&source);
+    }
+}
+
+/// Random games with random libraries (some using each other, some missing, some without
+/// `main.vr`, some clashing with a file) never crash, and every mistake names a file that's
+/// there.
+#[test]
+fn random_libraries_never_crash() {
+    const LINES: &[&str] = &[
+        "import A from \"ka\";",
+        "import all from \"kb\";",
+        "import B, A from \"kb\";",
+        "import nope from \"ka\";",
+        "import x from \"missing-kit\";",
+        "import P from \"parts/p\";",
+        "import G from \"game\";",
+        "import A from \"libraries/ka/main\";",
+        "export module A { method go() { print(\"a\"); } }",
+        "export module B { }",
+        "export module P { }",
+        "module Hidden { }",
+        "strict;",
+        "print(\"top\");",
+        "A a: new A; a.go();",
+    ];
+    let mut random = Random(0x11b2_a21e_0025_0003);
+    for _ in 0..300 {
+        let mut files = veer::project::InMemory::default();
+        let text_of = |random: &mut Random| {
+            let lines = random.below(5);
+            let mut text: String = (0..lines)
+                .map(|_| LINES[random.below(LINES.len())])
+                .collect::<Vec<_>>()
+                .join("\n");
+            text.push_str("\nend\n");
+            text
+        };
+        let main = text_of(&mut random);
+        for name in [
+            "libraries/ka/main",
+            "libraries/kb/main",
+            "libraries/kb/parts/p",
+            "libraries/kc/other",
+            "ka",
+            "parts/p",
+            "game",
+        ] {
+            if random.below(2) == 0 {
+                files.files.insert(name.to_string(), text_of(&mut random));
+            }
+        }
+        let host = veer::project::Host {
+            library: if random.below(2) == 0 {
+                "game".into()
+            } else {
+                String::new()
+            },
+            fields: Vec::new(),
+        };
+        let built =
+            veer::project::translate_hosted("main.vr", "main", &main, &mut files, false, &host);
+        if let Err(mistakes) = built.result {
+            assert!(!mistakes.is_empty());
+            for m in &mistakes {
+                assert!(m.pos.file < built.names.len(), "{main:?}: {m:?}");
+                assert!(m.pos.line >= 1, "{m:?}");
+                assert!(!m.message.is_empty());
+            }
+        }
+    }
+}

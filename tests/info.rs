@@ -89,6 +89,30 @@ fn programs_give_their_json_files() {
     let main = files.files["main"].clone();
     let got = without_tools(&as_json(&gather("main.vr", "main", &main, &mut files)));
     compare(&project.join("main.json"), &got, &mut failures);
+    // A game with libraries in its `libraries/` folder (0.25): their files are named from the
+    // game's folder, and what they share points at their own files.
+    let library = folder.join("library");
+    let mut files = InMemory::default();
+    fn all_vr(at: &Path, from: &Path, files: &mut InMemory) {
+        let mut entries: Vec<PathBuf> = fs::read_dir(at)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                all_vr(&path, from, files);
+            } else if path.extension().is_some_and(|e| e == "vr") {
+                let name = path.strip_prefix(from).unwrap().with_extension("");
+                let name = name.to_string_lossy().replace('\\', "/");
+                files.files.insert(name, fs::read_to_string(&path).unwrap());
+            }
+        }
+    }
+    all_vr(&library, &library, &mut files);
+    let main = files.files["main"].clone();
+    let got = without_tools(&as_json(&gather("main.vr", "main", &main, &mut files)));
+    compare(&library.join("main.json"), &got, &mut failures);
     // A program run inside a host, which gives every module `entity` from its library `game`.
     let hosted = folder.join("hosted");
     let mut files = InMemory::default();

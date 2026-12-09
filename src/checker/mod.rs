@@ -29,6 +29,7 @@ mod maths;
 mod modules;
 mod own;
 mod regiven;
+mod typed;
 pub(crate) use own::destroys_self;
 pub mod problems;
 mod saves;
@@ -99,10 +100,12 @@ impl<'m> Checker<'m> {
         self.host_fields = program.host_fields.clone();
         self.host_library = program.host_library;
         let checker = self;
+        typed::fill(&mut program.statements);
         checker.gather_states(&program.statements);
         checker.gather_data_names(&program.statements);
         checker.gather_ability_names(&program.statements);
         checker.gather_module_names(&program.statements);
+        checker.typed_modules(&program.statements);
         checker.gather_data_insides(&mut program.statements);
         checker.gather_module_insides(&mut program.statements);
         checker.gather_events(&mut program.statements);
@@ -130,6 +133,14 @@ impl Checker<'_> {
     fn strict_statements(&mut self, program: &mut Program) {
         for s in &program.statements {
             let Statement::Strict(pos) = s else { continue };
+            if program.library_files.contains(&pos.file) {
+                self.mistakes.hint(
+                    *pos,
+                    "`strict;` in a library has no effect: only the game's own `main.vr` decides \
+                     whether problems stop the whole game. It can be left in, or taken out.",
+                );
+                continue;
+            }
             let message = if !program.strict_allowed {
                 "`strict;` goes only at the top of `main.vr`, the file a game starts from, and \
                  counts for the whole game. Take it out here, and write it on the first line of \
@@ -616,7 +627,7 @@ fn uses_names(e: &Expr, is_state: &dyn Fn(&str) -> bool) -> bool {
         | ExprKind::Bool(_)
         | ExprKind::Nothing => false,
         ExprKind::Template(pieces) => pieces.iter().any(|p| match p {
-            crate::ast::TextPiece::Value(v) => uses_names(v),
+            crate::ast::TextPiece::Value(v, _) => uses_names(v),
             crate::ast::TextPiece::Text(_) => false,
         }),
         // `Maths.sqrt(16)` and `Random.int(1, 6)` are worked out, like any call.

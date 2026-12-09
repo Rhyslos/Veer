@@ -67,6 +67,49 @@ local function described(x): string
 	return (if an then "an `" else "a `") .. k .. "`"
 end
 
+-- A number shown with the pattern after a `:` in text's braces (`"{price:0.00}"`): `plus` puts
+-- a + in front of 0 and above, `zeros` fills the whole part with zeros in front to that many
+-- digits, `width` fills the whole text with spaces in front, and `decimals` rounds as
+-- `.decimals` does. nothing shows as no text, as it does without a pattern.
+function V.patterned(x, plus: boolean, zeros: number, width: number, decimals: number?, written: string, pattern: string): string
+	if V.gone(x) then
+		return ""
+	end
+	local minus, digits
+	local n = if type(x) == "number" then x elseif type(x) == "table" and getmetatable(x) == float_box then x.f else nil
+	if n ~= nil then
+		if n ~= n or n == math.huge or n == -math.huge then
+			return V.float_text(n)
+		end
+		digits = string.format("%." .. (decimals or 0) .. "f", math.abs(n))
+		minus = n < 0 and string.match(digits, "^[0.]+$") == nil -- never "-0.00"
+	elseif kind(x) == "bigInt" then
+		digits = V.big_text(x)
+		minus = string.sub(digits, 1, 1) == "-"
+		if minus then
+			digits = string.sub(digits, 2)
+		end
+		if decimals and decimals > 0 then
+			digits ..= "." .. string.rep("0", decimals)
+		end
+	else
+		stop(
+			"`" .. written .. "` is " .. described(x) .. ", so `:" .. pattern
+				.. "` can't format it. Patterns are for numbers: `\"{gold:000}\"` gives `007`, `\"{price:0.00}\"` gives `3.50`."
+		)
+	end
+	local point = string.find(digits, ".", 1, true)
+	local whole = if point then point - 1 else #digits
+	if whole < zeros then
+		digits = string.rep("0", zeros - whole) .. digits
+	end
+	local out = (if minus then "-" elseif plus then "+" else "") .. digits
+	if #out < width then
+		out = string.rep(" ", width - #out) .. out
+	end
+	return out
+end
+
 -- A value as text, whatever its type. `float` says plain numbers are floats (inside an
 -- Array(float), whose numbers aren't boxed). Text inside an array shows in quotes. `seen` holds
 -- the modules being shown now, the outermost first, so one that holds itself, or holds one

@@ -32,7 +32,7 @@ impl Checker<'_> {
                 None => (Type::Unknown, false),
             },
             ExprKind::SelfWord => self.self_word(pos),
-            ExprKind::New { .. } => self.new_module(e),
+            ExprKind::New { .. } => self.new_module(e, expect),
             ExprKind::Like { .. } => self.like(e),
             ExprKind::Block { .. } => self.block_value(e, expect),
             ExprKind::Int(digits) => {
@@ -64,10 +64,13 @@ impl Checker<'_> {
             ExprKind::Text(_) => (Type::Text, false),
             ExprKind::Template(pieces) => {
                 for piece in pieces {
-                    if let TextPiece::Value(value) = piece {
+                    if let TextPiece::Value(value, pattern) = piece {
                         self.expr(value, None);
                         self.not_a_range(value);
                         self.not_shown(value);
+                        if let Some(pattern) = pattern {
+                            self.patterned(value, pattern);
+                        }
                     }
                 }
                 (Type::Text, false)
@@ -445,6 +448,29 @@ impl Checker<'_> {
                 ),
             );
         }
+    }
+
+    /// A number's pattern in text (`"{price:0.00}"`) goes only on a number. A value whose type
+    /// isn't known before running (from a plain `Array`) is checked while running.
+    fn patterned(&mut self, e: &Expr, pattern: &crate::ast::Pattern) {
+        let fits = e.ty.is_number() || matches!(e.ty, Type::Any | Type::Unknown | Type::Nothing);
+        if fits {
+            return;
+        }
+        let s = shown(e);
+        let what = match &e.ty {
+            Type::Text => "text".to_string(),
+            other => other.plain(),
+        };
+        self.mistakes.add(
+            pattern.pos,
+            format!(
+                "`{s}` is {what}, so `:{}` can't format it. Patterns are for numbers: \
+                 `\"{{gold:000}}\"` gives `007`, `\"{{price:0.00}}\"` gives `3.50`. For {what}, \
+                 write `{{{s}}}` without a pattern.",
+                pattern.written
+            ),
+        );
     }
 
     /// A block made on the spot, `(int n) { … }` or `int n => …`, which goes where a method
@@ -968,6 +994,20 @@ impl Checker<'_> {
                     .bound
                     .as_ref()
                     .is_some_and(|b| self.fits_module(b, want)) => {}
+            (Type::BlueprintOf(k), _) if k.given => {
+                let k = k.name.clone();
+                let s = shown(e);
+                self.mistakes.add(
+                    e.pos,
+                    format!(
+                        "{subject} is a `{k}`, whichever type is given where its module is used, \
+                         and `{s}` is {}, which might not be one. Only another `{k}` (or \
+                         `nothing`) fits: one given to a method as a `{k}`, or kept in a `{k}` \
+                         field or an `Array({k})`.",
+                        ty.plain()
+                    ),
+                );
+            }
             (Type::BlueprintOf(k), _) => {
                 let k = k.name.clone();
                 let s = shown(e);
@@ -1953,6 +1993,18 @@ impl Checker<'_> {
                         shown(of),
                         Type::State(state.clone()).plain(),
                         shown(of)
+                    )
+                } else if let Type::BlueprintOf(k) = of_ty.clone().filter_given() {
+                    format!(
+                        "`{}` is a `{}`, which could be any type, like `int`, so it has no \
+                         `.{name}()`. To call a module's methods on it, limit the type with an \
+                         ability that has the method: `module {}({} can Hittable)`, or with the \
+                         module every one is built on: `({} like Goblin)`.",
+                        shown(of),
+                        k.name,
+                        self.module.clone().unwrap_or_else(|| "Pool".to_string()),
+                        k.name,
+                        k.name
                     )
                 } else if tools == "none" {
                     format!(

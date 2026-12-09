@@ -81,7 +81,8 @@ impl Writer {
                     .iter()
                     .map(|p| match p {
                         TextPiece::Text(t) => luau_text(t),
-                        TextPiece::Value(v) => self.joined_text(v),
+                        TextPiece::Value(v, None) => self.joined_text(v),
+                        TextPiece::Value(v, Some(p)) => self.patterned_text(v, p),
                     })
                     .collect();
                 if parts.len() > ROOM_LINKS {
@@ -281,6 +282,26 @@ impl Writer {
 
     /// A value as text for joining into other text: the same as [`Self::text_of`], except that
     /// `nothing` (or a destroyed module) gives no text at all.
+    /// A number shown with its pattern: `{price:0.00}`. `nothing` shows as no text, as it does
+    /// joined without one.
+    fn patterned_text(&mut self, e: &Expr, p: &crate::ast::Pattern) -> String {
+        if e.ty == Type::Nothing {
+            return "\"\"".to_string();
+        }
+        let v = self.value(e);
+        let decimals = p
+            .decimals
+            .map_or_else(|| "nil".to_string(), |d| d.to_string());
+        format!(
+            "V.patterned({v}, {}, {}, {}, {decimals}, {}, {})",
+            p.plus,
+            p.zeros,
+            p.width,
+            luau_text(&shown(e)),
+            luau_text(&p.written)
+        )
+    }
+
     pub(super) fn joined_text(&mut self, e: &Expr) -> String {
         let module = matches!(e.ty, Type::Module(_));
         if e.ty == Type::Nothing {
@@ -652,7 +673,7 @@ pub(super) fn has_call(e: &Expr) -> bool {
         | ExprKind::Nothing
         | ExprKind::Name(_) => false,
         ExprKind::Template(pieces) => pieces.iter().any(|p| match p {
-            TextPiece::Value(v) => has_call(v),
+            TextPiece::Value(v, _) => has_call(v),
             TextPiece::Text(_) => false,
         }),
         ExprKind::Tool { of, args, .. } => has_call(of) || args.iter().any(|a| has_call(&a.value)),

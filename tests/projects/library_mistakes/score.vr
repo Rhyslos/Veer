@@ -1,0 +1,2 @@
+export int Score: 0;
+end

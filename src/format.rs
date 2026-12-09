@@ -144,7 +144,9 @@ fn same_kind(a: &Kind, b: &Kind) -> bool {
             x.len() == y.len()
                 && x.iter().zip(y).all(|(p, q)| match (p, q) {
                     (Piece::Text(s), Piece::Text(t)) => s == t,
-                    (Piece::Value(s, _), Piece::Value(t, _)) => same_tokens(s, t),
+                    (Piece::Value(s, _, p), Piece::Value(t, _, q)) => {
+                        same_tokens(s, t) && p.as_ref().map(|p| &p.0) == q.as_ref().map(|q| &q.0)
+                    }
                     _ => false,
                 })
         }

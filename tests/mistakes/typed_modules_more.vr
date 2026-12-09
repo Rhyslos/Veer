@@ -1,0 +1,30 @@
+-- More mistakes with modules that take a type: `new` with the type, growing forever,
+-- `like` on a `T` without a limit, and a `T` given back where another type is wanted.
+module Bullet { }
+
+module Box(T) {
+    has {
+        T held: nothing;
+    }
+
+    method bool isBullet(T x) {
+        return x like Bullet;
+    }
+
+    method T made() {
+        return 3;
+    }
+}
+
+module Grow(T) {
+    has {
+        Grow(Array(T)) next: nothing;
+    }
+}
+
+Grow(int) g: new Grow;
+Box(Bullet) b: new Box(Bullet);
+Box(int) c: new Box;
+string s: c.made();
+assembly House(T) { }
+end

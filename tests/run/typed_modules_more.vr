@@ -1,0 +1,94 @@
+-- More modules that take a type (0.25): where `new` finds its type, limits used inside,
+-- data blocks and states as the type, saving, and a filled-in module's fields from braces.
+module Card {
+    has {
+        int cost: 1;
+    }
+}
+
+module Imp like Card {
+    has { cost: 2; }
+}
+
+data Item {
+    string name;
+    int amount;
+}
+
+state Mood = [Calm, Angry];
+
+module Box(T) {
+    has {
+        T held: nothing;
+    }
+
+    method put(T thing) {
+        held: thing;
+    }
+
+    method T get() {
+        return held;
+    }
+}
+
+module Deck(T like Card) {
+    has {
+        Array(T) cards: [];
+    }
+
+    method int imps() {
+        int found: 0;
+        loop (T c in cards) {
+            is c like Imp? then {
+                found +: 1;
+            }
+        }
+        return found;
+    }
+}
+
+module Shelf {
+    has {
+        Box(Item) top: new Box;
+    }
+}
+
+-- From a method's value, what a method gives back, an array's items and braces' fields.
+method int cost(Box(Card) b) {
+    return b.get().cost;
+}
+
+method Box(int) fresh() {
+    return new Box;
+}
+
+Box(Card) cardBox: new Box { held: new Imp };
+print(cost(cardBox));
+Box(int) n: fresh();
+n.put(5);
+print(n.get());
+Array(Box(string)) boxes: [new Box, new Box];
+boxes[1].put("hi");
+print(boxes[1].get(), boxes[0].get());
+
+Box(Item) items: new Box;
+items.put({ name: "apple", amount: 3 });
+print(items.get().name, items);
+Box(Mood) moods: new Box;
+moods.put(Mood.Angry);
+print(moods.get());
+
+Shelf shelf: new Shelf;
+shelf.top.put({ name: "pear", amount: 1 });
+print(shelf.top.get().amount);
+
+Deck(Card) deck: new Deck { cards: [new Card, new Imp, new Imp] };
+print(deck.imps());
+
+Save.write("box", cardBox);
+Box(Card) back: Save.read("box");
+print(back);           -- a field holding a module comes back as nothing
+Save.write("n", n);
+Box(int) m: Save.read("n");
+print("{m.get():000}", m);
+end

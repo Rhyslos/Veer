@@ -146,6 +146,13 @@ impl<'t> Parser<'t, '_> {
             return None;
         }
         let mut at = ahead + 1;
+        // `Pool(Bullet)`: a module that takes types, given them. Only types go in its
+        // brackets, so `Dog(int n)` (a method kept as a value) and `greet(name);` aren't.
+        if crate::ast::Type::from_word(word).is_none() && word != "Kind" {
+            if let Some(end) = self.types_given_end(at) {
+                at = end;
+            }
+        }
         // `Kind(Card)`, Blueprint's old name, is read as a type so its mistake says so.
         if (word == "Array" || word == "Grid" || word == "Blueprint" || word == "Kind")
             && self.peek_at(at).is_some_and(|t| t.is_sign("("))
@@ -179,6 +186,24 @@ impl<'t> Parser<'t, '_> {
             return Some(at + 1);
         }
         Some(at)
+    }
+
+    /// With `(` at `at` tokens ahead: where the types given a module that takes types end,
+    /// just after the `)`, when the brackets hold only types split by `,` (`(Bullet)`,
+    /// `(string, Array(int))`).
+    fn types_given_end(&self, at: usize) -> Option<usize> {
+        if !self.peek_at(at).is_some_and(|t| t.is_sign("(")) {
+            return None;
+        }
+        let mut i = at + 1;
+        loop {
+            let end = self.type_end(i)?;
+            match self.peek_at(end) {
+                Some(t) if t.is_sign(",") => i = end + 1,
+                Some(t) if t.is_sign(")") => return Some(end + 1),
+                _ => return None,
+            }
+        }
     }
 
     /// Whether a `;` is next, straight after a `}`. That one `;` is allowed and means nothing
@@ -311,6 +336,7 @@ impl<'t> Parser<'t, '_> {
             strict: false,
             host_fields: Vec::new(),
             host_library: None,
+            library_files: Vec::new(),
         };
         loop {
             if let Some(found) = self.gave_up {

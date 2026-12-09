@@ -31,6 +31,9 @@ pub struct Program {
     /// The number of the host's library's file, when a host gives one: its `lock` fields can
     /// only be read by game code, as the host keeps them. Set before checking.
     pub host_library: Option<usize>,
+    /// The numbers of the files that belong to a library in the project's `libraries/` folder
+    /// (section 17): their `strict;` has no effect. Set before checking.
+    pub library_files: Vec<usize>,
 }
 
 /// `import Goblin, Mood from "enemies";` or `import all from "tools/paths";`.
@@ -383,6 +386,40 @@ pub struct ModuleDef {
     pub single: Option<Pos>,
     /// Whether it's single: one ready-made thing, made before the top of the file runs.
     pub one_of_a_kind: bool,
+    /// `module Pool(T)`: the types it takes, filled in where it's used (`Pool(Bullet)`).
+    pub takes: Vec<TypeParam>,
+    /// `like List(T)`: the types filled in to the module it's built on, as written.
+    pub like_with: Vec<Type>,
+    /// For a module made by filling in one that takes types (`Pool(Bullet)`, made by the
+    /// checker): where it came from.
+    pub filled: Option<Filled>,
+}
+
+/// One type a module takes: `T`, `T like Card` or `T can Hittable`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeParam {
+    pub name: String,
+    pub pos: Pos,
+    /// The limit after `like` or `can`, and where it's written.
+    pub limit: Option<(String, Pos)>,
+    /// Whether the limit is written with `can` (an ability) rather than `like` (a module).
+    pub can: bool,
+}
+
+/// A module that takes types, filled in: `Pool(Bullet)`, made by the checker from `Pool(T)`.
+#[derive(Clone, Debug)]
+pub struct Filled {
+    /// The module it was filled in from, by its name: `Pool`.
+    pub from: String,
+    /// The types filled in, in order.
+    pub with: Vec<Type>,
+    /// What's wrong with the types filled in (a limit they don't keep, a type Veer doesn't
+    /// know), said wherever it's used. Its insides are left empty, so it causes no other
+    /// mistakes.
+    pub problem: Option<String>,
+    /// Made only for checking a module that takes types (it's filled with one of their
+    /// types): never written as Luau.
+    pub checking_only: bool,
 }
 
 /// An ability as written: `ability Burnable can Hittable { method burn(); }`.
@@ -984,7 +1021,24 @@ pub struct Branch {
 #[derive(Clone)]
 pub enum TextPiece {
     Text(String),
-    Value(Expr),
+    /// A value in braces, with a number's pattern when a `:` gives one: `{price:0.00}`.
+    Value(Expr, Option<Box<Pattern>>),
+}
+
+/// How a number is shown in text, from the pattern after a `:` in braces (`"{gold:000}"`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pattern {
+    /// `+` first: a `+` in front of 0 and numbers above it.
+    pub plus: bool,
+    /// `000`: at least this many digits before the point, zeros in front.
+    pub zeros: usize,
+    /// `3`: at least this wide, spaces in front (the sign and decimals counted).
+    pub width: usize,
+    /// `.00`: this many decimals, rounded as `.decimals` rounds; `None` for a whole number.
+    pub decimals: Option<usize>,
+    /// As written, for messages: `0.00`.
+    pub written: String,
+    pub pos: Pos,
 }
 
 /// The type of a method kept as a value: `method int(int n)`.
@@ -1074,6 +1128,24 @@ pub enum Type {
     /// when the method is called, with what every such module fits (`Component` for a
     /// `Blueprint(Component) K`). A call works out which module it is from the blueprint given.
     BlueprintOf(Rc<BlueprintParam>),
+    /// A module that takes types, with them filled in, as written: `Pool(Bullet)`. The checker
+    /// makes each one a module of its own, named so.
+    Typed(Rc<TypedUse>),
+}
+
+/// `Pool(Bullet)`, `Map(string, int)`: a module that takes types, and the types given it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypedUse {
+    pub name: Rc<str>,
+    pub args: Vec<Type>,
+}
+
+impl TypedUse {
+    /// As written: `Pool(Bullet)`, and the name of the module the checker makes for it.
+    pub fn word(&self) -> String {
+        let args: Vec<String> = self.args.iter().map(Type::word).collect();
+        format!("{}({})", self.name, args.join(", "))
+    }
 }
 
 /// The `K` of a method's `Blueprint K` (see [`Type::BlueprintOf`]): its name, and what every module it
@@ -1082,12 +1154,19 @@ pub enum Type {
 pub struct BlueprintParam {
     pub name: Rc<str>,
     pub bound: Option<Rc<str>>,
+    /// A type a module takes (`module Pool(T)`), rather than a method's `Blueprint K`: the
+    /// same while checking, but said differently in messages.
+    pub given: bool,
 }
 
 impl Type {
     /// The `K` of a method's `Blueprint K`, fitting `bound`.
     pub fn kind_of(name: Rc<str>, bound: Option<Rc<str>>) -> Type {
-        Type::BlueprintOf(Rc::new(BlueprintParam { name, bound }))
+        Type::BlueprintOf(Rc::new(BlueprintParam {
+            name,
+            bound,
+            given: false,
+        }))
     }
 
     /// From a type's word: `int` → `Int`.
@@ -1140,6 +1219,7 @@ impl Type {
             Type::Grid(of) => format!("Grid({})", of.word()),
             Type::Blueprint(Some(of)) => format!("Blueprint({of})"),
             Type::BlueprintOf(k) => k.name.to_string(),
+            Type::Typed(t) => t.word(),
             other => other.builtin_word().to_string(),
         }
     }
@@ -1163,7 +1243,7 @@ impl Type {
             Type::Timer => "Timer",
             Type::Cooldown => "Cooldown",
             Type::Blueprint(_) => "Blueprint",
-            Type::BlueprintOf(..) => "module",
+            Type::BlueprintOf(..) | Type::Typed(_) => "module",
             Type::Unknown => "value",
             Type::Int => "int",
             Type::BigInt => "bigInt",
@@ -1193,8 +1273,19 @@ impl Type {
             Type::Blueprint(Some(of)) => {
                 format!("a `Blueprint({of})`, the name of a module that fits `{of}`")
             }
+            Type::BlueprintOf(k) if k.given => {
+                format!("a `{}`, the type given where its module is used", k.name)
+            }
             Type::BlueprintOf(k) => format!("the module `{}` names", k.name),
             other => a(&other.word()),
+        }
+    }
+
+    /// A type a module takes (`T` in `module Pool(T)`), as itself; anything else as `Unknown`.
+    pub fn filter_given(self) -> Type {
+        match self {
+            Type::BlueprintOf(k) if k.given => Type::BlueprintOf(k),
+            _ => Type::Unknown,
         }
     }
 

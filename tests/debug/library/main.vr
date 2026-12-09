@@ -1,0 +1,4 @@
+import Pool from "kit";
+Pool(int) p: new Pool;
+p.add(4);
+end

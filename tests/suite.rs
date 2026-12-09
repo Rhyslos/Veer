@@ -197,13 +197,18 @@ fn check_projects(editor: Option<bool>) {
             .replace(&format!("{}{sep}", folder.display()), "")
             .replace(&real, "<project>");
         // Files in folders are shown with `\` between folders on Windows.
+        // Folders inside folders too: a library's (`libraries/veer-kit/main.vr`).
         let got = if cfg!(windows) {
             let mut got = got;
-            for inner in fs::read_dir(folder).unwrap() {
-                let inner = inner.unwrap().path();
-                if inner.is_dir() {
-                    let name = inner.file_name().unwrap().to_string_lossy().into_owned();
-                    got = got.replace(&format!("{name}\\"), &format!("{name}/"));
+            let mut folders = vec![folder.to_path_buf()];
+            while let Some(at) = folders.pop() {
+                for inner in fs::read_dir(&at).unwrap() {
+                    let inner = inner.unwrap().path();
+                    if inner.is_dir() {
+                        let name = inner.file_name().unwrap().to_string_lossy().into_owned();
+                        got = got.replace(&format!("{name}\\"), &format!("{name}/"));
+                        folders.push(inner);
+                    }
                 }
             }
             got

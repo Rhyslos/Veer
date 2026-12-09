@@ -233,7 +233,7 @@ pub fn expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
         | ExprKind::Delta => {}
         ExprKind::Template(pieces) => {
             for p in pieces {
-                if let TextPiece::Value(v) = p {
+                if let TextPiece::Value(v, _) = p {
                     expr(v, f);
                 }
             }
