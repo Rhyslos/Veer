@@ -613,6 +613,7 @@ Game.addPoint();
 ```
 
 - **`new Game` on a single module is a mistake,** pointed out before the program runs: there's only one, used by its name. To make many, take out `single`.
+- **`new` can make a module from a kind** kept in a value, as well as from a module's name: `new k`, `new pool[n]`, or anything that gives a kind, in brackets: `new (kinds.first())`. See "Kinds" below.
 - **Using a template by its name** (`Dog.bark();`) is a mistake too, except for its static fields and methods (below). The message shows how to make one and use that, or, when nothing makes one with `new`, says to write `single module Dog` if there's only ever one.
 - **`single` goes only in front of `module` or `assembly`.**
 - **A module a host puts on its things** (section 18) is a template, one for each thing.
@@ -794,7 +795,7 @@ print(g.rage);   -- a mistake
 - **The module's own code** is every method, `init`, `update`, `enter`, `exit` and starting value written in it, and in the modules built on it with `like`: they read, change and call what's private, on any module of that kind (`other.rage`), not only their own.
 - **Anyone else** reading, setting or calling it, giving it with `new`, keeping a private method as a value or linking to it, makes a mistake before the program runs: "`rage` is private to Goblin: only Goblin's own methods (and modules built on it with `like`) can use it. Add a method to Goblin that does what you need."
 - **A private method can be linked by the module's own code,** like any of its methods: `link Paused: growl;` written in Goblin.
-- **A method that replaces a private one is private too,** and a field given a new starting value in a module built on another stays as private as it was: privacy is part of a method's head.
+- **A method that replaces a private one is private too,** and a field given a new starting value in a module built on another stays as private as it was: privacy is part of a method's head. Written short (`secret: 9;`, below), it's private without saying so; written with its type, `private` is written again.
 - **`private` goes only inside a module.** At the top of a file, everything is that file's own already, and only `export` shares it with other files (section 17), so `private` there is a mistake that says so. A module's state has its own rule (above) and takes no `private`.
 
 ### Static fields and methods: shared by every one
@@ -855,6 +856,32 @@ module Wizard like Hero {
 ```
 
 - A Wizard has everything a Hero has: its fields, its state and its methods.
+- **A field the module it's built on has can be given a new starting value,** written short, with its name and value only: the field is the same one, so it keeps its type, `private` and `lock` from there.
+
+```
+module Card {
+    has {
+        int cost: 1 (0..10, "What it costs to play");
+        int attack: 1;
+        int health: 1;
+    }
+
+    method arrival(Game game) { }
+}
+
+module LichKing like Card {
+    has { cost: 7; attack: 5; health: 7; }
+
+    method arrival(Game game) {
+        print("The Lich King rises");
+    }
+}
+```
+
+- **It works however far up the field is written** (`module Ghoul like Undead`, where Undead is built on Card), and the nearest module giving it a starting value wins.
+- **Its hints are kept** (section "Hints for a Properties panel"): the range, the tip and the group, unless it writes its own (`cost: 7 (5..10);` replaces the range and keeps the tip). Its starting value must be inside whichever range it has.
+- **Written with its type** (`int cost: 7;`), it works as before; its type must be the one it has there, and it says everything itself, its hints too.
+- **Mistakes, each with the fix:** a short field the module it's built on doesn't have ("`cots` isn't one of Card's fields, so it can't be given a new starting value here. Did you mean `cost`? To add a new field, give its type: `int cots: 7;`."), a short field in a module not built on another (a field needs its type), and one whose name is a static field or a method up the chain, as with the typed form.
 - A method with the same name replaces the Hero's: a Wizard's `attack()` casts a fireball.
 - A Wizard fits anywhere a Hero is asked for: `Hero h: new Wizard;`.
 - **Asking what something really is:** `is hero like Wizard? then { … }` says yes when `hero` is a Wizard, or built on one. **In the `then` block, `hero` counts as a Wizard,** as long as the block doesn't give it another value, so a Wizard's own fields and methods can be used: `hero.cast();`.
@@ -1033,9 +1060,13 @@ print(h.hp);
 - **`Kind` takes any module; `Kind(Component)` only those that fit `Component`:** for an ability, modules that can it (or are built on one that can); for a module, that module or one built on it with `like`.
 - **Called with a module's name written as it is** (`other.get(Health)`), the call gives exactly that module, a `Health`. Written in quotes, a number, or a module that doesn't fit is a mistake with the fix: "`e.get` takes the name of a module, written as it is, with no quotes: `e.get(Health)`.", "`Rock` can't `Component`, so `e.get` can't take it: … Give `Rock` the ability: `module Rock can Component { … }`."
 - **Kinds can be kept:** `Kind(Component) k: Health;`, `Array(Kind(Component)) kinds: [Health, Mana];`, `k == Health`, `print(k)` shows `Health`. A call given a kept kind gives the broad type, what every module it might name fits: `Component c: other.get(k);` (for a plain `Kind`, a value checked when it's put into a typed place, as one from a plain `Array` is).
+- **`new` makes a module from a kept kind:** `Card c: new pool[Random.int(0, pool.count() - 1)];`, or `Kind(Card) k: LichKing; Card c: new k;`. It's made as `new LichKing` makes it (starting values, `init`, `enter` for the option it starts in), and its type is the broad one, as for a call given a kept kind: `Card` for a `Kind(Card)`. Ask what it really is afterwards: `is c like LichKing? then { … }`. A lone name after `new` is a module's name when there's a module of that name, and otherwise the value of that name; an item of an array of kinds is written straight after (`new pool[n]`); anything else that gives a kind goes in brackets (`new (kinds.first())`, `new (pick())`), since `new Runner.top` still reads `top` from the new Runner.
+- **Fields in braces** (`new k { health: 3 }`) are those of the broad type, `Card`'s, with the same mistakes as `new Card { … }`: a private one from outside, a static one, one it doesn't have. A plain `Kind` doesn't say which fields its module has, so braces with one are a mistake: write `Kind(Card)`. Neither does a `Kind` of an ability, which lists only methods: `Kind(Playable) k` gives a `Playable` with `new k`, without braces.
+- **A plain `Kind`** gives a value checked when it's put into a typed place, as a value from a plain `Array` is: `Card c: new k;` stops plainly while running when `k` names a module that isn't a Card.
+- **Inside the method taking it, `new K` gives exactly a `K`:** `method K make(Kind(Component) K) { return new K; }`, so `Health h: make(Health);`.
 - **What a method gives back may be `nothing`,** as any module value may: `get` finding no Health gives `nothing`, so ask first, `is h != nothing? then { … }`.
 - **Inside the method, `K` is its own type:** its fields and methods are those of what it fits (`Component`'s), and it fits where that's asked for. Only another `K`, `nothing`, or a value asked first with `is part like K? then { … }` fits a `K`, so what a call gives back is always the module it named. `is part like k?` works with a kind kept in a variable too.
-- **Mistakes, each with the fix:** an ability or a single module as a kind (a single module is one thing, used by its name; a kind names a template), `Kind(…)` naming something that isn't a module or ability, a plain `Kind` where a `Kind(Component)` is asked for, a `Component` returned as a `K` without asking first, `K` written outside its method, and `new K`.
+- **Mistakes, each with the fix:** an ability or a single module as a kind (a single module is one thing, used by its name; a kind names a template), `Kind(…)` naming something that isn't a module or ability, a plain `Kind` where a `Kind(Component)` is asked for, a `Component` returned as a `K` without asking first, `K` written outside its method, `new` given something that isn't a kind (`new kinds`, an array of them: "name the item, `new kinds[0]`"), and fields in braces after a plain `Kind` or a `Kind` of an ability.
 - **A kind isn't saved,** nor kept in a data block: it names one of the program's modules, which only lives while it runs.
 - **In a host,** a method of the host's library receives a kind as the module's template, and a field holding a kind is read and written as the module's name (section 18).
 

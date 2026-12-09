@@ -3,7 +3,7 @@
 use super::Parser;
 use crate::ast::{
     EventDef, Expr, ExprKind, FieldDef, Has, HintNumber, HintRange, Hints, LinkDef, Method,
-    ModuleDef, Reaction, ReactionKind, Statement,
+    ModuleDef, Reaction, ReactionKind, Statement, Type,
 };
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
@@ -749,10 +749,38 @@ impl<'t> Parser<'t, '_> {
                  one for each module made, so nothing goes in front of it: `state: Mood.Calm;`.",
             );
         }
-        let (ty, ty_pos) = self.type_word(
-            "Each field in `has` starts with its type, then its name and value: `int hp: 10;`.",
-        )?;
-        let (name, name_pos) = self.new_name(&ty.word())?;
+        // `cost: 7;`, with no type: a field the module it's built on has, given a new starting
+        // value (decision 176). The checker finds its type.
+        let short = match self.peek() {
+            Some(Token {
+                kind: Kind::Word(w),
+                pos,
+                ..
+            }) if !is_reserved(w) && self.peek_at(1).is_some_and(|t| t.is_sign(":")) => {
+                Some((w.clone(), *pos))
+            }
+            _ => None,
+        };
+        let (ty, ty_pos, name, name_pos) = match short.clone() {
+            Some((name, name_pos)) => {
+                self.at += 1;
+                (Type::Unknown, name_pos, name, name_pos)
+            }
+            None => {
+                let (ty, ty_pos) = self.type_word(
+                    "Each field in `has` starts with its type, then its name and value: \
+                     `int hp: 10;`.",
+                )?;
+                let (name, name_pos) = self.new_name(&ty.word())?;
+                (ty, ty_pos, name, name_pos)
+            }
+        };
+        // How the field is written, for messages: `int hp`, or `cost` on its own.
+        let written = if short.is_some() {
+            name.clone()
+        } else {
+            format!("{} {name}", ty.word())
+        };
         let mut hints = Hints::default();
         let value = match self.peek() {
             Some(t) if t.is_sign(":") => {
@@ -782,8 +810,8 @@ impl<'t> Parser<'t, '_> {
                                 at,
                                 format!(
                                     "A field's hints go in brackets straight after its value: \
-                                     `{} {name}: … (0..10, \"…\");`. Take out what's between them.",
-                                    ty.word()
+                                     `{written}: … (0..10, \"…\");`. Take out what's between \
+                                     them."
                                 ),
                             );
                         }
@@ -836,6 +864,8 @@ impl<'t> Parser<'t, '_> {
             value,
             hints,
             group: None,
+            short: short.is_some(),
+            kept_hints: None,
         })
     }
 

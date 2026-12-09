@@ -245,7 +245,12 @@ pub fn expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             expr(of, f);
             args.iter().for_each(|a| expr(&a.value, f));
         }
-        ExprKind::New { fields, .. } => fields.iter().for_each(|(_, _, v)| expr(v, f)),
+        ExprKind::New { fields, kind, .. } => {
+            if let Some(kind) = kind {
+                expr(kind, f);
+            }
+            fields.iter().for_each(|(_, _, v)| expr(v, f));
+        }
         ExprKind::FieldOf { of, .. }
         | ExprKind::Field { of, .. }
         | ExprKind::Part { of, .. }

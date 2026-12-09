@@ -31,6 +31,21 @@ module Barrel {
         int hp: 1;
     }
 }
+module BigCrate like Crate {
+    has {
+        hp: 9;
+    }
+}
+module Depot {
+    has {
+        Kind(Crate) kind: BigCrate;
+        Crate made: nothing;
+    }
+    init {
+        made: new kind;
+        print(\"made\", made, made.hp);
+    }
+}
 single module Score {
     has {
         int points: 0;
@@ -439,4 +454,21 @@ fn a_module_given_is_the_very_one() {
         game.hosted.fields().get(&held, "hp").unwrap(),
         Value::Int(40)
     );
+}
+
+/// A module built on another, giving a field a new starting value written short, and a module
+/// making one from a kind in its `init` (0.23): put on a host's thing as any other module.
+#[test]
+fn short_fields_and_new_from_a_kind_attach_as_ever() {
+    let game = Game::start();
+    let big = game.hosted.attach("BigCrate", game.entity(0.0)).unwrap();
+    let given = game
+        .hosted
+        .attach_with("BigCrate", game.entity(0.0), &[("hp", Value::Int(4))])
+        .unwrap();
+    let fields = game.hosted.fields();
+    assert_eq!(fields.get(&big, "hp").unwrap(), Value::Int(9));
+    assert_eq!(fields.get(&given, "hp").unwrap(), Value::Int(4));
+    game.hosted.attach("Depot", game.entity(0.0)).unwrap();
+    assert_eq!(game.take_printed(), "made BigCrate { hp: 9 } 9\n");
 }

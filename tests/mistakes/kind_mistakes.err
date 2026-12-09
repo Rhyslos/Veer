@@ -1,5 +1,4 @@
 kind_mistakes.vr, line 19: What `get` gives back is the module `K` names, whichever the call gives, and `c` is a `Component`, which might be another. Ask first: `is c like K? then { … }`, and use it inside.
-kind_mistakes.vr, line 25: `K` stands for whichever module the call names, and `new` makes a module from its own name: `new Entity`. Veer can't make one from a kind.
 kind_mistakes.vr, line 29: `e.get` takes the name of a module, written as it is: `e.get(Health)`. `5` is an `int`.
 kind_mistakes.vr, line 30: `e.get` takes the name of a module, written as it is, with no quotes: `e.get(Health)`. `"Health"` is text.
 kind_mistakes.vr, line 31: `Rock` can't `Component`, so `e.get` can't take it: it takes modules that can `Component`. Give `Rock` the ability: `module Rock can Component { … }`.

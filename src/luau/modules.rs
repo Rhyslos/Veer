@@ -420,8 +420,30 @@ impl Writer {
                 let o = self.module_value(of, &format!("its method {name} can't be kept"));
                 format!("V.bind({o}, \"v_{name}\")")
             }
-            ExprKind::New { module, fields, .. } => {
-                let mut values = vec![format!("C.{module}")];
+            ExprKind::New {
+                module,
+                fields,
+                kind,
+                ..
+            } => {
+                let made = match kind {
+                    // Made from a kind (decision 175): the template it holds.
+                    Some(kind) => {
+                        let written = shown(kind);
+                        let k = self.checked(
+                            kind,
+                            &format!("{written} is nothing, so no module can be made from it."),
+                        );
+                        if matches!(kind.ty, Type::Kind(_)) {
+                            k
+                        } else {
+                            // From a plain Array: known to be a kind only while running.
+                            format!("V.as_template({k}, {})", luau_text(&written))
+                        }
+                    }
+                    None => format!("C.{module}"),
+                };
+                let mut values = vec![made];
                 for (name, _, value) in fields {
                     values.push(format!("\"v_{name}\""));
                     values.push(self.value(value));

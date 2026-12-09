@@ -2,6 +2,23 @@
 
 What each version of Veer added, newest first.
 
+## 0.23.0: `new` from a kept kind, and short re-given fields
+
+Decisions 175 and 176 (the project lead, 2026-12-08); Claude's choices while building are in OPEN.md, "Made in 0.23". This changes the language.
+
+- **`new` from a kept kind (decision 175):** `Card c: new pool[Random.int(0, pool.count() - 1)];` makes a card from a kind picked from an `Array(Kind(Card))`, and `Kind(Card) k: LichKing; Card c: new k;` from one kept in a variable. It's made as `new LichKing` would make it (starting values, `init`, `enter`), and its type is the broad one, `Card`; ask what it really is with `is c like LichKing? then { … }`. A kind given back by a call goes in brackets: `new (kinds.first())`. Fields in braces (`new k { health: 3 }`) are the broad type's. A plain `Kind` gives a value checked when it's put in a typed place; a `Kind(Playable)` (an ability) gives a `Playable`. Inside a method taking `Kind(Component) K`, `new K` now works and gives exactly a `K`. RULEBOOK.md, section 13, "Kinds".
+- **Short re-given fields (decision 176):** in a module built on another, `has { cost: 7; attack: 5; }` gives fields it already has new starting values without repeating their types. Each keeps its type, `private` and `lock` from the module it's written in, and its hints for a Properties panel unless it writes its own. RULEBOOK.md, section 13, "Building on another module: like".
+- **Mistakes with the fix:** `new` given an array of kinds (`new kinds` or `new kinds.first()`: "name the item, `new kinds[0]`, or put a call that gives one in brackets"), something that isn't a kind, a call without brackets (`new pick()`), braces after a plain `Kind` or a kind of an ability; a short field the module built on doesn't have (with the nearest name: "Did you mean `cost`? To add a new field, give its type: `int cots: 7;`"), a short field in a module not built on another, and a short field's starting value outside the range it keeps.
+- **`veer info`:** a short field's name is a use of the field's definition, so renaming works across; the module's member for it carries its own `start`, `startIn` and hints (docs/editor-json.md). Fields given in braces with a kind point at the broad module's fields.
+- **`veer format`** puts a space between `new` and `(`: `new (pool.first())`. Short fields are laid out as typed ones are.
+- **Fixed:** giving a field of a `K` value a new value (`made.attack +: 2;` in a method taking `Kind K`) crashed the translator, and `veer info` didn't point a `K` value's fields at their definitions.
+- **For hosts:** nothing changes; a module with short fields, or one making modules from kinds, is put on a thing as any other.
+- **Tests:** `tests/run/kinds_new` (a random deck from `Array(Kind(Card))` with `Random.seed`, `is c like LichKing?`, braces, a plain `Kind`, `Kind(Playable)`, `new K` in a method) and `tests/run/like_short_fields` (short fields along a three-module chain, with hints, private and locked fields, beside a typed one); `tests/mistakes/kinds_new_mistakes` and `short_field_mistakes`; `tests/info/regiven`; `tests/format/kinds_new`; in `tests/host_attach.rs`, both put on a host's thing; in `tests/fuzz.rs`, random chains with short fields made from random kinds against a model, and new pieces in the random programs; and unit tests for finding the nearest name.
+
+### Changing your code
+
+- Nothing written for 0.22 changes meaning. `new K` inside a method taking `Kind K` was a mistake and now works. The message for `new` with nothing usable after it now also shows how to make one from a kind.
+
 ## 0.22.1: events sent just before `destroy` are heard
 
 A bug fix, found on 2026-12-08 while writing Ledger's guide, and fixed at the project lead's request. No rule changes, except that the rulebook's own `self` example now works as written. Claude's choices are in OPEN.md, "Made in 0.22.1".

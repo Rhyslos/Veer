@@ -28,6 +28,7 @@ mod kinds;
 mod maths;
 mod modules;
 mod own;
+mod regiven;
 pub(crate) use own::destroys_self;
 pub mod problems;
 mod saves;

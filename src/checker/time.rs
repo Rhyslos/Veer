@@ -736,7 +736,12 @@ fn visit(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             visit(of, f);
             args.iter().for_each(|a| visit(&a.value, f));
         }
-        ExprKind::New { fields, .. } => fields.iter().for_each(|(_, _, v)| visit(v, f)),
+        ExprKind::New { fields, kind, .. } => {
+            if let Some(kind) = kind {
+                visit(kind, f);
+            }
+            fields.iter().for_each(|(_, _, v)| visit(v, f));
+        }
         ExprKind::FieldOf { of, .. }
         | ExprKind::Part { of, .. }
         | ExprKind::DataField { of, .. }

@@ -157,7 +157,7 @@ fn same_kind(a: &Kind, b: &Kind) -> bool {
 /// isn't a call or an item read (`loop (…)`, `in [1, 2]`), so it gets a space.
 const WORDS_BEFORE_A_VALUE: &[&str] = &[
     "return", "by", "is", "either", "or", "not", "in", "then", "await", "assert", "after", "every",
-    "over", "when", "wait", "loop", "error", "tween", "destroy",
+    "over", "when", "wait", "loop", "error", "tween", "destroy", "new",
 ];
 
 /// A line as it will be written: its tokens (by number), and its comment.

@@ -1,0 +1,37 @@
+module Card {
+    has {
+        int cost: 1 (0..10);
+        int attack: 1;
+        int health: 1;
+        static int count: 0;
+    }
+
+    method go() { }
+}
+
+module Bad like Card {
+    has {
+        cots: 7;
+        speed: 2.5;
+        cost: 12;
+        count: 3;
+        go: 1;
+        private attack: 2;
+        health: "lots";
+    }
+}
+
+module Plain {
+    has {
+        hp: 3;
+    }
+}
+
+module Empty { }
+
+module Child like Empty {
+    has {
+        name: "Bo";
+    }
+}
+end

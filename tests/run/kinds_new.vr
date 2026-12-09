@@ -1,0 +1,82 @@
+-- `new` from a kept kind (decision 175): a random deck from an array of kinds, `new k`,
+-- braces, a plain `Kind`, a `Kind` of an ability, and `new K` in a method taking a kind.
+ability Playable {
+    method play();
+}
+
+module Card can Playable {
+    has {
+        int cost: 1;
+        int attack: 1;
+        int health: 1;
+        private int played: 0;
+    }
+
+    init {
+        print("A card is drawn");
+    }
+
+    method arrival() { }
+
+    method play() {
+        played +: 1;
+        print("Played for {cost}");
+    }
+}
+
+module Skeleton like Card {
+    has { attack: 2; }
+}
+
+module LichKing like Card {
+    has { cost: 7; attack: 5; health: 7; }
+
+    method arrival() {
+        print("The Lich King rises");
+    }
+}
+
+Array(Kind(Card)) pool: [Skeleton, LichKing];
+Random.seed(7);
+Array(Card) deck: [];
+loop 4 {
+    Card c: new pool[Random.int(0, pool.count() - 1)];
+    c.arrival();
+    is c like LichKing? then {
+        print("A Lich King, attack {c.attack}");
+    }
+    deck.add(c);
+}
+print(deck.count());
+
+-- A kind kept in a variable, with fields in braces.
+Kind(Card) k: LichKing;
+Card strong: new k { health: 30 };
+print(strong);
+
+-- The kind a call gives back, in brackets.
+Card first: new (pool.first());
+print(first);
+
+-- A plain `Kind`: checked when it's put into a typed place.
+Kind any: Skeleton;
+Card loose: new any;
+print(loose.attack);
+
+-- A `Kind` of an ability gives that ability.
+Kind(Playable) kp: Skeleton;
+Playable p: new kp;
+p.play();
+
+-- `new K` inside a method taking `Kind(Card) K` gives exactly a `K`.
+method K summon(Kind(Card) K, int bonus) {
+    K made: new K;
+    made.attack +: bonus;
+    return made;
+}
+
+LichKing lich: summon(LichKing, 2);
+print(lich.attack);
+Card some: summon(k, 1);
+print(some.attack);
+end

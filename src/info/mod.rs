@@ -142,6 +142,18 @@ pub struct Member {
     pub private: bool,
     /// Written `static` (in the JSON only when true).
     pub is_static: bool,
+    /// For a field the module (or one between it and `from`) gives a new starting value
+    /// written short, `cost: 7;` (decision 176): that starting value, as a definition's `start`,
+    /// its hints, and the module it's written in.
+    pub regiven: Option<Regiven>,
+}
+
+/// A field's new starting value, given short in a module built on the field's module.
+#[derive(Clone)]
+pub struct Regiven {
+    pub module: String,
+    pub start: Option<start::Start>,
+    pub hints: FieldHints,
 }
 
 /// A use of a name.
@@ -263,6 +275,22 @@ pub fn as_json(info: &Info) -> String {
                     text(&m.from),
                 );
                 marks(&mut out, m.private, m.is_static);
+                if let Some(r) = &m.regiven {
+                    let json = r
+                        .start
+                        .as_ref()
+                        .map_or("null".to_string(), |s| start::as_json(s, text));
+                    let _ = write!(out, ", \"start\": {json}, \"startIn\": {}", text(&r.module));
+                    if let Some((low, high)) = &r.hints.range {
+                        let _ = write!(out, ", \"range\": [{low}, {high}]");
+                    }
+                    if let Some(tip) = &r.hints.tip {
+                        let _ = write!(out, ", \"tip\": {}", text(tip));
+                    }
+                    if let Some(group) = &r.hints.group {
+                        let _ = write!(out, ", \"group\": {}", text(group));
+                    }
+                }
                 out.push('}');
             }
             out.push(']');

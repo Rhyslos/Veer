@@ -645,6 +645,27 @@ Fixing the bug the project lead asked to fix (2026-12-08): an event sent with `s
 - **Listeners can't bring it back:** while its events are heard it's already being destroyed, so a listener's `destroy who;` does nothing a second time, its state can't change, and anything a listener does with it (adding it to an array, keeping it in a field, starting its timers) is undone as it goes, as for any module destroyed. An `async` listener that waits finds it gone afterwards. (0.22.1)
 - **Hosts:** `Hosted::send` and `V.send_from` from inside running code put the event in the same queue, so it follows the same rule; between frames they're heard at once, as before. (0.22.1)
 
+### Made in 0.23
+
+Building the project lead's decisions 175 (`new` from a kept kind) and 176 (short re-given fields, Claude's gap fill at the project lead's request), both 2026-12-08. Each below is Claude's choice where the brief said "decide" or left a gap.
+
+**`new` from a kind (decision 175)**
+
+- **How `new` reads what follows it:** a lone name is a module's name when a module has that name, and otherwise the value of that name (a variable, a method's value, or the module's own field): `new k`, `new K`. A name followed by `[ … ]` is an item of an array of kinds: `new pool[n]`. Anything else that gives a kind goes in brackets: `new (kinds.first())`, `new (pick())`, `new (game.pool[0])`. Why: `new Runner.top` already means "make a Runner, read its `top`", and the parser can't tell a module's name from a variable's, so a `.` after the name keeps its meaning; brackets are the plain way to say "this whole thing is the kind". `new kinds.first()` is a mistake naming both fixes, and `new pick()` (a lowercase name before `(`) is a mistake showing `new (pick( … ))`; `new Dog()` keeps its old message. `new (Goblin)` is `new Goblin`. (0.23)
+- **A module's name wins over a value's of the same name** after `new`, as it did before. (0.23)
+- **Braces with a plain `Kind` or a `Kind` of an ability are a mistake** (the brief's recommendation), and so is braces after a value from a plain `Array`: none of them says which fields there are. Each message shows the fix (`Kind(Card)`) or says to set the fields after making it. (0.23)
+- **A value from a plain `Array` after `new`** (`Array things: [k]; new things[0]`) is checked while running: when it isn't a kind, that piece of code stops with "things[0] is an `int`, not a kind, so no module can be made from it …". A kind that's `nothing` stops with "… is nothing, so no module can be made from it", as any `nothing` does. (0.23)
+- **`new K` in a method taking `Kind(Component) K`, with braces,** gives the fields of what `K` fits (`Component`'s, when it's a module). (0.23)
+- **Also fixed:** giving a field of a `K` value a new value (`made.attack +: 2;` with `K made`) crashed the translator, and `veer info` didn't point a `K` value's fields at their definitions; both now work as for the module `K` fits. (0.23)
+- **`veer format`** puts a space between `new` and a `(`, so `new (pool.first())` never looks like a call. (0.23)
+
+**Short re-given fields (decision 176)**
+
+- **Which field it is:** the nearest module up the chain that has it in its own `has` (typed or short); its type, `private` and `lock` are taken from there. Writing `private` on a short field is allowed when the field is private there, and a mistake (as for the typed form) when it isn't; `static` is a mistake as for the typed form. (0.23)
+- **Hints are kept piece by piece:** the range, the tip and the group are each kept from the field unless the short field writes its own (`cost: 7 (5..10);` replaces the range and keeps the tip; a `group` heading above it in its own `has` replaces the group). Why: a card setting its cost shouldn't lose the Properties panel's slider and tip, and writing one hint shouldn't silently drop the other. Kept hints are checked where they're written; only the short field's starting value is checked against a kept range, with "… outside the range `0..10` it has in Card … or give it a range of its own here: `cost: 12 (0..12);`". The typed form is unchanged: it says everything itself, its hints too. (0.23)
+- **`veer info`:** a short field makes no definition of its own: its name is a use of the field's definition (so renaming `Card`'s `cost` renames it too, and going to its definition goes to `Card`), and each module's `members` entry for that field carries `"start"` (its starting value there), `"startIn"` (the module giving it) and the `"range"`, `"tip"` and `"group"` it has there. (0.23)
+- **The mistake for a name the parent doesn't have** suggests the nearest name (same but for capitals, or one or two letters different, one for names of four letters or fewer); with none close, it lists the parent's fields. Its example of a new field guesses the type from a value written out plainly (`int`, `float`, `string`, `bool`), `int` otherwise. (0.23)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

@@ -73,6 +73,8 @@ struct Gather<'c> {
     member_list: HashMap<String, Vec<usize>>,
     /// The module each is built on with `like`.
     likes: HashMap<String, String>,
+    /// Fields given a new starting value written short (`cost: 7;`), by module and field.
+    regiven: HashMap<(String, String), super::Regiven>,
     /// The abilities each module, and each ability, names after `can`.
     cans: HashMap<String, Vec<String>>,
     /// Every ability's name.
@@ -132,6 +134,7 @@ impl<'c> Gather<'c> {
             members: HashMap::new(),
             member_list: HashMap::new(),
             likes: HashMap::new(),
+            regiven: HashMap::new(),
             cans: HashMap::new(),
             abilities: HashSet::new(),
             module_states: HashMap::new(),
@@ -646,6 +649,23 @@ impl<'c> Gather<'c> {
         let mut list = Vec::new();
         if let Some(has) = &m.has {
             for f in &has.fields {
+                if f.short {
+                    // The same field as the one it's built on has: its name is a use of that
+                    // definition (found in `module_body`), and the starting value it gives is
+                    // shown on the module's member.
+                    self.regiven.insert(
+                        (m.name.clone(), f.name.clone()),
+                        super::Regiven {
+                            module: as_written(&m.name, &self.c.renamed),
+                            start: f
+                                .value
+                                .as_ref()
+                                .and_then(|v| super::start::start_of(&f.ty, v, &self.c.renamed)),
+                            hints: field_hints(f),
+                        },
+                    );
+                    continue;
+                }
                 let field = self.define(
                     f.name_pos,
                     &f.name,
@@ -996,7 +1016,15 @@ impl<'c> Gather<'c> {
         }
         if let Some(has) = &m.has {
             for f in &has.fields {
-                self.type_uses(f.ty_pos, f.name_pos);
+                if f.short {
+                    let found = self
+                        .likes
+                        .get(&m.name)
+                        .and_then(|parent| self.member(parent, &f.name));
+                    self.used(f.name_pos, found);
+                } else {
+                    self.type_uses(f.ty_pos, f.name_pos);
+                }
                 if let Some(v) = &f.value {
                     self.expr(v);
                 }
@@ -1246,9 +1274,16 @@ impl<'c> Gather<'c> {
                 module,
                 module_pos,
                 fields,
+                kind,
             } => {
-                let found = self.top.get(module).copied();
-                self.used(*module_pos, found);
+                match kind {
+                    // Made from a kind: its fields are those of the module the kind names.
+                    Some(kind) => self.expr(kind),
+                    None => {
+                        let found = self.top.get(module).copied();
+                        self.used(*module_pos, found);
+                    }
+                }
                 for (name, pos, value) in fields {
                     let field = self.member(module, name);
                     self.used(*pos, field);
@@ -1479,6 +1514,7 @@ impl<'c> Gather<'c> {
                 from: as_written(from, &self.c.renamed),
                 private: self.defs[d].private,
                 is_static: self.defs[d].is_static,
+                regiven: None,
             })
             .collect()
     }
@@ -1513,12 +1549,22 @@ impl<'c> Gather<'c> {
         let mut names = HashSet::new();
         let mut at = Some(module.to_string());
         let mut steps = 0;
+        // The modules looked at so far, nearest first: a field from further up may be given a
+        // new starting value, written short, in one of them.
+        let mut below: Vec<String> = Vec::new();
         while let Some(m) = at {
-            for member in self.listed(self.member_list.get(&m), &m) {
+            for mut member in self.listed(self.member_list.get(&m), &m) {
+                if member.kind == "field" {
+                    member.regiven = below
+                        .iter()
+                        .find_map(|b| self.regiven.get(&(b.clone(), member.name.clone())))
+                        .cloned();
+                }
                 if names.insert(member.name.clone()) {
                     members.push(member);
                 }
             }
+            below.push(m.clone());
             steps += 1;
             at = self
                 .likes
@@ -1541,6 +1587,7 @@ impl<'c> Gather<'c> {
                     from: as_written(module, &self.c.renamed),
                     private: false,
                     is_static: false,
+                    regiven: None,
                 });
             }
         }
@@ -1572,6 +1619,8 @@ fn flatten(tokens: Vec<Token>, into: &mut Vec<Token>) {
 fn module_name(ty: &Type) -> Option<String> {
     match ty {
         Type::Module(m) => Some(m.to_string()),
+        // A `K` has the fields and methods of what it fits.
+        Type::KindOf(k) => k.bound.as_ref().map(|b| b.to_string()),
         _ => None,
     }
 }
