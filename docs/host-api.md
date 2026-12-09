@@ -104,6 +104,7 @@ A host's own versions of its library's methods (`V.hosted`) give Veer's values b
 | `V.option_path(value)` | (since 0.20.4) the path of an option a host's call is given, as written: `"Awake.Wary"`. Given anything that isn't an option, it stops plainly |
 | `V.option_state(value)` | (since 0.20.4) the name of that option's state, as written: `"Mood"` |
 | `V.stand_in(module, is_gone)` | (since 0.20.4) a new stand-in for one of the host's things, as a module of its library: see [A host's own things](#a-hosts-own-things-stand-ins-and-their-fields) |
+| `V.destroy(module)` | (promised since 0.25.1) destroys a module as Veer's own `destroy` does: events it sent still waiting are heard first, `exit` runs for its option, its timers and waiting code stop, it leaves every array holding it, its parts go with it, and it counts as `nothing` from then on. Destroying one already gone does nothing. For a host taking away a thing its modules are on |
 | `V.stop(message)` | (promised since 0.20.3) stops the code that called the host, with a plain message shown like Veer's own problems, with the caller's file and line: `main.vr, line 12: entity.tileAt( … ) was given nothing: …`. As with Veer's own problems, that piece of code stops and the game goes on (the whole program stops under `strict;`). Write it as Veer's messages are: what's wrong, and how to put it right |
 
 `V.modules` and the runtime's other names aren't promised: find a module by its name (`V.attach("Hit", …)`), or check one against a blueprint with `V.like`.
