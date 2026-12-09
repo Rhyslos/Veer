@@ -304,3 +304,136 @@ impl Checker<'_> {
         })
     }
 }
+
+impl Checker<'_> {
+    /// `new pool[n]`, `new k`: a module made from a kind kept in a value (decision 175). It's
+    /// the broad type, what every module the kind might name fits (`Card` for a
+    /// `Kind(Card)`); inside a method taking `Kind K`, `new K` is exactly a `K`. Fields in
+    /// braces are checked against the broad type's.
+    pub(super) fn new_from_kind(&mut self, e: &mut Expr) -> (Type, bool) {
+        let ExprKind::New {
+            module,
+            module_pos,
+            fields,
+            kind: Some(kind),
+        } = &mut e.kind
+        else {
+            unreachable!("new_from_kind() is only given `new` with a kind");
+        };
+        self.expr(kind, None);
+        let written = crate::ast::shown(kind);
+        *module_pos = kind.pos;
+        let own_k = match &kind.kind {
+            ExprKind::Name(n) if self.kind_params.iter().any(|(k, _)| k == n) => Some(n.clone()),
+            _ => None,
+        };
+        let example = self.some_template().unwrap_or_else(|| "Card".to_string());
+        // What it makes, the module whose fields braces may give, and why braces can't be
+        // given when they can't.
+        let (made, fields_of, no_fields): (Type, Option<String>, Option<String>) =
+            match kind.ty.clone() {
+                Type::Kind(Some(bound)) if self.is_ability(&bound) => {
+                    let one = self
+                        .module_that_can(&bound)
+                        .unwrap_or_else(|| example.clone());
+                    let made = match &own_k {
+                        Some(k) => Type::kind_of(k.as_str().into(), Some(bound.clone())),
+                        None => Type::Module(bound.clone()),
+                    };
+                    (
+                        made,
+                        None,
+                        Some(format!(
+                            "`{written}` is a `Kind({bound})`, and `{bound}` is an ability: it \
+                             lists methods, not fields, so `new {written} {{ … }}` can't give \
+                             any. Name a module every kind in it is built on instead, like \
+                             `Kind({one})`, or set the fields after making it."
+                        )),
+                    )
+                }
+                Type::Kind(Some(bound)) => {
+                    let made = match &own_k {
+                        Some(k) => Type::kind_of(k.as_str().into(), Some(bound.clone())),
+                        None => Type::Module(bound.clone()),
+                    };
+                    (made, Some(bound.to_string()), None)
+                }
+                Type::Kind(None) => (
+                    match &own_k {
+                        Some(k) => Type::kind_of(k.as_str().into(), None),
+                        None => Type::Any,
+                    },
+                    None,
+                    Some(format!(
+                        "`{written}` is a plain `Kind`, which doesn't say which fields its \
+                         module has, so `new {written} {{ … }}` can't give any. Name the module \
+                         every kind in it is built on, like `Kind({example})`, or set the fields \
+                         after making it."
+                    )),
+                ),
+                Type::Any => (
+                    Type::Any,
+                    None,
+                    Some(format!(
+                        "`{written}` could be any value, so Veer can't tell which fields its \
+                         module has, and `new {written} {{ … }}` can't give any. Keep the kinds \
+                         where their module is named, like an `Array(Kind({example}))`, or set \
+                         the fields after making it."
+                    )),
+                ),
+                Type::Unknown => (Type::Unknown, None, None),
+                Type::Nothing => {
+                    self.mistakes.add(
+                        kind.pos,
+                        format!(
+                            "`new` makes a module from a template's name or from a kind, and \
+                             `nothing` is neither. Name the module: `new {example}`."
+                        ),
+                    );
+                    (Type::Unknown, None, None)
+                }
+                other => {
+                    let fix = match &other {
+                        // `new kinds.first()` makes `kinds`, then calls `first()` on it.
+                        Type::Array(item) if matches!(**item, Type::Kind(_)) => format!(
+                            "To make a module from one of its kinds, name the item, \
+                             `new {written}[0]`, or put a call that gives one in brackets: \
+                             `new ({written}.first())`."
+                        ),
+                        _ => format!(
+                            "Name the module, `new {example}`, or a kind kept in a value: \
+                             `Kind({example}) k: {example};`, then `new k`."
+                        ),
+                    };
+                    self.mistakes.add(
+                        kind.pos,
+                        format!(
+                            "`new` makes a module from a template's name or from a kind, and \
+                             `{written}` is {}, not a kind. {fix}",
+                            other.plain()
+                        ),
+                    );
+                    (Type::Unknown, None, None)
+                }
+            };
+        *module = fields_of.clone().unwrap_or_default();
+        if fields.is_empty() {
+            return (made, false);
+        }
+        match (fields_of, no_fields) {
+            (Some(of), _) => {
+                let shown_new = format!("new {written}");
+                self.new_fields(&of, &shown_new, fields);
+            }
+            (None, why) => {
+                if let Some(why) = why {
+                    self.mistakes.add(fields[0].1, why);
+                }
+                for (_, _, value) in fields.iter_mut() {
+                    self.expr(value, None);
+                }
+            }
+        }
+        (made, false)
+    }
+}

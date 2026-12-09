@@ -367,3 +367,20 @@ function V.as_kind(x, word: string, before: string, after: string)
 	end
 	return wrong(x, before, after)
 end
+
+-- `new things[0]`, where `things` is a plain Array: the item must be a kind (a module's
+-- template) for a module to be made from it (decision 175).
+function V.as_template(x, written: string)
+	if type(x) == "table" and rawget(x, "__module") == true then
+		return x
+	end
+	if x == nil or x == NONE then
+		stop(written .. " is nothing, so no module can be made from it. Ask first: `is " .. written .. " != nothing? then { … }`.")
+	end
+	stop(
+		written
+			.. " is "
+			.. described(x)
+			.. ", not a kind, so no module can be made from it. Keep kinds in an `Array(Kind(…))` that names their module, so this is found before running."
+	)
+end

@@ -324,6 +324,14 @@ impl<'a> Renamer<'a> {
                 self.expr(of);
                 args.iter_mut().for_each(|a| self.expr(&mut a.value));
             }
+            ExprKind::New {
+                kind: Some(kind),
+                fields,
+                ..
+            } => {
+                self.expr(kind);
+                fields.iter_mut().for_each(|(_, _, v)| self.expr(v));
+            }
             ExprKind::New { module, fields, .. } => {
                 self.top_name(module);
                 fields.iter_mut().for_each(|(_, _, v)| self.expr(v));

@@ -642,7 +642,9 @@ pub(super) fn has_call(e: &Expr) -> bool {
         | ExprKind::MethodValue { of: None, .. } => false,
         ExprKind::MethodValue { of: Some(of), .. } | ExprKind::FieldOf { of, .. } => has_call(of),
         ExprKind::Like { value, .. } => has_call(value),
-        ExprKind::New { fields, .. } => fields.iter().any(|(_, _, v)| has_call(v)),
+        ExprKind::New { fields, kind, .. } => {
+            kind.as_deref().is_some_and(has_call) || fields.iter().any(|(_, _, v)| has_call(v))
+        }
         ExprKind::Int(_)
         | ExprKind::Float(_)
         | ExprKind::Text(_)

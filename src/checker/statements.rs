@@ -395,9 +395,9 @@ impl Checker<'_> {
             return;
         }
         let me = matches!(of.kind, ExprKind::Me | ExprKind::SelfWord);
-        let module = match &of.ty {
-            Type::Module(m) => m.to_string(),
-            _ => unreachable!("a field is only read from a module"),
+        // A `K` (in a method taking `Kind K`) has the fields of what it fits.
+        let Some(module) = Self::module_of(&of.ty) else {
+            unreachable!("a field is only read from a module");
         };
         let field = self
             .field_of(&module, name)

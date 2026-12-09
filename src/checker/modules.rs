@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::{Checker, Signature};
+use super::{Checker, Found, Signature};
 use crate::ast::{shown, Expr, ExprKind, MethodType, ModuleDef, Param, Program, Statement, Type};
 use crate::mistake::Pos;
 
@@ -276,6 +276,7 @@ impl Checker<'_> {
             info.methods = methods;
             info.state_changers = changers;
         }
+        self.resolve_short_fields(statements);
         self.check_building_on(statements);
         self.gather_abilities(statements);
         self.check_abilities_kept(statements);
@@ -467,16 +468,25 @@ impl Checker<'_> {
                         ));
                     } else if theirs.private != f.private {
                         let mark = if theirs.private { "private " } else { "" };
+                        let short = d
+                            .has
+                            .iter()
+                            .flat_map(|h| &h.fields)
+                            .any(|g| g.name == f.name && g.short);
+                        let ty = if short {
+                            String::new()
+                        } else {
+                            format!("{} ", f.ty.word())
+                        };
                         problems.push((
                             f.pos,
                             format!(
                                 "`{}` already has `{}` from `{parent}`, where it's {}. Giving it a \
                                  new starting value is fine, but it stays as it is there: write \
-                                 `{mark}{} {}: …;`.",
+                                 `{mark}{ty}{}: …;`.",
                                 d.name,
                                 f.name,
                                 if theirs.private { "private" } else { "not private" },
-                                f.ty.word(),
                                 f.name
                             ),
                         ));
@@ -841,7 +851,7 @@ impl Checker<'_> {
     }
 
     /// The module a value is, when it's one.
-    fn module_of(ty: &Type) -> Option<String> {
+    pub(super) fn module_of(ty: &Type) -> Option<String> {
         match ty {
             Type::Module(m) => Some(m.to_string()),
             // A `K`: whatever it names fits its bound, so the bound's fields and methods work.
@@ -1314,10 +1324,37 @@ impl Checker<'_> {
             module,
             module_pos,
             fields,
+            kind,
         } = &mut e.kind
         else {
             unreachable!("new_module() is only given `new`");
         };
+        // `new (Goblin)`: the module's name, in brackets.
+        if let Some(ExprKind::Brackets(inner)) = kind.as_ref().map(|k| &k.kind) {
+            if let ExprKind::Name(n) = &inner.kind {
+                if self.modules.contains_key(n) {
+                    *module = n.clone();
+                    *module_pos = inner.pos;
+                    *kind = None;
+                }
+            }
+        }
+        // `new k`: a name that isn't a module's, but a value's, holds a kind (decision 175).
+        if kind.is_none()
+            && !self.modules.contains_key(module.as_str())
+            && matches!(
+                self.find(module),
+                Found::Var(_) | Found::Field(_) | Found::TooEarly(_)
+            )
+        {
+            *kind = Some(Box::new(Expr::new(
+                ExprKind::Name(module.clone()),
+                *module_pos,
+            )));
+        }
+        if kind.is_some() {
+            return self.new_from_kind(e);
+        }
         let (module, module_pos) = (module.clone(), *module_pos);
         if !self.modules.contains_key(&module) {
             let message = if self.states.contains_key(&module) {
@@ -1331,12 +1368,6 @@ impl Checker<'_> {
                     "`{module}` is a data block, and `new` makes modules. A data block's values \
                      are written in braces, without `new`: `{module} kept: {};`.",
                     self.data_example(&module)
-                )
-            } else if self.kind_params.iter().any(|(k, _)| *k == module) {
-                format!(
-                    "`{module}` stands for whichever module the call names, and `new` makes a \
-                     module from its own name: `new {}`. Veer can't make one from a kind.",
-                    self.some_template().unwrap_or_else(|| "Health".to_string())
                 )
             } else {
                 match self
@@ -1396,6 +1427,20 @@ impl Checker<'_> {
         if info.made.as_ref().is_none_or(|(p, _)| *p > e.pos) {
             info.made = Some((e.pos, format!("`new {module}` makes one")));
         }
+        let shown_new = format!("new {module}");
+        self.new_fields(&module, &shown_new, fields);
+        (Type::Module(module.as_str().into()), false)
+    }
+
+    /// The fields given in braces with `new`, checked against `module`'s: `shown_new` is how
+    /// the `new` is written, for messages.
+    pub(super) fn new_fields(
+        &mut self,
+        module: &str,
+        shown_new: &str,
+        fields: &mut [(String, Pos, Expr)],
+    ) {
+        let module = module.to_string();
         let mut seen: Vec<(String, Pos)> = Vec::new();
         for (name, at, value) in fields.iter_mut() {
             let field = self.field_of(&module, name);
@@ -1404,7 +1449,7 @@ impl Checker<'_> {
             self.not_a_range(value);
             let message = match &field {
                 _ if seen.iter().any(|(n, _)| n == name) => Some(format!(
-                    "`{name}` is set twice in this `new {module} {{ … }}`. Set each field once."
+                    "`{name}` is set twice in this `{shown_new} {{ … }}`. Set each field once."
                 )),
                 None if name == "state" => Some(format!(
                     "{} has no state of its own to set; and a module always starts \
@@ -1469,7 +1514,6 @@ impl Checker<'_> {
             }
             seen.push((name.clone(), *at));
         }
-        (Type::Module(module.as_str().into()), false)
     }
 
     /// How to change `module`'s state to `value` from outside it, for a mistake: the method

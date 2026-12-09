@@ -132,6 +132,12 @@ A word in `kept` can never be a name. A word in `inPlace` has a job in only one 
 ```
 
 - **A module's members** are its fields, methods and events, then those it gets through `like` (unless it has its own of the same name), each with `from`, the module it's written in. A private or static one has `"private": true` or `"static": true` too, as its definition does: an editor can leave private ones out of suggestions outside the module, and suggest only static ones after a template's own name (`Goblin.`). A module with a state of its own also has `state`, `stateTime` and `stateOrigin`, of kind `kept`, which Veer keeps for it: they have no definition (`null`).
+- **A field given a new starting value written short** (since 0.23: `cost: 7;` in `module LichKing like Card`, decision 176) has no definition of its own: its name is a use of the field's definition (in `Card`), so renaming that renames it too, and going to its definition goes to `Card`. Instead, the module's member for that field, and the members of modules built on it, carry what it has there: `"start"` (as a definition's `start`), `"startIn"` (the module giving that starting value, the nearest one up the chain) and its hints, `"range"`, `"tip"` and `"group"`, which are kept from the field unless the short field writes its own. A Properties panel showing a LichKing uses these in place of the definition's:
+
+```json
+{"name": "cost", "kind": "field", "type": "int", "definition": 1, "from": "Card", "start": {"kind": "int", "value": 7}, "startIn": "LichKing", "range": [0, 10], "tip": "What it costs", "group": "Numbers"}
+```
+
 - **An ability's members** are its methods, then those of the abilities it builds on (unless it lists one of the same name itself), each with `from`, the ability it's written in. Through a value whose type is an ability, only these can follow its `.`.
 - **A data block's members** are its values.
 - **A state's members** are its options, every one, by its path: `Calm`, `Awake`, `Awake.Alert`.
@@ -144,7 +150,7 @@ To suggest what follows `goblin.`, an editor finds the use under `goblin`, its d
 {"file": "hero.vr", "line": 16, "column": 9, "length": 2, "definition": 9}
 ```
 
-`length` is how many letters the name is, and `definition` the `id` of what it means. Every use of a name a program defines is listed: variables and values read or given a value, methods called or kept as values, fields and methods after a `.`, a call's named values (`hit(damage: 2)`), fields given with `new` (`new Goblin { hp: 3 }`), a data block's values in braces (`{ speed: 9 }`), options in `when`, `update`, `enter`, `exit`, one-line checks and `attach`, modules, abilities, data blocks and states named in types (`Array(Goblin)`, `Hittable h`), abilities named after `can`, events in `send` and `link`, names in values inside text (`"{goblin.hp}"`), and names in `import` (a use of the definition in the other file).
+`length` is how many letters the name is, and `definition` the `id` of what it means. Every use of a name a program defines is listed: variables and values read or given a value, methods called or kept as values, fields and methods after a `.`, a call's named values (`hit(damage: 2)`), fields given with `new` (`new Goblin { hp: 3 }`, and `new k { hp: 3 }` with a kind, pointing at the fields of the module the kind names), fields given a new starting value written short (`cost: 7;`), a data block's values in braces (`{ speed: 9 }`), options in `when`, `update`, `enter`, `exit`, one-line checks and `attach`, modules, abilities, data blocks and states named in types (`Array(Goblin)`, `Hittable h`), abilities named after `can`, events in `send` and `link`, names in values inside text (`"{goblin.hp}"`), and names in `import` (a use of the definition in the other file).
 
 **Renaming** a name means changing its definition's name and every use pointing at it: Veer's own tests do this for every name in every test program, all at once, and check that each program still does exactly the same. A use of an exported name in a file that imports it is listed only when that file is part of the program `veer info` was given: to rename across a whole project, give it `main.vr`, which (usually) imports every file.
 

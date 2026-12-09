@@ -467,6 +467,18 @@ const PIECES: &[&str] = &[
     "self.",
     "destroy self;",
     "this",
+    // New in 0.23: `new` from a kept kind, and short re-given fields.
+    "Array(Kind(Dog)) ks: [Pup];",
+    "Kind(Dog) kd: Pup;",
+    "new ks[0]",
+    "new kd { hp: 2 }",
+    "new (ks.first())",
+    "new (",
+    "new kd {",
+    "module Pup2 like Dog { has { hp: 4; } }",
+    "has { hp: 4; }",
+    "hp: 4;",
+    "cots: 1;",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -2452,4 +2464,72 @@ fn random_last_events_are_heard_before_destroy() {
         }
         assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
     }
+}
+
+/// Random modules built on one another from one root, each giving `n` a new starting value
+/// written short (`n: 7;`) or not, made from kinds picked from an `Array(Kind(M0))`: each must
+/// have the `n` of the nearest module up its chain that gives one, as a model in Rust says, and
+/// `is m like` must answer for the kind it was made from (decision 175 and 176).
+#[test]
+fn random_kinds_make_modules_with_their_nearest_starting_values() {
+    let mut random = Random(0x0023_0000_c0de_0175);
+    for _ in 0..40 {
+        let count = 2 + random.below(7);
+        let parents: Vec<Option<usize>> = (0..count)
+            .map(|i| (i > 0).then(|| random.below(i)))
+            .collect();
+        let gives: Vec<Option<usize>> = (0..count)
+            .map(|i| (i == 0 || random.below(2) == 0).then(|| 10 + random.below(90)))
+            .collect();
+        let mut source = String::new();
+        for (i, parent) in parents.iter().enumerate() {
+            match (parent, gives[i]) {
+                (None, n) => source.push_str(&format!(
+                    "module M0 {{ has {{ int n: {}; }} }}\n",
+                    n.unwrap_or(1)
+                )),
+                (Some(p), Some(n)) => {
+                    source.push_str(&format!("module M{i} like M{p} {{ has {{ n: {n}; }} }}\n"))
+                }
+                (Some(p), None) => source.push_str(&format!("module M{i} like M{p} {{ }}\n")),
+            }
+        }
+        let all: Vec<String> = (0..count).map(|i| format!("M{i}")).collect();
+        source.push_str(&format!("Array(Kind(M0)) kinds: [{}];\n", all.join(", ")));
+        let nearest = |mut a: usize| loop {
+            if let Some(n) = gives[a] {
+                return n;
+            }
+            a = parents[a].expect("the root gives n");
+        };
+        let mut expected = String::new();
+        for _ in 0..count * 2 {
+            let pick = random.below(count);
+            source.push_str(&format!(
+                "M0 m: new kinds[{pick}];\nprint(m.n);\nprint(m like M{pick});\n"
+            ));
+            expected.push_str(&format!("{}\ntrue\n", nearest(pick)));
+        }
+        source.push_str("end\n");
+        // One variable per pick: wrap each in a block of its own.
+        let source = fix_blocks(&source.replace("M0 m: new", "loop 1 {\nM0 m: new"));
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+    }
+}
+
+/// Closes each `loop 1 {` opened before a `print(m like …)` line, after that line.
+fn fix_blocks(source: &str) -> String {
+    let mut out = String::new();
+    for line in source.lines() {
+        out.push_str(line);
+        out.push('\n');
+        if line.starts_with("print(m like M") {
+            out.push_str("}\n");
+        }
+    }
+    out
 }

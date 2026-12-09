@@ -1,0 +1,14 @@
+kinds_new_mistakes.vr, line 18: `kp` is a `Kind(Playable)`, and `Playable` is an ability: it lists methods, not fields, so `new kp { … }` can't give any. Name a module every kind in it is built on instead, like `Kind(Card)`, or set the fields after making it.
+kinds_new_mistakes.vr, line 20: `plain` is a plain `Kind`, which doesn't say which fields its module has, so `new plain { … }` can't give any. Name the module every kind in it is built on, like `Kind(Card)`, or set the fields after making it.
+kinds_new_mistakes.vr, line 22: `secret` is private to Card: only Card's own methods (and modules built on it with `like`) can use it, so `new` can't give it here. Leave it out, or add a method to Card that sets it.
+kinds_new_mistakes.vr, line 23: `made` is static: one value shared by every card, so `new` doesn't give it. Set it on its own, with the module's name: `Card.made: 2;`.
+kinds_new_mistakes.vr, line 24: A `Card` has no field called `nope`. Its fields are `cost`, `secret` and `made`, and its method is `play`. To add one, write it in `module Card`.
+kinds_new_mistakes.vr, line 25: `cost` is set twice in this `new k { … }`. Set each field once.
+kinds_new_mistakes.vr, line 26: `cost` is an `int`, but `"lots"` is text. Give it an `int` instead, like `3`.
+kinds_new_mistakes.vr, line 28: `new` makes a module from a template's name or from a kind, and `kinds` is an `Array(Kind(Card))`, not a kind. To make a module from one of its kinds, name the item, `new kinds[0]`, or put a call that gives one in brackets: `new (kinds.first())`.
+kinds_new_mistakes.vr, line 29: `new` makes a module from a template's name or from a kind, and `kinds` is an `Array(Kind(Card))`, not a kind. To make a module from one of its kinds, name the item, `new kinds[0]`, or put a call that gives one in brackets: `new (kinds.first())`.
+kinds_new_mistakes.vr, line 30: `new` makes a module from a template's name or from a kind, and `pick( … )` is a call. To make one from the kind it gives back, put the call in brackets: `new (pick( … ))`.
+kinds_new_mistakes.vr, line 32: `new` makes a module from a template's name or from a kind, and `n` is an `int`, not a kind. Name the module, `new Card`, or a kind kept in a value: `Kind(Card) k: Card;`, then `new k`.
+kinds_new_mistakes.vr, line 33: `o` is an `Imp`, but `new k` is a `Card`. Give it an `Imp`, or a module built on one with `like`, such as `new Imp`.
+kinds_new_mistakes.vr, line 34: `new k` makes a `Card`, but doesn't keep it. To keep it, make a variable: `Card kept: new k;`.
+Nothing was run.

@@ -1,0 +1,6 @@
+card: 1/1/1, secret 4
+undead: 2/1/1, secret 9
+undead: 7/5/9, secret 9
+0.5
+undead: 2/3/1, secret 9
+LichKing { cost: 7, attack: 5, health: 7, secret: 9, kind: "undead", glow: 0.5 }

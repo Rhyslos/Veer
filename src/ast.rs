@@ -429,6 +429,23 @@ pub struct FieldDef {
     pub hints: Hints,
     /// The `group "Movement";` heading above it in its `has`, if any, and where that's written.
     pub group: Option<(String, Pos)>,
+    /// Written without its type, `cost: 7;`: a field the module it's built on with `like`
+    /// already has, given a new starting value (decision 176). The checker fills in its type,
+    /// and its marks, from that field.
+    pub short: bool,
+    /// For a short field: the hints it keeps from the field it gives a new starting value,
+    /// where it doesn't write its own (the checker copies them into `hints` and `group`), so
+    /// they're only checked where they're written.
+    pub kept_hints: Option<KeptHints>,
+}
+
+/// Which of a short field's hints are kept from the module it's built on (decision 176).
+#[derive(Clone, Debug)]
+pub struct KeptHints {
+    /// The module its range is written in, when the range is kept.
+    pub range_from: Option<String>,
+    /// Whether its tip is kept.
+    pub tip: bool,
 }
 
 /// A field's hints for a Properties panel, both optional, in this order: a range its number
@@ -763,9 +780,16 @@ pub enum ExprKind {
     },
     /// `new Dog { name: "Bo" }`: a new module made from a template, with fields set.
     New {
+        /// The module's name, as written. For a module made from a kind, the module every
+        /// module the kind names is built on, once the checker knows it (empty when it can't
+        /// tell: a plain `Kind`).
         module: String,
         module_pos: Pos,
         fields: Vec<(String, Pos, Expr)>,
+        /// `new pool[n]`, `new k`, `new (pick())`: the kind the module is made from, when it
+        /// isn't a module's name written out (decision 175). The parser reads a lone name as a
+        /// module's; the checker moves it here when it's a value holding a kind.
+        kind: Option<Box<Expr>>,
     },
     /// A module's field read: `pet.name`, or `name` inside one of its own methods (then `of`
     /// is [`ExprKind::Me`]). Made by the checker.
@@ -1273,6 +1297,9 @@ pub fn shown(e: &Expr) -> String {
             let dots = if args.is_empty() { "" } else { "…" };
             format!("{}.{name}({dots})", shown_of(of))
         }
+        ExprKind::New {
+            kind: Some(kind), ..
+        } => format!("new {}", shown(kind)),
         ExprKind::New { module, .. } => format!("new {module}"),
         ExprKind::FieldOf { of, name } => match &of.kind {
             ExprKind::Me => name.clone(),

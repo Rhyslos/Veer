@@ -8,7 +8,13 @@ impl Checker<'_> {
     /// Checks a field's range and tip: a range only on a number, its ends fitting the field's
     /// type and the smaller first, and a starting value written plainly inside it.
     pub(super) fn field_hints(&mut self, f: &FieldDef) {
-        if let Some((_, at, true)) = &f.hints.tip {
+        let kept = f.kept_hints.clone().unwrap_or(crate::ast::KeptHints {
+            range_from: None,
+            tip: false,
+        });
+        // Hints kept from the field a short field gives a new starting value are checked
+        // where they're written; only its own starting value is checked here.
+        if let Some((_, at, true)) = f.hints.tip.as_ref().filter(|_| !kept.tip) {
             self.mistakes.add(
                 *at,
                 "A tip is plain text, shown as it is, so it can't have values in it. Write it \
@@ -27,6 +33,10 @@ impl Checker<'_> {
                     ),
                 );
             }
+        }
+        if let Some(from) = &kept.range_from {
+            self.start_in_kept_range(f, from);
+            return;
         }
         let Some(range) = &f.hints.range else { return };
         let (low, high) = (&range.low, &range.high);
@@ -125,6 +135,37 @@ impl Checker<'_> {
                 );
             }
         }
+    }
+}
+
+impl Checker<'_> {
+    /// A short field's starting value (`cost: 12;`) inside the range it keeps from `from`.
+    fn start_in_kept_range(&mut self, f: &FieldDef, from: &str) {
+        let (Some(range), Some(value)) = (&f.hints.range, &f.value) else {
+            return;
+        };
+        let Some(start) = plain_number(value) else {
+            return;
+        };
+        let (low, high) = (&range.low, &range.high);
+        if start >= low.value && start <= high.value {
+            return;
+        }
+        let written = crate::ast::shown(value);
+        let wider = if start < low.value {
+            format!("{written}..{}", high.text)
+        } else {
+            format!("{}..{written}", low.text)
+        };
+        self.mistakes.add(
+            value.pos,
+            format!(
+                "`{0}` starts at {written}, outside the range `{1}..{2}` it has in {from}. Start \
+                 it inside the range, or give it a range of its own here: \
+                 `{0}: {written} ({wider});`.",
+                f.name, low.text, high.text
+            ),
+        );
     }
 }
 
