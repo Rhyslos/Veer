@@ -2,7 +2,7 @@ main.vr, line 2: `Secret` is a module in vault.vr, but only that file can use it
 main.vr, line 3: vault.vr has nothing called `Nothing` to import. Check its spelling, or make it there with `export` in front.
 main.vr, line 4: vault.vr has nothing called `open` to import. Capitals matter in names: did you mean `Open`?
 main.vr, line 6: `Gold` is already imported from vault.vr (line 5), so it can't come from levels/one.vr too: a name means one thing. Import it from one file only.
-main.vr, line 7: There's no file called missing.vr in the project folder (<project>). Check its name: files are named from the project folder, without `.vr`, and with their folder in front when they're in one, like `import Path from "tools/paths";`.
+main.vr, line 7: `missing` isn't in this project's `libraries/` folder, and there's no file called missing.vr in the project folder (<project>). For a library, copy the library's folder to `libraries/missing/`. For a file, check its name: files are named from the project folder, without `.vr`, like `import Goblin from "enemies";` or `import Path from "tools/paths";`.
 main.vr, line 8: A file is named without its `.vr` ending: write "vault".
 main.vr, line 9: `\o` isn't part of Veer. A backslash takes the sign after it as it is, as in `\{` or `\"`, and `\n` starts a new line.
 main.vr, line 10: A file is named from the project folder, so its name can't go up out of it with `..`. Move the file into the project, and name it from there, like `import Goblin from "enemies";` or `import Path from "tools/paths";`.

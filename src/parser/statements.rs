@@ -318,6 +318,10 @@ impl<'t> Parser<'t, '_> {
                     {
                         self.declare(pos, false).map(Statement::Declare)
                     }
+                    // `Pool(Bullet) bullets: new Pool;`: a module that takes types, given them.
+                    Some(Kind::Sign("(")) if self.declares_ahead() => {
+                        self.declare(pos, false).map(Statement::Declare)
+                    }
                     Some(Kind::Word(second)) if !is_reserved(second) => {
                         if let Some(hint) = self.other_languages_head(w, second) {
                             return self.fail(pos, hint);
@@ -591,10 +595,35 @@ impl<'t> Parser<'t, '_> {
             missing.to_string()
         } else {
             // Any other name may be a state's or a module's: the checker looks for it.
+            let name: std::rc::Rc<str> = w.as_str().into();
+            if self.types_given_end(1).is_some() {
+                return self.typed_use(name, pos);
+            }
             self.at += 1;
-            return Some((Type::Named(w.as_str().into()), pos));
+            return Some((Type::Named(name), pos));
         };
         self.fail(pos, message)
+    }
+
+    /// `Pool(Bullet)`, with its name next: a module that takes types, given them.
+    fn typed_use(&mut self, name: std::rc::Rc<str>, pos: Pos) -> Option<(Type, Pos)> {
+        self.at += 2;
+        let mut args = Vec::new();
+        loop {
+            let (ty, _) = self.type_word(&format!(
+                "Write the types given `{name}` in its brackets, split by `,`: `{name}(Bullet)`."
+            ))?;
+            args.push(ty);
+            if self.eat_sign(",") {
+                continue;
+            }
+            self.eat_sign(")");
+            break;
+        }
+        Some((
+            Type::Typed(std::rc::Rc::new(crate::ast::TypedUse { name, args })),
+            pos,
+        ))
     }
 
     /// The items' type of `Array(int)` or `Grid(int)`, with `Array` or `Grid` already read.

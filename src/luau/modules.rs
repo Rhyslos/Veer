@@ -15,7 +15,7 @@
 //! A module made from it is a table whose metatable is `C.Dog`, so `pet:v_bark()` finds the
 //! method, and a module built on another with `like` finds the other's methods after its own.
 
-use super::{luau_text, Writer};
+use super::{luau_text, module_ref, Writer};
 use crate::ast::{shown, Arg, BlockBody, Expr, ExprKind, ModuleDef, Param, Type};
 
 impl Writer {
@@ -32,9 +32,9 @@ impl Writer {
         self.put(
             d.pos.line,
             &format!(
-                "end; do local M = V.module({}, {like}{shown}); C.{} = M;{}",
+                "end; do local M = V.module({}, {like}{shown}); {} = M;{}",
                 luau_text(&d.name),
-                d.name,
+                module_ref(&d.name),
                 // A host never puts a single module on its things (`V.attach`).
                 if d.one_of_a_kind {
                     " M.__one = true;"
@@ -127,7 +127,10 @@ impl Writer {
                         )
                     }
                     (None, Type::Module(part)) => {
-                        format!("self.{key} = V.part(self, C.{part}, \"{key}\");")
+                        format!(
+                            "self.{key} = V.part(self, {}, \"{key}\");",
+                            module_ref(part)
+                        )
                     }
                     (None, _) => unreachable!("the checker lets only modules be parts"),
                 };
@@ -400,12 +403,12 @@ impl Writer {
             // A template by its name stands for its static fields and methods.
             // Its type is the module the static part is written in, so built-on modules share it.
             ExprKind::ModuleName(name) if !self.top.contains(name) => match &e.ty {
-                Type::Module(owner) => format!("C.{owner}.__static"),
-                _ => format!("C.{name}.__static"),
+                Type::Module(owner) => format!("{}.__static", module_ref(owner)),
+                _ => format!("{}.__static", module_ref(name)),
             },
             ExprKind::ModuleName(name) => self.name(name),
             // A module's name as a kind: the module's template itself (decision 162).
-            ExprKind::BlueprintValue(name) => format!("C.{name}"),
+            ExprKind::BlueprintValue(name) => module_ref(name),
             ExprKind::FieldOf { of, name } => {
                 let o = self.module_value(of, &format!("its {name} can't be read"));
                 if name == "stateTime" {
@@ -441,7 +444,7 @@ impl Writer {
                             format!("V.as_template({k}, {})", luau_text(&written))
                         }
                     }
-                    None => format!("C.{module}"),
+                    None => module_ref(module),
                 };
                 let mut values = vec![made];
                 for (name, _, value) in fields {
@@ -473,7 +476,7 @@ impl Writer {
             }
             ExprKind::Like { value, module, .. } => {
                 let v = self.value(value);
-                format!("V.like({v}, C.{module})")
+                format!("V.like({v}, {})", module_ref(module))
             }
             ExprKind::ModuleCall {
                 of,
@@ -488,9 +491,9 @@ impl Writer {
                 if let Some(parent) = base {
                     // The version in the module it's built on, run on this module.
                     if name == "init" {
-                        return Some(format!("C.{parent}.__init(self)"));
+                        return Some(format!("{}.__init(self)", module_ref(parent)));
                     }
-                    let method = format!("C.{parent}.v_{name}");
+                    let method = format!("{}.v_{name}", module_ref(parent));
                     if *alongside {
                         return Some(self.call_with(
                             None,

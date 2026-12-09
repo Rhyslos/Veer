@@ -335,7 +335,8 @@ impl Checker<'_> {
             | Type::Vector3
             | Type::Rotation
             | Type::Colour
-            | Type::State(_) => None,
+            | Type::State(_)
+            | Type::Typed(_) => None,
             // What a data block holds can always be saved (decided in 0.6).
             Type::Data(_) => None,
             Type::Array(item) | Type::Grid(item) => {

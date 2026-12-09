@@ -1,0 +1,4 @@
+import Counter from "kit";
+Counter(int) c: new Counter;
+every 0.02 { c.tick(); }
+end

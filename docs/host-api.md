@@ -73,6 +73,16 @@ Each value is checked exactly as [`Fields::set`](#reading-and-writing-fields) ch
 
 Translating: `translate_hosted` (a plain run), `translate_hosted_for_editor` (a run that can be reloaded, and debugged when `editing.debug` is set) and `translate_hosted_for_debugging` (the same, debugging). Each takes the host's `Host`, as `translate_hosted` always has.
 
+## Libraries
+
+A game keeps libraries in a `libraries` folder next to its `main.vr` (the rulebook's section 17): `import Button from "veer-kit";` reads `libraries/veer-kit/main.vr`. A host finds them the same way, through the `Files` it gives the translator:
+
+- **`Files::is_folder(name)`** (since 0.25) says whether there's a folder of that name from the project folder (`"libraries/veer-kit"`). It has a default, "no", so a host's own `Files` written before 0.25 keeps building, but then its games can't use libraries: answer it to let them. `Disk` and `Edited` look on the disk; `InMemory` says yes when any file's name starts with the folder's name and a `/`.
+- **A library's files are read by their names from the project folder,** as any file is: `read("libraries/veer-kit/main")`, `read("libraries/veer-kit/parts/frame")`. Nothing else is new: problems, breakpoints, reloading and `veer info` name them by those names.
+- **The host's own library** (`Host::library`, such as `"game"`) is still read by its name, not from `libraries/`. A game with a library folder of the same name (`libraries/game/`) gets a mistake, since `import … from "game"` couldn't tell them apart.
+
+Modules that take a type (`module Pool(T)`) need nothing from a host: each filled-in one is a module like any other, named as written (`Pool(Bullet)`), for `Fields`, `attach` by that name, and saves.
+
 ## Stable Luau helpers
 
 A host's own versions of its library's methods (`V.hosted`) give Veer's values back from Luau: Veer Game Engine's `position()` gives a `Vector2`, its `lineTrace` a `Vector3`. These helpers, on `V` (`game.helpers()`), make them. **What's documented here keeps working between versions, or the changelog says what changed for hosts;** `tests/host_helpers.rs` pins each one. The runtime's other names (`V.v2`, `V.rot`, `V.hex`, `V.states`, …) are the translator's own and may change; those used before 0.20.2 still work.

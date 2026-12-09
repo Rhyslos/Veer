@@ -814,3 +814,37 @@ fn a_problem_says_whether_it_stopped_the_whole_program() {
     let ended = s.until("ended");
     assert_eq!(ended.get("code").and_then(Json::count), Some(1));
 }
+
+/// A breakpoint in a library's file (0.25), inside a module that takes a type, filled in by
+/// the game: it stops there, with the filled-in module's name and the type given.
+#[test]
+fn breakpoints_in_a_library_and_a_filled_in_module() {
+    let mut s = Session::new("debug/library/main.vr", false);
+    let placed = s.breakpoints("debug/library/libraries/kit/main.vr", &[4]);
+    let at: Vec<Option<usize>> = placed
+        .get("lines")
+        .and_then(Json::list)
+        .unwrap()
+        .iter()
+        .map(|l| l.get("at").and_then(Json::count))
+        .collect();
+    assert_eq!(at, vec![Some(4)]);
+    s.start();
+    let paused = s.until("paused");
+    let all = frames(&paused);
+    assert_eq!(
+        all,
+        vec![
+            ("Pool(int).add".into(), "main.vr".into(), 4),
+            ("the top of the file".into(), "main.vr".into(), 3),
+        ]
+    );
+    let values = s.values(Some(0));
+    assert_eq!(
+        named(&scope(&values, "this"), "free").0,
+        "Array(int)",
+        "{values:?}"
+    );
+    let (_, s) = s.finish();
+    assert_eq!(s.printed, "added 1\n");
+}

@@ -32,7 +32,7 @@ end
 
 A variable is declared with its type, its name and a value. It keeps that type forever.
 
-**`:` sets a value,** whenever and wherever one is set: declaring a variable, changing it, a field in `has` or `new`, a key in an array. `=` is only used to define a state's options (section 8), and `==` compares (section 9). This is a trial: if `:` doesn't work out in practice, it can go back to `=`.
+**`:` sets a value,** whenever and wherever one is set: declaring a variable, changing it, a field in `has` or `new`, a key in an array. `=` is only used to define a state's options (section 8), and `==` compares (section 9). Inside a text's braces, `:` gives a number's pattern (section 9). This is a trial: if `:` doesn't work out in practice, it can go back to `=`.
 
 ```
 int lives: 3;
@@ -375,6 +375,26 @@ print("Next level: {hp + 1}");        -- Next level: 13
 Joining goes left to right, so `1 + 2 + " lives"` is `"3 lives"`, while `"lives: " + 1 + 2` is `"lives: 12"`.
 
 **How values look as text:** a `float` always shows its point, so `3.0` shows as `"3.0"` and is never mistaken for an `int`. Long ones show as many digits as needed, up to 15: `1 / 3` shows as `"0.333333333333333"`. For what players see, `decimals` sets it exactly.
+
+**A number's pattern in text:** a `:` after a number in braces says how it's shown, for scores, clocks and prices:
+
+```
+int gold: 7;
+float price: 3.5;
+print("{gold:000}");        -- 007: at least three digits, zeros in front
+print("{price:0.00}");      -- 3.50: two decimals
+print("[{gold:3}]");        -- [  7]: at least three wide, spaces in front
+print("{price:000.0}");     -- 003.5: both
+print("{gold:+0}");         -- +7: the sign always shown
+print("{mins:00}:{secs:00}");
+```
+
+- **Zeros (`000`)** fill the whole part with zeros to that many digits; **a width (`3`)** fills the whole text with spaces in front, the sign and decimals counted. A number longer than its pattern is shown whole.
+- **`.` and zeros (`.00`)** give that many decimals, rounded as `.decimals` rounds. Without them, a `float` is rounded to a whole number.
+- **The sign comes first,** before the zeros: `-7` with `000` is `-007`, as `.padded(3)` gives. **`+` first** shows a `+` in front of 0 and numbers above it: `+3`, `+0`, `-3`.
+- **Only numbers take a pattern.** One on text, a `bool` or a module is a mistake before running ("`name` is text, so `:0.00` can't format it. …"); on a value from a plain `Array` it's checked while running. `nothing` shows as no text, as it does without a pattern.
+- **A pattern is made only of those:** anything else after the `:` (`{x:abc}`, thousands split with `,`) is a mistake listing the forms.
+- **A one-line check in braces** keeps its own `:`s: `"{mood is? Calm: 1 | Angry: 2}"`. To give one a pattern, put it in brackets: `"{(mood is? Calm: 1 | Angry: 2):00}"`. A `:` is a pattern's only when it's the last one in the braces, outside brackets and texts, and no question comes before it.
 
 **A plain brace in text** is written `\{` and `\}`: `"Use \{ and \} for braces"`. A backslash before any sign means "take this sign as it is".
 
@@ -1022,6 +1042,43 @@ method int(int n) triple: int n => n * 3;
 
 Anything longer than one value uses a block with `{ }` and `return`.
 
+### Modules that take a type
+
+A module can take a type, written in brackets after its name, so one module works for many: a pool of bullets and a pool of coins, a grid of tiles and a deck of cards. Inside it, the name in the brackets (`T`) stands for the type, anywhere a type goes:
+
+```
+module Pool(T) {
+    has {
+        Array(T) free: [];
+    }
+
+    method add(T thing) {
+        free.add(thing);
+    }
+
+    method T take() {
+        T last: free.last();
+        free.remove(key: free.count() - 1);
+        return last;
+    }
+}
+
+Pool(Bullet) bullets: new Pool;
+bullets.add(new Bullet);
+Bullet b: bullets.take();        -- known to be a Bullet before running
+Pool(int) numbers: new Pool;
+```
+
+- **The type is given where it's used,** in brackets after the module's name: `Pool(Bullet)` for a variable, a field, a method's value or what it gives back, `Array(Pool(Bullet))`, `method int(Pool(Card) p)`. Any type fits: `Pool(int)`, `Pool(Array(string))`, a data block, a state.
+- **`new Pool` takes the type from where it goes:** the variable (`Pool(Bullet) p: new Pool;`), the field, the method's value it's given to (`fill(new Pool)`), what a method gives back, or an array's items. Where nothing says which, like `print(new Pool)`, it's a mistake with the fix: "write the type on the variable it goes in: `Pool(Bullet) pool: new Pool;`". Braces work as always, with `T` filled in: `Pool(Bullet) p: new Pool { free: [b] };`.
+- **More than one type,** split by `,`: `module Pair(K, V) { … }`, used as `Pair(string, Card)`.
+- **A limit,** as for a blueprint: `module Deck(T like Card)` takes only `Card` or a module built on it, and `module Targets(T can Hittable)` only one that can `Hittable`. Inside, a `T` then has what every one of them has: `c.cost`, `t.hit(3)`. `Deck(Rock)` is a mistake saying what `T` must be.
+- **Inside, a `T` is its own type:** only another `T` or `nothing` fits one, so what the module gives back is always the type it was given. Without a limit, a `T` could be any type, like `int`, so it has no fields or methods to use; the mistake says to give it a limit.
+- **`is x like T?`** works inside when `T` has a limit, since it's then always a module.
+- **Building on one:** `module BulletPool like Pool(Bullet) { … }` builds on a filled-in one, and `module Stack(T) like Pool(T) { … }` takes a type and builds on the module filled in with it.
+- **Shown as text** with its type: `Pool(int) { free: [4] }`. It's saved like any module.
+- **Mistakes, each with the fix:** the module used without its type (`Pool p;`), the wrong number of types, a type given to a module that takes none, a limit not kept, `like` with an ability or `can` with a module in the brackets, a type's name already used by a state, module, data block or ability, `single` on a module that takes a type (it's one thing), and an assembly taking one (not yet).
+
 ### Blueprints: a module's name as a value
 
 Until Veer 0.24 a blueprint was called a `Kind`; `Kind` is now an ordinary name again, and `Kind(Card)` or a plain `Kind` used as a type, when the program has no state, module or data block called `Kind`, is a mistake that says it's written `Blueprint` now: "`Kind` is now written `Blueprint` (Veer 0.24): `Blueprint(Card) b: …;`."
@@ -1567,15 +1624,41 @@ end
 - **`export all;`** at the top of a file exports everything in it.
 - **`import all from "enemies";`** imports everything a file exports.
 - **A file is named without its ending,** and by its folder when it's in one: `import Path from "tools/paths";`.
-- **The same `import` brings in libraries from outside the project.**
+- **Libraries** are brought in with the same `import`, by their name (below).
 - Importing a name the file already has, or the same name from two files, is a mistake, as is importing something that isn't exported: the message says which file to add `export` to.
 - **An exported variable is shared:** every file that imports it sees, and can change, the same value.
+
+**Libraries** are other people's Veer (or your own, shared between games), copied into the game. A library is a folder with its own `main.vr`, which exports what the library shares. A game keeps its libraries in a **`libraries` folder next to its `main.vr`**, and uses one by its name:
+
+```
+game/
+  main.vr
+  enemies.vr
+  libraries/
+    veer-kit/
+      main.vr          -- export module Button { … }
+      parts/frame.vr
+    maths-kit/
+      main.vr
+
+-- file: main.vr
+import Button, Window from "veer-kit";
+import all from "maths-kit";
+```
+
+- **A name with no `/` is a library** when the game has one of that name in `libraries/`; otherwise it's a file, as always. Having both a file and a library of one name (`veer-kit.vr` beside `main.vr`, and `libraries/veer-kit/`) is a mistake saying which is which.
+- **A library shares what its `main.vr` exports,** as any file does. Importing anything else from it is a mistake that lists what it shares.
+- **A library's own files name each other from the library's folder:** in `libraries/veer-kit/main.vr`, `import Frame from "parts/frame";` is `libraries/veer-kit/parts/frame.vr`. A library can't import the game's files.
+- **A library can use another library** by its name, found in the game's `libraries/` folder: each library is there once, however many use it.
+- **A library's top-of-the-file code** runs once, when it's first imported, in the order files are imported, as any file's does.
+- **`strict;` is the game's to say:** only the game's `main.vr` decides it. A library's `strict;` has no effect, and `veer check` gives a hint saying so.
+- **Mistakes, each with the fix:** a library that isn't there ("`veer-kit` isn't in this project's `libraries/` folder, … For a library, copy the library's folder to `libraries/veer-kit/`."), a library folder without a `main.vr`, a library named like the host's own library (section 18), and a library's file named by its path (`import … from "libraries/veer-kit/main"`): a library is brought in by its name.
 
 ## 18. Running inside a host
 
 Veer stays small: the language is the same wherever it runs. A program that runs Veer, such as a game engine, is its **host**, and adds what it needs as its own library, never as new words in the language.
 
-- **A host's library is brought in with `import`,** like any other file: `import Input, Action from "game";`. What it holds (modules, states, methods) is described in the host's own documents, not here.
+- **A host's library is brought in with `import`,** like any other file: `import Input, Action from "game";`. What it holds (modules, states, methods) is described in the host's own documents, not here. A game's own library of the same name (`libraries/game/`) is a mistake: `import … from "game"` couldn't tell them apart.
 - **A host can put modules on its own things,** and give those modules fields of their own, filled by the host and named in its documents. They're used like any other field. Those modules are templates, one for each thing, so a single module can't use a host's fields.
 - **`self` is always the Veer module,** wherever it runs: in a module a host puts on one of its things, `self` is that module, and the host's own field for the thing (Veer Game Engine's `entity`) is the thing it's on. The host's stand-ins for its own things are never `self`.
 - **A host's methods can take blueprints** (section 13): Veer Game Engine's library writes `method K get(Blueprint K)`, and the host's own version of it receives the module named, as its template, and gives back one of those modules or `nothing`.

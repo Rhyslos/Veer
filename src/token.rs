@@ -22,8 +22,9 @@ pub enum Kind {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Piece {
     Text(String),
-    /// The tokens between `{` and `}`, and where the `{` is.
-    Value(Vec<Token>, Pos),
+    /// The tokens between `{` and `}`, where the `{` is, and a number's pattern after a `:`
+    /// (`"{price:0.00}"`), as written, with where it starts.
+    Value(Vec<Token>, Pos, Option<(String, Pos)>),
 }
 
 #[derive(Clone, Debug, PartialEq)]

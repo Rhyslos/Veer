@@ -73,6 +73,8 @@ struct Gather<'c> {
     member_list: HashMap<String, Vec<usize>>,
     /// The module each is built on with `like`.
     likes: HashMap<String, String>,
+    /// Each module filled in from one that takes types (`Pool(Bullet)`), with that one's name.
+    filled: HashMap<String, String>,
     /// Fields given a new starting value written short (`cost: 7;`), by module and field.
     regiven: HashMap<(String, String), super::Regiven>,
     /// The abilities each module, and each ability, names after `can`.
@@ -134,6 +136,7 @@ impl<'c> Gather<'c> {
             members: HashMap::new(),
             member_list: HashMap::new(),
             likes: HashMap::new(),
+            filled: HashMap::new(),
             regiven: HashMap::new(),
             cans: HashMap::new(),
             abilities: HashSet::new(),
@@ -416,6 +419,24 @@ impl<'c> Gather<'c> {
         }
     }
 
+    /// Where the module named after `like` (at `from`) ends: the `can` or `{` after it.
+    fn like_end(&self, from: Pos) -> Pos {
+        let Some(start) = self.token_at(from) else {
+            return from;
+        };
+        self.tokens[from.file]
+            .iter()
+            .skip(start + 1)
+            .find(|t| t.is_sign("{") || t.is_word("can"))
+            .map_or(from, |t| t.pos)
+    }
+
+    /// A module's name as written: a filled-in one (`Pool(Bullet)`) is written as the module
+    /// it's filled in from.
+    fn as_written_module<'n>(&'n self, name: &'n str) -> &'n str {
+        self.filled.get(name).map_or(name, String::as_str)
+    }
+
     /// A name made at the top of a file, as written in file `file`: made there, or imported.
     fn written_in(&self, file: usize, name: &str) -> Option<usize> {
         if let Some(found) = self.by_file.get(&(file, name.to_string())) {
@@ -470,6 +491,14 @@ impl<'c> Gather<'c> {
                     let mut list = Vec::new();
                     self.options_of(&st.name, &st.options, "", id, visible, &mut list);
                     self.option_list.insert(st.name.clone(), list);
+                }
+                // A module filled in from one that takes types (`Pool(Bullet)`) shares the
+                // other's places: its members are found through it.
+                Statement::Module(m) if m.filled.is_some() => {
+                    if let Some(f) = &m.filled {
+                        self.likes.insert(m.name.clone(), f.from.clone());
+                        self.filled.insert(m.name.clone(), f.from.clone());
+                    }
                 }
                 Statement::Module(m) => self.module_def(m),
                 Statement::Ability(a) => self.ability_def(a),
@@ -866,6 +895,7 @@ impl<'c> Gather<'c> {
                     self.block(block);
                 }
             }
+            Statement::Module(m) if m.filled.is_some() => {}
             Statement::Module(m) => self.module_body(m),
             Statement::Ability(a) => {
                 for (name, pos) in &a.can {
@@ -1006,9 +1036,16 @@ impl<'c> Gather<'c> {
 
     fn module_body(&mut self, m: &ModuleDef) {
         let outer = self.module.replace(m.name.clone());
-        if let Some((like, pos)) = &m.like {
-            let found = self.top.get(like).copied();
-            self.used(*pos, found);
+        if let Some((_, pos)) = &m.like {
+            // `like Hero`, or `like Pool(Bullet)`: the module and the types given it.
+            let end = self.like_end(*pos);
+            self.type_uses(*pos, end);
+        }
+        for p in &m.takes {
+            if let Some((limit, pos)) = &p.limit {
+                let found = self.top.get(limit).copied();
+                self.used(*pos, found);
+            }
         }
         for (name, pos) in &m.can {
             let found = self.top.get(name).copied();
@@ -1202,7 +1239,7 @@ impl<'c> Gather<'c> {
             | ExprKind::Delta => {}
             ExprKind::Template(pieces) => {
                 for p in pieces {
-                    if let TextPiece::Value(v) = p {
+                    if let TextPiece::Value(v, _) = p {
                         self.expr(v);
                     }
                 }
@@ -1280,7 +1317,7 @@ impl<'c> Gather<'c> {
                     // Made from a kind: its fields are those of the module the kind names.
                     Some(kind) => self.expr(kind),
                     None => {
-                        let found = self.top.get(module).copied();
+                        let found = self.top.get(self.as_written_module(module)).copied();
                         self.used(*module_pos, found);
                     }
                 }
@@ -1602,7 +1639,7 @@ fn flatten(tokens: Vec<Token>, into: &mut Vec<Token>) {
             let inner: Vec<Vec<Token>> = pieces
                 .iter()
                 .filter_map(|p| match p {
-                    Piece::Value(ts, _) => Some(ts.clone()),
+                    Piece::Value(ts, _, _) => Some(ts.clone()),
                     Piece::Text(_) => None,
                 })
                 .collect();

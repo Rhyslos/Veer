@@ -336,10 +336,25 @@ impl Lexer<'_> {
     /// False when the line ended before the `}`, which ends the text too.
     fn value_in_text(&mut self, open: Pos, pieces: &mut Vec<Piece>) -> bool {
         self.bump();
+        let colon = self.pattern_colon();
         let outer = std::mem::take(&mut self.tokens);
         let mut depth = 0;
+        let mut pattern = None;
         let closed = loop {
             let here = self.pos();
+            if colon == Some(self.at) && depth == 0 && !asks_a_question(&self.tokens) {
+                // `"{price:0.00}"`: everything after the `:` is the number's pattern, read as
+                // written and checked by the parser.
+                self.bump();
+                let start = self.pos();
+                let mut raw = String::new();
+                while let Some(c) = self.peek(0).filter(|c| *c != '}') {
+                    raw.push(c);
+                    self.bump();
+                }
+                pattern = Some((raw, start));
+                continue;
+            }
             match self.peek(0) {
                 None | Some('\n') => {
                     self.mistakes.add(
@@ -385,9 +400,67 @@ impl Lexer<'_> {
                  themselves, use `\\{` and `\\}`.",
             );
         }
-        pieces.push(Piece::Value(inside, open));
+        pieces.push(Piece::Value(inside, open, pattern));
         closed
     }
+
+    /// Where the `:` giving a number's pattern is, in the value in text starting here: the last
+    /// `:` outside brackets and texts before the closing `}`. The lexer takes it as a pattern
+    /// only if no question comes before it (`"{mood is? Calm: 1 | Angry: 2}"`).
+    fn pattern_colon(&self) -> Option<usize> {
+        let mut depth = 0usize;
+        let mut colon = None;
+        let mut at = self.at;
+        while let Some(&c) = self.chars.get(at) {
+            match c {
+                '\n' => return None,
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' => depth = depth.saturating_sub(1),
+                '}' if depth == 0 => return colon,
+                '}' => depth -= 1,
+                '-' if self.chars.get(at + 1) == Some(&'-') => return None,
+                '"' => {
+                    // Text inside the value: passed over to its closing `"`.
+                    at += 1;
+                    while let Some(&c) = self.chars.get(at) {
+                        match c {
+                            '\\' => at += 1,
+                            '"' => break,
+                            '\n' => return None,
+                            _ => {}
+                        }
+                        at += 1;
+                    }
+                }
+                ':' if depth == 0 => {
+                    let before = at.checked_sub(1).and_then(|b| self.chars.get(b));
+                    colon = match before {
+                        // `+:` and the like, which only go in statements.
+                        Some('+' | '-' | '*' | '/') => None,
+                        _ => Some(at),
+                    };
+                }
+                _ => {}
+            }
+            at += 1;
+        }
+        None
+    }
+}
+
+/// Whether the tokens hold a question outside brackets (`mood is? …`), so a `:` after them
+/// belongs to it rather than giving a pattern.
+fn asks_a_question(tokens: &[Token]) -> bool {
+    let mut depth = 0usize;
+    for t in tokens {
+        match &t.kind {
+            Kind::Sign("(" | "[" | "{") => depth += 1,
+            Kind::Sign(")" | "]" | "}") => depth = depth.saturating_sub(1),
+            Kind::Sign("?") if depth == 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 fn unknown_sign(c: char) -> String {
@@ -514,10 +587,32 @@ mod tests {
             panic!("{k:?}")
         };
         assert_eq!(pieces.len(), 4);
-        assert!(matches!(&pieces[0], Piece::Value(t, _) if t.len() == 1));
+        assert!(matches!(&pieces[0], Piece::Value(t, _, None) if t.len() == 1));
         assert_eq!(pieces[1], Piece::Text(" has ".into()));
-        assert!(matches!(&pieces[2], Piece::Value(t, _) if t.len() == 3));
+        assert!(matches!(&pieces[2], Piece::Value(t, _, None) if t.len() == 3));
         assert_eq!(pieces[3], Piece::Text(" hp".into()));
+    }
+
+    #[test]
+    fn a_pattern_after_a_colon() {
+        let (k, m) = kinds(r#""{price:0.00} and {mood is? Calm: 1 | Angry:2}""#);
+        assert!(m.is_empty(), "{m:?}");
+        let Kind::Template(pieces) = &k[0] else {
+            panic!("{k:?}")
+        };
+        assert!(
+            matches!(&pieces[0], Piece::Value(t, _, Some((p, _))) if t.len() == 1 && p == "0.00")
+        );
+        assert!(matches!(&pieces[2], Piece::Value(_, _, None)));
+        let (k, m) = kinds(r#""{f(a: 1)} {g("x:1"):+00}""#);
+        assert!(m.is_empty(), "{m:?}");
+        let Kind::Template(pieces) = &k[0] else {
+            panic!("{k:?}")
+        };
+        assert!(matches!(&pieces[0], Piece::Value(_, _, None)));
+        assert!(
+            matches!(&pieces[2], Piece::Value(t, _, Some((p, _))) if t.len() == 4 && p == "+00")
+        );
     }
 
     #[test]

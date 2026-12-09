@@ -1,0 +1,9 @@
+-- A pattern on a value from a plain Array that turns out to be text stops that piece of code.
+Array stuff: [4, "x"];
+method show(int i) {
+    print("{stuff[i]:000}");
+}
+show(0);
+show(1);
+print("carried on");
+end

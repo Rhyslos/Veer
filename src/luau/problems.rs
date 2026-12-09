@@ -234,11 +234,13 @@ impl Writer {
             Type::Module(name) if self.is_ability(name) => {
                 format!("{{ can = {} }}", luau_text(name))
             }
-            Type::Module(name) => format!("{{ module = C.{name} }}"),
+            Type::Module(name) => format!("{{ module = {} }}", super::module_ref(name)),
             Type::Blueprint(Some(name)) if self.is_ability(name) => {
                 format!("{{ named = true, can = {} }}", luau_text(name))
             }
-            Type::Blueprint(Some(name)) => format!("{{ named = true, module = C.{name} }}"),
+            Type::Blueprint(Some(name)) => {
+                format!("{{ named = true, module = {} }}", super::module_ref(name))
+            }
             Type::Blueprint(None) => "{ named = true }".to_string(),
             Type::Array(item) => format!(
                 "{{ array = {}, tag = {} }}",

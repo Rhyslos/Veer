@@ -678,6 +678,48 @@ Building the project lead's decision 177 (2026-12-09): `Kind` is written `Bluepr
 - **Words from other languages:** `Kind` was never in that table, so nothing changes there; `blueprint` written in small letters is pointed at `Blueprint` as any of Veer's words in the wrong capitals is. That means a variable called `blueprint` can be made but can't start a statement (`blueprint: 4;`), as is already so for `color` and `colour`, and as `kind` was until now (it's free again); this is how every built-in type word behaves, so it's left as it is, and could be a question for later. (0.24)
 - **The rulebook's line "A kind isn't saved"** contradicted decision 172 (kinds are saved by their module's name, as section 15 says); it's now "A blueprint is saved by its module's name …, but isn't kept in a data block". (0.24)
 
+### Made in 0.25
+
+Building the project lead's decisions 178 to 180 (2026-12-09): libraries, modules that take a type, and number patterns in text. Each below is Claude's choice where the brief said "decide" or left a gap.
+
+**Libraries (decision 178)**
+
+- **A library's files name each other from the library's folder,** as a game's files do from the game's: in `libraries/veer-kit/main.vr`, `"parts/frame"` is `libraries/veer-kit/parts/frame.vr`. A library can't reach the game's own files. Why: a library copied into another game must work there unchanged. (0.25)
+- **A library uses another from the game's `libraries/` folder,** never a `libraries/` of its own: each library is in a game once, however many use it, and nothing is nested. (0.25)
+- **What a library shares is what its `main.vr` exports.** A library spread over files puts what it shares in `main.vr`, since `export` still can't go in front of an `import` (Veer has no passing on of another file's names). A question for later: whether `main.vr` should be able to pass on what its other files export. (0.25)
+- **A name with no `/` is a library only when `libraries/<name>/` is there;** otherwise it's a file, as before, so every existing game keeps working. A file and a library of the same name is a mistake naming both. A game naming a library's file by its path (`"libraries/veer-kit/main"`) is a mistake: a library comes in by its name. (0.25)
+- **A library folder without `main.vr`** is a mistake when it's imported, saying to copy the whole folder. (0.25)
+- **A library named like the host's own library** (`libraries/game/` in a game run with the library `game`) is a mistake at the top of `main.vr` whenever the host is there, imported or not, as 0.20.6 does for a file. (0.25)
+- **`strict;` in a library** has no effect and gets a hint, not a mistake, so a library written with `strict;` for its own tests still works in any game. (0.25)
+- **A library's file opened on its own** (`veer check libraries/veer-kit/parts/frame.vr`, as an editor does) is named from the game around it when that game has a `main.vr`, so it's checked exactly as when the game imports it. A library folder on its own (being written, outside any game) is a project of its own, with its own `libraries/`. (0.25)
+- **`veer format` and `veer test` on a folder** go through its `libraries/` too, as through any folder: a library copied in is part of the game. The debugger's breakpoints, `veer info` and hot reload work on library files as on any other file of the game. (0.25)
+- **Hosts:** a host's `Files` gains `is_folder(name)` (how a library is found), with a default of "no folders", so a host's own `Files` keeps building; `Disk`, `Edited` and `InMemory` answer it. A host finds libraries the same way: the game's `libraries/` folder. (0.25)
+- **Mistakes listing what a library shares** say "It shares `Button` and `Window`." (sorted), or that it shares nothing yet. (0.25)
+
+**Modules that take a type (decision 179)**
+
+- **How it's built:** before checking, each different filling-in (`Pool(Bullet)`, `Pool(int)`) becomes a module of its own, named as written, with `T` put as the type given. The module that takes the type is also checked once on its own, with `T` a type of its own (as a method's `Blueprint K`'s `K`), and its mistakes are said there; a mistake that only shows with one real type is said at that line, once. Only the filled-in ones are run, each written in a piece of Luau of its own on the lines of the module it comes from, so a problem inside one names its real line. (0.25)
+- **More than one type is allowed** (`module Pair(K, V)`), as the brief recommended. (0.25)
+- **Limits are written `T like Card` (a module) or `T can Hittable` (an ability),** and mixing them up is a mistake with the right word. A limit that takes a type itself, or a single module, is a mistake. (0.25)
+- **`new Pool` takes its type from the type wanted where it goes:** a variable, a field, a method's value (the brief's recommendation: a call's value type counts), what a method gives back, an array's items, braces' fields. Nowhere else (`print(new Pool)`); then it's a mistake with the fix. `new Pool(Bullet)` isn't written: the type goes only on the variable. (0.25)
+- **Without a limit, `T` has no fields or methods** to use, since it could be `int`; the mistake says to add a limit. `is x like T?` is for a `T` with a limit; without one it's a mistake saying to add one. (0.25)
+- **`module BulletPool like Pool(Bullet)` is allowed** (a plain module built on a filled-in one), and so is `module Stack(T) like Pool(T)`, as the brief recommended. `like Pool` without its type is a mistake. (0.25)
+- **Shown as text with its type,** `Pool(int) { free: [4] }`, and saved by that name like any module. `veer info` types variables `Pool(Bullet)`, and lists the module that takes the type once, with its members typed `T`; the filled-in ones aren't listed as definitions of their own. (0.25)
+- **Not allowed yet:** an assembly taking a type (its parts are made with it, so their types must be known), `single` on one (it's one thing), and abilities that take a type (the brief: not now). A type's name (`T`) can't be one the program already uses for a state, module, data block or ability. (0.25)
+- **A module filled in with a bigger copy of itself** (`Box(T)` holding a `Box(Array(T))`) would never end: past a name of 200 letters it's a mistake where it's used. (0.25)
+- **A rename fix found on the way:** names in a module's `init` block weren't given their inside names when two files used the same name (a file's own `helper` beside another's); they are now. (0.25)
+
+**Number patterns (decision 180)**
+
+- **The forms:** `+` (optional, first), then zeros (`000`) or a width (`3`), then `.` and zeros (`.00`). Zeros pad the whole part to that many digits; a width pads the whole text with spaces in front; both can't be mixed (`007` is a mistake). Up to 99 of each. (0.25)
+- **Negative numbers keep the sign first,** before the zeros: `-7` with `000` is `-007`, as `.padded(3)` already gives; a width counts the sign. (0.25)
+- **`+` shows a `+` in front of 0 and up** (`+0`, `+3`), for damage numbers; added since it was simple. (0.25)
+- **A `float` with no decimals in its pattern** is rounded to a whole number, as `.decimals(0)` does; an `int` with decimals gets zeros (`7` with `0.0` is `7.0`); a `bigInt` takes zeros, a width and `+`, and decimals as zeros. (0.25)
+- **Thousands separators** (`#,##0`) are left out, with a mistake saying so; a question for later if games want them. (0.25)
+- **Telling a pattern from a one-line check:** the `:` is a pattern's when it's the last `:` in the braces, outside brackets and texts, not part of `+:` and the like, and no `?` comes before it outside brackets. So `"{mood is? Calm: 1 | Angry: 2}"` is a check, and `"{(mood is? …):00}"` a check with a pattern. Anything after such a `:` that isn't a pattern is a mistake listing the forms, rather than being read some other way. Before 0.25 a `:` in braces could only be a one-line check's, so no program changes. (0.25)
+- **`nothing` with a pattern shows as no text,** as `nothing` joined into text always does. (0.25)
+- **On a value from a plain `Array`,** the pattern is checked while running, with a plain problem naming the value. (0.25)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

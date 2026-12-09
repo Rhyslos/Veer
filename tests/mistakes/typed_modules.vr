@@ -1,0 +1,42 @@
+-- Mistakes with modules that take a type.
+module Card { has { int cost: 1; } }
+module Rock { }
+ability Hittable { method hit(int damage); }
+module Crate can Hittable { method hit(int damage) { } }
+
+module Pool(T) {
+    has {
+        Array(T) free: [];
+    }
+
+    method add(T thing) {
+        free.add(thing);
+        print(thing.hp);
+    }
+}
+
+module Deck(T like Card) {
+    has { Array(T) cards: []; }
+}
+
+module Targets(T can Hittable) {
+    has { Array(T) all: []; }
+}
+
+Pool p: new Pool;
+Pool(Bulet) q: new Pool;
+print(new Pool);
+Pool(int, int) r: new Pool;
+Card(int) c: new Card;
+Deck(Rock) d: new Deck;
+Deck(int) e: new Deck;
+Targets(Rock) t: new Targets;
+Targets(Crate) fine: new Targets;
+Pool(int) n: new Pool;
+n.add("text");
+module Bad(T like Hittable) { }
+module Bad2(T can Card) { }
+module Bad3(Card) { }
+single module Lone(T) { }
+module Up like Pool { }
+end

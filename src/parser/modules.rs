@@ -3,7 +3,7 @@
 use super::Parser;
 use crate::ast::{
     EventDef, Expr, ExprKind, FieldDef, Has, HintNumber, HintRange, Hints, LinkDef, Method,
-    ModuleDef, Reaction, ReactionKind, Statement, Type,
+    ModuleDef, Reaction, ReactionKind, Statement, Type, TypeParam,
 };
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
@@ -73,6 +73,12 @@ impl<'t> Parser<'t, '_> {
         let word = if assembly { "assembly" } else { "module" };
         self.at += 1;
         let (name, name_pos) = self.new_name(word)?;
+        let takes = if self.at_sign("(") {
+            self.type_params(word, &name)?
+        } else {
+            Vec::new()
+        };
+        let mut like_with = Vec::new();
         let like = if self.at_word("like") {
             self.at += 1;
             match self.peek() {
@@ -81,8 +87,14 @@ impl<'t> Parser<'t, '_> {
                     pos,
                     ..
                 }) if !is_reserved(w) => {
-                    self.at += 1;
-                    Some((w.clone(), *pos))
+                    let found = (w.clone(), *pos);
+                    // `like List(T)`: read as a type, for the types given it.
+                    match self.type_word("") {
+                        Some((crate::ast::Type::Typed(t), _)) => like_with = t.args.clone(),
+                        Some(_) => {}
+                        None => return None,
+                    }
+                    Some(found)
                 }
                 _ => {
                     let at = self.here();
@@ -406,7 +418,94 @@ impl<'t> Parser<'t, '_> {
             close,
             single: None,
             one_of_a_kind: false,
+            takes,
+            like_with,
+            filled: None,
         }))
+    }
+
+    /// `(T, U like Card, V can Hittable)` after a module's name, with the `(` next: the types
+    /// it takes.
+    fn type_params(&mut self, word: &str, name: &str) -> Option<Vec<TypeParam>> {
+        let open = self.next()?.pos;
+        let example = format!("`{word} {name}(T) {{ … }}`, or `{word} {name}(T like Card)`");
+        let mut takes: Vec<TypeParam> = Vec::new();
+        loop {
+            let (param, pos) = match self.peek() {
+                Some(Token {
+                    kind: Kind::Word(w),
+                    pos,
+                    ..
+                }) if !is_reserved(w) && crate::ast::Type::from_word(w).is_none() => {
+                    (w.clone(), *pos)
+                }
+                _ => {
+                    let at = self.here();
+                    return self.fail(
+                        at,
+                        format!(
+                            "A module that takes a type names it in the brackets, with a name of \
+                             its own that stands for whichever type is given: {example}."
+                        ),
+                    );
+                }
+            };
+            self.at += 1;
+            if takes.iter().any(|t| t.name == param) {
+                self.mistakes.add(
+                    pos,
+                    format!("`{param}` is named twice in these brackets: give each type its own name, like `{name}(K, V)`."),
+                );
+            }
+            let mut limit = None;
+            let mut can = false;
+            if self.at_word("like") || self.at_word("can") {
+                can = self.at_word("can");
+                self.at += 1;
+                match self.peek() {
+                    Some(Token {
+                        kind: Kind::Word(w),
+                        pos,
+                        ..
+                    }) if !is_reserved(w) => {
+                        limit = Some((w.clone(), *pos));
+                        self.at += 1;
+                    }
+                    _ => {
+                        let at = self.here();
+                        let what = if can { "an ability" } else { "a module" };
+                        return self.fail(
+                            at,
+                            format!(
+                                "Name {what} after `{}`: {example}.",
+                                if can { "can" } else { "like" }
+                            ),
+                        );
+                    }
+                }
+            }
+            takes.push(TypeParam {
+                name: param,
+                pos,
+                limit,
+                can,
+            });
+            if self.eat_sign(",") {
+                continue;
+            }
+            if self.eat_sign(")") {
+                return Some(takes);
+            }
+            let at = self.here();
+            return self.fail(
+                at,
+                format!(
+                    "The `(` on line {} isn't closed: name the types it takes, split by `,`, then \
+                     `)`, as in {example}.",
+                    open.line
+                ),
+            );
+        }
     }
 
     fn module_unclosed(&mut self, open: Pos) -> Pos {

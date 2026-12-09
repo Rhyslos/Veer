@@ -6,7 +6,7 @@
 //! `Mood.Calm`).
 
 use super::Parser;
-use crate::ast::{Arg, BlockBody, Expr, ExprKind, ListItem, Param, TextPiece};
+use crate::ast::{Arg, BlockBody, Expr, ExprKind, ListItem, Param, Pattern, TextPiece};
 use crate::mistake::Pos;
 use crate::token::{Kind, Piece, Token};
 use crate::words::{is_later_word, is_reserved, not_ready};
@@ -812,6 +812,17 @@ impl<'t> Parser<'t, '_> {
                      `{module}( … )` is a call. To make one from the blueprint it gives back, put the \
                      call in brackets: `new ({module}( … ))`."
                 )
+            } else if let Some(end) = self.types_given_end(0) {
+                // `new Pool(Bullet)`: the type goes on the variable (decision 179).
+                let given: Vec<String> = self.tokens[self.at..self.at + end]
+                    .iter()
+                    .map(Token::shown)
+                    .collect();
+                let given = given.join("").replace(',', ", ");
+                format!(
+                    "The type a module takes goes on the variable, not after `new`: \
+                     `{module}{given} p: new {module};`."
+                )
             } else {
                 format!(
                     "A module is made with `new {module}`, without brackets. To give its fields \
@@ -925,7 +936,7 @@ impl<'t> Parser<'t, '_> {
         for piece in pieces {
             match piece {
                 Piece::Text(t) => parts.push(TextPiece::Text(t.clone())),
-                Piece::Value(tokens, open) => {
+                Piece::Value(tokens, open, written) => {
                     if tokens.is_empty() {
                         // Already pointed out by the lexer.
                         return None;
@@ -960,11 +971,88 @@ impl<'t> Parser<'t, '_> {
                         let _ = open;
                         return self.fail(t.pos, message);
                     }
-                    parts.push(TextPiece::Value(value));
+                    let pattern = match written {
+                        Some((text, at)) => Some(Box::new(self.pattern(text, *at)?)),
+                        None => None,
+                    };
+                    parts.push(TextPiece::Value(value, pattern));
                 }
             }
         }
         Some(Expr::new(ExprKind::Template(parts), pos))
+    }
+
+    /// A number's pattern, as written after the `:` in `"{price:0.00}"`: `+` first if any,
+    /// then zeros (`000`) or a width (`3`), then `.` and zeros for decimals.
+    fn pattern(&mut self, text: &str, pos: Pos) -> Option<Pattern> {
+        let written = text.trim();
+        let forms = "A number's pattern after `:` is written with `000` (at least that many \
+                     digits, zeros in front: `007`), or a width like `3` (spaces in front: `  7`), \
+                     then `.00` for that many decimals (`0.00` gives `3.50`), and `+` first to \
+                     always show the sign (`+0` gives `+3`).";
+        if written.contains([',', '#']) {
+            return self.fail(
+                pos,
+                format!(
+                    "`{written}` asks for thousands split with `,`, which Veer's patterns don't \
+                     do yet. {forms}"
+                ),
+            );
+        }
+        let bad = |s: &mut Self| -> Option<Pattern> {
+            let shown = if written.is_empty() {
+                "Nothing follows the `:` in these braces.".to_string()
+            } else {
+                format!("`{written}` isn't a number's pattern.")
+            };
+            s.fail(pos, format!("{shown} {forms}"))
+        };
+        let (plus, rest) = match written.strip_prefix('+') {
+            Some(rest) => (true, rest),
+            None => (false, written),
+        };
+        let (whole, decimals) = match rest.split_once('.') {
+            Some((whole, after)) => (whole, Some(after)),
+            None => (rest, None),
+        };
+        if whole.is_empty() || !whole.chars().all(|c| c.is_ascii_digit()) {
+            return bad(self);
+        }
+        let decimals = match decimals {
+            Some(d) if d.is_empty() || !d.chars().all(|c| c == '0') => return bad(self),
+            Some(d) => Some(d.len()),
+            None => None,
+        };
+        let (zeros, width) = if whole.chars().all(|c| c == '0') {
+            (whole.len(), 0)
+        } else if whole.starts_with('0') {
+            return self.fail(
+                pos,
+                format!(
+                    "`{written}` mixes zeros and a width. Write zeros for zeros in front \
+                     (`000`), or a width for spaces in front (`3`), not both. {forms}"
+                ),
+            );
+        } else {
+            (0, whole.parse().unwrap_or(usize::MAX))
+        };
+        if zeros.max(width).max(decimals.unwrap_or(0)) > 99 {
+            return self.fail(
+                pos,
+                format!(
+                    "`{written}` is too long: a pattern goes up to 99 digits, 99 wide or 99 \
+                     decimals. Use a smaller one, like `000` or `0.00`."
+                ),
+            );
+        }
+        Some(Pattern {
+            plus,
+            zeros,
+            width,
+            decimals,
+            written: written.to_string(),
+            pos,
+        })
     }
 
     /// `( value, value, … )` after a method's or tool's name, with the `(` next. Values may be

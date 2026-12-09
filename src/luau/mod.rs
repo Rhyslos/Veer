@@ -266,7 +266,7 @@ fn write_one(
     last.push_str(" V.begin(function()");
     last.push_str(&start_statics(reload, &modules));
     for d in modules.iter().filter(|d| d.one_of_a_kind) {
-        let made = format!("{} = V.new(C.{});", writer.name(&d.name), d.name);
+        let made = format!("{} = V.new({});", writer.name(&d.name), module_ref(&d.name));
         let _ = write!(last, " {}", fresh_only(reload, &d.name, &made));
     }
     last.push_str(" for _, p in P do p() end end)");
@@ -369,12 +369,27 @@ fn write_files_with(
         if strict { " V.strict = true;" } else { "" },
         if debugging { " V.debug_top(T);" } else { "" }
     ));
+    // A file's modules filled in from one that takes types (`Pool(Bullet)`) each come in a
+    // piece of their own, after the file's, as `pieces_of` lists them: they share the lines of
+    // the module they're filled in from, so a problem in one names its real line.
+    let mut seen: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
     for &file in order {
-        let mine: Vec<&Statement> = all
-            .iter()
-            .copied()
-            .filter(|s| s.pos().file == file)
-            .collect();
+        let time = seen.entry(file).or_insert(0);
+        let nth = *time;
+        *time += 1;
+        let mine: Vec<&Statement> = if nth == 0 {
+            all.iter()
+                .copied()
+                .filter(|s| s.pos().file == file && !is_filled(s))
+                .collect()
+        } else {
+            all.iter()
+                .copied()
+                .filter(|s| s.pos().file == file && is_filled(s))
+                .skip(nth - 1)
+                .take(1)
+                .collect()
+        };
         let mut writer = Writer::new(&top, true, tests == Some(file), file, &all);
         writer.renamed = renamed.clone();
         writer.host_fields = host_fields.clone();
@@ -406,13 +421,35 @@ fn write_files_with(
     last.push_str(" V.begin(function()");
     last.push_str(&start_statics(reload, &modules));
     for d in modules.iter().filter(|d| d.one_of_a_kind) {
-        let made = format!("{} = V.new(C.{});", finish.name(&d.name), d.name);
+        let made = format!("{} = V.new({});", finish.name(&d.name), module_ref(&d.name));
         let _ = write!(last, " {}", fresh_only(reload, &d.name, &made));
     }
     // Each file's top of the file is a piece of its own: a problem in one doesn't stop the next.
     last.push_str(" for _, P in S.P do V.top(function() for _, p in P do p() end end) end end)\n");
     chunks.push(last);
     chunks
+}
+
+/// Whether a statement is a module filled in from one that takes types (`Pool(Bullet)`).
+fn is_filled(s: &Statement) -> bool {
+    matches!(s, Statement::Module(d) if d.filled.is_some())
+}
+
+/// The pieces a program of several files is written in, as [`write_files`] takes them: each
+/// file in `order`, followed by its number again for each module filled in from one that takes
+/// types written in it, which get a piece each.
+pub fn pieces_of(program: &Program, order: &[usize]) -> Vec<usize> {
+    let mut pieces = Vec::new();
+    for &file in order {
+        pieces.push(file);
+        let filled = program
+            .statements
+            .iter()
+            .filter(|s| s.pos().file == file && is_filled(s))
+            .count();
+        pieces.extend(std::iter::repeat_n(file, filled));
+    }
+    pieces
 }
 
 /// Every module's static fields given their starting values, in the order the modules are
@@ -429,7 +466,7 @@ fn start_statics(reload: bool, modules: &[&crate::ast::ModuleDef]) -> String {
             .as_ref()
             .is_some_and(|h| h.fields.iter().any(|f| f.is_static));
         if has_static {
-            let _ = write!(out, " C.{}.__start_static();", d.name);
+            let _ = write!(out, " {}.__start_static();", module_ref(&d.name));
         }
     }
     out
@@ -804,6 +841,18 @@ fn abilities_of(all: &[&Statement]) -> std::collections::HashMap<String, Vec<Str
             _ => None,
         })
         .collect()
+}
+
+/// A module's table in Luau, by its name: `C.Dog`, or `C["Pool(Bullet)"]` for a module filled
+/// in from one that takes types, whose name isn't a Luau name.
+pub(crate) fn module_ref(name: &str) -> String {
+    let plain = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && name.chars().next().is_some_and(|c| !c.is_ascii_digit());
+    if plain {
+        format!("C.{name}")
+    } else {
+        format!("C[{}]", luau_text(name))
+    }
 }
 
 /// How each piece of the top of the file starts.

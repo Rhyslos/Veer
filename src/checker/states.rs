@@ -180,7 +180,17 @@ impl Checker<'_> {
             }
             return;
         }
+        if let Type::Typed(used) = ty {
+            let message = self.typed_left_over(used);
+            self.mistakes.add(pos, message);
+            *ty = Type::Unknown;
+            return;
+        }
         let Type::Named(name) = ty else { return };
+        if !self.kind_params.iter().any(|(k, _)| **k == **name) && self.typed_known(name, pos) {
+            *ty = Type::Unknown;
+            return;
+        }
         if let Some((_, bound)) = self.kind_params.iter().rev().find(|(k, _)| **k == **name) {
             *ty = Type::kind_of(name.clone(), bound.clone());
             return;
@@ -339,6 +349,18 @@ impl Checker<'_> {
                  call it: `{}( … )`.",
                 shown(of),
                 shown(of)
+            )
+        } else if let Type::BlueprintOf(k) = &of.ty {
+            format!(
+                "`{}` is a `{}`, which could be any type, like `int`, so it has no `.{name}` to \
+                 read. To use a module's fields and methods on it, limit the type with the module \
+                 every one is built on: `module {}({} like Goblin)`, or with an ability: `({} can \
+                 Hittable)`.",
+                shown(of),
+                k.name,
+                self.module.clone().unwrap_or_else(|| "Pool".to_string()),
+                k.name,
+                k.name
             )
         } else if let Type::Array(_) | Type::Grid(_) = of.ty {
             format!(

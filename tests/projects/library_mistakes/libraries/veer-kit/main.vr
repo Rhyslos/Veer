@@ -1,0 +1,6 @@
+import Score from "score";
+import Gold from "maths/gold";
+export module Button { }
+export module Window { }
+module Helper { }
+end
