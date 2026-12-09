@@ -314,7 +314,7 @@ impl Checker<'_> {
                     let part = part.to_string();
                     self.unsaved_fields(&part, &format!("{name}."), nothing, empty, depth + 1);
                 }
-                Type::Module(_) | Type::KindOf(..) => nothing.push(name),
+                Type::Module(_) | Type::BlueprintOf(..) => nothing.push(name),
                 Type::Array(_) | Type::Grid(_) if holds_modules(&f.ty) => empty.push(name),
                 _ => {}
             }
@@ -368,9 +368,9 @@ impl Checker<'_> {
                  the values the game needs to pick up again instead, like the seconds left.",
                 crate::ast::a(&ty.word())
             )),
-            // A kind is saved by its module's name (decision 172).
-            Type::Kind(_) => None,
-            Type::KindOf(k) => Some(format!(
+            // A blueprint is saved by its module's name (decision 172).
+            Type::Blueprint(_) => None,
+            Type::BlueprintOf(k) => Some(format!(
                 "it's the module `{}` names, whichever the call gives. Keep it in a variable of \
                  its module's own type first, and save that.",
                 k.name
@@ -428,7 +428,7 @@ pub fn bad_name_message(name: &str) -> String {
 /// Whether a type is or holds modules, or might (a plain `Array`'s items could be anything).
 fn holds_modules(ty: &Type) -> bool {
     match ty {
-        Type::Module(_) | Type::KindOf(..) | Type::Any => true,
+        Type::Module(_) | Type::BlueprintOf(..) | Type::Any => true,
         Type::Array(item) | Type::Grid(item) => holds_modules(item),
         _ => false,
     }

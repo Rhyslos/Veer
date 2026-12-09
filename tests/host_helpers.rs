@@ -26,10 +26,10 @@ export module Entity {
     method Colour skyFaded() { return [0, 0, 0]; }
     method Mood mood() { return Mood.Calm; }
     method Mood calm() { return Mood.Calm; }
-    method add(Kind(Component) K) { }
-    method K get(Kind(Component) K) { return nothing; }
-    method bool has(Kind(Component) K) { return false; }
-    method Array(K) all(Kind(Component) K) { return []; }
+    method add(Blueprint(Component) K) { }
+    method K get(Blueprint(Component) K) { return nothing; }
+    method bool has(Blueprint(Component) K) { return false; }
+    method Array(K) all(Blueprint(Component) K) { return []; }
 }
 end
 ";

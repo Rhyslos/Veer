@@ -1,0 +1,33 @@
+-- `Kind` is an ordinary name again since 0.24 (decision 177): a blueprint is written
+-- `Blueprint` now, so a state or a variable can be called `Kind`.
+state Kind = [Fire, Ice, Stone];
+
+module Spell {
+    has {
+        Kind element: Kind.Fire;
+        int power: 3;
+    }
+
+    method string describe() {
+        return "{element} for {power}";
+    }
+}
+
+Spell s: new Spell;
+print(s.describe());
+s.element: Kind.Ice;
+print(s.describe());
+
+Array(Kind) Kinds: [Kind.Fire, Kind.Stone];
+loop (Kind k in Kinds) {
+    print(k);
+}
+
+int Kind_count: Kinds.count();
+print(Kind_count);
+
+-- A blueprint beside it, written the new way.
+Blueprint(Spell) b: Spell;
+Spell made: new b;
+print(made.power);
+end

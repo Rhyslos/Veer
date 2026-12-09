@@ -2,6 +2,34 @@
 
 What each version of Veer added, newest first.
 
+## 0.24.0: `Kind` is renamed `Blueprint`
+
+Decision 177 (the project lead, 2026-12-09); Claude's choices while building are in OPEN.md, "Made in 0.24". This changes the language: code using `Kind` needs the new word.
+
+- **`Blueprint` is the new word for a module's name as a value** (decisions 162 and 175): `Blueprint`, `Blueprint(Card)`, `method K get(Blueprint K)`, `Array(Blueprint(Card)) pool: [Skeleton, LichKing];`, `Blueprint(Card) b: LichKing; Card c: new b;`. Nothing else about how it works changes. RULEBOOK.md, section 13, "Blueprints".
+- **`Kind` is an ordinary name again,** as it was before 0.20: a state, module, data block or variable can be called `Kind` (`state Kind = [Fire, Ice];`, `Kind k: Kind.Fire;`).
+- **The old word gets a plain mistake with the fix:** `Kind(Card)` used as a type, or a plain `Kind` when the program has nothing called `Kind`: "`Kind` is now written `Blueprint` (Veer 0.24): `Blueprint(Card) b: …;`." In a method's head, `Kind K` says it once and the `K` it makes still works, so nothing else is reported.
+- **Every message, the runtime's too, says "blueprint"** where it said "kind": "`new` makes a module from a template's name or from a blueprint, …", "… not a blueprint, so no module can be made from it. Keep blueprints in an `Array(Blueprint(…))` …".
+- **`veer info`:** types read `Blueprint` and `Blueprint(Component)`, and the list of kept words has `Blueprint` and no longer `Kind`. JSON keys named `kind` (what a definition is: `variable`, `field`, …) are unrelated and unchanged.
+- **For hosts (Rust):** `Value::Kind` is renamed **`Value::Blueprint`**. Rust can't keep the old name of an enum's variant working beside the new one, so this one has to change in a host's code (see below). The stable Luau helpers keep their names: `V.like`, `V.list`, `V.attach` and `V.attach_with` never had "kind" in them. A host's library writes `method K get(Blueprint(Component) K)`.
+- **Also fixed in the rulebook:** "A kind isn't saved" contradicted decision 172; it now says a blueprint is saved by its module's name, but isn't kept in a data block.
+- **Tests:** every test using kinds now uses `Blueprint` and is renamed (`tests/run/blueprints`, `blueprints_new`, `tests/mistakes/blueprint_mistakes`, `blueprints_new_mistakes`, `tests/info/blueprints`, `tests/format/blueprints_new`); new `tests/mistakes/blueprint_old_word_mistakes` (every old form: a field, a variable, a plain `Kind`, an array, a loop, `Kind K` and `Kind(Card) K` in method heads) and `tests/run/kind_is_a_name` and `kind_module_name` (`Kind` as a state, a variable and a module, beside a blueprint); in `tests/fuzz.rs`, the old and new forms among the random pieces.
+
+### Changing your code
+
+| Was (0.20 to 0.23) | Now (0.24) |
+| --- | --- |
+| `Kind` | `Blueprint` |
+| `Kind(Card) k: LichKing;` | `Blueprint(Card) k: LichKing;` |
+| `Array(Kind(Card)) pool: [Skeleton, LichKing];` | `Array(Blueprint(Card)) pool: [Skeleton, LichKing];` |
+| `method K get(Kind(Component) K)` | `method K get(Blueprint(Component) K)` |
+| `method bool has(Kind K)` | `method bool has(Blueprint K)` |
+| (Rust host) `Value::Kind("Health".into())` | `Value::Blueprint("Health".into())` |
+| (Rust host) `Value::Kind(name) => …` in a `match` | `Value::Blueprint(name) => …` |
+
+- Replacing the whole word `Kind` with `Blueprint` in `.vr` files is all it takes, unless the program uses `Kind` as a name of its own (which it couldn't before 0.24). `veer check` points at every place still written the old way.
+- Saves are unchanged: a saved blueprint is still its module's name.
+
 ## 0.23.0: `new` from a kept kind, and short re-given fields
 
 Decisions 175 and 176 (the project lead, 2026-12-08); Claude's choices while building are in OPEN.md, "Made in 0.23". This changes the language.

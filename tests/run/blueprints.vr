@@ -1,4 +1,4 @@
--- A module's name as a value: `Kind` (decision 162).
+-- A module's name as a value: `Blueprint` (decision 162).
 ability Component {
     method string label();
 }
@@ -21,7 +21,7 @@ module Entity {
     has { Array(Component) parts: []; }
 
     -- K stands for the module the call names, in the head and inside.
-    method K get(Kind(Component) K) {
+    method K get(Blueprint(Component) K) {
         loop (Component part in parts) {
             is part like K? then {
                 return part;
@@ -30,11 +30,11 @@ module Entity {
         return nothing;
     }
 
-    method bool has(Kind(Component) K) {
+    method bool has(Blueprint(Component) K) {
         return get(K) != nothing;
     }
 
-    method Array(K) all(Kind(Component) K) {
+    method Array(K) all(Blueprint(Component) K) {
         Array(K) found: [];
         loop (Component part in parts) {
             is part like K? then {
@@ -44,8 +44,8 @@ module Entity {
         return found;
     }
 
-    -- Any module at all: a plain `Kind`.
-    method K pick(Kind K) {
+    -- Any module at all: a plain `Blueprint`.
+    method K pick(Blueprint K) {
         loop (Component part in parts) {
             is part like K? then {
                 return part;
@@ -54,7 +54,7 @@ module Entity {
         return nothing;
     }
 
-    method int count(Kind K) {
+    method int count(Blueprint K) {
         int n: 0;
         loop (Component part in parts) {
             is part like K? then {
@@ -78,25 +78,25 @@ print(e.count(Health), e.count(Rock));
 print(e.get(Poison).label());
 
 -- Kept in a variable, it gives the broad type: a Component.
-Kind(Component) k: Mana;
+Blueprint(Component) k: Mana;
 Component got: e.get(k);
 print(got.label(), k);
 k: Health;
 print(e.get(k).label(), k == Health, k == Mana);
 
--- Arrays of kinds.
-Array(Kind(Component)) kinds: [Mana, Health, Poison];
-loop (Kind(Component) each in kinds) {
+-- Arrays of blueprints.
+Array(Blueprint(Component)) blueprints: [Mana, Health, Poison];
+loop (Blueprint(Component) each in blueprints) {
     print(each, e.has(each));
 }
 
--- A plain Kind kept: the result is checked as it goes into a typed place.
-Kind any: Mana;
+-- A plain Blueprint kept: the result is checked as it goes into a typed place.
+Blueprint any: Mana;
 Mana m: e.pick(any);
 Rock r: e.pick(Rock);
 print(m.mp, r);
 
--- Asking with a kind kept in a variable.
+-- Asking with a blueprint kept in a variable.
 Component first: e.parts[0];
 is first like k? then {
     print("the first part is a", k);
@@ -106,9 +106,9 @@ is first like k? then {
 Entity empty: new Entity;
 print(empty.get(Health), empty.has(Health));
 
--- A kind that is nothing can't be asked about.
-Kind(Component) none: nothing;
-method ask(Component part, Kind(Component) which) {
+-- A blueprint that is nothing can't be asked about.
+Blueprint(Component) none: nothing;
+method ask(Component part, Blueprint(Component) which) {
     is part like which? then {
         print("yes");
     }

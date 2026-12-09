@@ -31,7 +31,7 @@ end
 V.template_named = template
 
 -- The template a host puts on its things: by its name, or a kind (the module's template, as a
--- Veer `Kind` holds it, decision 162). Its name as written comes with it.
+-- Veer `Blueprint` holds it, decision 162). Its name as written comes with it.
 local function attachable(name)
 	local module = if type(name) == "table" and rawget(name, "__module") == true then name else template(name)
 	if type(name) == "table" then
@@ -183,13 +183,13 @@ do
 		elseif kind.grid then
 			return "Grid(" .. kind_word(kind.grid) .. ")"
 		elseif kind.named then
-			-- A `Kind`: the name of a module (decision 162).
+			-- A `Blueprint`: the name of a module (decision 162).
 			if kind.module then
-				return "Kind(" .. (rawget(kind.module, "__shown") or kind.module.__name) .. ")"
+				return "Blueprint(" .. (rawget(kind.module, "__shown") or kind.module.__name) .. ")"
 			elseif kind.can then
-				return "Kind(" .. shown_name(kind.can) .. ")"
+				return "Blueprint(" .. shown_name(kind.can) .. ")"
 			end
-			return "Kind"
+			return "Blueprint"
 		elseif kind.module then
 			return rawget(kind.module, "__shown") or kind.module.__name
 		elseif kind.can then
@@ -226,7 +226,7 @@ do
 			local meta = getmetatable(p.v)
 			return an(if meta then (rawget(meta, "__shown") or meta.__name or "module") else "module")
 		elseif t == "kind" then
-			return "the kind `" .. tostring(p.v) .. "`"
+			return "the blueprint `" .. tostring(p.v) .. "`"
 		elseif t == "other" then
 			return an(tostring(p.kind))
 		end
@@ -505,7 +505,7 @@ do
 			end
 			return g
 		elseif kind.named then
-			-- A `Kind`: a module's name, kept as its template (decision 162).
+			-- A `Blueprint`: a module's name, kept as its template (decision 162).
 			if t ~= "kind" then
 				wrong(where, kind, p)
 			end
@@ -514,7 +514,7 @@ do
 				error("There's no module called `" .. tostring(p.v) .. "`, so " .. where .. " can't name it. Check its name as it's written in the program.", 0)
 			end
 			if rawget(module, "__one") then
-				error("`" .. tostring(p.v) .. "` is a single module, used by its name, so it isn't a kind: " .. where .. " can't name it. Give it the name of a module made with `new`.", 0)
+				error("`" .. tostring(p.v) .. "` is a single module, used by its name, so it isn't a blueprint: " .. where .. " can't name it. Give it the name of a module made with `new`.", 0)
 			end
 			-- Something made from it, as far as asking what it is goes.
 			local one = setmetatable({}, module)

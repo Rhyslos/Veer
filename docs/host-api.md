@@ -85,9 +85,9 @@ A host's own versions of its library's methods (`V.hosted`) give Veer's values b
 | `V.colour(r, g, b, a)` | a `Colour`, each number from 0 to 1; leave out `a` (how see-through) for 1, solid |
 | `V.web_colour(code)` | a `Colour` from its web code: `"#87ceeb"`, or `"#87ceeb80"` with how see-through |
 | `V.option(state, path)` | one of a state's options, by the state's name and the option's path, as written: `V.option("Mood", "Awake.Wary")`. The same option every time, so `==` works on it. It works once the program has started (`start()`), since its states are made as the top of its files runs |
-| `V.attach(module, fields)` | a new module put on one of the host's things (see [Running a program](#running-a-program-hosted)); `module` is its name or a kind given to the host's method |
-| `V.like(m, kind)` | whether module `m` is a `kind`, or built on one |
-| `V.list(modules, kind.__shown)` | an array of modules of a kind, for a method that gives back `Array(K)` |
+| `V.attach(module, fields)` | a new module put on one of the host's things (see [Running a program](#running-a-program-hosted)); `module` is its name or a blueprint given to the host's method |
+| `V.like(m, blueprint)` | whether module `m` is the module a blueprint names, or built on it |
+| `V.list(modules, blueprint.__shown)` | an array of modules a blueprint names, for a method that gives back `Array(K)` |
 | `V.attach_with(module, fields, values)` | (since 0.20.3) `V.attach` with starting values for the module's own fields, by name, as Veer's values: `V.attach_with("Hit", { entity = e }, { point = V.vector2(1, 2), distance = 2.5 })`. Each is checked as `V.field_set` checks it, every one before anything is made; fields not given start as written. For a call that gives back a module of the host's library, or puts one on a thing |
 | `V.each(array)` | (promised since 0.20.3) each key and item of an array given to the host's call, in order, as they were when it started: `for key, item in V.each(list) do … end`. Keys are as Veer has them: positions counted from 0, or the array's own keys. `nothing` items come as `nil` |
 | `V.send_from(thing, event, …)` | (since 0.20.3) the thing sends its event, as if its own code had: see [Sending a thing's event](#sending-a-things-event) |
@@ -96,7 +96,7 @@ A host's own versions of its library's methods (`V.hosted`) give Veer's values b
 | `V.stand_in(module, is_gone)` | (since 0.20.4) a new stand-in for one of the host's things, as a module of its library: see [A host's own things](#a-hosts-own-things-stand-ins-and-their-fields) |
 | `V.stop(message)` | (promised since 0.20.3) stops the code that called the host, with a plain message shown like Veer's own problems, with the caller's file and line: `main.vr, line 12: entity.tileAt( … ) was given nothing: …`. As with Veer's own problems, that piece of code stops and the game goes on (the whole program stops under `strict;`). Write it as Veer's messages are: what's wrong, and how to put it right |
 
-`V.modules` and the runtime's other names aren't promised: find a module by its name (`V.attach("Hit", …)`), or check one against a kind with `V.like`.
+`V.modules` and the runtime's other names aren't promised: find a module by its name (`V.attach("Hit", …)`), or check one against a blueprint with `V.like`.
 
 An option given to a host's call is read with `V.option_path` and `V.option_state`, never by reaching inside it: `engine.play(self, V.option_path(clip))`. `V.option(state, path)` goes the other way, and `Value::Option { state, option }` does both from Rust.
 
@@ -275,8 +275,10 @@ fields.set_static("Goblin", "count", &Value::Int(0))?;
 | an array | `Array(vec![(key, item), …])`, keys `Int` (0, 1, 2… for a list), `Text` or `Option` |
 | a grid | `Grid { width, height, squares }`, row by row |
 | a module | `Module(Module)`, by reference: the very one the game holds |
-| a `Kind` (since 0.20) | `Kind("Health")`: the module's name, as written; checked, when written, to be a module that fits the field's `Kind(…)` |
+| a `Blueprint` (since 0.20, called `Kind` until 0.24) | `Blueprint("Health")`: the module's name, as written; checked, when written, to be a module that fits the field's `Blueprint(…)`. Until 0.24 this was `Value::Kind("Health")`: see the note below |
 | a method kept as a value, `Task`, `Timer`, `Cooldown` | `Other { kind, text }`: read only |
+
+**Renamed in 0.24:** `Value::Kind` is now `Value::Blueprint`, as the type is now written `Blueprint` in Veer (decision 177). Rust can't keep an old name for one of an enum's variants beside the new one, so a host matching or making `Value::Kind(…)` changes it to `Value::Blueprint(…)`; nothing else about it changes. The Luau helpers keep their names (`V.like`, `V.list`, `V.attach` never had "kind" in them).
 
 **Hints for a Properties panel** (since 0.20). A field written with hints (`float speed: 5 (0..10, "How fast it walks");` under `group "Movement";`) has them in `field.hints`, a `Hints`: `range`, two `Value`s of the field's type (`Float(0.0)` and `Float(10.0)` here; `Int`s for an `int`, `BigInt`s for a `bigInt`), `tip` and `group`, each `None` when it isn't written. Veer never keeps a value inside its range: a host showing a slider keeps it there itself, and `set` takes any value that fits the type. A Properties panel usually leaves out private fields (`field.private`). A host in Luau gets `range` (two numbers), `tip` and `group` in `V.field_list`.
 
@@ -318,22 +320,22 @@ A host's own Luau gets the same calls on `V`, with Veer's own Luau values, made 
 | `V.state_get(m)`, `V.state_set(m, option)`, `V.state_load(m, option)` | the module's own state: `state_set` runs `exit` and `enter`, `state_load` doesn't |
 | `V.static_list(name)`, `V.static_get(name, field)`, `V.static_set(name, field, value)` | static fields, by the module's name |
 
-### Kinds in a host's library
+### Blueprints in a host's library
 
-Veer Game Engine's library reaches a thing's components with kinds (since 0.20, the rulebook's section 13):
+Veer Game Engine's library reaches a thing's components with blueprints (since 0.20, called kinds until 0.24; the rulebook's section 13):
 
 ```
 export module Entity {
-    method K get(Kind(Component) K) { return nothing; }
-    method bool has(Kind(Component) K) { return false; }
-    method Array(K) all(Kind(Component) K) { return []; }
+    method K get(Blueprint(Component) K) { return nothing; }
+    method bool has(Blueprint(Component) K) { return false; }
+    method Array(K) all(Blueprint(Component) K) { return []; }
 }
 ```
 
-A game writes `Health h: entity.get(Health);`, known to be a Health before running. The host's own versions, in `V.hosted`, receive the kind as the module's template (`C.Health`, a table whose `__shown` is its name as written): `V.like(m, kind)` asks whether a module is one, `V.attach(kind, fields)` makes one, and the host gives back a module of that kind or `nil` (`nothing`). For `all`, it gives an array made with `V.list({ … }, kind.__shown)`. Only modules of that kind may be given back: Veer checks the game's own code, but trusts the host's.
+A game writes `Health h: entity.get(Health);`, known to be a Health before running. The host's own versions, in `V.hosted`, receive the blueprint as the module's template (`C.Health`, a table whose `__shown` is its name as written): `V.like(m, blueprint)` asks whether a module is one, `V.attach(blueprint, fields)` makes one, and the host gives back a module the blueprint names or `nil` (`nothing`). For `all`, it gives an array made with `V.list({ … }, blueprint.__shown)`. Only modules the blueprint names may be given back: Veer checks the game's own code, but trusts the host's.
 
 A number given for an `int` must be whole; one for a `float` may be any.
 
 ## The example host
 
-`tests/host_stand_ins.rs` is a host whose entities are stand-ins, with fields read, set and read-only, options read by path and state, and `V.hosted` checked against the library as the program starts, every problem word for word; `tests/host_links.rs` links from the host, refuses every link that can't be, and keeps or cuts links through a reload. `tests/host_attach.rs` puts modules on things with starting values of every kind and checks every refusal against `Fields::set`'s; `tests/host_helpers.rs` pins the stable Luau helpers. `tests/host_session.rs` is a small host, as a game engine would be: a library giving every module `entity`, its own Luau putting modules on things, a frame loop that stops calling frames while paused, new code put in between frames, a `Steer` stepping through an `update`, and a library whose `get`, `has` and `all` take kinds, filled in by the host. `tests/host_fields.rs` reads and writes every type, gives a field's hints, checks every refusal's message (`tests/host/refusals.txt`), saves a goblin and loads it into another, and writes thousands of random values, none of which may break anything.
+`tests/host_stand_ins.rs` is a host whose entities are stand-ins, with fields read, set and read-only, options read by path and state, and `V.hosted` checked against the library as the program starts, every problem word for word; `tests/host_links.rs` links from the host, refuses every link that can't be, and keeps or cuts links through a reload. `tests/host_attach.rs` puts modules on things with starting values of every kind and checks every refusal against `Fields::set`'s; `tests/host_helpers.rs` pins the stable Luau helpers. `tests/host_session.rs` is a small host, as a game engine would be: a library giving every module `entity`, its own Luau putting modules on things, a frame loop that stops calling frames while paused, new code put in between frames, a `Steer` stepping through an `update`, and a library whose `get`, `has` and `all` take blueprints, filled in by the host. `tests/host_fields.rs` reads and writes every type, gives a field's hints, checks every refusal's message (`tests/host/refusals.txt`), saves a goblin and loads it into another, and writes thousands of random values, none of which may break anything.

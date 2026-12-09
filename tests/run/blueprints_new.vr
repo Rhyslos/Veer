@@ -1,5 +1,5 @@
--- `new` from a kept kind (decision 175): a random deck from an array of kinds, `new k`,
--- braces, a plain `Kind`, a `Kind` of an ability, and `new K` in a method taking a kind.
+-- `new` from a kept blueprint (decision 175): a random deck from an array of blueprints, `new k`,
+-- braces, a plain `Blueprint`, a `Blueprint` of an ability, and `new K` in a method taking a blueprint.
 ability Playable {
     method play();
 }
@@ -36,7 +36,7 @@ module LichKing like Card {
     }
 }
 
-Array(Kind(Card)) pool: [Skeleton, LichKing];
+Array(Blueprint(Card)) pool: [Skeleton, LichKing];
 Random.seed(7);
 Array(Card) deck: [];
 loop 4 {
@@ -49,27 +49,27 @@ loop 4 {
 }
 print(deck.count());
 
--- A kind kept in a variable, with fields in braces.
-Kind(Card) k: LichKing;
+-- A blueprint kept in a variable, with fields in braces.
+Blueprint(Card) k: LichKing;
 Card strong: new k { health: 30 };
 print(strong);
 
--- The kind a call gives back, in brackets.
+-- The blueprint a call gives back, in brackets.
 Card first: new (pool.first());
 print(first);
 
--- A plain `Kind`: checked when it's put into a typed place.
-Kind any: Skeleton;
+-- A plain `Blueprint`: checked when it's put into a typed place.
+Blueprint any: Skeleton;
 Card loose: new any;
 print(loose.attack);
 
--- A `Kind` of an ability gives that ability.
-Kind(Playable) kp: Skeleton;
+-- A `Blueprint` of an ability gives that ability.
+Blueprint(Playable) kp: Skeleton;
 Playable p: new kp;
 p.play();
 
--- `new K` inside a method taking `Kind(Card) K` gives exactly a `K`.
-method K summon(Kind(Card) K, int bonus) {
+-- `new K` inside a method taking `Blueprint(Card) K` gives exactly a `K`.
+method K summon(Blueprint(Card) K, int bonus) {
     K made: new K;
     made.attack +: bonus;
     return made;

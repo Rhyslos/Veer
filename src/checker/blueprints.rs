@@ -1,7 +1,7 @@
-//! `Kind`: a module's name as a value (decision 162). `method K get(Kind(Component) K)` takes
+//! `Blueprint`: a module's name as a value (decision 162). `method K get(Blueprint(Component) K)` takes
 //! the name of a module that fits `Component`, and `K` then stands for that module's type in
 //! the method's head and insides: a call written `other.get(Health)` gives a `Health`, one
-//! given a kind kept in a variable the broad type, `Component`.
+//! given a blueprint kept in a variable the broad type, `Component`.
 //!
 //! Inside the method, a `K` is its own type: what every module `K` might name fits (its
 //! fields and methods can be used), and it fits where that is asked for, but nothing else
@@ -14,24 +14,24 @@ use super::{Checker, Found};
 use crate::ast::{Expr, ExprKind, MethodType, Param, Type};
 use crate::mistake::Pos;
 
-/// The values of a method's head that are kinds, by name, with what every module each names
-/// fits: `K` and `Component` for `Kind(Component) K`.
+/// The values of a method's head that are blueprints, by name, with what every module each names
+/// fits: `K` and `Component` for `Blueprint(Component) K`.
 pub(super) fn kinds_taken(params: &[Param]) -> Vec<(String, Option<Rc<str>>)> {
     params
         .iter()
         .filter_map(|p| match &p.ty {
-            Type::Kind(bound) => Some((p.name.clone(), bound.clone())),
+            Type::Blueprint(bound) => Some((p.name.clone(), bound.clone())),
             _ => None,
         })
         .collect()
 }
 
-/// A type with every `K` (a [`Type::KindOf`]) in it replaced as `with` says, and any left over
-/// by what every module it names fits: a `Component`, or for a plain `Kind`, a value that
+/// A type with every `K` (a [`Type::BlueprintOf`]) in it replaced as `with` says, and any left over
+/// by what every module it names fits: a `Component`, or for a plain `Blueprint`, a value that
 /// could be any module, checked when it's put where a type is asked for.
 pub(super) fn with_kinds(ty: &Type, with: &[(String, Type)]) -> Type {
     match ty {
-        Type::KindOf(k) => match with.iter().find(|(n, _)| **n == *k.name) {
+        Type::BlueprintOf(k) => match with.iter().find(|(n, _)| **n == *k.name) {
             Some((_, t)) => t.clone(),
             None => broad(&k.bound),
         },
@@ -47,8 +47,8 @@ pub(super) fn with_kinds(ty: &Type, with: &[(String, Type)]) -> Type {
     }
 }
 
-/// The type a module named by a kind of this bound is known to be: the bound itself, or for a
-/// plain `Kind`, a value that could be any module.
+/// The type a module named by a blueprint of this bound is known to be: the bound itself, or for a
+/// plain `Blueprint`, a value that could be any module.
 fn broad(bound: &Option<Rc<str>>) -> Type {
     match bound {
         Some(b) => Type::Module(b.clone()),
@@ -57,9 +57,21 @@ fn broad(bound: &Option<Rc<str>>) -> Type {
 }
 
 impl Checker<'_> {
-    /// A method's head: the type it gives back and its values' types, where each `Kind K` it
+    /// A method's head: the type it gives back and its values' types, where each `Blueprint K` it
     /// takes makes `K` a type.
     pub(super) fn head_types(&mut self, gives: &mut Option<(Type, Pos)>, params: &mut [Param]) {
+        // `Kind K`, written with `Blueprint`'s old name: said once, and read as a `Blueprint`
+        // so the `K` it makes causes no more mistakes.
+        for p in params.iter_mut() {
+            if matches!(&p.ty, Type::Named(n) if self.is_old_kind(n)) {
+                let message = format!(
+                    "`Kind` is now written `Blueprint` (Veer 0.24): `Blueprint {}`.",
+                    p.name
+                );
+                self.mistakes.add(p.ty_pos, message);
+                p.ty = Type::Blueprint(None);
+            }
+        }
         let mut kinds = kinds_taken(params);
         for (k, bound) in &mut kinds {
             if bound
@@ -82,26 +94,35 @@ impl Checker<'_> {
         self.kind_params = outer;
     }
 
-    /// The name in `Kind(Component)`: a module or an ability, not a single module.
+    /// Whether a type's name is `Kind`, `Blueprint`'s name before 0.24 (decision 177), with no
+    /// state, module or data block of the program called `Kind`: it's a name again.
+    pub(super) fn is_old_kind(&self, name: &str) -> bool {
+        name == "Kind"
+            && !self.states.contains_key(name)
+            && !self.modules.contains_key(name)
+            && !self.data.contains_key(name)
+    }
+
+    /// The name in `Blueprint(Component)`: a module or an ability, not a single module.
     pub(super) fn kind_bound_known(&mut self, of: &str, pos: Pos) -> bool {
         let message = match self.modules.get(of) {
             Some(m) if m.single => format!(
                 "`{of}` is a single module: there's only one, and nothing is built on it, so no \
-                 kind of module fits it. Write the module or ability the kinds must fit, like \
-                 `Kind({})`, or `Kind` for any module.",
+                 blueprint can fit it. Write the module or ability the blueprints must fit, like \
+                 `Blueprint({})`, or `Blueprint` for any module.",
                 self.some_template()
                     .unwrap_or_else(|| "Component".to_string())
             ),
             Some(_) => return true,
             None if self.states.contains_key(of) || self.data.contains_key(of) => format!(
-                "`{of}` isn't a module or an ability, and a `Kind` names a module. Write the \
-                 module or ability every module it names must fit, like `Kind(Component)`, or \
-                 `Kind` for any module."
+                "`{of}` isn't a module or an ability, and a `Blueprint` names a module. Write the \
+                 module or ability every module it names must fit, like `Blueprint(Component)`, or \
+                 `Blueprint` for any module."
             ),
             None => format!(
-                "Veer doesn't know a module or ability called `{of}`. A `Kind`'s brackets hold \
-                 the module or ability every module it names must fit, like `Kind(Component)`, \
-                 or leave them out for any module: `Kind`."
+                "Veer doesn't know a module or ability called `{of}`. A `Blueprint`'s brackets hold \
+                 the module or ability every module it names must fit, like `Blueprint(Component)`, \
+                 or leave them out for any module: `Blueprint`."
             ),
         };
         self.mistakes.add(pos, message);
@@ -135,8 +156,8 @@ impl Checker<'_> {
         names.first().map(|n| n.to_string())
     }
 
-    /// A module's name written where a `Kind` goes (`get(Health)`): the module, as a value.
-    /// `None` when `name` isn't one a kind can name, after saying why.
+    /// A module's name written where a `Blueprint` goes (`get(Health)`): the module, as a value.
+    /// `None` when `name` isn't one a blueprint can name, after saying why.
     pub(super) fn kind_value(&mut self, e: &mut Expr, name: &str) -> (Type, bool) {
         let pos = e.pos;
         let message = match self.modules.get(name) {
@@ -145,19 +166,19 @@ impl Checker<'_> {
                     .module_that_can(name)
                     .unwrap_or_else(|| "Crate".to_string());
                 format!(
-                    "`{name}` is an ability, and a `Kind` names a module, one that can be made \
+                    "`{name}` is an ability, and a `Blueprint` names a module, one that can be made \
                      with `new`. Give it a module that can `{name}`, like `{example}`. To take \
-                     any module that can `{name}`, write `Kind({name})` in the method's head."
+                     any module that can `{name}`, write `Blueprint({name})` in the method's head."
                 )
             }
             Some(m) if m.single => format!(
                 "`{name}` is a single module: there's only one, used by its name, so it isn't \
-                 a kind of thing to look for. Use `{name}` itself where it's needed, or take \
+                 a blueprint to look for. Use `{name}` itself where it's needed, or take \
                  out `single` to make it a template."
             ),
             Some(_) => {
-                e.kind = ExprKind::KindValue(name.to_string());
-                return (Type::Kind(Some(name.into())), false);
+                e.kind = ExprKind::BlueprintValue(name.to_string());
+                return (Type::Blueprint(Some(name.into())), false);
             }
             None => return (Type::Unknown, false),
         };
@@ -165,7 +186,7 @@ impl Checker<'_> {
         (Type::Unknown, false)
     }
 
-    /// Whether a value of type `has` fits where a `Kind(want)` goes, saying why not when it
+    /// Whether a value of type `has` fits where a `Blueprint(want)` goes, saying why not when it
     /// doesn't. `subject` names the place, as for any value.
     pub(super) fn fit_kind(&mut self, want: &Option<Rc<str>>, e: &Expr, subject: &str) {
         let s = crate::ast::shown(e);
@@ -179,13 +200,13 @@ impl Checker<'_> {
             None => subject.to_string(),
         };
         let message = match (&e.ty, want) {
-            (Type::Kind(_), None) => return,
-            (Type::Kind(Some(has)), Some(want)) if self.fits_module(has, want) => return,
-            (Type::Kind(Some(has)), Some(want)) => {
-                let shown_has = if matches!(e.kind, ExprKind::KindValue(_)) {
+            (Type::Blueprint(_), None) => return,
+            (Type::Blueprint(Some(has)), Some(want)) if self.fits_module(has, want) => return,
+            (Type::Blueprint(Some(has)), Some(want)) => {
+                let shown_has = if matches!(e.kind, ExprKind::BlueprintValue(_)) {
                     format!("`{has}`")
                 } else {
-                    format!("`{s}` (a `Kind({has})`)")
+                    format!("`{s}` (a `Blueprint({has})`)")
                 };
                 if self.is_ability(want) {
                     format!(
@@ -201,9 +222,9 @@ impl Checker<'_> {
                     )
                 }
             }
-            (Type::Kind(None), Some(want)) => format!(
-                "{taker} takes modules that fit `{want}`, but `{s}` is a plain `Kind`, which \
-                 could name any module. Keep it in a `Kind({want})` instead."
+            (Type::Blueprint(None), Some(want)) => format!(
+                "{taker} takes modules that fit `{want}`, but `{s}` is a plain `Blueprint`, which \
+                 could name any module. Keep it in a `Blueprint({want})` instead."
             ),
             (other, _) => {
                 let example = self
@@ -228,9 +249,9 @@ impl Checker<'_> {
         self.mistakes.add(e.pos, message);
     }
 
-    /// What a call's `K`s stand for, from the kinds given for them: the module named, when it's
-    /// written out (`get(Health)`) or kept in a `Kind(Health)`, or else what every module the
-    /// head's `Kind` names fits.
+    /// What a call's `K`s stand for, from the blueprints given for them: the module named, when it's
+    /// written out (`get(Health)`) or kept in a `Blueprint(Health)`, or else what every module the
+    /// head's `Blueprint` names fits.
     pub(super) fn kinds_given(
         &self,
         params: &[(String, Type, Option<Expr>)],
@@ -238,17 +259,17 @@ impl Checker<'_> {
     ) -> Vec<(String, Type)> {
         let mut out = Vec::new();
         for (slot, value) in args {
-            let Some((name, Type::Kind(bound), _)) = params.get(*slot) else {
+            let Some((name, Type::Blueprint(bound), _)) = params.get(*slot) else {
                 continue;
             };
             let ty = match (&value.kind, &value.ty) {
                 // Its own `K`, handed on inside a method taking it: still that `K`.
-                (ExprKind::Name(n), Type::Kind(b))
+                (ExprKind::Name(n), Type::Blueprint(b))
                     if self.kind_params.iter().any(|(k, _)| k == n) =>
                 {
                     Type::kind_of(n.as_str().into(), b.clone())
                 }
-                (_, Type::Kind(Some(has))) => Type::Module(has.clone()),
+                (_, Type::Blueprint(Some(has))) => Type::Module(has.clone()),
                 (_, Type::Unknown) => Type::Unknown,
                 _ => broad(bound),
             };
@@ -257,14 +278,14 @@ impl Checker<'_> {
         out
     }
 
-    /// What a value counts as after `is c like K?` says yes: a `K`, when `K` is a kind its
-    /// method takes; what every module a kept kind names fits; or nothing more, for a plain
-    /// `Kind` kept in a variable.
+    /// What a value counts as after `is c like K?` says yes: a `K`, when `K` is a blueprint its
+    /// method takes; what every module a kept blueprint names fits; or nothing more, for a plain
+    /// `Blueprint` kept in a variable.
     pub(super) fn kind_narrowing(&self, kind: &str) -> Option<Type> {
         let Found::Var(var) = self.find(kind) else {
             return None;
         };
-        let Type::Kind(bound) = &var.ty else {
+        let Type::Blueprint(bound) = &var.ty else {
             return None;
         };
         if let Some((_, b)) = self.kind_params.iter().rev().find(|(k, _)| k == kind) {
@@ -273,17 +294,18 @@ impl Checker<'_> {
         bound.as_ref().map(|b| Type::Module(b.clone()))
     }
 
-    /// `is c like K?`, where `K` is a kind kept in a value: whether `c` is the module it names,
+    /// `is c like K?`, where `K` is a blueprint kept in a value: whether `c` is the module it names,
     /// or built on it. `None` when `module` isn't such a value.
     pub(super) fn like_kind(&mut self, value: &Expr, module: &str, pos: Pos) -> Option<Type> {
         let Found::Var(var) = self.find(module) else {
             return None;
         };
-        let Type::Kind(bound) = &var.ty else {
+        let Type::Blueprint(bound) = &var.ty else {
             return None;
         };
         match &value.ty {
-            Type::Module(_) | Type::KindOf(..) | Type::Unknown | Type::Any | Type::Nothing => {}
+            Type::Module(_) | Type::BlueprintOf(..) | Type::Unknown | Type::Any | Type::Nothing => {
+            }
             other => {
                 self.mistakes.add(
                     value.pos,
@@ -306,9 +328,9 @@ impl Checker<'_> {
 }
 
 impl Checker<'_> {
-    /// `new pool[n]`, `new k`: a module made from a kind kept in a value (decision 175). It's
-    /// the broad type, what every module the kind might name fits (`Card` for a
-    /// `Kind(Card)`); inside a method taking `Kind K`, `new K` is exactly a `K`. Fields in
+    /// `new pool[n]`, `new k`: a module made from a blueprint kept in a value (decision 175). It's
+    /// the broad type, what every module the blueprint might name fits (`Card` for a
+    /// `Blueprint(Card)`); inside a method taking `Blueprint K`, `new K` is exactly a `K`. Fields in
     /// braces are checked against the broad type's.
     pub(super) fn new_from_kind(&mut self, e: &mut Expr) -> (Type, bool) {
         let ExprKind::New {
@@ -332,7 +354,7 @@ impl Checker<'_> {
         // given when they can't.
         let (made, fields_of, no_fields): (Type, Option<String>, Option<String>) =
             match kind.ty.clone() {
-                Type::Kind(Some(bound)) if self.is_ability(&bound) => {
+                Type::Blueprint(Some(bound)) if self.is_ability(&bound) => {
                     let one = self
                         .module_that_can(&bound)
                         .unwrap_or_else(|| example.clone());
@@ -344,30 +366,30 @@ impl Checker<'_> {
                         made,
                         None,
                         Some(format!(
-                            "`{written}` is a `Kind({bound})`, and `{bound}` is an ability: it \
+                            "`{written}` is a `Blueprint({bound})`, and `{bound}` is an ability: it \
                              lists methods, not fields, so `new {written} {{ … }}` can't give \
-                             any. Name a module every kind in it is built on instead, like \
-                             `Kind({one})`, or set the fields after making it."
+                             any. Name a module every blueprint in it is built on instead, like \
+                             `Blueprint({one})`, or set the fields after making it."
                         )),
                     )
                 }
-                Type::Kind(Some(bound)) => {
+                Type::Blueprint(Some(bound)) => {
                     let made = match &own_k {
                         Some(k) => Type::kind_of(k.as_str().into(), Some(bound.clone())),
                         None => Type::Module(bound.clone()),
                     };
                     (made, Some(bound.to_string()), None)
                 }
-                Type::Kind(None) => (
+                Type::Blueprint(None) => (
                     match &own_k {
                         Some(k) => Type::kind_of(k.as_str().into(), None),
                         None => Type::Any,
                     },
                     None,
                     Some(format!(
-                        "`{written}` is a plain `Kind`, which doesn't say which fields its \
+                        "`{written}` is a plain `Blueprint`, which doesn't say which fields its \
                          module has, so `new {written} {{ … }}` can't give any. Name the module \
-                         every kind in it is built on, like `Kind({example})`, or set the fields \
+                         every blueprint in it is built on, like `Blueprint({example})`, or set the fields \
                          after making it."
                     )),
                 ),
@@ -376,8 +398,8 @@ impl Checker<'_> {
                     None,
                     Some(format!(
                         "`{written}` could be any value, so Veer can't tell which fields its \
-                         module has, and `new {written} {{ … }}` can't give any. Keep the kinds \
-                         where their module is named, like an `Array(Kind({example}))`, or set \
+                         module has, and `new {written} {{ … }}` can't give any. Keep the blueprints \
+                         where their module is named, like an `Array(Blueprint({example}))`, or set \
                          the fields after making it."
                     )),
                 ),
@@ -386,7 +408,7 @@ impl Checker<'_> {
                     self.mistakes.add(
                         kind.pos,
                         format!(
-                            "`new` makes a module from a template's name or from a kind, and \
+                            "`new` makes a module from a template's name or from a blueprint, and \
                              `nothing` is neither. Name the module: `new {example}`."
                         ),
                     );
@@ -394,22 +416,22 @@ impl Checker<'_> {
                 }
                 other => {
                     let fix = match &other {
-                        // `new kinds.first()` makes `kinds`, then calls `first()` on it.
-                        Type::Array(item) if matches!(**item, Type::Kind(_)) => format!(
-                            "To make a module from one of its kinds, name the item, \
+                        // `new blueprints.first()` makes `blueprints`, then calls `first()` on it.
+                        Type::Array(item) if matches!(**item, Type::Blueprint(_)) => format!(
+                            "To make a module from one of its blueprints, name the item, \
                              `new {written}[0]`, or put a call that gives one in brackets: \
                              `new ({written}.first())`."
                         ),
                         _ => format!(
-                            "Name the module, `new {example}`, or a kind kept in a value: \
-                             `Kind({example}) k: {example};`, then `new k`."
+                            "Name the module, `new {example}`, or a blueprint kept in a value: \
+                             `Blueprint({example}) k: {example};`, then `new k`."
                         ),
                     };
                     self.mistakes.add(
                         kind.pos,
                         format!(
-                            "`new` makes a module from a template's name or from a kind, and \
-                             `{written}` is {}, not a kind. {fix}",
+                            "`new` makes a module from a template's name or from a blueprint, and \
+                             `{written}` is {}, not a blueprint. {fix}",
                             other.plain()
                         ),
                     );

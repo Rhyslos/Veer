@@ -398,22 +398,22 @@ fn a_hosts_own_random_numbers_are_used() {
 }
 
 /// Veer Game Engine's way of reaching a thing's components: its library writes
-/// `method K get(Kind K)` and the host fills it in, getting each kind as the module's template.
+/// `method K get(Blueprint K)` and the host fills it in, getting each blueprint as the module's template.
 #[test]
-fn a_hosts_methods_take_kinds_and_give_back_the_module_named() {
-    const KIND_LIBRARY: &str = "\
+fn a_hosts_methods_take_blueprints_and_give_back_the_module_named() {
+    const BLUEPRINT_LIBRARY: &str = "\
 export ability Component {
     method string label();
 }
 export module Thing {
-    method K get(Kind(Component) K) { return nothing; }
-    method bool has(Kind(Component) K) { return false; }
-    method Array(K) all(Kind(Component) K) { return []; }
-    method add(Kind(Component) K) { }
+    method K get(Blueprint(Component) K) { return nothing; }
+    method bool has(Blueprint(Component) K) { return false; }
+    method Array(K) all(Blueprint(Component) K) { return []; }
+    method add(Blueprint(Component) K) { }
 }
 end
 ";
-    const KIND_GAME: &str = "\
+    const BLUEPRINT_GAME: &str = "\
 import Component, Thing from \"game\";
 module Health can Component {
     has {
@@ -424,7 +424,7 @@ module Health can Component {
 module Mana can Component {
     has {
         int mp: 4;
-        Kind(Component) next: Health;
+        Blueprint(Component) next: Health;
     }
     method string label() { return \"mana \" + mp; }
 }
@@ -434,42 +434,42 @@ thing.add(Mana);
 thing.add(Health);
 Health h: thing.get(Health);
 print(h.hp, h.label(), thing.has(Mana), thing.all(Health).count());
-Kind(Component) kept: Mana;
+Blueprint(Component) kept: Mana;
 Component c: thing.get(kept);
 print(c.label(), kept);
 Mana m: thing.get(Mana);
 print(m.next, thing.get(m.next).label());
 end
 ";
-    const KIND_HOST: &str = r#"
+    const BLUEPRINT_HOST: &str = r#"
 local V = ...
 local held = {}
 V.hosted = {
     Thing = {
-        -- Each kind arrives as the module's template: its name is `__shown`, and
+        -- Each blueprint arrives as the module's template: its name is `__shown`, and
         -- `V.attach` takes it as it is.
-        add = function(self, kind)
+        add = function(self, blueprint)
             held[self] = held[self] or {}
-            table.insert(held[self], V.attach(kind, {}))
+            table.insert(held[self], V.attach(blueprint, {}))
         end,
-        get = function(self, kind)
+        get = function(self, blueprint)
             for _, m in held[self] or {} do
-                if V.like(m, kind) then return m end
+                if V.like(m, blueprint) then return m end
             end
             return nil
         end,
-        has = function(self, kind)
+        has = function(self, blueprint)
             for _, m in held[self] or {} do
-                if V.like(m, kind) then return true end
+                if V.like(m, blueprint) then return true end
             end
             return false
         end,
-        all = function(self, kind)
+        all = function(self, blueprint)
             local found = {}
             for _, m in held[self] or {} do
-                if V.like(m, kind) then table.insert(found, m) end
+                if V.like(m, blueprint) then table.insert(found, m) end
             end
-            return V.list(found, kind.__shown)
+            return V.list(found, blueprint.__shown)
         end,
     },
 }
@@ -477,7 +477,7 @@ V.hosted = {
     let mut files = InMemory::default();
     files
         .files
-        .insert("game".to_string(), KIND_LIBRARY.to_string());
+        .insert("game".to_string(), BLUEPRINT_LIBRARY.to_string());
     let host = Host {
         library: "game".to_string(),
         fields: Vec::new(),
@@ -486,8 +486,14 @@ V.hosted = {
         debug: None,
         reload: false,
     };
-    let built =
-        translate_hosted_for_editor("main.vr", "main", KIND_GAME, &mut files, &host, &editing);
+    let built = translate_hosted_for_editor(
+        "main.vr",
+        "main",
+        BLUEPRINT_GAME,
+        &mut files,
+        &host,
+        &editing,
+    );
     let program = built.result.as_ref().unwrap_or_else(|m| {
         panic!(
             "no mistakes: {:?}",
@@ -503,7 +509,7 @@ V.hosted = {
     let mut hosted = Hosted::new(Lua::new(), program, &built.names, options).unwrap();
     hosted
         .lua()
-        .load(KIND_HOST)
+        .load(BLUEPRINT_HOST)
         .call::<()>(hosted.helpers())
         .unwrap();
     hosted.start().unwrap();
@@ -511,7 +517,7 @@ V.hosted = {
         printed.borrow().as_str(),
         "10 health 10 true 2\nmana 4 Mana\nHealth health 10\n"
     );
-    // From Rust, a field holding a kind is read and written as the module's name, checked.
+    // From Rust, a field holding a blueprint is read and written as the module's name, checked.
     let top: Table = hosted
         .lua()
         .load("local V = ... return V.top_table()")
@@ -521,26 +527,26 @@ V.hosted = {
     let fields = hosted.fields();
     assert_eq!(
         fields.get(&m, "next").unwrap(),
-        Value::Kind("Health".to_string())
+        Value::Blueprint("Health".to_string())
     );
     fields
-        .set(&m, "next", &Value::Kind("Mana".to_string()))
+        .set(&m, "next", &Value::Blueprint("Mana".to_string()))
         .unwrap();
     assert_eq!(
         fields.get(&m, "next").unwrap(),
-        Value::Kind("Mana".to_string())
+        Value::Blueprint("Mana".to_string())
     );
     assert_eq!(
         fields
-            .set(&m, "next", &Value::Kind("Thing".to_string()))
+            .set(&m, "next", &Value::Blueprint("Thing".to_string()))
             .unwrap_err()
             .0,
-        "`next` is a `Kind(Component)`, so it can't hold the kind `Thing`. Give it the name of a \
+        "`next` is a `Blueprint(Component)`, so it can't hold the blueprint `Thing`. Give it the name of a \
          module that can `Component`."
     );
     assert_eq!(
         fields
-            .set(&m, "next", &Value::Kind("Nope".to_string()))
+            .set(&m, "next", &Value::Blueprint("Nope".to_string()))
             .unwrap_err()
             .0,
         "There's no module called `Nope`, so `next` can't name it. Check its name as it's \
@@ -551,20 +557,20 @@ V.hosted = {
             .set(&m, "next", &Value::Text("Health".to_string()))
             .unwrap_err()
             .0,
-        "`next` is a `Kind(Component)`, so it can't hold the text \"Health\". Give it the name of \
+        "`next` is a `Blueprint(Component)`, so it can't hold the text \"Health\". Give it the name of \
          a module that can `Component`."
     );
-    // A snapshot keeps the kind by name, and puts it back.
+    // A snapshot keeps the blueprint by name, and puts it back.
     let saved = fields.snapshot(&m).unwrap();
     assert!(saved
         .fields
-        .contains(&("next".to_string(), Value::Kind("Mana".to_string()))));
+        .contains(&("next".to_string(), Value::Blueprint("Mana".to_string()))));
     fields
-        .set(&m, "next", &Value::Kind("Health".to_string()))
+        .set(&m, "next", &Value::Blueprint("Health".to_string()))
         .unwrap();
     fields.restore(&m, &saved).unwrap();
     assert_eq!(
         fields.get(&m, "next").unwrap(),
-        Value::Kind("Mana".to_string())
+        Value::Blueprint("Mana".to_string())
     );
 }

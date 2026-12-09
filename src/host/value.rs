@@ -46,8 +46,9 @@ pub enum Value {
     },
     /// A module, by reference: the very one the game holds, never a copy.
     Module(Module),
-    /// A `Kind`: the name of one of the program's modules, as written (decision 162).
-    Kind(String),
+    /// A `Blueprint`: the name of one of the program's modules, as written (decision 162).
+    /// Called `Value::Kind` until 0.24, when the type was renamed (decision 177).
+    Blueprint(String),
     /// What a host can read but never give: a method kept as a value, a `Task`, a `Timer` or a
     /// `Cooldown`. Its type as Veer writes it, and how `print` shows it.
     Other {
@@ -186,7 +187,7 @@ impl Value {
                 t.set("t", "module")?;
                 t.set("v", m.0.clone())?;
             }
-            Value::Kind(name) => {
+            Value::Blueprint(name) => {
                 t.set("t", "kind")?;
                 t.set("v", name.as_str())?;
             }
@@ -278,7 +279,7 @@ impl Value {
                     .map(|s| Value::from_plain(&s?))
                     .collect::<mlua::Result<_>>()?,
             },
-            "kind" => Value::Kind(t.get("v")?),
+            "kind" => Value::Blueprint(t.get("v")?),
             "module" => match t.get::<Lua_>("v")? {
                 Lua_::Table(m) => Value::Module(Module(m)),
                 _ => Value::Nothing,

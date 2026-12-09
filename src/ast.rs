@@ -780,15 +780,15 @@ pub enum ExprKind {
     },
     /// `new Dog { name: "Bo" }`: a new module made from a template, with fields set.
     New {
-        /// The module's name, as written. For a module made from a kind, the module every
-        /// module the kind names is built on, once the checker knows it (empty when it can't
-        /// tell: a plain `Kind`).
+        /// The module's name, as written. For a module made from a blueprint, the module every
+        /// module the blueprint names is built on, once the checker knows it (empty when it can't
+        /// tell: a plain `Blueprint`).
         module: String,
         module_pos: Pos,
         fields: Vec<(String, Pos, Expr)>,
-        /// `new pool[n]`, `new k`, `new (pick())`: the kind the module is made from, when it
+        /// `new pool[n]`, `new k`, `new (pick())`: the blueprint the module is made from, when it
         /// isn't a module's name written out (decision 175). The parser reads a lone name as a
-        /// module's; the checker moves it here when it's a value holding a kind.
+        /// module's; the checker moves it here when it's a value holding a blueprint.
         kind: Option<Box<Expr>>,
     },
     /// A module's field read: `pet.name`, or `name` inside one of its own methods (then `of`
@@ -811,9 +811,9 @@ pub enum ExprKind {
     /// A module used by its name: a single module (`Game`), or a template whose static field
     /// or method follows (`Goblin` in `Goblin.count`). Made by the checker.
     ModuleName(String),
-    /// A module's name written where a `Kind` goes (`get(Health)`): the module itself, as a
+    /// A module's name written where a `Blueprint` goes (`get(Health)`): the module itself, as a
     /// value. Made by the checker.
-    KindValue(String),
+    BlueprintValue(String),
     /// An existing method used as a value: `doubleIt`, `pet.bark`, or `bark` inside one of the
     /// module's own methods. Made by the checker.
     MethodValue {
@@ -827,7 +827,7 @@ pub enum ExprKind {
         module: String,
         module_pos: Pos,
         can: bool,
-        /// `is c like K?`: `module` is a value holding a kind (decision 162), filled in by the
+        /// `is c like K?`: `module` is a value holding a blueprint (decision 162), filled in by the
         /// checker, rather than a module's name.
         kind: bool,
     },
@@ -1066,28 +1066,28 @@ pub enum Type {
     Timer,
     /// A wait-before-again: `Cooldown reload: 0.3;`.
     Cooldown,
-    /// The name of a module, as a value: `Kind` for any module, `Kind(Component)` for one that
+    /// The name of a module, as a value: `Blueprint` for any module, `Blueprint(Component)` for one that
     /// fits `Component` (built on it with `like`, or, for an ability, able to do it). A module's
-    /// name written where a kind goes (`get(Health)`) is a `Kind(Health)`, its exact kind.
-    Kind(Option<Rc<str>>),
-    /// Inside a method whose head takes a `Kind K`: the module `K` names, whichever it is
+    /// name written where a blueprint goes (`get(Health)`) is a `Blueprint(Health)`, its exact blueprint.
+    Blueprint(Option<Rc<str>>),
+    /// Inside a method whose head takes a `Blueprint K`: the module `K` names, whichever it is
     /// when the method is called, with what every such module fits (`Component` for a
-    /// `Kind(Component) K`). A call works out which module it is from the kind given.
-    KindOf(Rc<KindParam>),
+    /// `Blueprint(Component) K`). A call works out which module it is from the blueprint given.
+    BlueprintOf(Rc<BlueprintParam>),
 }
 
-/// The `K` of a method's `Kind K` (see [`Type::KindOf`]): its name, and what every module it
+/// The `K` of a method's `Blueprint K` (see [`Type::BlueprintOf`]): its name, and what every module it
 /// names fits.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KindParam {
+pub struct BlueprintParam {
     pub name: Rc<str>,
     pub bound: Option<Rc<str>>,
 }
 
 impl Type {
-    /// The `K` of a method's `Kind K`, fitting `bound`.
+    /// The `K` of a method's `Blueprint K`, fitting `bound`.
     pub fn kind_of(name: Rc<str>, bound: Option<Rc<str>>) -> Type {
-        Type::KindOf(Rc::new(KindParam { name, bound }))
+        Type::BlueprintOf(Rc::new(BlueprintParam { name, bound }))
     }
 
     /// From a type's word: `int` → `Int`.
@@ -1108,7 +1108,7 @@ impl Type {
             "Task" => Type::Task,
             "Timer" => Type::Timer,
             "Cooldown" => Type::Cooldown,
-            "Kind" => Type::Kind(None),
+            "Blueprint" => Type::Blueprint(None),
             _ => return None,
         })
     }
@@ -1118,7 +1118,7 @@ impl Type {
     pub fn tag(&self) -> String {
         match self {
             Type::Any => "any".to_string(),
-            Type::KindOf(k) => k.bound.as_deref().unwrap_or("any").to_string(),
+            Type::BlueprintOf(k) => k.bound.as_deref().unwrap_or("any").to_string(),
             other => other.word(),
         }
     }
@@ -1138,8 +1138,8 @@ impl Type {
             Type::Array(of) if **of == Type::Any => "Array".to_string(),
             Type::Array(of) => format!("Array({})", of.word()),
             Type::Grid(of) => format!("Grid({})", of.word()),
-            Type::Kind(Some(of)) => format!("Kind({of})"),
-            Type::KindOf(k) => k.name.to_string(),
+            Type::Blueprint(Some(of)) => format!("Blueprint({of})"),
+            Type::BlueprintOf(k) => k.name.to_string(),
             other => other.builtin_word().to_string(),
         }
     }
@@ -1162,8 +1162,8 @@ impl Type {
             Type::Task => "Task",
             Type::Timer => "Timer",
             Type::Cooldown => "Cooldown",
-            Type::Kind(_) => "Kind",
-            Type::KindOf(..) => "module",
+            Type::Blueprint(_) => "Blueprint",
+            Type::BlueprintOf(..) => "module",
             Type::Unknown => "value",
             Type::Int => "int",
             Type::BigInt => "bigInt",
@@ -1189,11 +1189,11 @@ impl Type {
             Type::Method(m) => format!("a method (`{}`)", m.word()),
             Type::Any => "a value from a plain `Array`, which could be of any type".to_string(),
             Type::Array(_) => format!("an `{}`", self.word()),
-            Type::Kind(None) => "a `Kind`, a module's name".to_string(),
-            Type::Kind(Some(of)) => {
-                format!("a `Kind({of})`, the name of a module that fits `{of}`")
+            Type::Blueprint(None) => "a `Blueprint`, a module's name".to_string(),
+            Type::Blueprint(Some(of)) => {
+                format!("a `Blueprint({of})`, the name of a module that fits `{of}`")
             }
-            Type::KindOf(k) => format!("the module `{}` names", k.name),
+            Type::BlueprintOf(k) => format!("the module `{}` names", k.name),
             other => a(&other.word()),
         }
     }
@@ -1309,7 +1309,7 @@ pub fn shown(e: &Expr) -> String {
         ExprKind::Me => "it".to_string(),
         ExprKind::SelfWord => "self".to_string(),
         ExprKind::Held(written) => written.clone(),
-        ExprKind::ModuleName(name) | ExprKind::KindValue(name) => name.clone(),
+        ExprKind::ModuleName(name) | ExprKind::BlueprintValue(name) => name.clone(),
         ExprKind::MethodValue { of, name } => match of.as_deref() {
             Some(Expr {
                 kind: ExprKind::Me, ..

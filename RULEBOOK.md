@@ -56,13 +56,13 @@ bool alive: true;
 | `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
 | `Rotation` | how something is turned in 3D, written in degrees (section 9) |
 | `Colour` or `Color` | a colour: red, green, blue and see-through (section 9) |
-| `Kind`, `Kind(Component)` | a module's name, as a value: any module, or one that fits `Component` (section 13) |
+| `Blueprint`, `Blueprint(Component)` | a module's name, as a value: any module, or one that fits `Component` (section 13) |
 
 - **An `int` holds whole numbers up to 9,007,199,254,740,991** (about nine quadrillion), and down to minus that. Going past it stops the program with a plain message, never a wrong number. Use `bigInt` for bigger ones.
 - **A `float` holds about 15 to 17 digits.** There's no `double` for now: a `float` already holds as much as one would. `double` may come with a compiled version, if it's needed then.
 - There are no sized number types: no `int8`, `uint32` and the like.
 
-**Names** are made of letters, digits and `_`. Veer's own words can't be names, except those with a job in only one place, which are names everywhere else: `from` (in `import`), `by` (after a range), `over` and `ease` (in a `tween`), `then` (after a question), `when` (in a `check`), `error` (after a `try`), `all` and `first` (after `await`, and `all` after `export` and `import`), `strict` (on its own: `strict;`), `can` (after a module's or ability's name, and in `is x can Hittable?`), and `group` and `has` (inside a module). So `int first: 1;`, `string error: "";` and `method bool has(Kind K)` are fine, and each word still does its job in its own place:
+**Names** are made of letters, digits and `_`. Veer's own words can't be names, except those with a job in only one place, which are names everywhere else: `from` (in `import`), `by` (after a range), `over` and `ease` (in a `tween`), `then` (after a question), `when` (in a `check`), `error` (after a `try`), `all` and `first` (after `await`, and `all` after `export` and `import`), `strict` (on its own: `strict;`), `can` (after a module's or ability's name, and in `is x can Hittable?`), and `group` and `has` (inside a module). So `int first: 1;`, `string error: "";` and `method bool has(Blueprint K)` are fine, and each word still does its job in its own place:
 
 ```
 int first: 1;
@@ -613,7 +613,7 @@ Game.addPoint();
 ```
 
 - **`new Game` on a single module is a mistake,** pointed out before the program runs: there's only one, used by its name. To make many, take out `single`.
-- **`new` can make a module from a kind** kept in a value, as well as from a module's name: `new k`, `new pool[n]`, or anything that gives a kind, in brackets: `new (kinds.first())`. See "Kinds" below.
+- **`new` can make a module from a blueprint** kept in a value, as well as from a module's name: `new k`, `new pool[n]`, or anything that gives a blueprint, in brackets: `new (blueprints.first())`. See "Blueprints" below.
 - **Using a template by its name** (`Dog.bark();`) is a mistake too, except for its static fields and methods (below). The message shows how to make one and use that, or, when nothing makes one with `new`, says to write `single module Dog` if there's only ever one.
 - **`single` goes only in front of `module` or `assembly`.**
 - **A module a host puts on its things** (section 18) is a template, one for each thing.
@@ -1022,9 +1022,11 @@ method int(int n) triple: int n => n * 3;
 
 Anything longer than one value uses a block with `{ }` and `return`.
 
-### Kinds: a module's name as a value
+### Blueprints: a module's name as a value
 
-A **`Kind`** holds the name of a module, so a method can be told which kind of thing to look for. In a method's head, a `Kind K` lets `K` stand for that module's type in the rest of the head and inside the method:
+Until Veer 0.24 a blueprint was called a `Kind`; `Kind` is now an ordinary name again, and `Kind(Card)` or a plain `Kind` used as a type, when the program has no state, module or data block called `Kind`, is a mistake that says it's written `Blueprint` now: "`Kind` is now written `Blueprint` (Veer 0.24): `Blueprint(Card) b: …;`."
+
+A **`Blueprint`** holds the name of a module, so a method can be told which module to look for, and a module can be made from it. In a method's head, a `Blueprint K` lets `K` stand for that module's type in the rest of the head and inside the method:
 
 ```
 ability Component {
@@ -1037,7 +1039,7 @@ module Mana can Component { has { int mp: 5; } method string label() { return "m
 module Entity {
     has { Array(Component) parts: []; }
 
-    method K get(Kind(Component) K) {
+    method K get(Blueprint(Component) K) {
         loop (Component part in parts) {
             is part like K? then {
                 return part;
@@ -1046,29 +1048,29 @@ module Entity {
         return nothing;
     }
 
-    method bool has(Kind(Component) K) {
+    method bool has(Blueprint(Component) K) {
         return get(K) != nothing;
     }
 
-    method Array(K) all(Kind(Component) K) { … }
+    method Array(K) all(Blueprint(Component) K) { … }
 }
 
 Health h: other.get(Health);      -- known to be a Health before running
 print(h.hp);
 ```
 
-- **`Kind` takes any module; `Kind(Component)` only those that fit `Component`:** for an ability, modules that can it (or are built on one that can); for a module, that module or one built on it with `like`.
+- **`Blueprint` takes any module; `Blueprint(Component)` only those that fit `Component`:** for an ability, modules that can it (or are built on one that can); for a module, that module or one built on it with `like`.
 - **Called with a module's name written as it is** (`other.get(Health)`), the call gives exactly that module, a `Health`. Written in quotes, a number, or a module that doesn't fit is a mistake with the fix: "`e.get` takes the name of a module, written as it is, with no quotes: `e.get(Health)`.", "`Rock` can't `Component`, so `e.get` can't take it: … Give `Rock` the ability: `module Rock can Component { … }`."
-- **Kinds can be kept:** `Kind(Component) k: Health;`, `Array(Kind(Component)) kinds: [Health, Mana];`, `k == Health`, `print(k)` shows `Health`. A call given a kept kind gives the broad type, what every module it might name fits: `Component c: other.get(k);` (for a plain `Kind`, a value checked when it's put into a typed place, as one from a plain `Array` is).
-- **`new` makes a module from a kept kind:** `Card c: new pool[Random.int(0, pool.count() - 1)];`, or `Kind(Card) k: LichKing; Card c: new k;`. It's made as `new LichKing` makes it (starting values, `init`, `enter` for the option it starts in), and its type is the broad one, as for a call given a kept kind: `Card` for a `Kind(Card)`. Ask what it really is afterwards: `is c like LichKing? then { … }`. A lone name after `new` is a module's name when there's a module of that name, and otherwise the value of that name; an item of an array of kinds is written straight after (`new pool[n]`); anything else that gives a kind goes in brackets (`new (kinds.first())`, `new (pick())`), since `new Runner.top` still reads `top` from the new Runner.
-- **Fields in braces** (`new k { health: 3 }`) are those of the broad type, `Card`'s, with the same mistakes as `new Card { … }`: a private one from outside, a static one, one it doesn't have. A plain `Kind` doesn't say which fields its module has, so braces with one are a mistake: write `Kind(Card)`. Neither does a `Kind` of an ability, which lists only methods: `Kind(Playable) k` gives a `Playable` with `new k`, without braces.
-- **A plain `Kind`** gives a value checked when it's put into a typed place, as a value from a plain `Array` is: `Card c: new k;` stops plainly while running when `k` names a module that isn't a Card.
-- **Inside the method taking it, `new K` gives exactly a `K`:** `method K make(Kind(Component) K) { return new K; }`, so `Health h: make(Health);`.
+- **Blueprints can be kept:** `Blueprint(Component) k: Health;`, `Array(Blueprint(Component)) blueprints: [Health, Mana];`, `k == Health`, `print(k)` shows `Health`. A call given a kept blueprint gives the broad type, what every module it might name fits: `Component c: other.get(k);` (for a plain `Blueprint`, a value checked when it's put into a typed place, as one from a plain `Array` is).
+- **`new` makes a module from a kept blueprint:** `Card c: new pool[Random.int(0, pool.count() - 1)];`, or `Blueprint(Card) k: LichKing; Card c: new k;`. It's made as `new LichKing` makes it (starting values, `init`, `enter` for the option it starts in), and its type is the broad one, as for a call given a kept blueprint: `Card` for a `Blueprint(Card)`. Ask what it really is afterwards: `is c like LichKing? then { … }`. A lone name after `new` is a module's name when there's a module of that name, and otherwise the value of that name; an item of an array of blueprints is written straight after (`new pool[n]`); anything else that gives a blueprint goes in brackets (`new (blueprints.first())`, `new (pick())`), since `new Runner.top` still reads `top` from the new Runner.
+- **Fields in braces** (`new k { health: 3 }`) are those of the broad type, `Card`'s, with the same mistakes as `new Card { … }`: a private one from outside, a static one, one it doesn't have. A plain `Blueprint` doesn't say which fields its module has, so braces with one are a mistake: write `Blueprint(Card)`. Neither does a `Blueprint` of an ability, which lists only methods: `Blueprint(Playable) k` gives a `Playable` with `new k`, without braces.
+- **A plain `Blueprint`** gives a value checked when it's put into a typed place, as a value from a plain `Array` is: `Card c: new k;` stops plainly while running when `k` names a module that isn't a Card.
+- **Inside the method taking it, `new K` gives exactly a `K`:** `method K make(Blueprint(Component) K) { return new K; }`, so `Health h: make(Health);`.
 - **What a method gives back may be `nothing`,** as any module value may: `get` finding no Health gives `nothing`, so ask first, `is h != nothing? then { … }`.
-- **Inside the method, `K` is its own type:** its fields and methods are those of what it fits (`Component`'s), and it fits where that's asked for. Only another `K`, `nothing`, or a value asked first with `is part like K? then { … }` fits a `K`, so what a call gives back is always the module it named. `is part like k?` works with a kind kept in a variable too.
-- **Mistakes, each with the fix:** an ability or a single module as a kind (a single module is one thing, used by its name; a kind names a template), `Kind(…)` naming something that isn't a module or ability, a plain `Kind` where a `Kind(Component)` is asked for, a `Component` returned as a `K` without asking first, `K` written outside its method, `new` given something that isn't a kind (`new kinds`, an array of them: "name the item, `new kinds[0]`"), and fields in braces after a plain `Kind` or a `Kind` of an ability.
-- **A kind isn't saved,** nor kept in a data block: it names one of the program's modules, which only lives while it runs.
-- **In a host,** a method of the host's library receives a kind as the module's template, and a field holding a kind is read and written as the module's name (section 18).
+- **Inside the method, `K` is its own type:** its fields and methods are those of what it fits (`Component`'s), and it fits where that's asked for. Only another `K`, `nothing`, or a value asked first with `is part like K? then { … }` fits a `K`, so what a call gives back is always the module it named. `is part like k?` works with a blueprint kept in a variable too.
+- **Mistakes, each with the fix:** an ability or a single module as a blueprint (a single module is one thing, used by its name; a blueprint names a template), `Blueprint(…)` naming something that isn't a module or ability, a plain `Blueprint` where a `Blueprint(Component)` is asked for, a `Component` returned as a `K` without asking first, `K` written outside its method, `new` given something that isn't a blueprint (`new blueprints`, an array of them: "name the item, `new blueprints[0]`"), and fields in braces after a plain `Blueprint` or a `Blueprint` of an ability.
+- **A blueprint is saved by its module's name** (section 15), but isn't kept in a data block: it names one of the program's modules, which only lives while it runs.
+- **In a host,** a method of the host's library receives a blueprint as the module's template, and a field holding a blueprint is read and written as the module's name (section 18).
 
 ### nothing
 
@@ -1475,7 +1477,7 @@ is Save.has("slot1")? then { … }
 Save.delete("slot1");
 ```
 
-- **What can be saved:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, kinds (by their module's name), data blocks and arrays of them, and modules.
+- **What can be saved:** numbers, text, `true`/`false`, vectors, rotations, colours, state options, blueprints (by their module's name), data blocks and arrays of them, and modules.
 - **Saves hold values only, never what's happening:** timers, tweens, tasks and waiting code are never saved, so loading a save made in the middle of a cutscene doesn't resume the cutscene.
 - **Reading a save whose values don't fit** the type it's read as gives `nothing`, never half a value.
 
@@ -1576,5 +1578,5 @@ Veer stays small: the language is the same wherever it runs. A program that runs
 - **A host's library is brought in with `import`,** like any other file: `import Input, Action from "game";`. What it holds (modules, states, methods) is described in the host's own documents, not here.
 - **A host can put modules on its own things,** and give those modules fields of their own, filled by the host and named in its documents. They're used like any other field. Those modules are templates, one for each thing, so a single module can't use a host's fields.
 - **`self` is always the Veer module,** wherever it runs: in a module a host puts on one of its things, `self` is that module, and the host's own field for the thing (Veer Game Engine's `entity`) is the thing it's on. The host's stand-ins for its own things are never `self`.
-- **A host's methods can take kinds** (section 13): Veer Game Engine's library writes `method K get(Kind K)`, and the host's own version of it receives the module named, as its template, and gives back one of those modules or `nothing`.
+- **A host's methods can take blueprints** (section 13): Veer Game Engine's library writes `method K get(Blueprint K)`, and the host's own version of it receives the module named, as its template, and gives back one of those modules or `nothing`.
 - **A host can run frames on its own clock,** in steps of the same length, so a game plays the same however fast the screen draws. `delta` is then always one step's length.

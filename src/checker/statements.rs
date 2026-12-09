@@ -395,7 +395,7 @@ impl Checker<'_> {
             return;
         }
         let me = matches!(of.kind, ExprKind::Me | ExprKind::SelfWord);
-        // A `K` (in a method taking `Kind K`) has the fields of what it fits.
+        // A `K` (in a method taking `Blueprint K`) has the fields of what it fits.
         let Some(module) = Self::module_of(&of.ty) else {
             unreachable!("a field is only read from a module");
         };
@@ -805,8 +805,8 @@ impl Checker<'_> {
             })
             .collect();
         self.method = Some((m.name.clone(), m.gives.as_ref().map(|(ty, _)| ty.clone())));
-        // A `Kind K` it takes stands for a type inside it too.
-        let kinds = super::kinds::kinds_taken(&m.params);
+        // A `Blueprint K` it takes stands for a type inside it too.
+        let kinds = super::blueprints::kinds_taken(&m.params);
         let outer_kinds = std::mem::replace(&mut self.kind_params, kinds);
         let loops = std::mem::take(&mut self.loops);
         let place = super::time::Place::Method {

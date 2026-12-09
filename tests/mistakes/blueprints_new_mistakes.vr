@@ -14,19 +14,19 @@ module Card can Playable {
 
 module Imp like Card { }
 
-Kind(Playable) kp: Imp;
+Blueprint(Playable) kp: Imp;
 Playable p: new kp { cost: 2 };
-Kind plain: Imp;
+Blueprint plain: Imp;
 Card c: new plain { cost: 3 };
-Kind(Card) k: Imp;
+Blueprint(Card) k: Imp;
 Card d: new k { secret: 1 };
 Card e: new k { made: 2 };
 Card f: new k { nope: 3 };
 Card g: new k { cost: 1, cost: 2 };
 Card h: new k { cost: "lots" };
-Array(Kind(Card)) kinds: [Imp];
-Card i: new kinds;
-Card j: new kinds.first();
+Array(Blueprint(Card)) blueprints: [Imp];
+Card i: new blueprints;
+Card j: new blueprints.first();
 Card l: new pick();
 int n: 3;
 Card m: new n;

@@ -405,7 +405,7 @@ impl Writer {
             },
             ExprKind::ModuleName(name) => self.name(name),
             // A module's name as a kind: the module's template itself (decision 162).
-            ExprKind::KindValue(name) => format!("C.{name}"),
+            ExprKind::BlueprintValue(name) => format!("C.{name}"),
             ExprKind::FieldOf { of, name } => {
                 let o = self.module_value(of, &format!("its {name} can't be read"));
                 if name == "stateTime" {
@@ -427,17 +427,17 @@ impl Writer {
                 ..
             } => {
                 let made = match kind {
-                    // Made from a kind (decision 175): the template it holds.
+                    // Made from a blueprint (decision 175): the template it holds.
                     Some(kind) => {
                         let written = shown(kind);
                         let k = self.checked(
                             kind,
                             &format!("{written} is nothing, so no module can be made from it."),
                         );
-                        if matches!(kind.ty, Type::Kind(_)) {
+                        if matches!(kind.ty, Type::Blueprint(_)) {
                             k
                         } else {
-                            // From a plain Array: known to be a kind only while running.
+                            // From a plain Array: known to be a blueprint only while running.
                             format!("V.as_template({k}, {})", luau_text(&written))
                         }
                     }

@@ -391,7 +391,7 @@ impl<'c> Gather<'c> {
                 break;
             }
             if let Kind::Word(w) = &t.kind {
-                // A method's `Kind K`, written as a type in its head or inside it.
+                // A method's `Blueprint K`, written as a type in its head or inside it.
                 let kind_param = self
                     .scopes
                     .iter()
@@ -399,7 +399,7 @@ impl<'c> Gather<'c> {
                     .find_map(|s| s.get(w.as_str()))
                     .copied()
                     .filter(|&d| {
-                        self.defs[d].kind == "parameter" && self.defs[d].ty.starts_with("Kind")
+                        self.defs[d].kind == "parameter" && self.defs[d].ty.starts_with("Blueprint")
                     });
                 let found = kind_param.or_else(|| {
                     self.written_in(from.file, w).filter(|&d| {
@@ -981,7 +981,7 @@ impl<'c> Gather<'c> {
             .unwrap_or_default();
         self.scopes.push(HashMap::new());
         self.ends.push(m.body.close.line);
-        // Its values first, so a `Kind K` it takes is found where `K` is written as a type in
+        // Its values first, so a `Blueprint K` it takes is found where `K` is written as a type in
         // its head, before or after it (decision 162).
         for (p, id) in m.params.iter().zip(&ids) {
             if self.defs[*id].at == p.pos {
@@ -1304,7 +1304,7 @@ impl<'c> Gather<'c> {
                 };
                 self.used(e.name_at, found);
             }
-            ExprKind::ModuleName(name) | ExprKind::KindValue(name) => {
+            ExprKind::ModuleName(name) | ExprKind::BlueprintValue(name) => {
                 let found = self.top.get(name).copied();
                 self.used(e.pos, found);
             }
@@ -1328,7 +1328,7 @@ impl<'c> Gather<'c> {
                 ..
             } => {
                 self.expr(value);
-                // `is c like K?` names a value holding a kind; otherwise a module.
+                // `is c like K?` names a value holding a blueprint; otherwise a module.
                 let found = if *kind {
                     self.scopes
                         .iter()
@@ -1620,7 +1620,7 @@ fn module_name(ty: &Type) -> Option<String> {
     match ty {
         Type::Module(m) => Some(m.to_string()),
         // A `K` has the fields and methods of what it fits.
-        Type::KindOf(k) => k.bound.as_ref().map(|b| b.to_string()),
+        Type::BlueprintOf(k) => k.bound.as_ref().map(|b| b.to_string()),
         _ => None,
     }
 }

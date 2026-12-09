@@ -109,14 +109,14 @@ Since 0.20, a field written with hints (`float speed: 5 (0..10, "How fast it wal
 
 A private field can have hints too; Veer gives a hint that a Properties panel doesn't show it.
 
-### Kinds
+### Blueprints
 
-A `Kind` (since 0.20) is a module's name as a value. Its type is written `Kind` or `Kind(Component)`. A method's value `Kind K` is a `parameter` with that type, and inside the method (and in its head) `K` is a type: a variable `K found` has the type `K`, a method `method K get(Kind(Component) K)` has the type `method K(Kind(Component) K)`, and every place `K` is written as a type is a use pointing at that parameter, so renaming `K` renames them all.
+A `Blueprint` (since 0.20, called `Kind` until 0.24) is a module's name as a value. Its type is written `Blueprint` or `Blueprint(Component)` (before 0.24, `Kind` and `Kind(Component)`). A method's value `Blueprint K` is a `parameter` with that type, and inside the method (and in its head) `K` is a type: a variable `K found` has the type `K`, a method `method K get(Blueprint(Component) K)` has the type `method K(Blueprint(Component) K)`, and every place `K` is written as a type is a use pointing at that parameter, so renaming `K` renames them all.
 
 ### Words
 
 ```json
-"words": {"kept": ["int", "bigInt", …, "Kind", …], "inPlace": ["from", "by", "over", "ease", "then", "when", "error", "all", "first", "strict", "can", "group", "has"]}
+"words": {"kept": ["int", "bigInt", …, "Blueprint", …], "inPlace": ["from", "by", "over", "ease", "then", "when", "error", "all", "first", "strict", "can", "group", "has"]}
 ```
 
 A word in `kept` can never be a name. A word in `inPlace` has a job in only one place (decision 165) and is a name everywhere else, so an editor colours it as Veer's word only where it does its job, and lets a name be renamed to it.
@@ -150,7 +150,7 @@ To suggest what follows `goblin.`, an editor finds the use under `goblin`, its d
 {"file": "hero.vr", "line": 16, "column": 9, "length": 2, "definition": 9}
 ```
 
-`length` is how many letters the name is, and `definition` the `id` of what it means. Every use of a name a program defines is listed: variables and values read or given a value, methods called or kept as values, fields and methods after a `.`, a call's named values (`hit(damage: 2)`), fields given with `new` (`new Goblin { hp: 3 }`, and `new k { hp: 3 }` with a kind, pointing at the fields of the module the kind names), fields given a new starting value written short (`cost: 7;`), a data block's values in braces (`{ speed: 9 }`), options in `when`, `update`, `enter`, `exit`, one-line checks and `attach`, modules, abilities, data blocks and states named in types (`Array(Goblin)`, `Hittable h`), abilities named after `can`, events in `send` and `link`, names in values inside text (`"{goblin.hp}"`), and names in `import` (a use of the definition in the other file).
+`length` is how many letters the name is, and `definition` the `id` of what it means. Every use of a name a program defines is listed: variables and values read or given a value, methods called or kept as values, fields and methods after a `.`, a call's named values (`hit(damage: 2)`), fields given with `new` (`new Goblin { hp: 3 }`, and `new k { hp: 3 }` with a blueprint, pointing at the fields of the module the blueprint names), fields given a new starting value written short (`cost: 7;`), a data block's values in braces (`{ speed: 9 }`), options in `when`, `update`, `enter`, `exit`, one-line checks and `attach`, modules, abilities, data blocks and states named in types (`Array(Goblin)`, `Hittable h`), abilities named after `can`, events in `send` and `link`, names in values inside text (`"{goblin.hp}"`), and names in `import` (a use of the definition in the other file).
 
 **Renaming** a name means changing its definition's name and every use pointing at it: Veer's own tests do this for every name in every test program, all at once, and check that each program still does exactly the same. A use of an exported name in a file that imports it is listed only when that file is part of the program `veer info` was given: to rename across a whole project, give it `main.vr`, which (usually) imports every file.
 

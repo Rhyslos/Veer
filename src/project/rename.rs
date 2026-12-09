@@ -340,7 +340,7 @@ impl<'a> Renamer<'a> {
                 self.expr(value);
                 self.top_name(module);
             }
-            ExprKind::KindValue(module) => self.top_name(module),
+            ExprKind::BlueprintValue(module) => self.top_name(module),
             ExprKind::Block { params, body } => {
                 self.params(params);
                 match body {

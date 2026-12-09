@@ -14,14 +14,14 @@ single module Game {
 module Entity {
     has { Array(Component) parts: []; }
 
-    method K get(Kind(Component) K) {
+    method K get(Blueprint(Component) K) {
         loop (Component c in parts) {
             return c;
         }
         return nothing;
     }
 
-    method K make(Kind(Component) K) {
+    method K make(Blueprint(Component) K) {
         return new K;
     }
 }
@@ -32,15 +32,15 @@ Component rc: e.get(Rock);
 Component gc: e.get(Game);
 Component cc: e.get(Component);
 K g: e.get(Health);
-Kind(Nope) n: Health;
-Kind(Game) m: Health;
-Kind(Component) k: Rock;
-Kind plain: Health;
-Kind(Component) narrow: plain;
+Blueprint(Nope) n: Health;
+Blueprint(Game) m: Health;
+Blueprint(Component) k: Rock;
+Blueprint plain: Health;
+Blueprint(Component) narrow: plain;
 Health h: e.get(Health);
 Rock r: e.get(Health);
 data Spawn {
-    Kind what;
+    Blueprint what;
 }
 Save.write("k", k);
 end

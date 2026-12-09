@@ -637,7 +637,7 @@ pub(super) fn has_call(e: &Expr) -> bool {
         | ExprKind::SelfWord
         | ExprKind::Held(_)
         | ExprKind::ModuleName(_)
-        | ExprKind::KindValue(_)
+        | ExprKind::BlueprintValue(_)
         | ExprKind::Block { .. }
         | ExprKind::MethodValue { of: None, .. } => false,
         ExprKind::MethodValue { of: Some(of), .. } | ExprKind::FieldOf { of, .. } => has_call(of),

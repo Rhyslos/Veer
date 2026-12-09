@@ -439,11 +439,19 @@ const PIECES: &[&str] = &[
     "int[] xs: [1];",
     "Array<int> xs: [1];",
     "try { } catch (e) { }",
-    // 0.20: kinds, field hints, words freed outside their place, and keys that must be there.
+    // 0.20: kinds (blueprints since 0.24), field hints, words freed outside their place, and keys that must be there.
     "Kind",
     "Kind(",
     "Kind(Pet) k: Pet;",
     "method K get(Kind K) { return nothing; }",
+    // 0.24: `Kind` is written `Blueprint`, and is a name again.
+    "Blueprint",
+    "Blueprint(",
+    "Blueprint(Pet) b: Pet;",
+    "method K get(Blueprint K) { return nothing; }",
+    "state Kind = [A, B];",
+    "Kind k: Kind.A;",
+    "Array(Kind(Pet)) old: [Pet];",
     "module Pet { has { int hp: 1 (0..3, \"tip\"); } }",
     "group \"g\";",
     "has",
@@ -467,9 +475,9 @@ const PIECES: &[&str] = &[
     "self.",
     "destroy self;",
     "this",
-    // New in 0.23: `new` from a kept kind, and short re-given fields.
-    "Array(Kind(Dog)) ks: [Pup];",
-    "Kind(Dog) kd: Pup;",
+    // New in 0.23: `new` from a kept blueprint, and short re-given fields.
+    "Array(Blueprint(Dog)) ks: [Pup];",
+    "Blueprint(Dog) kd: Pup;",
     "new ks[0]",
     "new kd { hp: 2 }",
     "new (ks.first())",
@@ -633,6 +641,7 @@ fn random_question_marks_after_types_never_crash() {
         "Node",
         "Array(int)",
         "Grid(Node)",
+        "Blueprint(Node)",
         "Kind(Node)",
         "method(int)",
     ];
@@ -2467,11 +2476,11 @@ fn random_last_events_are_heard_before_destroy() {
 }
 
 /// Random modules built on one another from one root, each giving `n` a new starting value
-/// written short (`n: 7;`) or not, made from kinds picked from an `Array(Kind(M0))`: each must
+/// written short (`n: 7;`) or not, made from blueprints picked from an `Array(Blueprint(M0))`: each must
 /// have the `n` of the nearest module up its chain that gives one, as a model in Rust says, and
-/// `is m like` must answer for the kind it was made from (decision 175 and 176).
+/// `is m like` must answer for the blueprint it was made from (decision 175 and 176).
 #[test]
-fn random_kinds_make_modules_with_their_nearest_starting_values() {
+fn random_blueprints_make_modules_with_their_nearest_starting_values() {
     let mut random = Random(0x0023_0000_c0de_0175);
     for _ in 0..40 {
         let count = 2 + random.below(7);
@@ -2495,7 +2504,10 @@ fn random_kinds_make_modules_with_their_nearest_starting_values() {
             }
         }
         let all: Vec<String> = (0..count).map(|i| format!("M{i}")).collect();
-        source.push_str(&format!("Array(Kind(M0)) kinds: [{}];\n", all.join(", ")));
+        source.push_str(&format!(
+            "Array(Blueprint(M0)) blueprints: [{}];\n",
+            all.join(", ")
+        ));
         let nearest = |mut a: usize| loop {
             if let Some(n) = gives[a] {
                 return n;
@@ -2506,7 +2518,7 @@ fn random_kinds_make_modules_with_their_nearest_starting_values() {
         for _ in 0..count * 2 {
             let pick = random.below(count);
             source.push_str(&format!(
-                "M0 m: new kinds[{pick}];\nprint(m.n);\nprint(m like M{pick});\n"
+                "M0 m: new blueprints[{pick}];\nprint(m.n);\nprint(m like M{pick});\n"
             ));
             expected.push_str(&format!("{}\ntrue\n", nearest(pick)));
         }

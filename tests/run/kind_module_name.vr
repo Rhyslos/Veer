@@ -1,0 +1,12 @@
+-- A module can be called `Kind` again since 0.24 (decision 177), and a blueprint can name it.
+module Kind {
+    has { int n: 1; }
+}
+
+Kind k: new Kind { n: 4 };
+print(k.n);
+Blueprint(Kind) b: Kind;
+Kind made: new b;
+print(made.n);
+print(b);
+end
