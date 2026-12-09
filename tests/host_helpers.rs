@@ -285,3 +285,22 @@ fn the_older_short_names_still_work() {
         .unwrap();
     assert_eq!(shown, "Vector2Vector3Rotationtrue");
 }
+
+#[test]
+fn destroy_takes_a_module_away_as_veers_own_destroy_does() {
+    let game = start();
+    let health: Table = game
+        .hosted
+        .lua()
+        .load("local V = ... return V.attach(\"Health\", {})")
+        .call(game.hosted.helpers())
+        .unwrap();
+    let module = veer::host::Module(health.clone());
+    assert!(game.hosted.fields().get(&module, "hp").is_ok());
+    let destroy: Function = game.hosted.helpers().get("destroy").unwrap();
+    destroy.call::<()>(health.clone()).unwrap();
+    // Destroying it again does nothing.
+    destroy.call::<()>(health).unwrap();
+    let refused = game.hosted.fields().get(&module, "hp").unwrap_err();
+    assert!(format!("{refused:?}").contains("destroyed"), "{refused:?}");
+}

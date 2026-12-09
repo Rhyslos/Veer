@@ -2,6 +2,12 @@
 
 What each version of Veer added, newest first.
 
+## 0.25.1: hosts can destroy a module
+
+Decision 181 (2026-12-09, a fix for hosts only, as the project lead allows). Nothing in the language changes.
+
+- **For hosts (Luau):** `V.destroy(module)` is now a promised helper (docs/host-api.md, "Stable Luau helpers"): it destroys a module as Veer's own `destroy` does, events first, then `exit`, its timers stopped, out of every array, its parts with it. Veer Game Engine uses it to take away the modules on an entity game code removes. `tests/host_helpers.rs` pins it.
+
 ## 0.25.0: libraries, modules that take a type, and number patterns in text
 
 Decisions 178 to 180 (the project lead, 2026-12-09); Claude's choices while building are in OPEN.md, "Made in 0.25". This adds to the language; nothing written for 0.24 changes.
