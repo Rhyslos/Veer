@@ -15,7 +15,7 @@ type_question_mistakes.vr, line 23: Veer has no `?` after a type yet: every valu
 type_question_mistakes.vr, line 24: Veer has no `?` after a type yet: every value can already be `nothing`. Write `method int best( … ) { … }`: a method can give back `nothing`.
 type_question_mistakes.vr, line 25: Veer has no `?` after a type yet: every value can already be `nothing`. Write `int`, without the `?`.
 type_question_mistakes.vr, line 26: Veer has no `?` after a type yet: every value can already be `nothing`. Write `method int( … )`, without the `?`.
-type_question_mistakes.vr, line 27: Veer has no `?` after a type yet: every value can already be `nothing`. Write `Kind(Node)`.
+type_question_mistakes.vr, line 27: Veer has no `?` after a type yet: every value can already be `nothing`. Write `Blueprint(Node)`.
 type_question_mistakes.vr, line 28: Veer has no `?` after a type yet: every value can already be `nothing`. Write `loop (int i in …)`.
 type_question_mistakes.vr, line 29: Veer has no `?` after a type yet: every value can already be `nothing`. Write `string why`: it can be given `nothing`.
 Nothing was run.

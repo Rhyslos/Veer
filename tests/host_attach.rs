@@ -38,7 +38,7 @@ module BigCrate like Crate {
 }
 module Depot {
     has {
-        Kind(Crate) kind: BigCrate;
+        Blueprint(Crate) kind: BigCrate;
         Crate made: nothing;
     }
     init {
@@ -69,7 +69,7 @@ module Goblin {
         Array(int) prices: [\"sword\": 10];
         Grid(int) tiles: Grid.filled(2, 2, 0);
         Crate box: nothing;
-        Kind(Crate) next: Crate;
+        Blueprint(Crate) next: Crate;
         string note: \"none\";
         private int rage: 0;
         lock int id: 7;
@@ -236,7 +236,7 @@ fn every_kind_of_value_is_given_before_init_runs() {
             },
         ),
         ("box", Value::Module(crate_.clone())),
-        ("next", Value::Kind("Crate".into())),
+        ("next", Value::Blueprint("Crate".into())),
         ("note", Value::Nothing),
         ("rage", Value::Int(3)),
         ("id", Value::Int(70)),
@@ -367,8 +367,8 @@ fn every_refusal_is_fields_sets_and_makes_nothing() {
         ),
         ("box", Value::Module(barrel)),
         ("box", Value::Module(gone)),
-        ("next", Value::Kind("Barrel".into())),
-        ("next", Value::Kind("Nope".into())),
+        ("next", Value::Blueprint("Barrel".into())),
+        ("next", Value::Blueprint("Nope".into())),
         ("reload", Value::Float(1.0)),
         ("count", Value::Int(1)),
         ("state", option("Mood", "Angry")),

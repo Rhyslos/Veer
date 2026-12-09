@@ -1,15 +1,15 @@
 {
   "format": 1,
-  "veer": "0.23.0",
+  "veer": "0.24.0",
   "file": "main.vr",
   "files": ["main.vr", "game.vr"],
   "definitions": [
     {"id": 0, "name": "Component", "kind": "ability", "type": "ability", "file": "game.vr", "line": 1, "column": 16, "endColumn": 25, "visible": {"file": "game.vr", "from": 1, "to": 12}, "inside": null, "exported": true, "locked": false, "members": [{"name": "label", "kind": "method", "type": "method string()", "definition": 1, "from": "Component"}]},
     {"id": 1, "name": "label", "kind": "method", "type": "method string()", "file": "game.vr", "line": 2, "column": 19, "endColumn": 24, "visible": {"file": "game.vr", "from": 1, "to": 3}, "inside": 0, "exported": false, "locked": false},
-    {"id": 2, "name": "Entity", "kind": "module", "type": "module", "file": "game.vr", "line": 4, "column": 15, "endColumn": 21, "visible": {"file": "game.vr", "from": 1, "to": 12}, "inside": null, "exported": true, "locked": false, "members": [{"name": "position", "kind": "field", "type": "Vector2", "definition": 3, "from": "Entity"}, {"name": "get", "kind": "method", "type": "method K(Kind(Component) K)", "definition": 4, "from": "Entity"}, {"name": "lineTrace", "kind": "method", "type": "method Vector2(Vector2 to)", "definition": 6, "from": "Entity"}, {"name": "Landed", "kind": "event", "type": "event()", "definition": 8, "from": "Entity"}]},
+    {"id": 2, "name": "Entity", "kind": "module", "type": "module", "file": "game.vr", "line": 4, "column": 15, "endColumn": 21, "visible": {"file": "game.vr", "from": 1, "to": 12}, "inside": null, "exported": true, "locked": false, "members": [{"name": "position", "kind": "field", "type": "Vector2", "definition": 3, "from": "Entity"}, {"name": "get", "kind": "method", "type": "method K(Blueprint(Component) K)", "definition": 4, "from": "Entity"}, {"name": "lineTrace", "kind": "method", "type": "method Vector2(Vector2 to)", "definition": 6, "from": "Entity"}, {"name": "Landed", "kind": "event", "type": "event()", "definition": 8, "from": "Entity"}]},
     {"id": 3, "name": "position", "kind": "field", "type": "Vector2", "file": "game.vr", "line": 7, "column": 17, "endColumn": 25, "visible": {"file": "game.vr", "from": 4, "to": 11}, "inside": 2, "exported": false, "locked": false, "start": {"kind": "Vector2", "value": [0.0, 0.0]}},
-    {"id": 4, "name": "get", "kind": "method", "type": "method K(Kind(Component) K)", "file": "game.vr", "line": 9, "column": 14, "endColumn": 17, "visible": {"file": "game.vr", "from": 4, "to": 11}, "inside": 2, "exported": false, "locked": false},
-    {"id": 5, "name": "K", "kind": "parameter", "type": "Kind(Component)", "file": "game.vr", "line": 9, "column": 34, "endColumn": 35, "visible": {"file": "game.vr", "from": 9, "to": 9}, "inside": 4, "exported": false, "locked": false},
+    {"id": 4, "name": "get", "kind": "method", "type": "method K(Blueprint(Component) K)", "file": "game.vr", "line": 9, "column": 14, "endColumn": 17, "visible": {"file": "game.vr", "from": 4, "to": 11}, "inside": 2, "exported": false, "locked": false},
+    {"id": 5, "name": "K", "kind": "parameter", "type": "Blueprint(Component)", "file": "game.vr", "line": 9, "column": 39, "endColumn": 40, "visible": {"file": "game.vr", "from": 9, "to": 9}, "inside": 4, "exported": false, "locked": false},
     {"id": 6, "name": "lineTrace", "kind": "method", "type": "method Vector2(Vector2 to)", "file": "game.vr", "line": 10, "column": 20, "endColumn": 29, "visible": {"file": "game.vr", "from": 4, "to": 11}, "inside": 2, "exported": false, "locked": false},
     {"id": 7, "name": "to", "kind": "parameter", "type": "Vector2", "file": "game.vr", "line": 10, "column": 38, "endColumn": 40, "visible": {"file": "game.vr", "from": 10, "to": 10}, "inside": 6, "exported": false, "locked": false},
     {"id": 8, "name": "Landed", "kind": "event", "type": "event()", "file": "game.vr", "line": 5, "column": 11, "endColumn": 17, "visible": {"file": "game.vr", "from": 4, "to": 11}, "inside": 2, "exported": false, "locked": false},
@@ -39,7 +39,7 @@
     {"file": "main.vr", "line": 18, "column": 41, "length": 5, "definition": 11},
     {"file": "main.vr", "line": 18, "column": 50, "length": 3, "definition": 15},
     {"file": "game.vr", "line": 9, "column": 12, "length": 1, "definition": 5},
-    {"file": "game.vr", "line": 9, "column": 23, "length": 9, "definition": 0},
+    {"file": "game.vr", "line": 9, "column": 28, "length": 9, "definition": 0},
     {"file": "game.vr", "line": 10, "column": 51, "length": 2, "definition": 7}
   ],
   "links": [

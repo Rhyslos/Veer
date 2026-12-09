@@ -76,6 +76,11 @@ impl<'t> Parser<'t, '_> {
                 self.declare(pos, true).map(Statement::Declare)
             }
             w if Type::from_word(w).is_some() => self.declare(pos, false).map(Statement::Declare),
+            // `Kind(Card) b: …;`, written with `Blueprint`'s old name: read as a declaration,
+            // so its type's mistake says what it's called now.
+            "Kind" if self.peek_at(1).is_some_and(|t| t.is_sign("(")) && self.declares_ahead() => {
+                self.declare(pos, false).map(Statement::Declare)
+            }
             "is" => self.question(pos),
             "loop" => self.repeat(pos),
             "quit" | "strict"
@@ -549,12 +554,16 @@ impl<'t> Parser<'t, '_> {
             return self.fail(at, missing);
         };
         let pos = *pos;
+        if w == "Kind" && self.peek_at(1).is_some_and(|t| t.is_sign("(")) {
+            let message = self.old_kind_word();
+            return self.fail(pos, message);
+        }
         if let Some(ty) = Type::from_word(w) {
             self.at += 1;
             if w == "Array" || w == "Grid" {
                 return self.items_type(w, ty, pos);
             }
-            if w == "Kind" {
+            if w == "Blueprint" {
                 return self.kind_type(pos);
             }
             return Some((ty, pos));
@@ -635,11 +644,38 @@ impl<'t> Parser<'t, '_> {
         Some((ty, pos))
     }
 
-    /// `Kind`, or `Kind(Component)`, with `Kind` already read: the name of a module, any
+    /// Whether a type and then a name start the statement: `Kind(Card) b`, not `Kind(x);`.
+    fn declares_ahead(&self) -> bool {
+        self.type_end(0).is_some_and(|j| {
+            matches!(self.peek_at(j), Some(Token { kind: Kind::Word(w), .. }) if !is_reserved(w))
+        })
+    }
+
+    /// The mistake for `Kind(Card)`, with `Kind` next: `Blueprint`'s name before 0.24 (decision
+    /// 177). The fix is built from what's written: the name in the brackets, and the value's
+    /// name after them when there is one.
+    fn old_kind_word(&self) -> String {
+        let word_at = |i: usize| match self.peek_at(i).map(|t| &t.kind) {
+            Some(Kind::Word(w)) if !is_reserved(w) => Some(w.clone()),
+            _ => None,
+        };
+        let inner = word_at(2).unwrap_or_else(|| "Card".to_string());
+        let closed = self.peek_at(3).is_some_and(|t| t.is_sign(")"));
+        let fix = match word_at(4).filter(|_| closed) {
+            Some(name) if self.peek_at(5).is_some_and(|t| t.is_sign(":")) => {
+                format!("`Blueprint({inner}) {name}: …;`")
+            }
+            Some(name) => format!("`Blueprint({inner}) {name}`"),
+            None => format!("`Blueprint({inner})`"),
+        };
+        format!("`Kind` is now written `Blueprint` (Veer 0.24): {fix}.")
+    }
+
+    /// `Blueprint`, or `Blueprint(Component)`, with `Blueprint` already read: the name of a module, any
     /// module, or one that fits `Component` (built on it, or able to do it).
     fn kind_type(&mut self, pos: Pos) -> Option<(Type, Pos)> {
         if !self.at_sign("(") {
-            return Some((Type::Kind(None), pos));
+            return Some((Type::Blueprint(None), pos));
         }
         let open = self.next()?.pos;
         let inner = match self.peek() {
@@ -651,8 +687,8 @@ impl<'t> Parser<'t, '_> {
                 let at = self.here();
                 return self.fail(
                     at,
-                    "A `Kind`'s brackets hold the module or ability every module it names must \
-                     fit: `Kind(Component)`. Leave out the brackets for any module: `Kind`.",
+                    "A `Blueprint`'s brackets hold the module or ability every module it names must \
+                     fit: `Blueprint(Component)`. Leave out the brackets for any module: `Blueprint`.",
                 );
             }
         };
@@ -663,7 +699,7 @@ impl<'t> Parser<'t, '_> {
                 at,
                 format!(
                     "Veer has no `?` after a type yet: every value can already be `nothing`. \
-                     Write `Kind({inner})`."
+                     Write `Blueprint({inner})`."
                 ),
             );
         }
@@ -673,12 +709,12 @@ impl<'t> Parser<'t, '_> {
                 at,
                 format!(
                     "The `(` on line {} isn't closed: write one module's or ability's name, then \
-                     `)`, as in `Kind({inner})`.",
+                     `)`, as in `Blueprint({inner})`.",
                     open.line
                 ),
             );
         }
-        Some((Type::Kind(Some(inner.as_str().into())), pos))
+        Some((Type::Blueprint(Some(inner.as_str().into())), pos))
     }
 
     /// A method's type, with `method` next: `method int(int n)`, or `method(string who)` for

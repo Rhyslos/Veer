@@ -24,7 +24,7 @@ Grid(int?) tiles: Grid.filled(2, 2, 0);
 method int? best() { return nothing; }
 method(int?) told: nothing;
 method int?(int n) rule: nothing;
-method keep(Kind(Node?) k) { }
+method keep(Blueprint(Node?) k) { }
 loop (int? i in [1, 2]) { }
 try { } error (string? why) { }
 end

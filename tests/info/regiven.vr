@@ -22,8 +22,8 @@ module LichKing like Undead {
     }
 }
 
-Array(Kind(Card)) pool: [Undead, LichKing];
-Kind(Card) k: LichKing;
+Array(Blueprint(Card)) pool: [Undead, LichKing];
+Blueprint(Card) k: LichKing;
 Card made: new pool[0] { attack: 2 };
 Card other: new k;
 print(made.cost + other.cost);

@@ -9,7 +9,7 @@ module LichKing like Card {
         attack: 5;
     }
 }
-Array(Kind(Card)) pool: [LichKing];
+Array(Blueprint(Card)) pool: [LichKing];
 Card a: new pool[0] { cost: 2 };
 Card b: new (pool.first());
 Card c: new (pool.first());

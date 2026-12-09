@@ -8,5 +8,5 @@ module Hero {
         int x: -5(-10..-1);
     }
 }
-method K made(Kind(Hero)   K) { return nothing; }
+method K made(Blueprint(Hero)   K) { return nothing; }
 end

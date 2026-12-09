@@ -24,7 +24,7 @@ impl Checker<'_> {
             ExprKind::FieldOf { .. }
             | ExprKind::Held(_)
             | ExprKind::ModuleName(_)
-            | ExprKind::KindValue(_)
+            | ExprKind::BlueprintValue(_)
             | ExprKind::MethodValue { .. }
             | ExprKind::ModuleCall { .. } => known,
             ExprKind::Me => match &self.module {
@@ -112,7 +112,7 @@ impl Checker<'_> {
                     };
                     (method_type(&sig), false)
                 }
-                Found::Module if matches!(&expect, Some(Type::Kind(_))) => {
+                Found::Module if matches!(&expect, Some(Type::Blueprint(_))) => {
                     let name = name.clone();
                     self.kind_value(e, &name)
                 }
@@ -705,7 +705,7 @@ impl Checker<'_> {
                     | Type::Vector3
                     | Type::Rotation
                     | Type::Colour
-                    | Type::Kind(_)
+                    | Type::Blueprint(_)
                     | Type::Data(_) => Some(left.ty.clone()),
                     _ => None,
                 };
@@ -957,18 +957,18 @@ impl Checker<'_> {
             // A `float` keeps showing as one inside a plain `Array`.
             (Type::Any, Type::Float) => convert(e, Type::Any),
             (Type::Any, _) => {}
-            (Type::Kind(want), _) => {
+            (Type::Blueprint(want), _) => {
                 let want = want.clone();
                 self.fit_kind(&want, e, subject);
             }
-            // Inside a method taking a `Kind K`: a `K` fits where what every module it names
+            // Inside a method taking a `Blueprint K`: a `K` fits where what every module it names
             // fits is asked for, but only another `K` fits a `K` (see kinds.rs).
-            (Type::Module(want), Type::KindOf(has))
+            (Type::Module(want), Type::BlueprintOf(has))
                 if has
                     .bound
                     .as_ref()
                     .is_some_and(|b| self.fits_module(b, want)) => {}
-            (Type::KindOf(k), _) => {
+            (Type::BlueprintOf(k), _) => {
                 let k = k.name.clone();
                 let s = shown(e);
                 self.mistakes.add(
@@ -1649,10 +1649,12 @@ impl Checker<'_> {
         let is_kind = |slot: Option<usize>| {
             matches!(
                 slot.and_then(|s| params.get(s)),
-                Some((_, Type::Kind(_), _))
+                Some((_, Type::Blueprint(_), _))
             )
         };
-        let takes_kinds = params.iter().any(|(_, t, _)| matches!(t, Type::Kind(_)));
+        let takes_kinds = params
+            .iter()
+            .any(|(_, t, _)| matches!(t, Type::Blueprint(_)));
         let mut kinds: Vec<(String, Type)> = Vec::new();
         for kinds_first in [true, false] {
             if kinds_first && !takes_kinds {
@@ -1663,7 +1665,7 @@ impl Checker<'_> {
                     continue;
                 }
                 let param = slot.and_then(|s| params.get(s));
-                let ty = param.map(|(_, t, _)| super::kinds::with_kinds(t, &kinds));
+                let ty = param.map(|(_, t, _)| super::blueprints::with_kinds(t, &kinds));
                 self.expr(&mut arg.value, ty.clone());
                 self.not_a_range(&arg.value);
                 if let (Some((p, _, _)), Some(ty)) = (param, &ty) {
@@ -1711,7 +1713,7 @@ impl Checker<'_> {
         *args = filled;
         *written_order = order;
         match signature.gives.as_ref() {
-            Some(ty) => (super::kinds::with_kinds(ty, &kinds), true),
+            Some(ty) => (super::blueprints::with_kinds(ty, &kinds), true),
             None => {
                 if as_value {
                     let bare = name.rsplit('.').next().unwrap_or(name);
@@ -2053,15 +2055,19 @@ impl Checker<'_> {
             (Type::Grid(x), Type::Grid(y)) if loosely_same(x, y) => Some(a.clone()),
             (Type::Int, Type::Float) | (Type::Float, Type::Int) => Some(Type::Float),
             (Type::Int, Type::BigInt) | (Type::BigInt, Type::Int) => Some(Type::BigInt),
-            (Type::Kind(Some(x)), Type::Kind(Some(y))) if self.fits_module(x, y) => Some(b.clone()),
-            (Type::Kind(Some(x)), Type::Kind(Some(y))) if self.fits_module(y, x) => Some(a.clone()),
-            (Type::Kind(_), Type::Kind(_)) => Some(Type::Kind(None)),
-            (Type::KindOf(x), Type::Module(y))
+            (Type::Blueprint(Some(x)), Type::Blueprint(Some(y))) if self.fits_module(x, y) => {
+                Some(b.clone())
+            }
+            (Type::Blueprint(Some(x)), Type::Blueprint(Some(y))) if self.fits_module(y, x) => {
+                Some(a.clone())
+            }
+            (Type::Blueprint(_), Type::Blueprint(_)) => Some(Type::Blueprint(None)),
+            (Type::BlueprintOf(x), Type::Module(y))
                 if x.bound.as_ref().is_some_and(|x| self.fits_module(x, y)) =>
             {
                 Some(b.clone())
             }
-            (Type::Module(x), Type::KindOf(y))
+            (Type::Module(x), Type::BlueprintOf(y))
                 if y.bound.as_ref().is_some_and(|y| self.fits_module(y, x)) =>
             {
                 Some(a.clone())

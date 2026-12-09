@@ -1,0 +1,26 @@
+-- `Kind` is written `Blueprint` since 0.24 (decision 177): each old form says how to write it.
+module Card {
+    has {
+        int cost: 1;
+        Kind(Card) next: Card;
+    }
+
+    method K find(Kind K) {
+        return nothing;
+    }
+
+    method K pick(Kind(Card) K) {
+        return nothing;
+    }
+}
+
+module LichKing like Card { }
+
+Kind(Card) b: LichKing;
+Kind plain: LichKing;
+Array(Kind(Card)) pool: [LichKing];
+Array(Kind) any: [LichKing];
+loop (Kind(Card) each in pool) {
+    print(each);
+}
+end

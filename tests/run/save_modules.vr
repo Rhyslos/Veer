@@ -31,7 +31,7 @@ assembly Hero {
         Goblin target: nothing;
         Array(Goblin) foes: [];
         Grid(Goblin) map: Grid.filled(2, 3, nothing);
-        Kind(Goblin) spawns: Goblin;
+        Blueprint(Goblin) spawns: Goblin;
         Array(int) loot: [1, 2];
         Cooldown rest: 2;
         state: Mood.Calm;
@@ -77,9 +77,9 @@ Ogre o: new Ogre { hp: 5 };
 Save.write("ogre", o);
 Goblin g: Save.read("ogre");
 print(g, g like Ogre);
-Kind(Goblin) kind: Ogre;
+Blueprint(Goblin) kind: Ogre;
 Save.write("kind", kind);
-Kind(Goblin) kindBack: Save.read("kind");
+Blueprint(Goblin) kindBack: Save.read("kind");
 print(kindBack);
 
 print("--- a single module, back in place");

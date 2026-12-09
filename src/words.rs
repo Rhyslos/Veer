@@ -6,7 +6,8 @@
 pub const VEER_WORDS: &[&str] = &[
     // Types.
     "int", "bigInt", "float", "bool", "string", "Array", "key", "Timer", "Cooldown", "Task",
-    "Grid", "Vector2", "Vector3", "Rotation", "Colour", "Color", "Kind",
+    "Grid", "Vector2", "Vector3", "Rotation", "Colour", "Color",
+    "Blueprint",
     // Values.
     "true", "false", "nothing", "delta", "dt",
     // Statements and the words inside them.
@@ -42,10 +43,12 @@ const BUILT: &[&str] = &[
     "single", "private", "static", "base",
     // 0.18: abilities.
     "can", "ability",
-    // 0.20: kinds, and field hints.
-    "Kind", "group",
+    // 0.20: field hints (and kinds, called blueprints since 0.24).
+    "group",
     // 0.21: a module's own code naming the module.
     "self",
+    // 0.24: `Blueprint`, the old `Kind` (which is a name again).
+    "Blueprint",
 ];
 
 /// Veer's words that have a job in only one place, and are names everywhere else (decision
@@ -55,7 +58,7 @@ const BUILT: &[&str] = &[
 /// `first` after `await` (and `all` after `export` and `import`), `strict` on its own as a
 /// statement, `can` after a module's or ability's name or a value in a question, `group`
 /// inside a `has`, and `has` before a module's `{ … }` of fields, so a method can be called
-/// `has` (`method bool has(Kind K)`, decision 162).
+/// `has` (`method bool has(Blueprint K)`, decision 162).
 #[rustfmt::skip]
 pub const PLACE_WORDS: &[&str] = &[
     "from", "by", "over", "ease", "then", "when", "error", "all", "first", "strict", "can",

@@ -146,7 +146,8 @@ impl<'t> Parser<'t, '_> {
             return None;
         }
         let mut at = ahead + 1;
-        if (word == "Array" || word == "Grid" || word == "Kind")
+        // `Kind(Card)`, Blueprint's old name, is read as a type so its mistake says so.
+        if (word == "Array" || word == "Grid" || word == "Blueprint" || word == "Kind")
             && self.peek_at(at).is_some_and(|t| t.is_sign("("))
         {
             let mut depth = 0usize;

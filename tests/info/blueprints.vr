@@ -12,7 +12,7 @@ module Mana can Component {
 module Entity {
     has { Array(Component) parts: []; }
 
-    method K get(Kind(Component) K) {
+    method K get(Blueprint(Component) K) {
         loop (Component c in parts) {
             is c like K? then {
                 return c;
@@ -21,11 +21,11 @@ module Entity {
         return nothing;
     }
 
-    method bool has(Kind(Component) K) {
+    method bool has(Blueprint(Component) K) {
         return get(K) != nothing;
     }
 
-    method Array(K) all(Kind(Component) K) {
+    method Array(K) all(Blueprint(Component) K) {
         Array(K) found: [];
         loop (Component c in parts) {
             is c like K? then {
@@ -42,11 +42,11 @@ e.parts.add(new Health { hp: 3 });
 Health h: e.get(Health);
 print(h.hp, h.label());
 print(e.has(Mana), e.all(Health).count());
-Kind(Component) k: Mana;
+Blueprint(Component) k: Mana;
 Component got: e.get(k);
 print(got.label(), k);
-Array(Kind(Component)) kinds: [Health, Mana];
-loop (Kind(Component) each in kinds) {
+Array(Blueprint(Component)) blueprints: [Health, Mana];
+loop (Blueprint(Component) each in blueprints) {
     print(each, e.get(each).label());
 }
 Mana m: e.get(Mana);

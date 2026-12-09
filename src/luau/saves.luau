@@ -158,7 +158,7 @@ do
 		elseif kind.state then
 			table.insert(out, json_text(x.path))
 		elseif kind.named then
-			-- A `Kind`: the module's name.
+			-- A `Blueprint`: the module's name.
 			table.insert(out, json_text(rawget(x, "__shown") or x.__name))
 		elseif kind.module ~= nil or kind.can then
 			encode_module(x, out)
@@ -457,7 +457,7 @@ do
 			local option = kind.state[j]
 			return type(option) == "table" and not option.group, option
 		elseif kind.named then
-			-- A `Kind`, by the module's name: one still in the program, made with `new`, and
+			-- A `Blueprint`, by the module's name: one still in the program, made with `new`, and
 			-- built on (or able to) what the kind names.
 			local module = if type(j) == "string" then V.template_named(j) else nil
 			if module == nil or rawget(module, "__module") ~= true or rawget(module, "__one") then

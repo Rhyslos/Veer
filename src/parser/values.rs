@@ -778,8 +778,8 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// `new Dog`, or `new Dog { name: "Bo", hp: 3 }`, with `new` next. Or a module made from
-    /// a kind (decision 175): `new k` (read as a module's name: the checker tells them apart),
-    /// `new pool[n]`, or anything in brackets, `new (kinds.first())`. A `.` after the name
+    /// a blueprint (decision 175): `new k` (read as a module's name: the checker tells them apart),
+    /// `new pool[n]`, or anything in brackets, `new (blueprints.first())`. A `.` after the name
     /// still belongs to the new module, as ever: `new Runner.top`.
     fn new_module(&mut self, pos: Pos) -> Option<Expr> {
         self.at += 1;
@@ -798,8 +798,8 @@ impl<'t> Parser<'t, '_> {
                 return self.fail(
                     at,
                     "`new` makes a module from a template, so the module's name follows it: \
-                     `new Dog`. To make one from a kind, write the kind there: `new k`, or \
-                     `new (kinds.first())`.",
+                     `new Dog`. To make one from a blueprint, write the blueprint there: `new b`, or \
+                     `new (blueprints.first())`.",
                 );
             }
         };
@@ -808,8 +808,8 @@ impl<'t> Parser<'t, '_> {
             // Modules' names start with a capital letter, by habit; a method's don't.
             let message = if module.starts_with(|c: char| c.is_lowercase()) {
                 format!(
-                    "`new` makes a module from a template's name or from a kind, and \
-                     `{module}( … )` is a call. To make one from the kind it gives back, put the \
+                    "`new` makes a module from a template's name or from a blueprint, and \
+                     `{module}( … )` is a call. To make one from the blueprint it gives back, put the \
                      call in brackets: `new ({module}( … ))`."
                 )
             } else {
@@ -821,7 +821,7 @@ impl<'t> Parser<'t, '_> {
             return self.fail(t.pos, message);
         }
         if self.at_sign("[") {
-            // `new pool[n]`: an item of an array of kinds.
+            // `new pool[n]`: an item of an array of blueprints.
             let nest = self.nest;
             let mut kind = Expr::new(ExprKind::Name(module), module_pos);
             while self.at_sign("[") {
@@ -834,7 +834,7 @@ impl<'t> Parser<'t, '_> {
         self.new_braces(pos, module, module_pos, None)
     }
 
-    /// The rest of `new …`: the fields in braces, if any, after the module's name or the kind.
+    /// The rest of `new …`: the fields in braces, if any, after the module's name or the blueprint.
     fn new_braces(
         &mut self,
         pos: Pos,

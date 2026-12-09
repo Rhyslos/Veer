@@ -62,9 +62,9 @@ pub(super) struct FieldInfo {
 
 /// A method's head as a method type: `method int(int n)`.
 pub(super) fn method_type(signature: &Signature) -> Type {
-    // Kept as a value, a method taking a `Kind K` gives what every module `K` names fits:
+    // Kept as a value, a method taking a `Blueprint K` gives what every module `K` names fits:
     // only a call by its name knows which module it is (decision 162).
-    let erased = |t: &Type| super::kinds::with_kinds(t, &[]);
+    let erased = |t: &Type| super::blueprints::with_kinds(t, &[]);
     Type::Method(Rc::new(MethodType {
         is_async: signature.is_async,
         params: signature.params.iter().map(|(_, t, _)| erased(t)).collect(),
@@ -855,7 +855,7 @@ impl Checker<'_> {
         match ty {
             Type::Module(m) => Some(m.to_string()),
             // A `K`: whatever it names fits its bound, so the bound's fields and methods work.
-            Type::KindOf(k) => k.bound.as_ref().map(|b| b.to_string()),
+            Type::BlueprintOf(k) => k.bound.as_ref().map(|b| b.to_string()),
             _ => None,
         }
     }
@@ -1339,7 +1339,7 @@ impl Checker<'_> {
                 }
             }
         }
-        // `new k`: a name that isn't a module's, but a value's, holds a kind (decision 175).
+        // `new k`: a name that isn't a module's, but a value's, holds a blueprint (decision 175).
         if kind.is_none()
             && !self.modules.contains_key(module.as_str())
             && matches!(

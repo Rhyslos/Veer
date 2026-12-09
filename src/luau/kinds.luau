@@ -36,7 +36,7 @@ local function kind(x): string
 		return x.state
 	end
 	if rawget(x, "__module") == true then
-		return "Kind"
+		return "Blueprint"
 	end
 	local meta = getmetatable(x)
 	if meta == float_box then
@@ -381,6 +381,6 @@ function V.as_template(x, written: string)
 		written
 			.. " is "
 			.. described(x)
-			.. ", not a kind, so no module can be made from it. Keep kinds in an `Array(Kind(…))` that names their module, so this is found before running."
+			.. ", not a blueprint, so no module can be made from it. Keep blueprints in an `Array(Blueprint(…))` that names their module, so this is found before running."
 	)
 end

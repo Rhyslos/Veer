@@ -174,9 +174,9 @@ impl Checker<'_> {
             self.known_type(Rc::make_mut(item), pos);
             return;
         }
-        if let Type::Kind(Some(of)) = ty {
+        if let Type::Blueprint(Some(of)) = ty {
             if !self.kind_bound_known(of, pos) {
-                *ty = Type::Kind(None);
+                *ty = Type::Blueprint(None);
             }
             return;
         }
@@ -199,11 +199,20 @@ impl Checker<'_> {
         }
         if let Some(at) = self.kind_names.get(&**name) {
             let message = format!(
-                "`{name}` stands for a module only in the method whose head takes `Kind {name}` \
+                "`{name}` stands for a module only in the method whose head takes `Blueprint {name}` \
                  (line {}): in its head and inside it. Here, write the module's own name, like \
                  `{}`.",
                 at.line,
                 self.some_template().unwrap_or_else(|| "Health".to_string())
+            );
+            self.mistakes.add(pos, message);
+            *ty = Type::Unknown;
+            return;
+        }
+        if self.is_old_kind(name) {
+            let example = self.some_template().unwrap_or_else(|| "Goblin".to_string());
+            let message = format!(
+                "`Kind` is now written `Blueprint` (Veer 0.24): `Blueprint b: {example};`."
             );
             self.mistakes.add(pos, message);
             *ty = Type::Unknown;

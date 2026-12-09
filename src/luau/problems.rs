@@ -235,11 +235,11 @@ impl Writer {
                 format!("{{ can = {} }}", luau_text(name))
             }
             Type::Module(name) => format!("{{ module = C.{name} }}"),
-            Type::Kind(Some(name)) if self.is_ability(name) => {
+            Type::Blueprint(Some(name)) if self.is_ability(name) => {
                 format!("{{ named = true, can = {} }}", luau_text(name))
             }
-            Type::Kind(Some(name)) => format!("{{ named = true, module = C.{name} }}"),
-            Type::Kind(None) => "{ named = true }".to_string(),
+            Type::Blueprint(Some(name)) => format!("{{ named = true, module = C.{name} }}"),
+            Type::Blueprint(None) => "{ named = true }".to_string(),
             Type::Array(item) => format!(
                 "{{ array = {}, tag = {} }}",
                 self.host_kind(item),
@@ -286,7 +286,7 @@ impl Writer {
                 luau_text(&item.tag())
             ),
             Type::Data(name) => format!("{{ data = D.{name} }}"),
-            Type::Kind(_) => self.host_kind(ty),
+            Type::Blueprint(_) => self.host_kind(ty),
             _ => "\"any\"".to_string(),
         }
     }
