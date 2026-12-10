@@ -115,6 +115,27 @@ function V.vmove(at, target, step: number)
 	return V.vadd(at, V.vmul(gap, step / length))
 end
 
+-- A Vector2 turned by `degrees`, the way from x towards y.
+function V.rotated(v, degrees: number)
+	local c, s = V.cos(degrees), V.sin(degrees)
+	return V.v2(v.x * c - v.y * s + 0, v.x * s + v.y * c + 0)
+end
+
+-- A Vector2 at right angles: turned a quarter, the way from x towards y.
+function V.perpendicular(v)
+	return V.v2(-v.y + 0, v.x + 0)
+end
+
+-- A direction bounced off a surface facing `normal`, as a ball off a wall. The normal is made
+-- length 1 first; one of length 0 faces nowhere, and the direction stays as it is.
+function V.reflect(v, normal)
+	local n = V.normalized(normal)
+	if V.length(n) == 0 then
+		return v
+	end
+	return V.vsub(v, V.vmul(n, 2 * V.dot(v, n)))
+end
+
 -- The angle between two directions, in degrees: 0 when either has no length.
 function V.angle(a, b): number
 	local lengths = V.length(a) * V.length(b)
@@ -251,6 +272,65 @@ function V.hex(code: string, where: string)
 	return V.colour(part(1), part(3), part(5), if #digits == 8 then part(7) else 1)
 end
 
+-- `a.lerp(b, t)` for colours: a colour between two, each number kept from 0 to 1.
+function V.colour_lerp(a, b, t: number)
+	local function part(x: number, y: number): number
+		return math.clamp(x + (y - x) * t, 0, 1)
+	end
+	return V.colour(part(a.r, b.r), part(a.g, b.g), part(a.b, b.b), part(a.a, b.a))
+end
+
+-- `c.withAlpha(0.5)`: the same colour, as see-through as `alpha` says.
+function V.with_alpha(c, alpha: number)
+	if alpha < 0 or alpha > 1 then
+		stop(
+			"withAlpha() gives a colour how see-through it is, from 0 (not at all there) to 1 (solid), and it got "
+				.. V.float_text(alpha)
+				.. ". Keep it between 0 and 1, like `.withAlpha(0.5)`."
+		)
+	end
+	return V.colour(c.r, c.g, c.b, alpha)
+end
+
+-- Colour.fromHSV(h, s, v): a colour from its hue (an angle round the colour wheel, in degrees:
+-- 0 red, 120 green, 240 blue), how strong it is, and how bright, each of those from 0 to 1.
+function V.from_hsv(h: number, s: number, v: number)
+	for _, pair in { { "strength", s }, { "brightness", v } } do
+		local n = pair[2]
+		if n < 0 or n > 1 then
+			stop(
+				"Colour.fromHSV takes a hue in degrees, then a strength and a brightness from 0 to 1, and its "
+					.. pair[1]
+					.. " is "
+					.. V.float_text(n)
+					.. ". Keep it between 0 and 1, like `Colour.fromHSV(120, 1, 0.5)`."
+			)
+		end
+	end
+	local hue = (h % 360) / 60
+	local c = v * s
+	local x = c * (1 - math.abs(hue % 2 - 1))
+	local r, g, b
+	if hue < 1 then
+		r, g, b = c, x, 0
+	elseif hue < 2 then
+		r, g, b = x, c, 0
+	elseif hue < 3 then
+		r, g, b = 0, c, x
+	elseif hue < 4 then
+		r, g, b = 0, x, c
+	elseif hue < 5 then
+		r, g, b = x, 0, c
+	else
+		r, g, b = c, 0, x
+	end
+	local m = v - c
+	local function tidy(n: number): number
+		return math.clamp(n + m, 0, 1)
+	end
+	return V.colour(tidy(r), tidy(g), tidy(b))
+end
+
 ---------------------------------------------------------------------------------------------
 -- Maths, with angles in degrees.
 
@@ -348,6 +428,67 @@ function V.wrap(i: number, count: number): number
 		)
 	end
 	return i % count
+end
+
+-- Maths.smoothStep(a, b, x): 0 at `a` and before, 1 at `b` and after, and between them a
+-- smooth climb that starts and ends slow. With both ends the same, a plain step.
+function V.smooth_step(a: number, b: number, x: number): number
+	if a == b then
+		return if x < a then 0 else 1
+	end
+	local t = math.clamp((x - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- Maths.deltaAngle(a, b): the shortest turn from `a` to `b`, in degrees, from -180 to 180.
+function V.delta_angle(a: number, b: number): number
+	local d = (b - a) % 360
+	if d > 180 then
+		d -= 360
+	end
+	return d + 0
+end
+
+-- Maths.moveTowardsAngle(now, target, step): `now` turned towards `target` the short way,
+-- by at most `step` degrees, never past it.
+function V.move_towards_angle(now: number, target: number, step: number): number
+	local d = V.delta_angle(now, target)
+	if math.abs(d) <= step then
+		return target
+	end
+	return now + math.sign(d) * step
+end
+
+-- Maths.lerpAngle(a, b, t): an angle between `a` and `b`, the short way round.
+function V.lerp_angle(a: number, b: number, t: number): number
+	return a + V.delta_angle(a, b) * t
+end
+
+-- Maths.bezier(start, bend, end, t), or (start, bendA, bendB, end, t): a point along a curve
+-- from `start` to `end`, pulled towards the bends, for numbers or vectors.
+function V.bezier(a, b, c, d, e)
+	local points, weights
+	if e == nil then
+		local t = d :: number
+		local u = 1 - t
+		points, weights = { a, b, c }, { u * u, 2 * u * t, t * t }
+	else
+		local t = e :: number
+		local u = 1 - t
+		points, weights = { a, b, c, d }, { u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t }
+	end
+	if type(a) == "number" then
+		local total = 0
+		for i, p in points do
+			total += p * weights[i]
+		end
+		return total
+	end
+	local total = V.vmul(a, 0)
+	for i, p in points do
+		total = V.vadd(total, V.vmul(p, weights[i]))
+	end
+	return total
 end
 
 -- Sine and cosine of an angle in degrees, exact at every quarter turn, so turning by 90
@@ -515,37 +656,82 @@ function V.noise(x: number, y: number?, z: number?): number
 end
 
 ---------------------------------------------------------------------------------------------
--- Random
+-- Random. Each tool takes `g`, a game's own generator (`dice.int(1, 6)`), or nil for the
+-- shared one (`Random.int(1, 6)`), and `name`, how the tool was written, for messages.
 
 -- Random.float(): a number from 0 up to 1, the engine's when it gives them.
-function V.random_float(): number
-	return random.float()
+function V.random_float(g): number
+	return random.float_of(g)
 end
 
 -- A whole number from `low` to `high`, both ends included.
-function V.random_int(low: number, high: number): number
+function V.random_int(low: number, high: number, g, name: string?): number
 	if low > high then
+		local tool = name or "Random.int"
 		stop(
-			"Random.int picks a whole number from a low to a high, and its low ("
+			tool
+				.. " picks a whole number from a low to a high, and its low ("
 				.. V.int_text(low)
 				.. ") is above its high ("
 				.. V.int_text(high)
-				.. "). Give the lower one first: `Random.int(1, 6)`."
+				.. "). Give the lower one first: `"
+				.. tool
+				.. "(1, 6)`."
 		)
 	end
-	return random.whole(low, high)
+	return random.whole(low, high, g)
 end
 
-function V.chance(p: number): boolean
-	return random.float() < p
+-- Random.range(2.5, 7.5): a number from `low` up to `high`, as a float even between ints.
+function V.random_range(g, low: number, high: number, name: string?): number
+	if low > high then
+		local tool = name or "Random.range"
+		stop(
+			tool
+				.. " picks a number from a low up to a high, and its low ("
+				.. V.float_text(low)
+				.. ") is above its high ("
+				.. V.float_text(high)
+				.. "). Give the lower one first: `"
+				.. tool
+				.. "(2.5, 7.5)`."
+		)
+	end
+	return low + (high - low) * random.float_of(g)
+end
+
+function V.chance(p: number, g): boolean
+	return random.float_of(g) < p
 end
 
 -- A direction, length 1, any way round.
-function V.direction()
-	local z = random.float() * 2 - 1
-	local around = random.float() * 2 * math.pi
+function V.direction(g)
+	local z = random.float_of(g) * 2 - 1
+	local around = random.float_of(g) * 2 * math.pi
 	local r = math.sqrt(1 - z * z)
 	return V.v3(r * math.cos(around), r * math.sin(around), z)
+end
+
+-- A place inside a circle of radius 1, every place as likely as any other: the square root
+-- spreads them out, as there's more room further from the middle.
+function V.inside_circle(g)
+	local r = math.sqrt(random.float_of(g))
+	local around = random.float_of(g) * 2 * math.pi
+	return V.v2(r * math.cos(around), r * math.sin(around))
+end
+
+-- A place inside a ball of radius 1, every place as likely as any other.
+function V.inside_sphere(g)
+	local d = V.direction(g)
+	return V.vmul(d, random.float_of(g) ^ (1 / 3))
+end
+
+-- `Random dice: 42;`: a game's own generator, from a whole number.
+function V.own_random(seed: number?)
+	if seed == nil then
+		stop("The seed is nothing, so a generator can't start from it. Give it a whole number, like `Random dice: 42;`.")
+	end
+	return random.own(seed :: number)
 end
 
 -- Random.seed(42): random numbers repeat from here on, the same on every computer.

@@ -95,3 +95,34 @@ fn every_random_number_comes_from_the_engine() {
     );
     assert_eq!(seeds, vec![42.0], "Random.seed reaches the engine");
 }
+
+/// A game's own generators (`Random dice: 42;`, 0.26) are Veer's own: they never ask the
+/// engine for a number, so they give the same numbers whatever the engine's are, and the
+/// engine's own numbers go on as if they weren't there.
+#[test]
+fn a_games_own_generators_never_ask_the_engine() {
+    const OWN: &str = r#"
+Random dice: 42;
+Array(int) loot: [1, 2, 3, 4, 5, 6, 7, 8];
+print(dice.int(1, 1000), dice.float(), dice.range(1, 2), dice.chance(0.5));
+print(dice.pick(loot), dice.weighted([1, 2, 3]), loot.shuffle(dice));
+print(dice.direction().length() > 0.99, dice.insideCircle().length() <= 1);
+end
+"#;
+    let (first, seeds) = run_in_engine(OWN, 7);
+    let (other, _) = run_in_engine(OWN, 99);
+    assert_eq!(
+        first, other,
+        "a game's own numbers don't come from the engine"
+    );
+    assert!(
+        seeds.is_empty(),
+        "a game's own seed never reaches the engine"
+    );
+    // The engine's numbers are drawn exactly as they would be without the generator.
+    let shared = "Random dice: 1;\nprint(dice.int(1, 6));\nprint(Random.int(1, 1000000));\nend\n";
+    let alone = "print(Random.int(1, 1000000));\nend\n";
+    let (with_own, _) = run_in_engine(shared, 5);
+    let (without, _) = run_in_engine(alone, 5);
+    assert_eq!(with_own.lines().nth(1), without.lines().next());
+}

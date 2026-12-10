@@ -52,6 +52,8 @@ bool alive: true;
 | `key` | an array's key: text, a state's option or a whole number (section 10) |
 | a data block's name | a group of plain values, copied when handed over (section 13) |
 | `Timer`, `Cooldown`, `Task` | a timer that can be stopped; a wait-before-again; `async` work that can be stopped or waited for (section 14) |
+| `Tween`, `Spring` | a tween kept to stop or wait for; a value's smooth follower (section 14) |
+| `Random` | random numbers of the game's own, from a seed (section 9) |
 | `Grid(int)` | values in rows and columns (section 10) |
 | `Vector2`, `Vector3` | two or three numbers together: a place, a direction or a speed (section 9) |
 | `Rotation` | how something is turned in 3D, written in degrees (section 9) |
@@ -254,9 +256,36 @@ int boxes: (23 / 10).ceil();    -- 3 boxes to hold 23 items
 | `Maths.remap(x, fromLow, fromHigh, toLow, toHigh)` | `x` moved from one range to another, as far along: `Maths.remap(50, 0, 100, 0, 1)` is `0.5` |
 | `Maths.moveTowards(now, target, step)` | `now` moved towards `target` by at most `step`, never past it |
 | `Maths.wrap(i, count)` | `i` counted round in a circle from `0` to `count - 1`: `Maths.wrap(-1, 5)` is `4` |
+| `Maths.smoothStep(a, b, x)` | `0` at `a` and before, `1` at `b` and after, and a smooth climb between that starts and ends slow: `Maths.smoothStep(0, 10, 5)` is `0.5` |
+| `Maths.deltaAngle(a, b)` | the shortest turn from angle `a` to angle `b`, in degrees, from -180 to 180: `Maths.deltaAngle(350, 10)` is `20` |
+| `Maths.moveTowardsAngle(now, target, step)` | `now` turned towards `target` the short way, by at most `step` degrees, never past it |
+| `Maths.lerpAngle(a, b, t)` | an angle between `a` and `b`, the short way round: `Maths.lerpAngle(350, 10, 0.5)` is `360` |
+| `Maths.bezier(start, bend, end, t)` | a point along a curve from `start` to `end`, pulled towards `bend`, `t` of the way along; with two bends, `Maths.bezier(start, bendA, bendB, end, t)`. For numbers and vectors |
 | `Maths.sin(x)`, `Maths.cos(x)`, `Maths.atan2(y, x)` | angles' maths, in degrees |
 | `Maths.noise(x)`, `Maths.noise(x, y)`, `Maths.noise(x, y, z)` | smooth noise: a number from -1 to 1 that changes smoothly from place to place, the same for the same place, along a line, across a plane or through a space |
 | `Maths.pi` | 3.14159… |
+
+**Angles** are in degrees, and an angle and that angle plus 360 point the same way. The angle tools always take the short way round: turning from 350 to 10 is 20 degrees, not -340.
+
+```
+facing: Maths.moveTowardsAngle(facing, aim, 90 * delta);    -- turns 90 degrees a second, the short way
+```
+
+- **`Maths.moveTowardsAngle`** gives `target` itself, as written, once it's there. On the way, it counts on from `now`, so it may pass 360 or go below 0: `Maths.moveTowardsAngle(350, 10, 15)` is `365`, the same way as 5.
+- **`Maths.lerpAngle`** counts on from `a` the same way, and like `Maths.lerp`, a `t` below 0 or above 1 goes past either end.
+
+**Curves:** `Maths.bezier` gives a point along a smooth path that starts at `start`, bends towards each bend without touching it, and ends at `end`. `t` is how far along, from 0 (the start) to 1 (the end). It works on numbers, `Vector2`s and `Vector3`s, every point of one kind:
+
+```
+Vector3 from: [0, 0, 0];
+Vector3 over: [5, 8, 0];       -- the path is pulled up towards here
+Vector3 to: [10, 0, 0];
+loop (int i in 0..10) {
+    arrow.at: Maths.bezier(from, over, to, i / 10);    -- an arrow's arc, in ten steps
+}
+```
+
+**`Maths.smoothStep`** turns a value into a gentle 0 to 1: a light that fades in between 10 and 20 metres away, `Maths.smoothStep(20, 10, distance)`, written with its ends the other way round to fade out instead. With both ends the same it's a plain step: `0` below, `1` from there on.
 
 **Smooth noise** is for hills, clouds, wobbling cameras and wandering enemies: nearby places give nearby numbers, so it never jumps. Smaller steps between places give gentler changes. It follows `Random.seed`, so a seeded world is the same every run; without a seed it differs each run.
 
@@ -289,7 +318,14 @@ at.y: 0;
 | `a.lerp(b, t)` | a place between `a` and `b`: halfway when `t` is `0.5` |
 | `at.moveTowards(target, step)` | `at` moved towards `target` by at most `step`, never past it |
 | `a.angleTo(b)` | the angle between two directions, in degrees |
-| `Vector3.up`, `Vector3.forward`, `Vector3.right` | ready-made directions, length 1 |
+| `heading.reflect(normal)` | the direction bounced off a surface facing `normal`, as a ball off a wall: `[1, -1].reflect([0, 1])` is `[1, 1]` |
+| `aim.rotated(90)` | a `Vector2` turned by that many degrees, from x towards y: `[1, 0]` turned 90 is `[0, 1]` |
+| `aim.perpendicular()` | a `Vector2`'s direction at right angles, turned a quarter from x towards y: the same as `.rotated(90)` |
+| `Vector3.up`, `Vector3.down`, `Vector3.left`, `Vector3.right`, `Vector3.forward`, `Vector3.back` | ready-made directions, length 1 |
+| `Vector2.up`, `Vector2.down`, `Vector2.left`, `Vector2.right` | ready-made directions, length 1: up is `[0, 1]` |
+
+- **`reflect`'s normal** is the way the surface faces, out from it. It's made length 1 first, so any length will do; one of length 0 faces nowhere, and the direction comes back as it is.
+- **`rotated` and `perpendicular` are for `Vector2`s,** which can only turn one way round. A `Vector3` can turn about three ways: a `Rotation` turns it.
 
 **Rotations** are written in degrees around x, y and z. The engine stores them in a safer form underneath, so they never get stuck:
 
@@ -307,19 +343,61 @@ Color glass: [0.6, 0.8, 1, 0.3];      -- the fourth number: how see-through
 Colour sky: "#87ceeb";
 ```
 
+| Tool | Gives |
+| --- | --- |
+| `orange.r`, `.g`, `.b`, `.a` | its red, green, blue, and how solid it is (`a`, from 0, see-through, to 1, solid), each from 0 to 1 |
+| `a.lerp(b, t)` | a colour between `a` and `b`: halfway when `t` is `0.5` |
+| `glass.withAlpha(0.5)` | the same colour, as see-through as the number says |
+| `Colour.fromHSV(hue, strength, brightness)` | a colour from its hue, an angle round the colour wheel in degrees (0 red, 120 green, 240 blue), and how strong and how bright it is, each from 0 to 1 |
+
+```
+Colour hurt: healthy.lerp([1, 0, 0], 1 - hp / most);    -- redder as hp goes down
+Colour rainbow: Colour.fromHSV(seconds * 90, 1, 1);    -- round the colour wheel every 4 seconds
+ghost.tint: ghost.tint.withAlpha(0.3);
+```
+
+- **A colour's parts are read, not set one by one:** `sky.r: 0.5;` is a mistake, and the message shows how to give it a whole new colour, or a new `a` with `withAlpha`. Each part must stay from 0 to 1, which a whole colour checks at once.
+- **`lerp`** keeps each number from 0 to 1, even with a `t` past either end. **`withAlpha`** and **`fromHSV`** stop the program with a plain message when a number is outside 0 to 1 (the hue can be any angle).
+
 **Random numbers** come from `Random`:
 
 | Tool | Gives |
 | --- | --- |
 | `Random.int(1, 6)` | a whole number from 1 to 6 |
 | `Random.float()` | a number from 0 up to 1 |
+| `Random.range(2.5, 7.5)` | a number from 2.5 up to 7.5: always a `float`, even between two `int`s |
 | `Random.chance(0.25)` | `true` one time in four |
 | `Random.pick(loot)` | one item from an `Array` |
 | `Random.weighted(["sword": 1, "apple": 5])` | one key of an array of numbers, each as likely as its number says: here an apple five times as often as a sword |
 | `Random.direction()` | a direction, length 1 |
+| `Random.insideCircle()` | a `Vector2` somewhere inside a circle of radius 1, every place as likely as any other |
+| `Random.insideSphere()` | a `Vector3` somewhere inside a ball of radius 1, every place as likely as any other |
 | `Random.seed(42);` | makes the random numbers from here on repeat, the same every run, and the noise too |
 
+- **`Random.range`** is for any number between two: a whole number comes from `Random.int`. A low above the high stops the program, as with `Random.int`.
+- **`Random.insideCircle() * 5`** is a place within 5 of the middle: for scattering coins, or picking where to wander next.
 - **`Random.weighted`** gives a key, so it goes into a variable of the keys' type: `string item: Random.weighted(loot);`. A number of 0 is never picked; a number below 0 is a mistake (or stops the program, when worked out). With nothing to pick from (empty, or every number 0), it gives `nothing`.
+
+**Random numbers of your own:** a `Random` made from a seed, a whole number, is a generator of the game's own. Its numbers are the same every run, on every computer, from that seed, and it has every tool `Random` has but `seed`:
+
+```
+Random dice: 42;
+int roll: dice.int(1, 6);
+Array(string) deck: cards.shuffle(dice);    -- shuffled by the game's own generator
+```
+
+| Tool | Gives |
+| --- | --- |
+| `dice.int(1, 6)`, `dice.float()`, `dice.range(2.5, 7.5)`, `dice.chance(0.25)` | as `Random`'s, from this generator |
+| `dice.pick(loot)`, `dice.weighted(["sword": 1, "apple": 5])` | as `Random`'s, from this generator |
+| `dice.direction()`, `dice.insideCircle()`, `dice.insideSphere()` | as `Random`'s, from this generator |
+| `list.shuffle(dice)` | a new list in a random order, from this generator |
+
+- **Each generator is apart from every other, and from `Random`:** `Random.seed` and the shared tools never move it on, and it never moves them. So a dungeon built from its own `Random` is the same whatever else the game rolls, and two games can share a dungeon by its seed.
+- **Two generators from the same seed give the same numbers.** Giving one a new seed starts it again: `dice: 7;`.
+- **A seed is any whole number,** below 0 too; a `float` is a mistake, and the message shows how to round it.
+- **Saved, it carries on:** a `Random` in a save (on its own, or as a module's field) keeps where it had got to, so a game loaded from it rolls the same numbers it would have rolled.
+- **It's a value that moves on,** shared, not copied, like a `Cooldown`: `Random b: a;` is the same generator, and a data block can't hold one.
 
 **Comparing:** `==` (the same), `!=` (not the same), `<`, `>`, `<=`, `>=`.
 
@@ -516,7 +594,7 @@ When every key is a module of one kind, the loop can name it so: `loop (Goblin g
 | `enemies.sortBy(Enemy a, Enemy b => a.hp < b.hp)` | a new list, `a` before `b` whenever the rule says yes |
 | `scores.sum()`, `scores.min()`, `scores.max()` | added up; the smallest; the largest |
 | `scores.first()`, `scores.last()` | the first and last item, or `nothing` when it's empty |
-| `scores.shuffle()` | a new list in a random order |
+| `scores.shuffle()` | a new list in a random order; `scores.shuffle(dice)` with a generator of your own (section 9) |
 | `scores.has(value: 20)` | whether any item is that value (`has(key: 2)` asks about a key) |
 
 **Tables** are arrays of data blocks: each item is a row, and each value in the data block a column.
@@ -1506,6 +1584,66 @@ await tween camera.zoom: 2 over 0.5;     -- waits until it's there
 - **Easing** is optional and shapes the slide: `Ease.Linear` (the default, even speed), `Ease.In` (starts slow), `Ease.Out` (ends slow), `Ease.InOut`, `Ease.Bounce`, `Ease.Elastic` and `Ease.Back` (overshoots a little, then settles).
 - **It runs alongside** the code around it; `await tween …` waits until the value has arrived (inside an `async` method, `enter` or `exit`).
 - **A new tween on the same value replaces the old one,** and tweens belong to where they were made, like timers.
+
+**Easing as a tool:** each way to slide is a tool too, for code that slides things itself. It takes how far through, from 0 to 1, and gives how far along: mostly 0 to 1 as well, though `Back` and `Elastic` go a little past.
+
+```
+float along: Ease.Out(time / 0.5);         -- ends slow
+icon.size: Maths.lerp(1, 2, Ease.Back(t));  -- grows, overshoots a little, settles
+```
+
+A number below 0 is taken as 0, and above 1 as 1.
+
+**Going round again:** after `over` and `ease`, a tween can say how many times it slides:
+
+```
+tween light.glow: 1 over 0.2 repeat 3;                          -- three times, starting over each time
+tween door.at.y: 0.5 over 0.3 back and forth;                   -- there and back again
+tween bob.y: 1 over 0.8 ease Ease.InOut back and forth forever; -- up and down until stopped
+```
+
+- **`repeat 3`** slides three times in all, jumping back to where it started each time, and ends where it was going. The count is a whole number, 1 or more, and can be worked out: `repeat waves + 1`.
+- **`back and forth`** makes each time there and back, so it ends where it started. Going back plays the slide backwards, so an `Ease.In` way there is an `Ease.Out` way back. With `repeat 3`, it goes there and back three times.
+- **`forever`** never stops by itself: a new tween on the same value replaces it, `stop()` stops it (below), and it ends with the module or state it belongs to. While one slides, `veer run` keeps going, as it does for an `every` timer.
+- **The parts go in that order:** `over`, then `ease`, then `back and forth`, then `repeat` or `forever`.
+- **`await tween … forever` is a mistake,** since it would wait for ever, and the message says to leave out `await` or give a count. A `forever` tween over 0 seconds is a mistake too.
+
+**A tween as a value:** a tween can be kept in a `Tween`, to stop it or wait for it later, as a `Task` is:
+
+```
+Tween opening: tween door.at: [0, 5, 0] over 1.5;
+opening.stop();          -- stops it where it is: the door stays where it got to
+is opening.done()? then { print("Not moving"); }
+await opening;           -- or waits until it's there
+```
+
+- `stop()` stops it, leaving the value where it's got to; `done()` says whether it's no longer sliding: it arrived, was stopped, or was replaced by a new tween on the same value.
+- `await` waits until it's done, and goes straight on when it already is. `all( … )` and `first( … )` take tweens as well as tasks.
+- Waiting for a `Tween` that slides `forever` and hasn't been stopped stops the program with a plain message, since it would never end.
+- A `Tween` can't be saved, as a `Task` can't.
+
+### Smooth following: Spring
+
+A `Spring` moves a value smoothly towards a target that may move, as a camera follows a player. It keeps how fast it's going between frames, so a target that jumps or turns gives a smooth chase, never a jump. It's made from about how many seconds it takes to catch up:
+
+```
+module Camera {
+    has {
+        Vector3 at: [0, 5, -10];
+        Spring smooth: 0.3;       -- catches up in about 0.3 seconds
+    }
+
+    update {
+        at: smooth.follow(at, hero.at + [0, 5, -10], delta);
+    }
+}
+```
+
+- **`follow(now, target, delta)`** gives where `now` gets to after `delta` seconds: put it back in the value it follows. It works on numbers (giving a `float`) and vectors.
+- **It never goes past the target,** and it slows down as it arrives: the quickest it can be without overshooting and coming back.
+- **`reset()`** takes away its speed, for when the value jumps somewhere new (a camera cut): the next `follow` starts from rest.
+- **0 seconds** follows straight to the target. A number below 0 is a mistake.
+- **One spring follows one value:** it keeps that value's speed, so two values need two springs. It's shared, not copied, like a `Cooldown`, and a save can't hold one.
 
 ### Ending the program: quit
 

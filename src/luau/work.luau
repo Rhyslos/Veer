@@ -661,6 +661,13 @@ do
 	local function await_these(things, need: number?)
 		local waiting = {}
 		for _, thing in things do
+			if need == nil and thing.forever and not (thing.done or thing.stopped) then
+				V.stop(
+					"The tween of "
+						.. thing.shown
+						.. " slides forever, so waiting for it would never end. Wait for some seconds instead (`wait 2;`), or stop it first (`t.stop();`), or give it a count: `repeat 3`."
+				)
+			end
 			if thing == W.current then
 				V.stop(
 					"This code waits for its own task to finish, which can only happen once it stops waiting, so it would wait for ever. Wait for another task instead."

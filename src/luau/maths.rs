@@ -27,10 +27,15 @@ impl Writer {
             "distanceTo" => "V.distance",
             "dot" => "V.dot",
             "cross" => "V.cross",
+            "lerp" if of.ty == Type::Colour => "V.colour_lerp",
             "lerp" => "V.vlerp",
             "moveTowards" => "V.vmove",
             "angleTo" => "V.angle",
             "forward" => "V.forward",
+            "reflect" => "V.reflect",
+            "rotated" => "V.rotated",
+            "perpendicular" => "V.perpendicular",
+            "withAlpha" => "V.with_alpha",
             _ => unreachable!("the checker lets only known tools through"),
         };
         let mut all = vec![v];
@@ -67,6 +72,16 @@ impl Writer {
             ("Maths", "sin") => format!("V.sin({})", v[0]),
             ("Maths", "cos") => format!("V.cos({})", v[0]),
             ("Maths", "atan2") => format!("V.atan2({}, {})", v[0], v[1]),
+            ("Maths", "smoothStep") => format!("V.smooth_step({})", v.join(", ")),
+            ("Maths", "deltaAngle") => format!("V.delta_angle({}, {})", v[0], v[1]),
+            ("Maths", "moveTowardsAngle") => format!("V.move_towards_angle({})", v.join(", ")),
+            ("Maths", "lerpAngle") => format!("V.lerp_angle({})", v.join(", ")),
+            ("Maths", "bezier") => format!("V.bezier({})", v.join(", ")),
+            ("Random", "range") => format!("V.random_range(nil, {}, {})", v[0], v[1]),
+            ("Random", "insideCircle") => "V.inside_circle(nil)".to_string(),
+            ("Random", "insideSphere") => "V.inside_sphere(nil)".to_string(),
+            ("Colour" | "Color", "fromHSV") => format!("V.from_hsv({})", v.join(", ")),
+            ("Ease", _) => format!("V.ease({}, {})", luau_text(name), v[0]),
             ("Random", "int") => format!("V.random_int({}, {})", v[0], v[1]),
             ("Random", "float") => "V.random_float()".to_string(),
             ("Random", "chance") => format!("V.chance({})", v[0]),
@@ -88,12 +103,55 @@ impl Writer {
         }
     }
 
+    /// A tool on a game's own generator: `dice.int(1, 6)`, `dice.pick(loot)`. Each is
+    /// `Random`'s, given the generator.
+    pub(super) fn own_random_tool(&mut self, of: &Expr, name: &str, args: &[Arg]) -> String {
+        let message = format!(
+            "{} is nothing, so {name}() can't be used on it. Give it a generator first, like \
+             `Random dice: 42;`.",
+            shown(of)
+        );
+        let g = self.checked(of, &message);
+        let v = self.tool_args(&format!("{name}()"), args);
+        let tool = luau_text(&format!("{}.{name}", shown(of)));
+        match name {
+            "int" => format!("V.random_int({}, {}, {g}, {tool})", v[0], v[1]),
+            "float" => format!("V.random_float({g})"),
+            "range" => format!("V.random_range({g}, {}, {}, {tool})", v[0], v[1]),
+            "chance" => format!("V.chance({}, {g})", v[0]),
+            "pick" => format!("V.pick({}, {g})", v[0]),
+            "weighted" => format!("V.weighted({}, {g})", v[0]),
+            "direction" => format!("V.direction({g})"),
+            "insideCircle" => format!("V.inside_circle({g})"),
+            "insideSphere" => format!("V.inside_sphere({g})"),
+            _ => unreachable!("the checker lets only known tools through"),
+        }
+    }
+
+    /// `cam.follow(at, target, delta)`: the spring's next value, its speed kept in it.
+    pub(super) fn spring_follow(&mut self, of: &Expr, args: &[Arg]) -> String {
+        let message = format!(
+            "{} is nothing, so it can't follow. Give it a spring first, like `Spring cam: 0.3;`.",
+            shown(of)
+        );
+        let spring = self.checked(of, &message);
+        let v = self.tool_args("follow()", args);
+        format!("V.spring_follow({spring}, {}, {}, {})", v[0], v[1], v[2])
+    }
+
     /// `Maths.pi`, `Vector3.up`.
     pub(super) fn library_value(&self, lib: &str, name: &str) -> String {
         match (lib, name) {
             ("Vector3", "up") => "V.v3(0, 1, 0)".to_string(),
             ("Vector3", "forward") => "V.v3(0, 0, 1)".to_string(),
             ("Vector3", "right") => "V.v3(1, 0, 0)".to_string(),
+            ("Vector3", "down") => "V.v3(0, -1, 0)".to_string(),
+            ("Vector3", "left") => "V.v3(-1, 0, 0)".to_string(),
+            ("Vector3", "back") => "V.v3(0, 0, -1)".to_string(),
+            ("Vector2", "up") => "V.v2(0, 1)".to_string(),
+            ("Vector2", "down") => "V.v2(0, -1)".to_string(),
+            ("Vector2", "left") => "V.v2(-1, 0)".to_string(),
+            ("Vector2", "right") => "V.v2(1, 0)".to_string(),
             _ => "math.pi".to_string(),
         }
     }

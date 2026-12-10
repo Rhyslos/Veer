@@ -389,6 +389,22 @@ const PIECES: &[&str] = &[
     "bg.g[0, 0]: 3;",
     "tween bg.ns[0]: 9 over 1;",
     "tween gs.x: 1 over 1;",
+    // New in 0.26: game extras.
+    "back",
+    "and forth",
+    "forever",
+    "repeat",
+    "tween x: 1 over 0.5 back and forth forever;",
+    "tween x: 2 over 1 ease Ease.InOut back and forth repeat 2;",
+    "Tween tw: tween x: 1 over 1;",
+    "tw.stop();",
+    "await tw;",
+    "Ease.Out(0.5)",
+    "Random dice: 4;",
+    "dice.int(1, 6)",
+    "Spring sp: 0.3;",
+    "sp.follow(1, 2, delta)",
+    "Maths.bezier(0, 1, 2, 0.5)",
     "\"Å\" < \"b\"",
     "\"æøå\".upper()",
     "is h like Hp? then { h.hp +: 1; }",
@@ -789,6 +805,22 @@ fn random_value(random: &mut Random, depth: usize) -> String {
         "Maths.noise(f, f, i)",
         "Maths.remap(f, 0, 1, 0, i)",
         "Maths.inverseLerp(0, i, f)",
+        "Maths.smoothStep(0, i, f)",
+        "Maths.deltaAngle(f, i)",
+        "Maths.lerpAngle(f, i, f)",
+        "Maths.moveTowardsAngle(f, i, f)",
+        "Maths.bezier(f, i, f, f)",
+        "Maths.bezier(v, v, v, v, f)",
+        "Ease.Out(f)",
+        "Ease.Bounce(i)",
+        "v.reflect(v)",
+        "col.r",
+        "col.lerp(col, f)",
+        "col.withAlpha(f)",
+        "Colour.fromHSV(f, f, f)",
+        "Random.range(f, i)",
+        "Random.insideCircle()",
+        "Vector3.back",
         "d.stateTime",
         "d.stateOrigin",
         "stateTime",
@@ -2774,5 +2806,129 @@ fn random_libraries_never_crash() {
                 assert!(!m.message.is_empty());
             }
         }
+    }
+}
+
+/// Runs a program that must run, and gives back the numbers it printed, line by line.
+fn printed_numbers(source: &str) -> Vec<Vec<f64>> {
+    let mut out = Vec::new();
+    if let Err(stop) = veer::run::run(source, &mut out, CLOCK) {
+        panic!("{source}\n{stop:?}");
+    }
+    String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            line.split([' ', ',', '[', ']'])
+                .filter(|n| !n.is_empty())
+                .map(|n| n.parse().unwrap_or_else(|_| panic!("{n}\n{source}")))
+                .collect()
+        })
+        .collect()
+}
+
+/// The maths extras at random numbers (0.26): `Maths.deltaAngle` always from -180 to 180 and
+/// the same direction as the turn it measures; `Maths.moveTowardsAngle` never further from its
+/// target; `Maths.smoothStep` always from 0 to 1, 0 at the start and 1 at the end; and
+/// `Maths.bezier` starting at its start and ending at its end, for numbers and vectors.
+#[test]
+fn random_angles_steps_and_curves_stay_in_bounds() {
+    let mut random = Random(0x0a26_1e50_0000_0026);
+    let number = |random: &mut Random| (random.below(2_000_001) as f64 - 1_000_000.0) / 977.0;
+    for _ in 0..20 {
+        let mut source = String::new();
+        let mut cases = Vec::new();
+        for _ in 0..30 {
+            let (a, b, c, d) = (
+                number(&mut random),
+                number(&mut random),
+                number(&mut random),
+                number(&mut random),
+            );
+            let step = random.below(400) as f64 / 3.0;
+            let t = random.below(3001) as f64 / 1000.0 - 1.0;
+            source.push_str(&format!(
+                "print(Maths.deltaAngle({a:.6}, {b:.6}), Maths.deltaAngle(Maths.moveTowardsAngle({a:.6}, {b:.6}, {step:.6}), {b:.6}));\n\
+                 print(Maths.smoothStep({a:.6}, {b:.6}, {c:.6}), Maths.smoothStep({a:.6}, {b:.6}, {a:.6}), Maths.smoothStep({a:.6}, {b:.6}, {b:.6}));\n\
+                 print(Maths.bezier({a:.6}, {c:.6}, {b:.6}, 0), Maths.bezier({a:.6}, {c:.6}, {b:.6}, 1), Maths.bezier({a:.6}, {c:.6}, {d:.6}, {b:.6}, 0), Maths.bezier({a:.6}, {c:.6}, {d:.6}, {b:.6}, 1), Maths.bezier({a:.6}, {c:.6}, {b:.6}, {t:.3}));\n\
+                 Vector2 p{i}: [{a:.6}, {b:.6}];\nVector2 q{i}: [{c:.6}, {d:.6}];\n\
+                 print(Maths.bezier(p{i}, q{i}, [0, 1], q{i}, 0), Maths.bezier(p{i}, q{i}, [0, 1], q{i}, 1));\n",
+                i = cases.len()
+            ));
+            let round = |n: f64| format!("{n:.6}").parse::<f64>().unwrap();
+            cases.push((round(a), round(b), round(c), round(d)));
+        }
+        source.push_str("end\n");
+        let lines = printed_numbers(&source);
+        assert_eq!(lines.len(), 4 * cases.len(), "{source}");
+        for (i, &(a, b, c, d)) in cases.iter().enumerate() {
+            let near = |x: f64, y: f64| (x - y).abs() <= 1e-6 * (1.0 + x.abs().max(y.abs()));
+            let turn = &lines[4 * i];
+            assert!((-180.0..=180.0).contains(&turn[0]), "{turn:?}\n{source}");
+            let landed = (a + turn[0] - b).rem_euclid(360.0);
+            assert!(!(1e-6..=360.0 - 1e-6).contains(&landed), "{a} {b} {turn:?}");
+            assert!(turn[1].abs() <= turn[0].abs() + 1e-9, "{a} {b} {turn:?}");
+            let smooth = &lines[4 * i + 1];
+            assert!((0.0..=1.0).contains(&smooth[0]), "{smooth:?}\n{source}");
+            if a != b {
+                assert_eq!((smooth[1], smooth[2]), (0.0, 1.0), "{a} {b}");
+            }
+            let curve = &lines[4 * i + 2];
+            assert!(near(curve[0], a) && near(curve[1], b), "{curve:?} {a} {b}");
+            assert!(near(curve[2], a) && near(curve[3], b), "{curve:?} {a} {b}");
+            let vectors = &lines[4 * i + 3];
+            assert!(near(vectors[0], a) && near(vectors[1], b), "{vectors:?}");
+            assert!(near(vectors[2], c) && near(vectors[3], d), "{vectors:?}");
+        }
+    }
+}
+
+/// A game's own generators from random seeds (0.26): two from the same seed give the same
+/// numbers, whatever the shared `Random` does between them; whole numbers stay in their range;
+/// and a generator's numbers aren't the shared ones' from the same seed.
+#[test]
+fn random_own_generators_repeat_and_stand_apart() {
+    let mut random = Random(0x5eed_0000_0026_0001);
+    for _ in 0..20 {
+        let seed = random.below(2_000_000) as i64 - 1_000_000;
+        let (low, high) = (
+            random.below(50) as i64 - 25,
+            25 + random.below(1_000_000) as i64,
+        );
+        let mut source = format!(
+            "Random first: {seed};\nRandom second: {seed};\nRandom.seed({seed});\n\
+             Array(int) shared: [];\nloop 12 {{ shared.add(Random.int({low}, {high})); }}\n"
+        );
+        for _ in 0..12 {
+            let call = match random.below(4) {
+                0 => format!("int({low}, {high})"),
+                1 => "float()".to_string(),
+                2 => format!("range({low}, {high})"),
+                _ => "chance(0.5)".to_string(),
+            };
+            source.push_str(&format!(
+                "print(first.{call});\nfloat noise{}: Random.float();\nprint(second.{call});\n",
+                random.next()
+            ));
+        }
+        source.push_str(&format!(
+            "Array(int) own: [];\nloop 12 {{ own.add(first.int({low}, {high})); }}\n\
+             bool alike: true;\nloop (key k, int n in own) {{ is shared[k] != n? then {{ alike: false; }} }}\n\
+             print(alike);\nend\n"
+        ));
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        let out = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 25, "{source}\n{out}");
+        for pair in lines[..24].chunks(2) {
+            assert_eq!(pair[0], pair[1], "{source}\n{out}");
+            if let Ok(n) = pair[0].parse::<i64>() {
+                assert!((low..=high).contains(&n), "{n}\n{source}");
+            }
+        }
+        assert_eq!(lines[24], "false", "{source}\n{out}");
     }
 }

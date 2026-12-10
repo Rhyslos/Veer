@@ -337,6 +337,9 @@ impl Checker<'_> {
             | Type::Colour
             | Type::State(_)
             | Type::Typed(_) => None,
+            // A game's own generator is saved by where it's got to in its numbers, so a loaded
+            // game carries on with the same ones.
+            Type::Random => None,
             // What a data block holds can always be saved (decided in 0.6).
             Type::Data(_) => None,
             Type::Array(item) | Type::Grid(item) => {
@@ -364,11 +367,13 @@ impl Checker<'_> {
                  instead."
                     .to_string(),
             ),
-            Type::Task | Type::Timer | Type::Cooldown => Some(format!(
-                "a save holds values, never what's happening, so {} can't go in one. Save \
+            Type::Task | Type::Timer | Type::Cooldown | Type::Spring | Type::Tween => {
+                Some(format!(
+                    "a save holds values, never what's happening, so {} can't go in one. Save \
                  the values the game needs to pick up again instead, like the seconds left.",
-                crate::ast::a(&ty.word())
-            )),
+                    crate::ast::a(&ty.word())
+                ))
+            }
             // A blueprint is saved by its module's name (decision 172).
             Type::Blueprint(_) => None,
             Type::BlueprintOf(k) => Some(format!(

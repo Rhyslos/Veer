@@ -8,6 +8,8 @@ pub struct Tool {
     pub name: &'static str,
     pub signature: &'static str,
     pub help: &'static str,
+    /// Used on a tool box by its name (`Maths.sqrt`), rather than on a value.
+    pub boxed: bool,
 }
 
 const fn tool(
@@ -21,13 +23,31 @@ const fn tool(
         name,
         signature,
         help,
+        boxed: false,
+    }
+}
+
+/// A tool used on a tool box by its name: `Maths.sqrt(16)`, `Vector3.up`.
+const fn boxed(
+    on: &'static str,
+    name: &'static str,
+    signature: &'static str,
+    help: &'static str,
+) -> Tool {
+    Tool {
+        on,
+        name,
+        signature,
+        help,
+        boxed: true,
     }
 }
 
 /// Every tool, grouped by what it's used on: `int`, `float`, `string`, `Array`, `Grid`,
-/// `Vector2`, `Vector3`, `Rotation`, `Timer`, `Cooldown`, `Task`, and the tool boxes `Maths`,
-/// `Random`, `Save`, `Vector3`, `Rotation`, `Grid` and `Ease` (used by name, as in
-/// `Maths.sqrt(16)`; those have `"box": true` in the JSON).
+/// `Vector2`, `Vector3`, `Rotation`, `Colour`, `Timer`, `Cooldown`, `Task`, `Tween`, `Spring`,
+/// a game's own `Random`, and the tool boxes `Maths`, `Random`, `Save`, `Vector2`, `Vector3`,
+/// `Rotation`, `Grid`, `Colour` and `Ease` (used by name, as in `Maths.sqrt(16)`; those have
+/// `"box": true` in the JSON).
 #[rustfmt::skip]
 pub const TOOLS: &[Tool] = &[
     // Numbers.
@@ -63,7 +83,7 @@ pub const TOOLS: &[Tool] = &[
     tool("Array", "sum", "method T sum()", "the numbers added up"),
     tool("Array", "min", "method T min()", "the smallest"),
     tool("Array", "max", "method T max()", "the largest"),
-    tool("Array", "shuffle", "method Array(T) shuffle()", "a new list in a random order"),
+    tool("Array", "shuffle", "method Array(T) shuffle(Random dice: nothing)", "a new list in a random order (from a generator of your own, when given one)"),
     // Grids.
     tool("Grid", "width", "method int width()", "how many squares across"),
     tool("Grid", "height", "method int height()", "how many squares down"),
@@ -89,8 +109,19 @@ pub const TOOLS: &[Tool] = &[
     tool("Vector3", "lerp", "method V lerp(V target, float t)", "a place between: halfway when t is 0.5"),
     tool("Vector3", "moveTowards", "method V moveTowards(V target, float step)", "moved towards target by at most step"),
     tool("Vector3", "angleTo", "method float angleTo(V other)", "the angle between two directions, in degrees"),
+    tool("Vector2", "reflect", "method V reflect(V normal)", "the direction bounced off a surface facing normal"),
+    tool("Vector3", "reflect", "method V reflect(V normal)", "the direction bounced off a surface facing normal"),
+    tool("Vector2", "rotated", "method Vector2 rotated(float degrees)", "turned by that many degrees, from x towards y"),
+    tool("Vector2", "perpendicular", "method Vector2 perpendicular()", "the direction at right angles, turned a quarter from x towards y"),
     // Rotations.
     tool("Rotation", "forward", "method Vector3 forward()", "the direction it faces"),
+    // Colours.
+    tool("Colour", "r", "float r", "how red, from 0 to 1"),
+    tool("Colour", "g", "float g", "how green, from 0 to 1"),
+    tool("Colour", "b", "float b", "how blue, from 0 to 1"),
+    tool("Colour", "a", "float a", "how solid, from 0 (see-through) to 1"),
+    tool("Colour", "lerp", "method Colour lerp(Colour other, float t)", "a colour between: halfway when t is 0.5"),
+    tool("Colour", "withAlpha", "method Colour withAlpha(float a)", "the same colour, as see-through as a says"),
     // Timers, cooldowns and tasks.
     tool("Timer", "stop", "method stop()", "stops it"),
     tool("Timer", "left", "method float left()", "seconds until it next runs"),
@@ -98,54 +129,80 @@ pub const TOOLS: &[Tool] = &[
     tool("Cooldown", "start", "method start()", "starts the wait again"),
     tool("Cooldown", "left", "method float left()", "seconds left"),
     tool("Task", "stop", "method stop()", "stops it where it is"),
-    // Tool boxes, used by their names.
-    tool("Maths", "sqrt", "method float sqrt(float x)", "the square root"),
-    tool("Maths", "pow", "method float pow(float x, float power)", "a power: Maths.pow(2, 3) is 8"),
-    tool("Maths", "abs", "method float abs(float x)", "without its sign"),
-    tool("Maths", "sign", "method int sign(float x)", "which way: -1, 0 or 1"),
-    tool("Maths", "min", "method float min(float a, float b)", "the smaller"),
-    tool("Maths", "max", "method float max(float a, float b)", "the larger"),
-    tool("Maths", "clamp", "method float clamp(float x, float low, float high)", "x kept between low and high"),
-    tool("Maths", "lerp", "method float lerp(float a, float b, float t)", "a value between a and b: halfway when t is 0.5"),
-    tool("Maths", "inverseLerp", "method float inverseLerp(float a, float b, float x)", "how far x is from a to b"),
-    tool("Maths", "remap", "method float remap(float x, float fromLow, float fromHigh, float toLow, float toHigh)", "x moved from one range to another"),
-    tool("Maths", "moveTowards", "method float moveTowards(float now, float target, float step)", "now moved towards target by at most step"),
-    tool("Maths", "wrap", "method int wrap(int i, int count)", "i counted round in a circle from 0 to count - 1"),
-    tool("Maths", "sin", "method float sin(float degrees)", "the sine of an angle in degrees"),
-    tool("Maths", "cos", "method float cos(float degrees)", "the cosine of an angle in degrees"),
-    tool("Maths", "atan2", "method float atan2(float y, float x)", "the angle of a direction, in degrees"),
-    tool("Maths", "noise", "method float noise(float x, float y, float z)", "smooth noise from -1 to 1, along a line, a plane or a space (y and z can be left out)"),
-    tool("Maths", "pi", "float pi", "3.14159…"),
+    tool("Tween", "stop", "method stop()", "stops it, leaving the value where it's got to"),
+    tool("Tween", "done", "method bool done()", "whether it's no longer sliding"),
+    tool("Spring", "follow", "method T follow(T now, T target, float delta)", "now moved smoothly towards target, for a number or a vector"),
+    tool("Spring", "reset", "method reset()", "stops it where it is, with no speed left"),
+    // A game's own generator, `Random dice: 42;`.
     tool("Random", "int", "method int int(int low, int high)", "a whole number from low to high"),
     tool("Random", "float", "method float float()", "a number from 0 up to 1"),
+    tool("Random", "range", "method float range(float low, float high)", "a number from low up to high"),
     tool("Random", "chance", "method bool chance(float chance)", "true that often: 0.25 is one time in four"),
     tool("Random", "pick", "method T pick(Array(T) items)", "one item from an array"),
     tool("Random", "weighted", "method key weighted(Array(float) weights)", "one key, each as likely as its number says"),
     tool("Random", "direction", "method Vector3 direction()", "a direction, length 1"),
-    tool("Random", "seed", "method seed(int seed)", "makes the random numbers from here on repeat"),
-    tool("Save", "write", "method write(string name, T value)", "keeps a value under that name"),
-    tool("Save", "read", "method T read(string name)", "the value kept under that name, or nothing"),
-    tool("Save", "has", "method bool has(string name)", "whether there's a save of that name"),
-    tool("Save", "delete", "method delete(string name)", "removes that save"),
-    tool("Vector3", "up", "Vector3 up", "the direction up, length 1"),
-    tool("Vector3", "forward", "Vector3 forward", "the direction forward, length 1"),
-    tool("Vector3", "right", "Vector3 right", "the direction right, length 1"),
-    tool("Rotation", "lookAt", "method Rotation lookAt(Vector3 from, Vector3 target)", "the turn needed to face target"),
-    tool("Grid", "filled", "method Grid(T) filled(int width, int height, T value)", "a grid with every square that value"),
-    tool("Ease", "Linear", "Ease Linear", "even speed (the default)"),
-    tool("Ease", "In", "Ease In", "starts slow"),
-    tool("Ease", "Out", "Ease Out", "ends slow"),
-    tool("Ease", "InOut", "Ease InOut", "starts and ends slow"),
-    tool("Ease", "Bounce", "Ease Bounce", "bounces at the end"),
-    tool("Ease", "Elastic", "Ease Elastic", "springs past and back"),
-    tool("Ease", "Back", "Ease Back", "overshoots a little, then settles"),
+    tool("Random", "insideCircle", "method Vector2 insideCircle()", "a place within a circle of radius 1"),
+    tool("Random", "insideSphere", "method Vector3 insideSphere()", "a place within a ball of radius 1"),
+    // Tool boxes, used by their names.
+    boxed("Maths", "sqrt", "method float sqrt(float x)", "the square root"),
+    boxed("Maths", "pow", "method float pow(float x, float power)", "a power: Maths.pow(2, 3) is 8"),
+    boxed("Maths", "abs", "method float abs(float x)", "without its sign"),
+    boxed("Maths", "sign", "method int sign(float x)", "which way: -1, 0 or 1"),
+    boxed("Maths", "min", "method float min(float a, float b)", "the smaller"),
+    boxed("Maths", "max", "method float max(float a, float b)", "the larger"),
+    boxed("Maths", "clamp", "method float clamp(float x, float low, float high)", "x kept between low and high"),
+    boxed("Maths", "lerp", "method float lerp(float a, float b, float t)", "a value between a and b: halfway when t is 0.5"),
+    boxed("Maths", "inverseLerp", "method float inverseLerp(float a, float b, float x)", "how far x is from a to b"),
+    boxed("Maths", "remap", "method float remap(float x, float fromLow, float fromHigh, float toLow, float toHigh)", "x moved from one range to another"),
+    boxed("Maths", "moveTowards", "method float moveTowards(float now, float target, float step)", "now moved towards target by at most step"),
+    boxed("Maths", "wrap", "method int wrap(int i, int count)", "i counted round in a circle from 0 to count - 1"),
+    boxed("Maths", "sin", "method float sin(float degrees)", "the sine of an angle in degrees"),
+    boxed("Maths", "cos", "method float cos(float degrees)", "the cosine of an angle in degrees"),
+    boxed("Maths", "atan2", "method float atan2(float y, float x)", "the angle of a direction, in degrees"),
+    boxed("Maths", "smoothStep", "method float smoothStep(float a, float b, float x)", "0 at a, 1 at b, a smooth climb between"),
+    boxed("Maths", "deltaAngle", "method float deltaAngle(float a, float b)", "the shortest turn from a to b, in degrees, from -180 to 180"),
+    boxed("Maths", "moveTowardsAngle", "method float moveTowardsAngle(float now, float target, float step)", "now turned towards target the short way, by at most step"),
+    boxed("Maths", "lerpAngle", "method float lerpAngle(float a, float b, float t)", "an angle between a and b, the short way round"),
+    boxed("Maths", "bezier", "method T bezier(T start, T bend, T end, float t)", "a point along a curve, for numbers or vectors (a second bend can go after the first)"),
+    boxed("Maths", "noise", "method float noise(float x, float y, float z)", "smooth noise from -1 to 1, along a line, a plane or a space (y and z can be left out)"),
+    boxed("Maths", "pi", "float pi", "3.14159…"),
+    boxed("Random", "int", "method int int(int low, int high)", "a whole number from low to high"),
+    boxed("Random", "float", "method float float()", "a number from 0 up to 1"),
+    boxed("Random", "chance", "method bool chance(float chance)", "true that often: 0.25 is one time in four"),
+    boxed("Random", "pick", "method T pick(Array(T) items)", "one item from an array"),
+    boxed("Random", "weighted", "method key weighted(Array(float) weights)", "one key, each as likely as its number says"),
+    boxed("Random", "direction", "method Vector3 direction()", "a direction, length 1"),
+    boxed("Random", "range", "method float range(float low, float high)", "a number from low up to high"),
+    boxed("Random", "insideCircle", "method Vector2 insideCircle()", "a place within a circle of radius 1"),
+    boxed("Random", "insideSphere", "method Vector3 insideSphere()", "a place within a ball of radius 1"),
+    boxed("Random", "seed", "method seed(int seed)", "makes the random numbers from here on repeat"),
+    boxed("Save", "write", "method write(string name, T value)", "keeps a value under that name"),
+    boxed("Save", "read", "method T read(string name)", "the value kept under that name, or nothing"),
+    boxed("Save", "has", "method bool has(string name)", "whether there's a save of that name"),
+    boxed("Save", "delete", "method delete(string name)", "removes that save"),
+    boxed("Vector3", "up", "Vector3 up", "the direction up, length 1"),
+    boxed("Vector3", "forward", "Vector3 forward", "the direction forward, length 1"),
+    boxed("Vector3", "right", "Vector3 right", "the direction right, length 1"),
+    boxed("Vector3", "down", "Vector3 down", "the direction down, length 1"),
+    boxed("Vector3", "left", "Vector3 left", "the direction left, length 1"),
+    boxed("Vector3", "back", "Vector3 back", "the direction back, length 1"),
+    boxed("Vector2", "up", "Vector2 up", "the direction up, [0, 1]"),
+    boxed("Vector2", "down", "Vector2 down", "the direction down, [0, -1]"),
+    boxed("Vector2", "left", "Vector2 left", "the direction left, [-1, 0]"),
+    boxed("Vector2", "right", "Vector2 right", "the direction right, [1, 0]"),
+    boxed("Colour", "fromHSV", "method Colour fromHSV(float hue, float strength, float brightness)", "a colour from its hue in degrees (0 red, 120 green, 240 blue), strength and brightness"),
+    boxed("Rotation", "lookAt", "method Rotation lookAt(Vector3 from, Vector3 target)", "the turn needed to face target"),
+    boxed("Grid", "filled", "method Grid(T) filled(int width, int height, T value)", "a grid with every square that value"),
+    boxed("Ease", "Linear", "Ease Linear", "even speed (the default); as a tool, Ease.Linear(t) gives how far along at t of the way through"),
+    boxed("Ease", "In", "Ease In", "starts slow; as a tool, Ease.In(t) gives how far along at t of the way through"),
+    boxed("Ease", "Out", "Ease Out", "ends slow; as a tool, Ease.Out(t) gives how far along at t of the way through"),
+    boxed("Ease", "InOut", "Ease InOut", "starts and ends slow; as a tool, Ease.InOut(t) gives how far along at t of the way through"),
+    boxed("Ease", "Bounce", "Ease Bounce", "bounces at the end; as a tool, Ease.Bounce(t) gives how far along at t of the way through"),
+    boxed("Ease", "Elastic", "Ease Elastic", "springs past and back; as a tool, Ease.Elastic(t) gives how far along at t of the way through"),
+    boxed("Ease", "Back", "Ease Back", "overshoots a little, then settles; as a tool, Ease.Back(t) gives how far along at t of the way through"),
 ];
 
 /// Whether a tool is used on a tool box by its name (`Maths.sqrt`), rather than on a value.
 pub fn on_a_box(t: &Tool) -> bool {
-    matches!(t.on, "Maths" | "Random" | "Save" | "Ease")
-        || matches!(
-            (t.on, t.name),
-            ("Vector3", "up" | "forward" | "right") | ("Rotation", "lookAt") | ("Grid", "filled")
-        )
+    t.boxed
 }

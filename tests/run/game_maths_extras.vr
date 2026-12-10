@@ -1,0 +1,54 @@
+-- 0.26's maths extras: smoothStep, angles, curves, vectors, colours and easing as a tool.
+
+-- smoothStep: 0 at the start, 1 at the end, a smooth climb between; kept from 0 to 1.
+print(Maths.smoothStep(0, 10, 5), Maths.smoothStep(0, 10, 2.5), Maths.smoothStep(0, 10, -1), Maths.smoothStep(0, 10, 20));
+print(Maths.smoothStep(3, 3, 2), Maths.smoothStep(3, 3, 3));
+
+-- Angles, in degrees: the shortest way round.
+print(Maths.deltaAngle(350, 10), Maths.deltaAngle(10, 350), Maths.deltaAngle(0, 180), Maths.deltaAngle(0, 540), Maths.deltaAngle(90, -270));
+print(Maths.moveTowardsAngle(350, 10, 5), Maths.moveTowardsAngle(350, 10, 30), Maths.moveTowardsAngle(10, 350, 5));
+print(Maths.lerpAngle(350, 10, 0.5), Maths.lerpAngle(0, 90, 0.5), Maths.lerpAngle(10, 350, 0.25));
+float facing: 170;
+loop 3 {
+    facing: Maths.moveTowardsAngle(facing, -170, 8);
+    print(facing);
+}
+
+-- Curves: a point along a path, pulled towards its bends.
+print(Maths.bezier(0, 10, 0, 0.5), Maths.bezier(0, 10, 0, 0), Maths.bezier(0, 10, 0, 1));
+print(Maths.bezier(0, 1, 2, 3, 0.5), Maths.bezier(0, 4, 4, 0, 0.5));
+Vector3 start: [0, 0, 0];
+Vector3 bend: [0, 4, 0];
+Vector3 finish: [4, 0, 0];
+loop (int i in 0..4) {
+    print(Maths.bezier(start, bend, finish, i / 4));
+}
+Vector2 a: [0, 0];
+print(Maths.bezier(a, [0, 2], [2, 2], [2, 0], 0.5));
+
+-- Vectors.
+Vector2 east: [1, 0];
+print(east.rotated(90), east.rotated(180), east.rotated(-90), east.rotated(45).x.decimals(6));
+print(east.perpendicular(), Vector2.up.perpendicular());
+Vector2 ball: [1, -1];
+print(ball.reflect(Vector2.up), ball.reflect([0, 5]), ball.reflect([0, 0]));
+Vector3 fall: [2, -3, 1];
+print(fall.reflect(Vector3.up));
+print(Vector3.down, Vector3.left, Vector3.back, Vector3.up + Vector3.down);
+print(Vector2.up, Vector2.down, Vector2.left, Vector2.right);
+
+-- Colours: their parts read, a colour between two, see-through, and from a hue.
+Colour red: [1, 0, 0];
+Colour glass: [0.2, 0.4, 0.6, 0.5];
+print(red.r, red.g, red.b, red.a, glass.a);
+print(red.lerp([0, 0, 1], 0.5), red.lerp(glass, 0), red.lerp([0, 1, 0], 2));
+print(red.withAlpha(0.25), glass.withAlpha(1));
+print(Colour.fromHSV(0, 1, 1), Colour.fromHSV(120, 1, 1), Colour.fromHSV(240, 1, 1));
+print(Colour.fromHSV(60, 1, 1), Colour.fromHSV(-60, 1, 1), Colour.fromHSV(720, 0, 0.5), Color.fromHSV(30, 0.5, 1));
+
+-- Every way to slide is a tool too: how far along, from how far through.
+print(Ease.Linear(0.25), Ease.In(0.5), Ease.Out(0.5), Ease.InOut(0.25), Ease.InOut(0.75));
+print(Ease.Bounce(1), Ease.Elastic(0), Ease.Back(1), Ease.Out(-1), Ease.Out(3));
+float scale: 1 + Ease.Back(0.5) * 0.5;
+print(scale > 1);
+end

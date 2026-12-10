@@ -140,11 +140,7 @@ fn statement(s: &Statement, f: &mut dyn FnMut(&Expr)) {
                 }
             }
         },
-        Statement::Tween(t) => {
-            expr(&t.target, f);
-            expr(&t.value, f);
-            expr(&t.over, f);
-        }
+        Statement::Tween(t) => tween(t, f),
         Statement::Try(t) => {
             block(&t.body.statements, f);
             block(&t.handler.statements, f);
@@ -213,6 +209,15 @@ pub fn each_statement(statements: &[Statement], f: &mut dyn FnMut(&Statement)) {
 }
 
 /// Calls `f` on `e` and every value inside it.
+fn tween(t: &crate::ast::TweenDef, f: &mut dyn FnMut(&Expr)) {
+    expr(&t.target, f);
+    expr(&t.value, f);
+    expr(&t.over, f);
+    if let Some(count) = t.count() {
+        expr(count, f);
+    }
+}
+
 pub fn expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     f(e);
     match &e.kind {
@@ -334,5 +339,6 @@ pub fn expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             expr(seconds, f);
             block(&body.statements, f);
         }
+        ExprKind::Tween(t) => tween(t, f),
     }
 }

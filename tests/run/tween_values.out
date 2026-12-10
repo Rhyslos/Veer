@@ -1,0 +1,12 @@
+Tween false
+[0.0, 2.0, 0.0] true
+stopped where it was [0.0, 2.0, 0.0]
+false
+3.0 true
+waiting again for one that's done goes straight on
+0.25 1.0
+1.0 1.0
+true false
+-10.0
+spin stopped at 180.0
+[Tween, Tween]

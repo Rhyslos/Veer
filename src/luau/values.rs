@@ -409,13 +409,18 @@ impl Writer {
         if let ExprKind::Library(lib) = of.kind {
             return self.library_tool(e, lib, name, args);
         }
+        match of.ty {
+            Type::Random => return self.own_random_tool(of, name, args),
+            Type::Spring if name == "follow" => return self.spring_follow(of, args),
+            _ => {}
+        }
         if let Some(text) = self.time_tool(of, name) {
             return text;
         }
         match of.ty {
             Type::Array(_) => return self.array_tool(of, name, args),
             Type::Grid(_) => return self.grid_tool(of, name, args),
-            Type::Vector2 | Type::Vector3 | Type::Rotation => {
+            Type::Vector2 | Type::Vector3 | Type::Rotation | Type::Colour => {
                 return self.vector_tool(of, name, args)
             }
             _ => {}
@@ -711,7 +716,7 @@ pub(super) fn has_call(e: &Expr) -> bool {
         | ExprKind::Attached { of: inner, .. } => has_call(inner),
         ExprKind::DataValue(fields) => fields.iter().any(|(_, _, v)| has_call(v)),
         // Waiting and making a timer do things, like a call.
-        ExprKind::Await(_) | ExprKind::Timer { .. } => true,
+        ExprKind::Await(_) | ExprKind::Timer { .. } | ExprKind::Tween(_) => true,
         ExprKind::Together { tasks, .. } => tasks.iter().any(has_call),
         ExprKind::Delta => false,
     }

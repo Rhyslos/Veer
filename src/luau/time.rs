@@ -4,8 +4,8 @@
 
 use super::{luau_text, Writer};
 use crate::ast::{
-    shown, Arg, Block, BlockBody, Expr, ExprKind, LinkDef, Reaction, Statement, TweenDef, Type,
-    WaitKind,
+    shown, Arg, Block, BlockBody, Expr, ExprKind, LinkDef, Reaction, Statement, TweenDef,
+    TweenTimes, Type, WaitKind,
 };
 
 impl Writer {
@@ -173,6 +173,16 @@ impl Writer {
 
     /// `tween hp: 0 over 2 ease Ease.Out;`, or with `await` in front.
     pub(super) fn tween(&mut self, t: &TweenDef) -> String {
+        let call = self.tween_call(t);
+        if t.wait {
+            format!("V.await({call});")
+        } else {
+            format!("{call};")
+        }
+    }
+
+    /// A tween's call, which starts it and gives it back.
+    fn tween_call(&mut self, t: &TweenDef) -> String {
         let module = if self.in_module { "self" } else { "nil" };
         let (holder, key, get, set) = match &t.target.kind {
             ExprKind::Name(name) => {
@@ -210,15 +220,18 @@ impl Writer {
             _ => "vector",
         };
         let shown = luau_text(&shown(&t.target));
-        let call = format!(
+        let times = match &t.times {
+            TweenTimes::Once => "1".to_string(),
+            TweenTimes::Forever(_) => "math.huge".to_string(),
+            TweenTimes::Repeat(count, _) => {
+                self.seconds(count, "the tween can't know how many times to slide")
+            }
+        };
+        let back = t.back.is_some();
+        format!(
             "V.tween({module}, {holder}, {key}, {get}, {set}, {to}, {over}, \"{ease}\", \
-             \"{kind}\", {shown})"
-        );
-        if t.wait {
-            format!("V.await({call});")
-        } else {
-            format!("{call};")
-        }
+             \"{kind}\", {shown}, {times}, {back})"
+        )
     }
 
     /// What a tween slides when it's deeper than a variable or a field (`hero.at.y`,
@@ -291,6 +304,7 @@ impl Writer {
                 let helper = if *every { "V.every" } else { "V.after" };
                 format!("{helper}({module}, {s}, {f})")
             }
+            ExprKind::Tween(t) => self.tween_call(t),
             ExprKind::Together { .. } => unreachable!("the checker keeps `all` after `await`"),
             _ => return None,
         })
@@ -333,6 +347,9 @@ impl Writer {
             (Type::Cooldown, "ready") => "V.cooldown_ready",
             (Type::Cooldown, "start") => "V.cooldown_start",
             (Type::Cooldown, "left") => "V.cooldown_left",
+            (Type::Tween, "stop") => "V.tween_stop",
+            (Type::Tween, "done") => "V.tween_done",
+            (Type::Spring, "reset") => "V.spring_reset",
             _ => return None,
         };
         let message = format!("{} is nothing, so {name}() can't be used on it.", shown(of));

@@ -352,9 +352,11 @@ impl Checker<'_> {
             "count" | "first" => (&[0, 1], format!("`{s}.{name}()`, or with a rule")),
             "find" | "any" | "all" => (&[1], format!("`{s}.{name}(int x => x > 5)`")),
             "sortBy" => (&[1], format!("`{s}.sortBy(int a, int b => a > b)`")),
-            "clear" | "sort" | "sum" | "min" | "max" | "last" | "shuffle" => {
-                (&[0], format!("`{s}.{name}()`"))
-            }
+            "clear" | "sort" | "sum" | "min" | "max" | "last" => (&[0], format!("`{s}.{name}()`")),
+            "shuffle" => (
+                &[0, 1],
+                format!("`{s}.shuffle()`, or with a generator of your own, `{s}.shuffle(dice)`"),
+            ),
             _ => {
                 for arg in args.iter_mut() {
                     self.expr(arg, None);
@@ -380,6 +382,9 @@ impl Checker<'_> {
             let message = match takes {
                 [0] => format!("`.{name}()` takes no values: write {example}."),
                 [1] => format!("`.{name}()` takes one value, as in {example}."),
+                [0, 1] if name == "shuffle" => {
+                    format!("`.shuffle()` takes no values, or one `Random`: {example}.")
+                }
                 [0, 1] => format!("`.{name}()` takes no values or a rule: {example}."),
                 [1, 2] => {
                     format!("`.{name}()` takes a key, and a fallback if you like: {example}.")
@@ -435,7 +440,25 @@ impl Checker<'_> {
                 self.rule(&item, &mut args[0], 2, name);
                 (same_list, false)
             }
-            "shuffle" => (same_list, false),
+            "shuffle" => {
+                if let Some(dice) = args.first_mut() {
+                    self.expr(dice, Some(Type::Random));
+                    self.not_a_range(dice);
+                    if !matches!(dice.ty, Type::Random | Type::Unknown | Type::Nothing) {
+                        self.mistakes.add(
+                            dice.pos,
+                            format!(
+                                "`.shuffle()` can take a generator of your own, a `Random`, and \
+                                 `{}` is {}. Make one with a seed: `Random dice: 42;`, then \
+                                 `{s}.shuffle(dice)`.",
+                                shown(dice),
+                                dice.ty.plain()
+                            ),
+                        );
+                    }
+                }
+                (same_list, false)
+            }
             "sort" if numbers || item == Type::Text => (same_list, false),
             "min" | "max" if item == Type::Text => (item.clone(), true),
             "sum" | "min" | "max" if numbers => {

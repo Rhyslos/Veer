@@ -9,7 +9,8 @@
 //! arrays and grids, their tools and loops through them; `maths.rs` checks vectors, rotations,
 //! colours, and the `Maths` and `Random` tools; `data.rs` checks data blocks, their values and
 //! `attach`; `time.rs` checks what reacts over time: `update`, `enter` and `exit`, waiting and
-//! the `async` mark, timers and tweens; `events.rs` checks events, `send` and links;
+//! the `async` mark, timers and tweens; `generators.rs` checks a game's own random numbers
+//! (`Random dice: 42;`) and springs (`Spring cam: 0.3;`); `events.rs` checks events, `send` and links;
 //! `hints.rs` checks a field's hints for a Properties panel (`(0..10, "How fast")`);
 //! `blueprints.rs` checks `Blueprint`, a module's name as a value, and the `K` a method's head makes of
 //! one; `host.rs` gives every module the fields a host gives modules (section 18); `kept.rs` has
@@ -22,6 +23,7 @@ mod blueprints;
 mod choose;
 mod data;
 mod events;
+mod generators;
 mod hints;
 mod host;
 mod kept;
@@ -604,7 +606,8 @@ fn uses_names(e: &Expr, is_state: &dyn Fn(&str) -> bool) -> bool {
         | ExprKind::Delta
         | ExprKind::Await(_)
         | ExprKind::Together { .. }
-        | ExprKind::Timer { .. } => true,
+        | ExprKind::Timer { .. }
+        | ExprKind::Tween(_) => true,
         ExprKind::Like { value, .. } => uses_names(value),
         ExprKind::StateOption { .. } => false,
         ExprKind::Field { of, .. } => match &of.kind {

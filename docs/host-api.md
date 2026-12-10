@@ -56,7 +56,7 @@ loop {
 ```
 
 - **`Hosted::new(lua, program, names, options)`** loads Veer's runtime into the host's own Luau (it takes the `Lua`), with reloading's side when the program was translated for an editor's session and the debugger's when for debugging. Nothing of the program runs yet, so the host can set up `V.hosted` and its own Luau first, through **`helpers()`**.
-- **`Options`** says where what's printed goes (`print`), where problems go (`problem`; without it they're kept for `take_problems()`), where `Save` keeps saves (`saves`), the host's own random numbers (`chance`, anything with `float()` and `seed(n)`, so a game plays the same every run), and the debugger's [`Steer`](#debugging-from-rust).
+- **`Options`** says where what's printed goes (`print`), where problems go (`problem`; without it they're kept for `take_problems()`), where `Save` keeps saves (`saves`), the host's own random numbers (`chance`, anything with `float()` and `seed(n)`, so a game plays the same every run; it gives the shared `Random`'s numbers and `Random.seed`, while a game's own generators, `Random dice: 42;` since 0.26, are Veer's own and never call it), and the debugger's [`Steer`](#debugging-from-rust).
 - **`start()`** runs the top of the file. **`frame(delta)`** runs one frame; it does nothing while the program is paused or stopped. **`status()`** says `Busy`, `Done` or `Quit` (waiting code stuck for good is a problem). **`quit()`** stops the program as `quit;` does.
 - **`attach(module, fields)`** puts a module on one of the host's things, as `V.attach` does, and gives it back as a [`Module`](#reading-and-writing-fields).
 - **`attach_with(module, fields, values)`** (since 0.20.2) does the same with starting values for the module's own fields, given from Rust as [`Value`s](#reading-and-writing-fields), before its `init` runs, as the host's `fields` are:
@@ -287,7 +287,7 @@ fields.set_static("Goblin", "count", &Value::Int(0))?;
 | a grid | `Grid { width, height, squares }`, row by row |
 | a module | `Module(Module)`, by reference: the very one the game holds |
 | a `Blueprint` (since 0.20, called `Kind` until 0.24) | `Blueprint("Health")`: the module's name, as written; checked, when written, to be a module that fits the field's `Blueprint(…)`. Until 0.24 this was `Value::Kind("Health")`: see the note below |
-| a method kept as a value, `Task`, `Timer`, `Cooldown` | `Other { kind, text }`: read only |
+| a method kept as a value, `Task`, `Timer`, `Cooldown`, `Tween`, `Spring`, a game's own `Random` | `Other { kind, text }`: read only |
 
 **Renamed in 0.24:** `Value::Kind` is now `Value::Blueprint`, as the type is now written `Blueprint` in Veer (decision 177). Rust can't keep an old name for one of an enum's variants beside the new one, so a host matching or making `Value::Kind(…)` changes it to `Value::Blueprint(…)`; nothing else about it changes. The Luau helpers keep their names (`V.like`, `V.list`, `V.attach` never had "kind" in them).
 
@@ -299,7 +299,7 @@ fields.set_static("Goblin", "count", &Value::Int(0))?;
 - a field that isn't there: "`Goblin` has no field called `hpp`. Its fields are `hp`, `gold`, …"
 - an option of another state, one that isn't there, or a group: "`mood` holds one of `Mood`'s options, so it can't hold `Weather.Rainy`. Give it one of `Mood`'s options: `Calm`, `Angry`, `Combat.Melee` or `Combat.Ranged`."
 - a data block missing a value or with one too many, an array given a key twice, a grid given the wrong number of squares, a colour outside 0 to 1, a number Veer can't hold (`NaN`, infinity), a module of the wrong kind or one that was destroyed;
-- an assembly's part ("can't be swapped for another. Change the part's own fields instead."), a `Cooldown`, `Timer`, `Task` or method ("only the program's own code can make"), a static field through a copy or a copy's field through the template, and a module that was destroyed.
+- an assembly's part ("can't be swapped for another. Change the part's own fields instead."), a `Cooldown`, `Timer`, `Task`, `Tween`, `Spring` or method ("only the program's own code can make"), a game's own `Random` ("a generator only the program's own code can make … a save keeps where it's got to in its numbers"), a static field through a copy or a copy's field through the template, and a module that was destroyed.
 
 **Choices made for hosts** (see OPEN.md, "Made in 0.19"):
 

@@ -2,6 +2,25 @@
 
 What each version of Veer added, newest first.
 
+## 0.26.0: game extras
+
+Decisions 182 to 191 (2026-12-10): additions the project lead approved, their names and shapes filled in by Claude at the project lead's request (OPEN.md, "Made in 0.26"). Nothing that worked before changes meaning.
+
+- **Smooth following:** `Spring cam: 0.3;` (about how many seconds it takes to catch up), then `at: cam.follow(at, target, delta);` for numbers and vectors. It keeps its speed between frames and never goes past the target; `cam.reset();` takes the speed away.
+- **Easing as a tool:** every way to slide is a tool too: `Ease.Out(0.5)` gives how far along at half way through. And `Maths.smoothStep(a, b, x)`: 0 at `a`, 1 at `b`, a smooth climb between.
+- **Angles the short way round:** `Maths.deltaAngle(a, b)` (from -180 to 180), `Maths.moveTowardsAngle(now, target, step)` and `Maths.lerpAngle(a, b, t)`.
+- **Vectors:** `v.reflect(normal)`, and for a `Vector2`, `v.rotated(degrees)` and `v.perpendicular()`. New ready-made directions: `Vector3.down`, `.left`, `.back`, and `Vector2.up`, `.down`, `.left`, `.right`.
+- **Tweens that go round again:** `… back and forth`, `… repeat 3`, `… forever`, after `over` and `ease`: `tween bob.y: 1 over 0.8 ease Ease.InOut back and forth forever;`. `await tween … forever` is a mistake.
+- **A tween as a value:** `Tween t: tween door.at: [0, 5, 0] over 1.5;`, then `t.stop();` (it stays where it got to), `t.done()`, and `await t;`; `all( … )` and `first( … )` take tweens too.
+- **Random extras:** `Random.range(2.5, 7.5)` (always a `float`), `Random.insideCircle()` and `Random.insideSphere()`.
+- **Random numbers of the game's own:** `Random dice: 42;` is a generator from a seed with `Random`'s tools (`dice.int(1, 6)`, `dice.pick(loot)` …) and `list.shuffle(dice)`. It's apart from the shared `Random` and `Random.seed`, the same on every computer, and a save keeps where it's got to, so a loaded game rolls what it would have rolled.
+- **Curves:** `Maths.bezier(start, bend, end, t)`, and with two bends, `Maths.bezier(start, bendA, bendB, end, t)`, for numbers and vectors.
+- **Colours:** `c.r`, `c.g`, `c.b` and `c.a` can be read; `a.lerp(b, t)`, `c.withAlpha(0.5)` and `Colour.fromHSV(hue, strength, brightness)`.
+- **`veer info`** lists every new tool for an editor's suggestions (docs/editor-json.md), with a game's own `Random` tools apart from `Random.`'s (no `"box"`).
+- **For hosts:** a field holding a `Spring`, a `Tween` or a game's own `Random` is read as `Other` and can't be given by the host, as for a `Cooldown`. A host's `chance` still gives the shared `Random`'s numbers; a game's own generators never ask it (docs/host-api.md).
+
+**Changing your code:** `Spring` and `Tween` are Veer's words now, as types are, so a module, variable or method of either name needs another. Mistakes that said a colour's numbers, `Vector3.left` or `Vector2`'s directions couldn't be used are gone, since they can.
+
 ## 0.25.4: plainer mistakes about the host's own modules
 
 Nothing in the language changes.

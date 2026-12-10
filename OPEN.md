@@ -720,6 +720,76 @@ Building the project lead's decisions 178 to 180 (2026-12-09): libraries, module
 - **`nothing` with a pattern shows as no text,** as `nothing` joined into text always does. (0.25)
 - **On a value from a plain `Array`,** the pattern is checked while running, with a plain problem naming the value. (0.25)
 
+### Made in 0.26
+
+Building the project lead's game extras (2026-12-10, decisions 182 to 191), whose exact names and shapes the project lead asked Claude to fill in. Each below is Claude's choice where the brief said "decide" or left a gap.
+
+**Smooth following (decision 182)**
+
+- **A `Spring` kept in a field, made from a number of seconds:** `Spring cam: 0.3;`, then `at: cam.follow(at, target, delta);`. Why: following needs a speed kept between frames, and the caller keeping it by hand (Unity's `ref velocity`) is a second variable to name and pass for every value followed. Keeping it in a value of its own reads as plainly as a `Cooldown`, and is made the same way: `Cooldown reload: 0.3;` is "0.3 seconds", and so is `Spring cam: 0.3;` ("catches up in about 0.3 seconds"). The brief's `new Spring { stiffness: 8 }` was weighed and left: `new` with braces is for modules and data blocks, and "stiffness" is a number nobody can picture, where seconds are. (0.26)
+- **`delta` is given to `follow`,** not taken from the frame: a spring can be used outside `update` (in a timer, a test, twice a frame), and the line says what it does, as `at +: heading * 20 * delta;` does. (0.26)
+- **How it moves:** a critically damped spring, the way Unity's SmoothDamp works: the quickest it can be without overshooting. It never goes past the target, stopping there with no speed. No speed limit: it can be added later as a named value if games want one. (0.26)
+- **Numbers and vectors only,** not rotations or colours (a tween slides those). An `int` followed gives a `float`, as `/` does. A spring that follows something of another kind (a number, then a vector) starts again from rest. (0.26)
+- **`reset()`** was added beside `follow`, for camera cuts: without it, a value that jumps would carry the old speed. (0.26)
+- **A delta of 0 (or below)** moves nothing and keeps the speed. **0 seconds** goes straight to the target. (0.26)
+- **Not saved** (a save holds values, never what's happening, as for a `Cooldown`), and a plain `Array` or a data block can't hold one. (0.26)
+
+**Easing and smoothStep (decision 183)**
+
+- **`Ease.Out(t)`** keeps `t` from 0 to 1 before easing, so a timer running past its end gives 1. `Ease.Out` on its own, without brackets, is still only for `tween` (a mistake showing both uses). (0.26)
+- **`Maths.smoothStep(a, b, x)`** is the usual `3t² - 2t³` of `x`'s place from `a` to `b`, kept from 0 to 1; with `a` above `b` it goes down. With `a` and `b` the same, it's a step: 0 below, 1 from there on (where the usual formula would divide by 0). (0.26)
+
+**Angles (decision 184)**
+
+- **`Maths.deltaAngle`** gives -180 to 180, with exactly half a turn as 180 (not -180). (0.26)
+- **`Maths.moveTowardsAngle` gives `target` as written once it's within `step`,** as `Maths.moveTowards` does, and counts on from `now` before then, so it may pass 360 or go below 0 (`(350, 10, 15)` is `365`). Why: a value that jumps by 360 mid-turn would break anything smoothing it; and once there, it's exactly what was asked for. (0.26)
+- **`Maths.lerpAngle` doesn't keep `t` from 0 to 1,** as `Maths.lerp` doesn't. (0.26)
+
+**Vectors (decision 185)**
+
+- **`reflect` makes its normal length 1 first,** so `[0, 5]` works as well as `[0, 1]`; a normal of length 0 gives the direction back unchanged. It's on both vectors; the normal must be the same size. (0.26)
+- **`rotated` and `perpendicular` are `Vector2`'s only,** turning from x towards y (anticlockwise with y up); `perpendicular()` is `rotated(90)`. On a `Vector3` each is a mistake pointing at `Rotation` or `.cross()`. Exact at every quarter turn, as `Maths.sin` is. (0.26)
+- **`Vector2.up` is `[0, 1]`,** y up as in `Vector3.up`, so the two read alike. A host whose screen counts y down turns it round itself. (0.26)
+
+**Looping tweens (decision 186)**
+
+- **The wording:** `back and forth`, then `repeat N` or `forever`, after `over` and `ease`, in that order only (another order is a mistake showing it). `repeat` counts the times in all (so `repeat 1` is the plain tween), not extra times, which is how a player would count. `back and forth` alone goes there and back once, ending where it started; with `repeat 3`, three times there and back. Why: the brief's own examples, read as English; "3 times" was weighed but reads badly next to `over 0.5` (`over 0.5 3 times`). None of these words is kept by Veer (`back`, `forth`, `repeat`, `forever` stay names everywhere else). (0.26)
+- **Without `back and forth`, each time starts over** from where the tween began (a jump), and the last time ends at the target. **Going back plays the slide backwards,** so its easing mirrors the way there; with a symmetric ease (`InOut`) it's the same. (0.26)
+- **A frame that ends one time carries what's left of it into the next,** so a loop never drifts from the clock. (0.26)
+- **The count is worked out when the tween starts:** a whole number, checked before running when written out (0 or below is a mistake), and a plain problem while running when worked out to below 1. (0.26)
+- **`forever` keeps `veer run` going,** as an `every` timer does, until it's stopped, replaced or its owner ends. (0.26)
+- **Mistakes:** `await tween … forever` (it would wait for ever), and `forever` over a written 0 seconds; worked out to 0 while running, a plain problem. (0.26)
+
+**A tween as a value (decision 187)**
+
+- **`tween …` can be a value** wherever a value goes, giving a `Tween`; on its own line it's the statement it was. `await tween …` is still a statement only. (0.26)
+- **`stop()` leaves the value where it's got to,** as the brief recommended: stopping is for "stay there", and a tween to the start does the other. **`done()`** is true once it's no longer sliding, for any reason (arrived, stopped, replaced by a new tween on the same value), which is what "is the door still moving?" asks. (0.26)
+- **`await` on a done or stopped tween goes straight on.** On a `forever` one still sliding, a plain problem while running (Veer can't always see before running which tween a `Tween` holds). `all( … )` waits for all, so it gets the same problem; `first( … )` doesn't, since another can finish. (0.26)
+- **`Tween` and `Spring` became Veer's words,** as types are, so they can't be names. No test program or example used them. (0.26)
+
+**Random extras (decision 188)**
+
+- **`Random.range` always gives a `float`,** even from two `int`s (`Random.int` is for whole numbers), and its high end is never reached, as `Random.float()`'s 1 isn't. A low above the high stops the program, as `Random.int` does; equal ends give that number. (0.26)
+- **`insideCircle` and `insideSphere` are spread evenly** over the area or the space, not bunched in the middle. (0.26)
+
+**A game's own random numbers (decision 189)**
+
+- **Made like a `Cooldown`, from its seed:** `Random dice: 42;`, rather than the brief's `new Random(42)`, since `new` is for modules and Veer already makes `Cooldown`s from a number the same way. `dice: 7;` starts it again from a new seed. A `float` seed is a mistake with a rounding fix; `nothing` while running, a plain problem. (0.26)
+- **Its tools are `Random`'s,** but `seed` (a mistake saying how to start again), with their mistakes worded as `Random`'s. `list.shuffle(dice)` takes one, as the brief suggested, rather than a `dice.shuffle(list)`, so shuffling stays an array's tool. (0.26)
+- **The generator is Veer's own, the same on every computer:** Park and Miller's (each number 48271 times the last, counted round 2147483647), started from the seed stirred by MurmurHash3's last step, so seeds close together (1, 2, 3) start far apart. It's small and exact in Luau's numbers, and its whole state is one whole number, which is what a save keeps. Good enough for games; not for anything secret. (0.26)
+- **Apart from everything else:** `Random.seed`, the shared tools and a host's `chance` never move it, and it never calls them (`tests/engine_random.rs`). (0.26)
+- **Saved by where it's got to,** as the brief recommended: a whole number in the save, so `Save.read` gives a generator that carries on exactly. A host can read one (as `Other`) but not give one. (0.26)
+- **Shared, not copied,** like a `Cooldown`: two variables can hold the same generator. A data block can't hold one (copying would split it into two that repeat each other), nor can a plain `Array`. (0.26)
+
+**Curves (decision 190)**
+
+- **One name, `Maths.bezier`,** for the quadratic (four values) and the cubic (five); "bend" is the word used for the control points in messages. The first point says the kind: numbers (giving a `float`) or vectors (giving the same vector), and the others must match. `t` isn't kept from 0 to 1. (0.26)
+
+**Colours (decision 191)**
+
+- **Parts are read only:** setting `c.r: 0.5;` or tweening `c.a` is a mistake showing a whole colour or `withAlpha`. Why: a colour's numbers must each stay from 0 to 1, which a whole colour checks at once; a part set alone would need a check of its own on every line. (0.26)
+- **`a.lerp(b, t)` on colours** keeps each number from 0 to 1 when `t` goes past either end, as a tween's colours do. **`withAlpha`** and **`Colour.fromHSV`** (strength and brightness) stop the program plainly outside 0 to 1, as `[2, 0, 0]` does; the hue can be any angle, counted round the wheel. `fromHSV` gives a solid colour. `Color.fromHSV` works too. (0.26)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

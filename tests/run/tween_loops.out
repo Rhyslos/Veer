@@ -1,0 +1,42 @@
+repeat 0.5
+repeat 0.0
+repeat 0.5
+repeat 1.0
+repeat 1.0
+back and forth 0.5
+back and forth 1.0
+back and forth 0.5
+back and forth 0.0
+back and forth 0.0
+back and forth twice 0.5
+back and forth twice 1.0
+back and forth twice 0.5
+back and forth twice 0.0
+back and forth twice 0.5
+back and forth twice 1.0
+back and forth twice 0.5
+back and forth twice 0.0
+back and forth twice 0.0
+arrived 4.0
+there and back 4.0
+eased 0.015625
+eased 0.125
+eased 0.421875
+eased 1.0
+eased 0.421875
+eased 0.125
+eased 0.015625
+eased 0.0
+forever 0.5 0.5
+forever 1.0 1.0
+forever 0.5 1.5
+forever 0.0 0.0
+forever 0.5 0.5
+forever 1.0 1.0
+replaced 0.0
+still 0.0
+2 [0.5, 0.5, 0.5, 1.0] [0.0, 45.0, 0.0]
+4 [1.0, 1.0, 1.0, 1.0] [0.0, 90.0, 0.0]
+2 [0.5, 0.5, 0.5, 1.0] [0.0, 45.0, 0.0]
+0 [0.0, 0.0, 0.0, 1.0] [0.0, 0.0, 0.0]
+counted 1.0
