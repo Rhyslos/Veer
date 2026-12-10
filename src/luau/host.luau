@@ -952,19 +952,31 @@ do
 
 	-- A `Vector2`.
 	function V.vector2(x, y)
-		given_numbers("vector2", { "x", "y" }, "V.vector2(1, 2)", x, y)
+		-- Ordinary numbers, as a host nearly always gives, are let straight through: checking
+		-- them the long way made every one cost far more than the vector2 itself.
+		if not (finite(x) and finite(y)) then
+			given_numbers("vector2", { "x", "y" }, "V.vector2(1, 2)", x, y)
+		end
 		return V.v2(x, y)
 	end
 
 	-- A `Vector3`.
 	function V.vector3(x, y, z)
-		given_numbers("vector3", { "x", "y", "z" }, "V.vector3(1, 2, 3)", x, y, z)
+		-- Ordinary numbers, as a host nearly always gives, are let straight through: checking
+		-- them the long way made every one cost far more than the vector3 itself.
+		if not (finite(x) and finite(y) and finite(z)) then
+			given_numbers("vector3", { "x", "y", "z" }, "V.vector3(1, 2, 3)", x, y, z)
+		end
 		return V.v3(x, y, z)
 	end
 
 	-- A `Rotation`: its turns about x, y and z, in degrees.
 	function V.rotation(x, y, z)
-		given_numbers("rotation", { "x", "y", "z" }, "V.rotation(0, 90, 0)", x, y, z)
+		-- Ordinary numbers, as a host nearly always gives, are let straight through: checking
+		-- them the long way made every one cost far more than the rotation itself.
+		if not (finite(x) and finite(y) and finite(z)) then
+			given_numbers("rotation", { "x", "y", "z" }, "V.rotation(0, 90, 0)", x, y, z)
+		end
 		return V.rot(x, y, z)
 	end
 
