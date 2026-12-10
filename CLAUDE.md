@@ -21,5 +21,6 @@ This repository designs Veer, a new language (called "Lust 3" before it had a na
 
 - Every decision gets a line in DECISIONS.md (date, decision, reason) in the same change that puts it in RULEBOOK.md, and its question leaves OPEN.md.
 - One change per pull request, never straight to `main`. Merge it yourself once it's ready.
+- **Every Veer change gets its Ledger change too, without asking** (the project lead, 2026-12-10): once a Veer version is released, update Ledger for it (colours, suggestions, hover, the Veer guide) in its own Ledger pull request, and merge it when its checks pass.
 - Plain words in everything, for someone who isn't a programmer.
 - Commits end with the session's attribution lines.
