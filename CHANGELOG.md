@@ -2,6 +2,12 @@
 
 What each version of Veer added, newest first.
 
+## 0.25.4: plainer mistakes about the host's own modules
+
+Nothing in the language changes.
+
+- **A field or method the host's own module doesn't have** (one from its library, such as a game engine's `Input`) no longer says to add it to that module, which can't be done: it says the module comes ready-made from the program running the code, so nothing can be added to it there. A program's own modules still say how to add one.
+
 ## 0.25.3: faster vector sums and stand-ins
 
 A speed fix. Nothing in the language changes, and nothing a program does or says changes.
