@@ -28,16 +28,27 @@ local function make(like, x: number, y: number, z: number?)
 	return V.v2(x, y)
 end
 
+-- The sums below make their vector in place, without `make`: they're in nearly every line
+-- that moves something, so each call saved counts.
 function V.vadd(a, b)
-	return make(a, a.x + b.x, a.y + b.y, if is3(a) then a.z + b.z else nil)
+	if getmetatable(a) == vector3_meta then
+		return setmetatable({ x = a.x + b.x, y = a.y + b.y, z = a.z + b.z }, vector3_meta)
+	end
+	return setmetatable({ x = a.x + b.x, y = a.y + b.y }, vector2_meta)
 end
 
 function V.vsub(a, b)
-	return make(a, a.x - b.x, a.y - b.y, if is3(a) then a.z - b.z else nil)
+	if getmetatable(a) == vector3_meta then
+		return setmetatable({ x = a.x - b.x, y = a.y - b.y, z = a.z - b.z }, vector3_meta)
+	end
+	return setmetatable({ x = a.x - b.x, y = a.y - b.y }, vector2_meta)
 end
 
 function V.vmul(v, n: number)
-	return make(v, v.x * n, v.y * n, if is3(v) then v.z * n else nil)
+	if getmetatable(v) == vector3_meta then
+		return setmetatable({ x = v.x * n, y = v.y * n, z = v.z * n }, vector3_meta)
+	end
+	return setmetatable({ x = v.x * n, y = v.y * n }, vector2_meta)
 end
 
 function V.vdiv(v, n: number, message: string)
