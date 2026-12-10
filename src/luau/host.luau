@@ -954,7 +954,8 @@ do
 	function V.vector2(x, y)
 		-- Ordinary numbers, as a host nearly always gives, are let straight through: checking
 		-- them the long way made every one cost far more than the vector2 itself.
-		if not (finite(x) and finite(y)) then
+		-- `n - n == 0` holds for every ordinary number, and not for infinity or not-a-number.
+		if not (type(x) == "number" and type(y) == "number" and x - x == 0 and y - y == 0) then
 			given_numbers("vector2", { "x", "y" }, "V.vector2(1, 2)", x, y)
 		end
 		return V.v2(x, y)
@@ -964,7 +965,7 @@ do
 	function V.vector3(x, y, z)
 		-- Ordinary numbers, as a host nearly always gives, are let straight through: checking
 		-- them the long way made every one cost far more than the vector3 itself.
-		if not (finite(x) and finite(y) and finite(z)) then
+		if not (type(x) == "number" and type(y) == "number" and type(z) == "number" and x - x == 0 and y - y == 0 and z - z == 0) then
 			given_numbers("vector3", { "x", "y", "z" }, "V.vector3(1, 2, 3)", x, y, z)
 		end
 		return V.v3(x, y, z)
@@ -974,7 +975,7 @@ do
 	function V.rotation(x, y, z)
 		-- Ordinary numbers, as a host nearly always gives, are let straight through: checking
 		-- them the long way made every one cost far more than the rotation itself.
-		if not (finite(x) and finite(y) and finite(z)) then
+		if not (type(x) == "number" and type(y) == "number" and type(z) == "number" and x - x == 0 and y - y == 0 and z - z == 0) then
 			given_numbers("rotation", { "x", "y", "z" }, "V.rotation(0, 90, 0)", x, y, z)
 		end
 		return V.rot(x, y, z)
@@ -1418,18 +1419,21 @@ do
 			return meta
 		end
 		meta = { __shown = shown, __stand_in = true, __parent = entry.template }
+		-- Fields are looked for first: reading one is by far the most common thing asked.
 		meta.__index = function(e, key)
+			local now = hosted_by[shown]
+			if now ~= nil then
+				local get = now.get[key]
+				if get ~= nil then
+					return get(e)
+				end
+			end
 			if key == "__gone" then
 				local f = gone_of[e]
 				return f ~= nil and f(e) == true
 			end
-			local now = hosted_by[shown]
 			if now == nil then
 				return nil
-			end
-			local get = now.get[key]
-			if get ~= nil then
-				return get(e)
 			end
 			return now.template[key]
 		end
