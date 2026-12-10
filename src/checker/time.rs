@@ -4,7 +4,8 @@
 
 use super::Checker;
 use crate::ast::{
-    shown, Block, Expr, ExprKind, ModuleDef, Reaction, ReactionKind, TweenDef, Type, WaitKind,
+    shown, Block, Expr, ExprKind, ModuleDef, Reaction, ReactionKind, TweenDef, TweenTimes, Type,
+    WaitKind,
 };
 use crate::mistake::Pos;
 
@@ -295,7 +296,10 @@ impl Checker<'_> {
             for task in tasks.iter_mut() {
                 self.expr(task, None);
                 self.not_a_range(task);
-                if !matches!(task.ty, Type::Task | Type::Unknown | Type::Nothing) {
+                if !matches!(
+                    task.ty,
+                    Type::Task | Type::Tween | Type::Unknown | Type::Nothing
+                ) {
                     let s = shown(task);
                     self.mistakes.add(
                         task.pos,
@@ -342,7 +346,19 @@ impl Checker<'_> {
             return (Type::Unknown, true);
         }
         match &inner.ty {
-            Type::Task | Type::Nothing => self.awaited_gives_nothing(pos, &shown(e), as_value),
+            Type::Task | Type::Tween | Type::Nothing => {
+                if let ExprKind::Tween(t) = &inner.kind {
+                    self.mistakes.add(
+                        inner.pos,
+                        format!(
+                            "To wait for a tween to arrive, write `await tween` on a line of its \
+                             own: `await tween {}: …;`.",
+                            shown(&t.target)
+                        ),
+                    );
+                }
+                self.awaited_gives_nothing(pos, &shown(e), as_value)
+            }
             Type::Unknown => (Type::Unknown, true),
             other => {
                 let s = shown(inner);
@@ -507,6 +523,7 @@ impl Checker<'_> {
                 ("start", None),
                 ("left", Some(Type::Float)),
             ],
+            Type::Tween => &[("stop", None), ("done", Some(Type::Bool))],
             _ => return None,
         };
         let s = shown(of);
@@ -600,6 +617,13 @@ impl Checker<'_> {
                     None
                 }
             }
+            ExprKind::Part { of, .. } if of.ty == Type::Colour => {
+                let c = shown(of);
+                Some(format!(
+                    "A colour's parts can't slide one by one. Slide the whole colour instead: \
+                     `tween {c}: {c}.withAlpha(0) over 1;`, or `tween {c}: [1, 0.5, 0] over 1;`."
+                ))
+            }
             ExprKind::Part { of, name } | ExprKind::DataField { of, name } => {
                 let (noun, part) = if matches!(target.kind, ExprKind::Part { .. }) {
                     ("a vector", "a part")
@@ -674,6 +698,43 @@ impl Checker<'_> {
             self.fit(&ty, &mut t.value, &format!("`{s}`"));
         }
         self.seconds(&mut t.over, "`over`", "tween hp: 0 over 2;");
+        match &mut t.times {
+            TweenTimes::Once => {}
+            TweenTimes::Forever(at) => {
+                if t.wait {
+                    self.mistakes.add(
+                        *at,
+                        format!(
+                            "A tween that slides `forever` never arrives, so `await` would wait \
+                             for ever. Leave out `await` and let it slide alongside: \
+                             `tween {s}: … forever;`, or give it a count: `repeat 3`."
+                        ),
+                    );
+                }
+                if is_zero_written(&t.over) {
+                    self.mistakes.add(
+                        t.over.pos,
+                        "A tween over 0 seconds can't slide `forever`: it would go round without \
+                         end in no time at all. Give it some seconds: `over 0.5`.",
+                    );
+                }
+            }
+            TweenTimes::Repeat(count, _) => {
+                self.expr(count, Some(Type::Int));
+                self.not_a_range(count);
+                self.fit(&Type::Int, count, "How many times a tween slides");
+                if is_negative(count) || is_zero_written(count) {
+                    self.mistakes.add(
+                        count.pos,
+                        format!(
+                            "`repeat` says how many times the tween slides in all, so it needs 1 \
+                             or more, and it's {}. To slide it for good, write `forever`.",
+                            shown(count)
+                        ),
+                    );
+                }
+            }
+        }
     }
 }
 

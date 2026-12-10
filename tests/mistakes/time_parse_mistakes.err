@@ -17,7 +17,7 @@ time_parse_mistakes.vr, line 16: `after` says how many seconds, then its block: 
 time_parse_mistakes.vr, line 17: `async` goes in front of `method`, for a method that waits: `async method openForAWhile() { … }`.
 time_parse_mistakes.vr, line 18: `await` names what to wait for: `await gate.open();` or `await opening;`.
 time_parse_mistakes.vr, line 19: Veer doesn't know `hp`. A variable is made with its type first, as in `int hp: 0;`.
-time_parse_mistakes.vr, line 20: `Ease` says how a tween slides, after `ease`: `tween hp: 0 over 2 ease Ease.Out;`.
+time_parse_mistakes.vr, line 20: `Ease.Out` says how a tween slides, after `ease`: `tween hp: 0 over 2 ease Ease.Out;`. As a tool, it takes how far through, from 0 to 1, and gives how far along: `Ease.Out(0.5)`.
 time_parse_mistakes.vr, line 22: A link written in a module is made for every one of it, so there's nothing to unlink there. To cut a link, write `unlink` inside one of its methods: `method quiet() { unlink … : …; }`.
 time_parse_mistakes.vr, line 25: Veer doesn't know `all`. To wait for all of several tasks, name them in brackets after `await`: `await all(openA, openB);`. As a name, `all` is made with its type first, as in `int all: 0;`.
 Nothing was run.

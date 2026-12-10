@@ -49,8 +49,8 @@ pub enum Value {
     /// A `Blueprint`: the name of one of the program's modules, as written (decision 162).
     /// Called `Value::Kind` until 0.24, when the type was renamed (decision 177).
     Blueprint(String),
-    /// What a host can read but never give: a method kept as a value, a `Task`, a `Timer` or a
-    /// `Cooldown`. Its type as Veer writes it, and how `print` shows it.
+    /// What a host can read but never give: a method kept as a value, a `Task`, a `Timer`, a
+    /// `Cooldown`, a `Spring`, a `Tween` or a game's own `Random`. Its type as Veer writes it, and how `print` shows it.
     Other {
         kind: String,
         text: String,

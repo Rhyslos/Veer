@@ -19,6 +19,8 @@ mod states;
 mod time;
 mod values;
 
+pub use time::EASES;
+
 use crate::ast::{Block, Program};
 use crate::mistake::{Mistakes, Pos};
 use crate::token::Token;
@@ -106,6 +108,15 @@ impl<'t> Parser<'t, '_> {
     /// Moves past `sign` if it's next.
     fn eat_sign(&mut self, sign: &str) -> bool {
         let found = self.at_sign(sign);
+        if found {
+            self.at += 1;
+        }
+        found
+    }
+
+    /// Moves past `word` if it's next.
+    fn eat_word(&mut self, word: &str) -> bool {
+        let found = self.at_word(word);
         if found {
             self.at += 1;
         }

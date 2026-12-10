@@ -550,10 +550,11 @@ function V.sort_by(t, rule)
 	return new_list(t, merge_sort(present_items(t), rule))
 end
 
-function V.shuffle(t)
+-- scores.shuffle(), or scores.shuffle(dice) with a game's own generator `g`.
+function V.shuffle(t, g)
 	local list = present_items(t)
 	for i = #list, 2, -1 do
-		local j = random.whole(1, i)
+		local j = random.whole(1, i, g)
 		list[i], list[j] = list[j], list[i]
 	end
 	return new_list(t, list)
@@ -610,19 +611,20 @@ function V.contains_value(t, v): boolean
 	return false
 end
 
--- Random.pick(loot): one item that's there, or nothing when there's none.
-function V.pick(t)
+-- Random.pick(loot): one item that's there, or nothing when there's none. `g` is a game's own
+-- generator (`dice.pick(loot)`), or nil for the shared one.
+function V.pick(t, g)
 	local list = present_items(t)
 	if #list == 0 then
 		return nil
 	end
-	return list[random.whole(1, #list)]
+	return list[random.whole(1, #list, g)]
 end
 
 -- Random.weighted(loot): one of the array's keys, each as likely as its number says: with
 -- ["sword": 1, "apple": 5], an apple five times as often as a sword. Items that are nothing,
 -- and numbers of 0, are never picked; when nothing can be, it gives nothing.
-function V.weighted(t)
+function V.weighted(t, g)
 	local keys, upto, total = {}, {}, 0
 	local function take(k, w)
 		if w == nil or w == NONE then
@@ -658,7 +660,7 @@ function V.weighted(t)
 	if #keys == 0 then
 		return nil
 	end
-	local r = random.float() * total
+	local r = random.float_of(g) * total
 	for i, u in upto do
 		if r < u then
 			return keys[i]

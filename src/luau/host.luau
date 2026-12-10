@@ -84,8 +84,8 @@ end
 -- of }, where `hints` (or nil) holds what a Properties panel shows beside a field (decision 163):
 -- `range` ({ type, low, high }, the ends as written), `tip` and `group`.
 -- A kind is as Save's (saves.luau), with { module = C.Goblin } for a module, { can = "Hittable" }
--- for an ability, "any" for a plain Array's items, and "method", "Task", "Timer" and "Cooldown"
--- for what only the program's own code can make. `marks` holds "p" for private, "s" for
+-- for an ability, "any" for a plain Array's items, and "method", "Task", "Timer", "Cooldown",
+-- "Spring", "Tween" and "Random" for what only the program's own code can make. `marks` holds "p" for private, "s" for
 -- static, "l" for lock and "a" for a part.
 --
 -- A host in Luau uses Veer's own values (`V.field_get`, `V.field_set`, …). A host in Rust goes
@@ -424,7 +424,18 @@ do
 					return build(p, { module = false }, where)
 				end
 				error(where .. " is in a plain `Array`, and a host can give one only numbers, text, `true` or `false`, vectors, rotations, colours, options and modules, not " .. given(p) .. ".", 0)
-			elseif kind == "method" or kind == "Task" or kind == "Timer" or kind == "Cooldown" then
+			elseif
+				kind == "method"
+				or kind == "Task"
+				or kind == "Timer"
+				or kind == "Cooldown"
+				or kind == "Spring"
+				or kind == "Tween"
+				or kind == "Random"
+			then
+				if kind == "Random" then
+					error(where .. " is a `Random`, a generator only the program's own code can make, so a host can't give it one. Leave it as it is: a save keeps where it's got to in its numbers.", 0)
+				end
 				error(where .. " is " .. an(kind) .. ", which only the program's own code can make, so a host can't give it one. Leave it as it is: a save never holds one either.", 0)
 			end
 			wrong(where, kind, p)

@@ -575,12 +575,19 @@ impl<'t> Parser<'t, '_> {
                     return self.together(w == "first")
                 }
                 "after" | "every" => return self.timer(w == "every"),
+                "tween" => return self.tween_value(),
                 "check" => return self.check_value(),
+                // `Ease.Out(0.5)`: each way to slide is a tool too.
+                "Ease" if self.peek_at(1).is_some_and(|t| t.is_sign(".")) => {
+                    self.at += 1;
+                    return Some(Expr::new(ExprKind::Library("Ease"), pos));
+                }
                 "Ease" => {
                     return self.fail(
                         pos,
                         "`Ease` says how a tween slides, after `ease`: \
-                         `tween hp: 0 over 2 ease Ease.Out;`.",
+                         `tween hp: 0 over 2 ease Ease.Out;`. Each way is a tool too, taking how \
+                         far through from 0 to 1: `Ease.Out(0.5)`.",
                     );
                 }
                 "either" => {

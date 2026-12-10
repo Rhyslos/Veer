@@ -829,7 +829,12 @@ fn not_plain(data: &str, name: &str, ty: &Type) -> Option<String> {
              field instead: `has {{ {} {name}: nothing; }}`.",
             ty.word()
         ),
-        Type::Task | Type::Timer | Type::Cooldown => format!(
+        Type::Random => format!(
+            "A data block holds plain values, and a `Random` is a generator that moves on with \
+             every number it gives: it's shared, not copied. Keep it in a module's field \
+             instead: `has {{ Random {name}: 42; }}`."
+        ),
+        Type::Task | Type::Timer | Type::Cooldown | Type::Spring | Type::Tween => format!(
             "A data block holds plain values, and {} keeps time: it's shared, not copied, \
              and saves never hold one. Keep it in a module's field instead: \
              `has {{ {} {name}: nothing; }}`.",

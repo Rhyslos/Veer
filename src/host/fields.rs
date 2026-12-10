@@ -212,7 +212,8 @@ impl<'a> Fields<'a> {
                     snapshot.parts.push((field.name, self.snapshot(&part)?));
                 }
                 // What only the program's own code makes (a method kept as a value, a
-                // `Task`, a `Timer`, a `Cooldown`) can't be given back, as a save never holds it.
+                // `Task`, a `Timer`, a `Cooldown`, a `Spring`, a `Tween`, a `Random`) can't be
+                // given back by a host.
                 (true, _) | (false, Value::Other { .. }) => {}
                 (false, value) => snapshot.fields.push((field.name, value)),
             }

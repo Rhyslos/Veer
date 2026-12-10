@@ -963,11 +963,7 @@ impl<'c> Gather<'c> {
                     }
                 }
             },
-            Statement::Tween(t) => {
-                self.expr(&t.target);
-                self.expr(&t.value);
-                self.expr(&t.over);
-            }
+            Statement::Tween(t) => self.tween(t),
             Statement::Try(t) => {
                 self.block(&t.body);
                 self.scopes.push(HashMap::new());
@@ -1497,6 +1493,16 @@ impl<'c> Gather<'c> {
                 self.expr(seconds);
                 self.block(body);
             }
+            ExprKind::Tween(t) => self.tween(t),
+        }
+    }
+
+    fn tween(&mut self, t: &crate::ast::TweenDef) {
+        self.expr(&t.target);
+        self.expr(&t.value);
+        self.expr(&t.over);
+        if let Some(count) = t.count() {
+            self.expr(count);
         }
     }
 

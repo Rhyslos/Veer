@@ -122,6 +122,73 @@ do
 	end
 
 	-------------------------------------------------------------------------------------------
+	-- Springs: a value following a target smoothly, catching up in about `seconds`. A spring
+	-- keeps the speed it's going at between frames, so a target that moves gives a smooth
+	-- chase, never a jump. It's a critically damped spring (the way Unity's SmoothDamp works):
+	-- as quick as it can be without going past the target and back.
+
+	local Spring = { __name = "Spring" }
+
+	function V.spring(seconds: number)
+		if seconds ~= seconds or seconds < 0 then
+			seconds = 0
+		end
+		return setmetatable({ seconds = seconds, speed = nil }, Spring)
+	end
+
+	-- `cam.reset();`: the spring stops where it is, with no speed left.
+	function V.spring_reset(s)
+		s.speed = nil
+	end
+
+	-- `cam.follow(at, target, delta)`: where `now` gets to after `delta` seconds, for a
+	-- number or a vector.
+	function V.spring_follow(s, now, target, delta: number)
+		local number = type(now) == "number"
+		local speed = s.speed
+		-- A spring that followed something of another kind starts again from rest.
+		if number then
+			if type(speed) ~= "number" then
+				speed = 0
+			end
+		elseif type(speed) ~= "table" or getmetatable(speed) ~= getmetatable(now) then
+			speed = V.vmul(now, 0)
+		end
+		if delta ~= delta or delta <= 0 then
+			s.speed = speed
+			return now
+		end
+		if s.seconds <= 0 then
+			s.speed = if number then 0 else V.vmul(now, 0)
+			return target
+		end
+		local omega = 2 / s.seconds
+		local x = omega * delta
+		local fade = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
+		local out
+		if number then
+			local change = now - target
+			local push = (speed + omega * change) * delta
+			speed = (speed - omega * push) * fade
+			out = target + (change + push) * fade
+			-- Never past the target: there, it stops.
+			if (target - now > 0) == (out > target) then
+				out, speed = target, 0
+			end
+		else
+			local change = V.vsub(now, target)
+			local push = V.vmul(V.vadd(speed, V.vmul(change, omega)), delta)
+			speed = V.vmul(V.vsub(speed, V.vmul(push, omega)), fade)
+			out = V.vadd(target, V.vmul(V.vadd(change, push), fade))
+			if V.dot(V.vsub(target, now), V.vsub(out, target)) > 0 then
+				out, speed = target, V.vmul(now, 0)
+			end
+		end
+		s.speed = speed
+		return out
+	end
+
+	-------------------------------------------------------------------------------------------
 	-- Tweens
 
 	-- The ways to slide, each taking how far through (0 to 1) to how far along. The usual
@@ -173,6 +240,12 @@ do
 			return 1 + C3 * u * u * u + C1 * u * u
 		end,
 	}
+
+	-- `Ease.Out(0.5)`: how far along a way of sliding is, `t` of the way through (kept from 0
+	-- to 1).
+	function V.ease(name: string, t: number): number
+		return EASES[name](math.clamp(t, 0, 1))
+	end
 
 	-- A value `along` of the way from `a` to `b`, for each kind of value a tween slides.
 	local function clamp01(x: number): number
@@ -226,8 +299,23 @@ do
 
 	-- `tween hp: 0 over 2 ease Ease.Out;`. The value is `holder[key]`, or for a variable at the
 	-- top of the file, read with `get` and set with `set`. `kind` says how to slide it, and
-	-- `shown` is how it's written, for messages.
-	function V.tween(module, holder, key: string, get, set, to, over: number, ease: string, kind: string, shown: string)
+	-- `shown` is how it's written, for messages. It slides `times` times (`math.huge` for
+	-- `forever`), and with `back`, each time there and back again. It gives back the tween, for
+	-- a `Tween` to keep.
+	function V.tween(
+		module,
+		holder,
+		key: string,
+		get,
+		set,
+		to,
+		over: number,
+		ease: string,
+		kind: string,
+		shown: string,
+		times: number?,
+		back: boolean?
+	)
 		local from
 		if get then
 			from = get()
@@ -244,6 +332,25 @@ do
 		end
 		if over ~= over or over < 0 then
 			over = 0
+		end
+		times = times or 1
+		if times ~= times or times < 1 then
+			V.stop(
+				"A tween slides once or more, and the tween of "
+					.. shown
+					.. " was told to slide "
+					.. (if times == math.floor(times :: number) then V.int_text(times :: number) else V.float_text(times :: number))
+					.. " times. Give `repeat` 1 or more: `repeat 3`."
+			)
+		end
+		if times ~= math.floor(times) and times ~= math.huge then
+			times = math.floor(times)
+		end
+		if times == math.huge and over <= 0 then
+			V.stop(
+				shown
+					.. " is tweened over 0 seconds forever, which would slide it without end in no time at all. Give it some seconds: `over 0.5`."
+			)
 		end
 		local here = sliding[holder]
 		if here == nil then
@@ -268,6 +375,12 @@ do
 			to = to,
 			over = over,
 			time = 0,
+			-- Each leg is one slide one way: there, or with `back`, there and back in two.
+			leg = 1,
+			legs = (times :: number) * (if back then 2 else 1),
+			back = back == true,
+			forever = times == math.huge,
+			shown = shown,
 			ease = EASES[ease],
 			blend = BLEND[kind],
 			seq = W.next_seq(),
@@ -283,19 +396,34 @@ do
 		return tw
 	end
 
-	-- One frame of a tween. One that has arrived is set exactly to where it was going.
+	-- Where a tween is, `along` of the way through its leg: a leg going back plays the slide
+	-- backwards, so its easing mirrors the way there.
+	local function at_leg(tw, along: number)
+		if tw.back and tw.leg % 2 == 0 then
+			return tw.blend(tw.from, tw.to, tw.ease(1 - along))
+		end
+		return tw.blend(tw.from, tw.to, tw.ease(along))
+	end
+
+	-- One frame of a tween. One that has arrived is set exactly to where it was going: where
+	-- it started, after going back.
 	local function slide(tw, delta: number)
 		if V.gone(tw.holder) then
 			W.stop(tw) -- the module it was sliding is gone
 			return
 		end
 		tw.time += delta
-		local arrived = tw.time >= tw.over - EPS
+		-- A leg that's over hands what's left of the frame on to the next.
+		while tw.time >= tw.over - EPS and tw.leg < tw.legs do
+			tw.time = math.max(0, tw.time - tw.over)
+			tw.leg += 1
+		end
+		local arrived = tw.leg >= tw.legs and tw.time >= tw.over - EPS
 		local value
 		if arrived then
-			value = tw.to
+			value = if tw.back then tw.from else tw.to
 		else
-			value = tw.blend(tw.from, tw.to, tw.ease(tw.time / tw.over))
+			value = at_leg(tw, tw.time / tw.over)
 		end
 		if tw.set then
 			tw.set(value)
@@ -305,6 +433,16 @@ do
 		if arrived then
 			W.finish(tw)
 		end
+	end
+
+	-- `t.stop();`: the tween stops, leaving the value where it's got to.
+	function V.tween_stop(tw)
+		W.stop(tw)
+	end
+
+	-- `t.done()`: whether it's no longer sliding: it arrived, was stopped, or was replaced.
+	function V.tween_done(tw): boolean
+		return tw.done or tw.stopped
 	end
 
 	-------------------------------------------------------------------------------------------

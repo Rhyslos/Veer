@@ -273,6 +273,38 @@ pub struct TweenDef {
     pub over: Expr,
     /// `Ease.Out`'s option name, and where it's written.
     pub ease: Option<(String, Pos)>,
+    /// `back and forth`: each time slides there and back again, and where it's written.
+    pub back: Option<Pos>,
+    /// How many times it slides: once, `repeat 3`, or `forever`.
+    pub times: TweenTimes,
+}
+
+impl TweenDef {
+    /// `repeat`'s count, if it has one.
+    pub fn count(&self) -> Option<&Expr> {
+        match &self.times {
+            TweenTimes::Repeat(count, _) => Some(count),
+            _ => None,
+        }
+    }
+
+    /// `repeat`'s count, if it has one, to change.
+    pub fn count_mut(&mut self) -> Option<&mut Expr> {
+        match &mut self.times {
+            TweenTimes::Repeat(count, _) => Some(count),
+            _ => None,
+        }
+    }
+}
+
+/// How many times a tween slides.
+#[derive(Clone)]
+pub enum TweenTimes {
+    Once,
+    /// `repeat 3`: that many times in all, and where `repeat` is written.
+    Repeat(Expr, Pos),
+    /// `forever`, and where it's written.
+    Forever(Pos),
 }
 
 /// `update Calm { }`, `enter Fighting { }` or `exit Fighting { }` in a module.
@@ -982,6 +1014,8 @@ pub enum ExprKind {
         first: bool,
         tasks: Vec<Expr>,
     },
+    /// `tween door.at: [0, 5, 0] over 1.5` as a value, kept in a `Tween`.
+    Tween(Box<TweenDef>),
     /// `after 2 { … }` or `every 0.5 { … }`: a timer, which runs its block later.
     Timer {
         every: bool,
@@ -1120,6 +1154,12 @@ pub enum Type {
     Timer,
     /// A wait-before-again: `Cooldown reload: 0.3;`.
     Cooldown,
+    /// A game's own random numbers, from a seed: `Random dice: 42;`.
+    Random,
+    /// A smooth follower, which keeps its speed between frames: `Spring cam: 0.3;`.
+    Spring,
+    /// A tween kept as a value: `Tween t: tween door.at: [0, 5, 0] over 1.5;`.
+    Tween,
     /// The name of a module, as a value: `Blueprint` for any module, `Blueprint(Component)` for one that
     /// fits `Component` (built on it with `like`, or, for an ability, able to do it). A module's
     /// name written where a blueprint goes (`get(Health)`) is a `Blueprint(Health)`, its exact blueprint.
@@ -1187,6 +1227,9 @@ impl Type {
             "Task" => Type::Task,
             "Timer" => Type::Timer,
             "Cooldown" => Type::Cooldown,
+            "Random" => Type::Random,
+            "Spring" => Type::Spring,
+            "Tween" => Type::Tween,
             "Blueprint" => Type::Blueprint(None),
             _ => return None,
         })
@@ -1242,6 +1285,9 @@ impl Type {
             Type::Task => "Task",
             Type::Timer => "Timer",
             Type::Cooldown => "Cooldown",
+            Type::Random => "Random",
+            Type::Spring => "Spring",
+            Type::Tween => "Tween",
             Type::Blueprint(_) => "Blueprint",
             Type::BlueprintOf(..) | Type::Typed(_) => "module",
             Type::Unknown => "value",
@@ -1441,6 +1487,7 @@ pub fn shown(e: &Expr) -> String {
             let word = if *every { "every" } else { "after" };
             format!("{word} {} {{ … }}", shown(seconds))
         }
+        ExprKind::Tween(t) => format!("tween {}: …", shown(&t.target)),
     }
 }
 

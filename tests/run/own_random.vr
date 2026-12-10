@@ -1,0 +1,87 @@
+-- A game's own random numbers: a `Random` made from a seed gives the same numbers every run,
+-- on every computer, and apart from the shared `Random`.
+
+method bool same(Array(int) x, Array(int) y) {
+    is x.count() != y.count()? then { return false; }
+    loop (key k, int n in x) {
+        is y[k] != n? then { return false; }
+    }
+    return true;
+}
+
+Random dice: 42;
+print(dice.int(1, 6), dice.int(1, 6), dice.int(1, 6), dice.int(1, 6), dice.int(1, 6));
+print(dice.float(), dice.range(2.5, 7.5), dice.range(1, 2), dice.chance(0.5), dice.chance(0.5));
+print(dice.pick(["sword", "bow", "staff"]), dice.weighted(["sword": 1, "apple": 5]));
+Vector3 way: dice.direction();
+Vector2 spot: dice.insideCircle();
+Vector3 inside: dice.insideSphere();
+print(way.length().decimals(6), spot.length() <= 1, inside.length() <= 1, way.x.decimals(4), spot.y.decimals(4));
+print([1, 2, 3, 4, 5, 6].shuffle(dice));
+print(dice);
+
+-- The same seed, the same numbers; another seed, others.
+Random a: 7;
+Random b: 7;
+Random c: 8;
+Array(int) fromA: [];
+Array(int) fromB: [];
+Array(int) fromC: [];
+loop 20 {
+    fromA.add(a.int(1, 100));
+    fromB.add(b.int(1, 100));
+    fromC.add(c.int(1, 100));
+}
+print(same(fromA, fromB), same(fromA, fromC));
+print(fromA);
+
+-- Using the shared `Random`, or seeding it, never moves a game's own on.
+Random d: 7;
+Random e: 7;
+Random.seed(1);
+int shared: Random.int(1, 100);
+float more: Random.float();
+print(d.int(1, 100) == e.int(1, 100), d.float() == e.float());
+
+-- A seed can be any whole number, below 0 too; giving it a new seed starts it again.
+Random low: -5;
+Random zero: 0;
+print(low.int(1, 1000), zero.int(1, 1000));
+low: 7;
+print(low.int(1, 100) == fromA[0]);
+
+-- Kept in a module, each game's own: one dungeon's rolls never change another's.
+module Dungeon {
+    has {
+        Random rolls: 3;
+        int depth: 1;
+    }
+
+    method roll() {
+        print("room", depth, rolls.int(1, 20));
+        depth +: 1;
+    }
+}
+
+Dungeon one: new Dungeon;
+Dungeon two: new Dungeon;
+one.roll();
+one.roll();
+two.roll();
+
+-- Saved, it carries on with the same numbers when it's read back.
+Save.write("dungeon", one);
+int next: one.rolls.int(1, 20);
+Dungeon loaded: Save.read("dungeon");
+print(loaded.rolls.int(1, 20) == next, loaded.depth);
+Random r: 99;
+int skipped: r.int(1, 6);
+Save.write("dice", r);
+float then: r.float();
+Random back: Save.read("dice");
+print(back.float() == then);
+Array(Random) pair: [r, back];
+Save.write("pair", pair);
+Array(Random) pairBack: Save.read("pair");
+print(pairBack.count());
+end

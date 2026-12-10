@@ -20,9 +20,64 @@ else
 	math.randomseed(os.time() + math.floor(os.clock() * 1000000))
 end
 
+-- A game's own random numbers (`Random dice: 42;`): a little generator of its own, the same on
+-- every computer and apart from the shared ones, kept as one whole number so a save can hold
+-- it. It's Park and Miller's (48271 times the last, counted round 2147483647): small, and
+-- exact in Luau's numbers.
+local RANDOM_ROUND = 2147483647
+local own_random_meta = { __name = "Random", __veer = "Random", word = "Random" }
+
+-- Two whole numbers below 2^32 multiplied, counted round 2^32, in halves so every step stays
+-- exact in Luau's numbers.
+local function times32(a: number, b: number): number
+	local high, low = a // 65536, a % 65536
+	return ((high * b) % 65536 * 65536 + low * b) % 4294967296
+end
+
+-- Stirs a whole number below 2^32 so that seeds close together (1, 2, 3 …) start far apart:
+-- the last step of MurmurHash3.
+local function stir(h: number): number
+	h = bit32.bxor(h, bit32.rshift(h, 16))
+	h = times32(h, 0x85ebca6b)
+	h = bit32.bxor(h, bit32.rshift(h, 13))
+	h = times32(h, 0xc2b2ae35)
+	return bit32.bxor(h, bit32.rshift(h, 16))
+end
+
+-- A generator started from a seed: any whole number, the same seed giving the same numbers.
+function random.own(seed: number)
+	local low = seed % 4294967296
+	local high = (seed // 4294967296) % 4294967296
+	if low ~= low or high ~= high then
+		low, high = 0, 0
+	end
+	-- The golden ratio's bits added first, so 0 isn't left as 0.
+	local h = stir(bit32.bxor(stir((math.floor(low) + 0x9e3779b9) % 4294967296), math.floor(high)))
+	return setmetatable({ state = h % (RANDOM_ROUND - 1) + 1 }, own_random_meta)
+end
+
+-- A generator whose numbers go on from a state a save kept.
+function random.own_at(state: number)
+	return setmetatable({ state = state }, own_random_meta)
+end
+
+function random.is_own(g): boolean
+	return type(g) == "table" and getmetatable(g) == own_random_meta
+end
+
+-- A number from 0 up to 1: from the game's own generator `g`, or the shared ones when `g` is
+-- nil.
+function random.float_of(g): number
+	if g == nil then
+		return random.float()
+	end
+	g.state = (g.state * 48271) % RANDOM_ROUND
+	return (g.state - 1) / (RANDOM_ROUND - 1)
+end
+
 -- A whole number from `low` to `high`, both included.
-function random.whole(low: number, high: number): number
-	return low + math.floor(random.float() * (high - low + 1))
+function random.whole(low: number, high: number, g): number
+	return low + math.floor(random.float_of(g) * (high - low + 1))
 end
 
 -- Whether the program starts with `strict;` (and every program `veer test` runs): any problem

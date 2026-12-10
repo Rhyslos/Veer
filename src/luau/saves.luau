@@ -14,7 +14,8 @@
 --
 -- The file: {"veer": 1, "value": …}. Ints are numbers, floats numbers with a point, bigInts
 -- text, options their path ("ActiveGame.Combat"), vectors and rotations lists of numbers
--- (rotations in degrees), colours [r, g, b, a], data blocks objects by their values' names,
+-- (rotations in degrees), colours [r, g, b, a], a game's own generator the whole number it's
+-- got to, data blocks objects by their values' names,
 -- arrays lists (or {"keys": […], "items": […]} when their keys aren't just 0, 1, 2…), grids
 -- {"width": …, "height": …, "squares": […]}, and nothing is null.
 
@@ -139,6 +140,9 @@ do
 						.. number_text(x.z, true)
 						.. "]"
 				)
+			elseif kind == "Random" then
+				-- A game's own generator: where it's got to in its numbers.
+				table.insert(out, number_text(x.state, false))
 			elseif kind == "Colour" then
 				table.insert(
 					out,
@@ -438,6 +442,11 @@ do
 					return true, V.rot(j[1], j[2], j[3])
 				end
 				return true, V.v3(j[1], j[2], j[3])
+			elseif kind == "Random" then
+				if not whole(j) or j < 1 or j > 2147483646 then
+					return false
+				end
+				return true, random.own_at(j)
 			elseif kind == "Colour" then
 				if not numbers(j, 4) then
 					return false
@@ -593,9 +602,9 @@ do
 		local kind = field.kind
 		if string.find(field.marks, "a", 1, true) then
 			return "part"
-		elseif kind == "Task" or kind == "Timer" then
+		elseif kind == "Task" or kind == "Timer" or kind == "Tween" then
 			return "activity"
-		elseif kind == "Cooldown" or kind == "method" then
+		elseif kind == "Cooldown" or kind == "Spring" or kind == "method" then
 			return "start"
 		elseif holds_modules(kind) then
 			return "modules"

@@ -75,7 +75,13 @@ impl<'t> Parser<'t, '_> {
                 self.at += 1;
                 self.declare(pos, true).map(Statement::Declare)
             }
-            w if Type::from_word(w).is_some() => self.declare(pos, false).map(Statement::Declare),
+            // `Random dice: 42;` makes a generator; `Random.seed(42);` uses the tool box.
+            w if Type::from_word(w).is_some()
+                && !(super::values::LIBRARIES.contains(&w)
+                    && self.peek_at(1).is_some_and(|t| t.is_sign("."))) =>
+            {
+                self.declare(pos, false).map(Statement::Declare)
+            }
             // `Kind(Card) b: …;`, written with `Blueprint`'s old name: read as a declaration,
             // so its type's mistake says what it's called now.
             "Kind" if self.peek_at(1).is_some_and(|t| t.is_sign("(")) && self.declares_ahead() => {
@@ -261,7 +267,7 @@ impl<'t> Parser<'t, '_> {
             ),
             w if is_later_word(w) => self.fail(pos, not_ready(w)),
             // `Random.int(1, 6);`: the checker says it does nothing, and how to keep it.
-            w if super::values::LIBRARIES.contains(&w) && Type::from_word(w).is_none() => {
+            w if super::values::LIBRARIES.contains(&w) => {
                 let value = self.expr()?;
                 self.semicolon()?;
                 Some(Statement::Call(value))

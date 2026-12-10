@@ -322,6 +322,10 @@ impl Checker<'_> {
             ExprKind::Await(_) => self.await_value(e, true),
             ExprKind::Together { .. } => self.together_alone(e),
             ExprKind::Timer { .. } => self.timer(e),
+            ExprKind::Tween(t) => {
+                self.tween(t);
+                (Type::Tween, false)
+            }
         }
     }
 
@@ -956,7 +960,15 @@ impl Checker<'_> {
                     ty.word()
                 ),
             ),
-            (Type::Any, Type::Task | Type::Timer | Type::Cooldown) => self.mistakes.add(
+            (
+                Type::Any,
+                Type::Task
+                | Type::Timer
+                | Type::Cooldown
+                | Type::Spring
+                | Type::Tween
+                | Type::Random,
+            ) => self.mistakes.add(
                 e.pos,
                 format!(
                     "A plain `Array` holds values, and `{}` is {}, which keeps time. Keep it in \
@@ -979,6 +991,52 @@ impl Checker<'_> {
                     );
                 }
                 convert(e, Type::Cooldown)
+            }
+            // `Spring cam: 0.3;`: a number of seconds makes a new spring, at rest.
+            (Type::Spring, Type::Int | Type::Float) => {
+                if super::time::written_below_zero(e) {
+                    self.mistakes.add(
+                        e.pos,
+                        format!(
+                            "A spring catches up in a number of seconds, and `{}` is below 0. \
+                             Give it 0 or more: `Spring cam: 0.3;`.",
+                            shown(e)
+                        ),
+                    );
+                }
+                convert(e, Type::Spring)
+            }
+            // `Random dice: 42;`: a whole number, its seed, makes a game's own generator.
+            (Type::Random, Type::Int) => convert(e, Type::Random),
+            (Type::Random, Type::Float) => self.mistakes.add(
+                e.pos,
+                format!(
+                    "A generator of your own starts from a seed, a whole number, and `{}` is a \
+                     `float`. Give it a whole number: `Random dice: 42;`, or round it: \
+                     `Random dice: ({}).round();`.",
+                    shown(e),
+                    shown(e)
+                ),
+            ),
+            (Type::Random | Type::Spring | Type::Tween, _) => {
+                let s = shown(e);
+                let how = match target {
+                    Type::Random => "a `Random` is made from a seed, a whole number: \
+                                     `Random dice: 42;`"
+                        .to_string(),
+                    Type::Spring => "a `Spring` is made from the seconds it takes to catch up: \
+                                     `Spring cam: 0.3;`"
+                        .to_string(),
+                    _ => "a `Tween` is made by a tween: `Tween t: tween x: 3 over 1;`".to_string(),
+                };
+                self.mistakes.add(
+                    e.pos,
+                    format!(
+                        "{subject} is {}, and `{s}` is {}: {how}.",
+                        target.plain(),
+                        ty.plain()
+                    ),
+                );
             }
             // A `float` keeps showing as one inside a plain `Array`.
             (Type::Any, Type::Float) => convert(e, Type::Any),
@@ -1890,6 +1948,11 @@ impl Checker<'_> {
         let e_pos = pos;
         self.not_a_range(of);
         let of_ty = of.ty.clone();
+        match of_ty {
+            Type::Random => return self.own_random_tool(of, name, args, pos),
+            Type::Spring => return self.spring_tool(of, name, args, pos, as_value),
+            _ => {}
+        }
         if let Some(result) = self.time_tool(of, name, args, pos, as_value) {
             return result;
         }

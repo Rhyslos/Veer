@@ -220,7 +220,16 @@ impl Writer {
             ("sum", _) => format!("V.sum({a}, {})", luau_text(&item.word())),
             ("min", _) => format!("V.min({a})"),
             ("max", _) => format!("V.max({a})"),
-            ("shuffle", _) => format!("V.shuffle({a})"),
+            ("shuffle", 0) => format!("V.shuffle({a})"),
+            ("shuffle", _) => {
+                let message = format!(
+                    "{} is nothing, so it can't shuffle. Give it a generator first, like \
+                     `Random dice: 42;`.",
+                    shown(&args[0].value)
+                );
+                let g = self.checked(&args[0].value, &message);
+                format!("V.shuffle({a}, {g})")
+            }
             _ => unreachable!("the checker lets only known tools through"),
         }
     }
@@ -297,6 +306,8 @@ impl Writer {
         match (&e.ty, &inner.ty) {
             (Type::Any, Type::Float) => format!("V.boxf({v})"),
             (Type::Cooldown, _) => format!("V.cooldown({v})"),
+            (Type::Spring, _) => format!("V.spring({v})"),
+            (Type::Random, _) => format!("V.own_random({v})"),
             (Type::Any, _) => v,
             (Type::Colour, Type::Text) => {
                 format!("V.hex({v}, {})", luau_text(&shown(inner)))

@@ -343,11 +343,7 @@ impl<'a> Renamer<'a> {
                     }
                 }
             },
-            Statement::Tween(t) => {
-                self.expr(&mut t.target);
-                self.expr(&mut t.value);
-                self.expr(&mut t.over);
-            }
+            Statement::Tween(t) => self.tween(t),
             Statement::Try(t) => {
                 self.block(&mut t.body);
                 self.ty(&mut t.ty);
@@ -361,6 +357,15 @@ impl<'a> Renamer<'a> {
                 }
             }
             Statement::Test(t) => self.block(&mut t.body),
+        }
+    }
+
+    fn tween(&mut self, t: &mut crate::ast::TweenDef) {
+        self.expr(&mut t.target);
+        self.expr(&mut t.value);
+        self.expr(&mut t.over);
+        if let Some(count) = t.count_mut() {
+            self.expr(count);
         }
     }
 
@@ -472,6 +477,7 @@ impl<'a> Renamer<'a> {
                 self.expr(seconds);
                 self.block(body);
             }
+            ExprKind::Tween(t) => self.tween(t),
             ExprKind::MethodValue { of, .. } => {
                 if let Some(of) = of {
                     self.expr(of);

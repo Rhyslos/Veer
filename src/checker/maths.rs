@@ -13,10 +13,20 @@ fn library_holds(lib: &str) -> &'static str {
     match lib {
         "Maths" => {
             "`sqrt`, `pow`, `abs`, `sign`, `min`, `max`, `clamp`, `lerp`, `inverseLerp`, `remap`, \
-             `moveTowards`, `wrap`, `sin`, `cos`, `atan2`, `noise` and `pi`"
+             `moveTowards`, `wrap`, `smoothStep`, `deltaAngle`, `moveTowardsAngle`, `lerpAngle`, \
+             `bezier`, `sin`, `cos`, `atan2`, `noise` and `pi`"
         }
-        "Random" => "`int`, `float`, `chance`, `pick`, `weighted`, `direction` and `seed`",
-        "Vector3" => "the directions `up`, `forward` and `right`",
+        "Random" => {
+            "`int`, `float`, `range`, `chance`, `pick`, `weighted`, `direction`, `insideCircle`, \
+             `insideSphere` and `seed`"
+        }
+        "Vector3" => "the directions `up`, `down`, `left`, `right`, `forward` and `back`",
+        "Vector2" => "the directions `up`, `down`, `left` and `right`",
+        "Colour" | "Color" => "`fromHSV`",
+        "Ease" => {
+            "the ways to slide, each a tool too: `Linear`, `In`, `Out`, `InOut`, `Bounce`, \
+             `Elastic` and `Back`"
+        }
         "Rotation" => "`lookAt`",
         "Grid" => "`filled`",
         _ => "no ready-made values: write the one you need, like `[0, 1]`",
@@ -105,15 +115,13 @@ impl Checker<'_> {
         let parts: &[&str] = match of.ty {
             Type::Vector2 => &["x", "y"],
             Type::Vector3 => &["x", "y", "z"],
-            Type::Rotation | Type::Colour => {
-                let message = if of.ty == Type::Rotation {
+            Type::Colour => &["r", "g", "b", "a"],
+            Type::Rotation => {
+                self.mistakes.add(
+                    name_pos,
                     "A rotation's degrees can't be read one by one in this version of Veer. To \
-                     keep them at hand, keep them in a `Vector3` as well."
-                } else {
-                    "A colour's numbers can't be read one by one in this version of Veer. To \
-                     keep them at hand, keep them in `float`s as well."
-                };
-                self.mistakes.add(name_pos, message);
+                     keep them at hand, keep them in a `Vector3` as well.",
+                );
                 return Some((Type::Unknown, false));
             }
             _ => return None,
@@ -122,6 +130,11 @@ impl Checker<'_> {
             let list: Vec<String> = parts.iter().map(|p| format!("`{p}`")).collect();
             let message = if crate::words::TOOLS.contains(&name) {
                 format!("`{name}` is a tool, used with brackets: `{s}.{name}()`.")
+            } else if of.ty == Type::Colour {
+                format!(
+                    "A colour has the parts `r` (red), `g` (green), `b` (blue) and `a` (how \
+                     see-through), each from 0 to 1: `{s}.r`."
+                )
             } else {
                 format!(
                     "{} has the parts {}: `{s}.{}`.",
@@ -155,6 +168,11 @@ impl Checker<'_> {
         };
         let s = shown(target);
         let h = shown(holder);
+        if holder.ty == Type::Colour {
+            self.mistakes.add(pos, colour_part_set(&h, name));
+            self.expr(value, None);
+            return;
+        }
         let problem = self.holder_problem(holder, &s, name, "a vector", "a part");
         if let Some(problem) = problem {
             self.mistakes.add(pos, problem);
@@ -209,6 +227,30 @@ impl Checker<'_> {
             "distanceTo" | "dot" | "angleTo" => ("V", Type::Float),
             "cross" if ty == Type::Vector3 => ("V", Type::Vector3),
             "lerp" | "moveTowards" => ("VN", ty.clone()),
+            "reflect" => ("V", ty.clone()),
+            "rotated" if ty == Type::Vector2 => ("N", Type::Vector2),
+            "perpendicular" if ty == Type::Vector2 => ("", Type::Vector2),
+            "rotated" | "perpendicular" => {
+                for arg in args.iter_mut() {
+                    self.expr(arg, None);
+                }
+                let message = if name == "rotated" {
+                    format!(
+                        "`.rotated()` turns a `Vector2` by some degrees, and `{s}` is a \
+                         `Vector3`, which can turn about three ways. To face a `Vector3` along a \
+                         turn, use a `Rotation`: `Rotation turn: [0, 90, 0];` then \
+                         `turn.forward()`."
+                    )
+                } else {
+                    format!(
+                        "`.perpendicular()` gives a `Vector2`'s direction at right angles, and \
+                         `{s}` is a `Vector3`, which has many. For one at right angles to two \
+                         directions, use `.cross()`: `{s}.cross(Vector3.up)`."
+                    )
+                };
+                self.mistakes.add(pos, message);
+                return (Type::Unknown, false);
+            }
             "cross" => {
                 self.mistakes.add(
                     pos,
@@ -229,7 +271,8 @@ impl Checker<'_> {
                     format!(
                         "Veer has no tool called `.{name}()` for vectors. Their tools: \
                          `length`, `normalized`, `distanceTo`, `dot`, `cross`, `lerp`, \
-                         `moveTowards` and `angleTo`; their parts are `x`, `y` and `z`."
+                         `moveTowards`, `angleTo`, `reflect`, and for a `Vector2`, `rotated` \
+                         and `perpendicular`; their parts are `x`, `y` and `z`."
                     )
                 };
                 self.mistakes.add(pos, message);
@@ -239,6 +282,8 @@ impl Checker<'_> {
         let example = match name {
             "lerp" => format!("`{s}.lerp(target, 0.5)`"),
             "moveTowards" => format!("`{s}.moveTowards(target, 2)`"),
+            "rotated" => format!("`{s}.rotated(90)`"),
+            "reflect" => format!("`{s}.reflect(normal)`"),
             _ if takes.is_empty() => format!("`{s}.{name}()`"),
             _ => format!("`{s}.{name}(other)`"),
         };
@@ -302,6 +347,22 @@ impl Checker<'_> {
             self.tool_values(".forward", "", &Type::Rotation, args, pos, &example);
             return (Type::Vector3, false);
         }
+        if of.ty == Type::Colour && (name == "lerp" || name == "withAlpha") {
+            let (takes, example) = if name == "lerp" {
+                ("VN", format!("`{s}.lerp(other, 0.5)`"))
+            } else {
+                ("N", format!("`{s}.withAlpha(0.5)`"))
+            };
+            self.tool_values(
+                &format!(".{name}"),
+                takes,
+                &Type::Colour,
+                args,
+                pos,
+                &example,
+            );
+            return (Type::Colour, false);
+        }
         for arg in args.iter_mut() {
             self.expr(arg, None);
         }
@@ -312,8 +373,10 @@ impl Checker<'_> {
             )
         } else {
             format!(
-                "Veer has no tool called `.{name}()` for colours: a colour has no tools in this \
-                 version of Veer. To change one, give it a new colour: `{s}: [1, 0.5, 0];`."
+                "Veer has no tool called `.{name}()` for colours. A colour has `.lerp(other, t)`, \
+                 a colour between two, and `.withAlpha(a)`, the same colour as see-through as \
+                 `a` says: `{s}.withAlpha(0.5)`. Its parts `r`, `g`, `b` and `a` are read \
+                 without brackets."
             )
         };
         self.mistakes.add(pos, message);
@@ -374,7 +437,7 @@ impl Checker<'_> {
         (Type::Unknown, false)
     }
 
-    fn library_tool(
+    pub(super) fn library_tool(
         &mut self,
         lib: &'static str,
         name: &str,
@@ -406,6 +469,16 @@ impl Checker<'_> {
             ("Maths", "wrap") => Some(maths("II", false, Type::Int)),
             ("Maths", "sin" | "cos") => Some(maths("N", false, Type::Float)),
             ("Maths", "atan2") => Some(maths("NN", false, Type::Float)),
+            ("Maths", "smoothStep") => Some(maths("NNN", false, Type::Float)),
+            ("Maths", "deltaAngle") => Some(maths("NN", false, Type::Float)),
+            ("Maths", "moveTowardsAngle" | "lerpAngle") => Some(maths("NNN", false, Type::Float)),
+            ("Random", "range") => Some(maths("NN", false, Type::Float)),
+            ("Random", "insideCircle") => Some(maths("", false, Type::Vector2)),
+            ("Random", "insideSphere") => Some(maths("", false, Type::Vector3)),
+            ("Colour" | "Color", "fromHSV") => Some(maths("NNN", false, Type::Colour)),
+            ("Ease", _) if crate::parser::EASES.contains(&name) => {
+                Some(maths("N", false, Type::Float))
+            }
             ("Random", "int") => Some(maths("II", false, Type::Int)),
             ("Random", "float") => Some(maths("", false, Type::Float)),
             ("Random", "chance") => Some(maths("N", false, Type::Bool)),
@@ -423,6 +496,7 @@ impl Checker<'_> {
             return (gives, false);
         }
         match (lib, name) {
+            ("Maths", "bezier") => self.bezier(args, pos),
             ("Maths", "noise") => {
                 self.mistakes.add(
                     pos,
@@ -530,13 +604,21 @@ impl Checker<'_> {
                     self.expr(arg, None);
                 }
                 let holds = library_holds(lib);
-                let message = if matches!(
-                    (lib, name),
-                    ("Maths", "pi") | ("Vector3", "up" | "forward" | "right")
-                ) {
+                let message = if is_library_value(lib, name) {
                     format!("`{lib}.{name}` is a value, used without brackets: `{lib}.{name}`.")
-                } else if matches!(lib, "Vector2" | "Vector3" | "Colour" | "Color") {
+                } else if matches!(lib, "Vector2" | "Vector3") {
                     format!("`{lib}` has no tools: it has {holds}.")
+                } else if lib == "Ease" {
+                    let close = crate::parser::EASES
+                        .iter()
+                        .find(|e| e.eq_ignore_ascii_case(name));
+                    match close {
+                        Some(close) => format!(
+                            "There's no `Ease.{name}`. Capitals matter in names: write \
+                             `Ease.{close}`."
+                        ),
+                        None => format!("There's no `Ease.{name}`. `Ease` has {holds}."),
+                    }
                 } else {
                     format!("`{lib}` has no tool called `{name}`. It holds {holds}.")
                 };
@@ -556,7 +638,19 @@ impl Checker<'_> {
     ) -> (Type, bool) {
         let ty = match (lib, name) {
             ("Maths", "pi") => Type::Float,
-            ("Vector3", "up" | "forward" | "right") => Type::Vector3,
+            ("Vector3", _) if is_library_value(lib, name) => Type::Vector3,
+            ("Vector2", _) if is_library_value(lib, name) => Type::Vector2,
+            ("Ease", _) if crate::parser::EASES.contains(&name) => {
+                self.mistakes.add(
+                    name_pos,
+                    format!(
+                        "`Ease.{name}` says how a tween slides, after `ease`: `tween hp: 0 over 2 \
+                         ease Ease.{name};`. As a tool, it takes how far through, from 0 to 1, \
+                         and gives how far along: `Ease.{name}(0.5)`."
+                    ),
+                );
+                return (Type::Unknown, false);
+            }
             _ => {
                 let holds = library_holds(lib);
                 let message = if holds.contains(&format!("`{name}`")) {
@@ -564,8 +658,8 @@ impl Checker<'_> {
                         "`{lib}.{name}` is a tool, used with brackets: {}.",
                         library_example(lib, name)
                     )
-                } else if matches!(lib, "Vector2" | "Colour" | "Color") {
-                    format!("`{lib}` has {holds}.")
+                } else if matches!(lib, "Vector2" | "Vector3") {
+                    format!("`{lib}` has no `{name}`: it has {holds}.")
                 } else {
                     format!("`{lib}` has no `{name}`. It holds {holds}.")
                 };
@@ -687,7 +781,104 @@ fn library_example(lib: &str, name: &str) -> String {
         ("Random", "seed") => "Random.seed(42)",
         ("Rotation", "lookAt") => "Rotation.lookAt(at, target)",
         ("Grid", "filled") => "Grid.filled(20, 10, 0)",
+        ("Maths", "smoothStep") => "Maths.smoothStep(0, 10, x)",
+        ("Maths", "deltaAngle") => "Maths.deltaAngle(facing, target)",
+        ("Maths", "moveTowardsAngle") => "Maths.moveTowardsAngle(facing, target, 90 * delta)",
+        ("Maths", "lerpAngle") => "Maths.lerpAngle(a, b, 0.5)",
+        ("Maths", "bezier") => "Maths.bezier(start, bend, end, t)",
+        ("Random", "range") => "Random.range(2.5, 7.5)",
+        ("Random", "insideCircle") => "Random.insideCircle()",
+        ("Random", "insideSphere") => "Random.insideSphere()",
+        ("Colour" | "Color", "fromHSV") => "Colour.fromHSV(120, 1, 1)",
+        ("Ease", _) => return format!("`Ease.{name}(0.5)`"),
         _ => return format!("`{lib}.{name}( … )`"),
     };
     format!("`{example}`")
+}
+
+/// Whether `Lib.name` is a ready-made value, used without brackets: `Maths.pi`, `Vector3.up`.
+pub(super) fn is_library_value(lib: &str, name: &str) -> bool {
+    matches!(
+        (lib, name),
+        ("Maths", "pi")
+            | (
+                "Vector3",
+                "up" | "down" | "left" | "right" | "forward" | "back"
+            )
+            | ("Vector2", "up" | "down" | "left" | "right")
+    )
+}
+
+/// The mistake for setting one of a colour's parts: they're read, not set one by one.
+fn colour_part_set(colour: &str, part: &str) -> String {
+    if part == "a" {
+        format!(
+            "A colour's parts can be read but not set one by one. To change how see-through it \
+             is, give it the same colour with a new `a`: `{colour}: {colour}.withAlpha(0.5);`."
+        )
+    } else {
+        format!(
+            "A colour's parts can be read but not set one by one. Give it a whole new colour: \
+             `{colour}: [{colour}.r, 0.5, {colour}.b];`."
+        )
+    }
+}
+
+impl Checker<'_> {
+    /// `Maths.bezier(start, bend, end, t)` or with two bends, `Maths.bezier(start, bendA,
+    /// bendB, end, t)`: numbers or vectors, all of one kind, and how far along as a number.
+    fn bezier(&mut self, args: &mut [Expr], pos: Pos) -> (Type, bool) {
+        let example = "`Maths.bezier(start, bend, end, t)`, or with two bends, \
+                       `Maths.bezier(start, bendA, bendB, end, t)`";
+        if args.len() != 4 && args.len() != 5 {
+            self.mistakes.add(
+                pos,
+                format!(
+                    "`Maths.bezier()` takes the start, one or two bends, the end, and how far \
+                     along from 0 to 1: {example}."
+                ),
+            );
+            for arg in args.iter_mut() {
+                self.expr(arg, None);
+            }
+            return (Type::Unknown, false);
+        }
+        self.expr(&mut args[0], None);
+        self.not_a_range(&args[0]);
+        let kind = args[0].ty.clone();
+        let points = args.len() - 1;
+        let gives = match &kind {
+            Type::Int | Type::Float => Type::Float,
+            Type::Vector2 | Type::Vector3 | Type::Unknown => kind.clone(),
+            other => {
+                self.mistakes.add(
+                    args[0].pos,
+                    format!(
+                        "`Maths.bezier()` bends a path between numbers or vectors, and `{}` is \
+                         {}. Give it numbers or vectors: {example}.",
+                        shown(&args[0]),
+                        other.plain()
+                    ),
+                );
+                for arg in args[1..].iter_mut() {
+                    self.expr(arg, None);
+                }
+                return (Type::Unknown, false);
+            }
+        };
+        for (i, arg) in args.iter_mut().enumerate().skip(1) {
+            let want = if i == points || !kind.is_vector() {
+                Type::Float
+            } else {
+                kind.clone()
+            };
+            self.expr(arg, Some(want.clone()));
+            self.not_a_range(arg);
+            if want == Type::Float && matches!(arg.ty, Type::Int | Type::Float) {
+                continue;
+            }
+            self.fit(&want, arg, "The value in `Maths.bezier()`");
+        }
+        (gives, false)
+    }
 }

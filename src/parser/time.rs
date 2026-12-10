@@ -4,7 +4,8 @@
 
 use super::Parser;
 use crate::ast::{
-    EventDef, Expr, ExprKind, LinkDef, Reaction, ReactionKind, Statement, TweenDef, WaitKind,
+    EventDef, Expr, ExprKind, LinkDef, Reaction, ReactionKind, Statement, TweenDef, TweenTimes,
+    WaitKind,
 };
 use crate::mistake::Pos;
 use crate::token::{Kind, Token};
@@ -394,6 +395,21 @@ impl<'t> Parser<'t, '_> {
 
     /// `tween hp: 0 over 2 ease Ease.Out;`, with `tween` next and `await` (if any) read.
     pub(super) fn tween(&mut self, pos: Pos, wait: bool) -> Option<Statement> {
+        let t = self.tween_parts(pos, wait)?;
+        self.semicolon()?;
+        Some(Statement::Tween(t))
+    }
+
+    /// `tween door.at: [0, 5, 0] over 1.5` as a value, kept in a `Tween`, with `tween` next.
+    pub(super) fn tween_value(&mut self) -> Option<Expr> {
+        let pos = self.peek()?.pos;
+        let t = self.tween_parts(pos, false)?;
+        Some(Expr::new(ExprKind::Tween(Box::new(t)), pos))
+    }
+
+    /// A tween's parts, with `tween` next: what slides, where to, `over`, then `ease`,
+    /// `back and forth`, and `repeat 3` or `forever`, each if it's there.
+    fn tween_parts(&mut self, pos: Pos, wait: bool) -> Option<TweenDef> {
         self.at += 1;
         let example = "`tween hp: 0 over 2;`";
         if self.at_sign(":") || self.at_sign(";") {
@@ -427,15 +443,59 @@ impl<'t> Parser<'t, '_> {
         } else {
             None
         };
-        self.semicolon()?;
-        Some(Statement::Tween(TweenDef {
+        let back = if self.at_word("back") {
+            let at = self.here();
+            self.at += 1;
+            if !(self.eat_word("and") && self.eat_word("forth")) {
+                let here = self.here();
+                return self.fail(
+                    here,
+                    "A tween that slides there and back is written `back and forth`: \
+                     `tween bob.y: 1 over 0.8 back and forth forever;`.",
+                );
+            }
+            Some(at)
+        } else {
+            None
+        };
+        let times = if self.at_word("repeat") {
+            let at = self.here();
+            self.at += 1;
+            if self.at_sign(";") || self.peek().is_none() {
+                let here = self.here();
+                return self.fail(
+                    here,
+                    "`repeat` says how many times the tween slides in all: \
+                     `tween light.glow: 1 over 0.2 back and forth repeat 3;`.",
+                );
+            }
+            TweenTimes::Repeat(self.fallback()?, at)
+        } else if self.at_word("forever") {
+            let at = self.here();
+            self.at += 1;
+            TweenTimes::Forever(at)
+        } else {
+            TweenTimes::Once
+        };
+        if self.at_word("back") || self.at_word("ease") {
+            let at = self.here();
+            return self.fail(
+                at,
+                "A tween's parts go in this order: `over`, then `ease`, then `back and forth`, \
+                 then `repeat` or `forever`: \
+                 `tween bob.y: 1 over 0.8 ease Ease.InOut back and forth forever;`.",
+            );
+        }
+        Some(TweenDef {
             pos,
             wait,
             target,
             value,
             over,
             ease,
-        }))
+            back,
+            times,
+        })
     }
 
     /// `Ease.Out`, with `Ease` next.

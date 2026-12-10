@@ -7,7 +7,7 @@ pub const VEER_WORDS: &[&str] = &[
     // Types.
     "int", "bigInt", "float", "bool", "string", "Array", "key", "Timer", "Cooldown", "Task",
     "Grid", "Vector2", "Vector3", "Rotation", "Colour", "Color",
-    "Blueprint",
+    "Blueprint", "Spring", "Tween",
     // Values.
     "true", "false", "nothing", "delta", "dt",
     // Statements and the words inside them.
@@ -49,6 +49,8 @@ const BUILT: &[&str] = &[
     "self",
     // 0.24: `Blueprint`, the old `Kind` (which is a name again).
     "Blueprint",
+    // 0.26: game extras.
+    "Spring", "Tween",
 ];
 
 /// Veer's words that have a job in only one place, and are names everywhere else (decision
@@ -75,9 +77,9 @@ pub const TOOLS: &[&str] = &[
     "min", "max", "last", "shuffle", "width", "height",
     // Vectors and rotations.
     "length", "normalized", "distanceTo", "dot", "cross", "lerp", "moveTowards", "angleTo",
-    "forward",
-    // Tasks, timers and cooldowns.
-    "stop", "left", "ready", "start",
+    "forward", "rotated", "reflect", "perpendicular", "withAlpha",
+    // Tasks, timers, cooldowns, tweens and springs.
+    "stop", "left", "ready", "start", "done", "follow", "reset",
 ];
 
 /// Whether a word has a job in Veer.

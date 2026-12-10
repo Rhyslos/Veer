@@ -256,6 +256,8 @@ impl Writer {
             Type::Task => "\"Task\"".to_string(),
             Type::Timer => "\"Timer\"".to_string(),
             Type::Cooldown => "\"Cooldown\"".to_string(),
+            Type::Spring => "\"Spring\"".to_string(),
+            Type::Tween => "\"Tween\"".to_string(),
             other => self.save_kind(other),
         }
     }
@@ -276,6 +278,7 @@ impl Writer {
             Type::Vector3 => "\"Vector3\"".to_string(),
             Type::Rotation => "\"Rotation\"".to_string(),
             Type::Colour => "\"Colour\"".to_string(),
+            Type::Random => "\"Random\"".to_string(),
             Type::State(name) => format!("{{ state = {} }}", self.name(name)),
             Type::Array(item) => format!(
                 "{{ array = {}, tag = {} }}",
