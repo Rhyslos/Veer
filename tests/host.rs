@@ -481,6 +481,28 @@ end
 }
 
 #[test]
+fn a_missing_field_of_the_hosts_own_module_says_it_cant_be_added_to() {
+    let found = mistakes(
+        "import Input from \"game\";\nmodule A { update { Input.shout(); } }\nmodule C { update { \
+         entity.speed: 2; } }\nend\n",
+    );
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(
+        found[0].contains("comes ready-made from the program running this code")
+            && !found[0].contains("write it in"),
+        "{}",
+        found[0]
+    );
+    assert!(found[1].contains("comes ready-made"), "{}", found[1]);
+    // A program's own module still says how to add one.
+    let own = mistakes("module B { }\nmodule A { update { B.x: 1; } }\nend\n");
+    assert!(
+        own.iter().any(|m| m.contains("write it in `module B`")),
+        "{own:#?}"
+    );
+}
+
+#[test]
 fn the_host_library_is_read_even_when_nothing_imports_it() {
     // No import: `entity` still has its type from the library.
     assert_eq!(

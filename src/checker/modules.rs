@@ -859,6 +859,14 @@ impl Checker<'_> {
                  `{close}`?",
                 crate::ast::capital_a(module)
             ),
+            // A module the program running the code gives can't be written
+            // into, so the way forward is only what it has.
+            None if self.is_hosts(module) => format!(
+                "{} has no {what} called `{name}`. {} It comes ready-made from the program \
+                 running this code, so nothing can be added to it here.",
+                crate::ast::capital_a(module),
+                self.members_in_words(module),
+            ),
             None => format!(
                 "{} has no {what} called `{name}`. {} To add one, write it in `{} {module}`.",
                 crate::ast::capital_a(module),
@@ -866,6 +874,13 @@ impl Checker<'_> {
                 self.kind_word(module)
             ),
         }
+    }
+
+    /// Whether `module` is the host's own, written in its library.
+    fn is_hosts(&self, module: &str) -> bool {
+        self.modules
+            .get(module)
+            .is_some_and(|m| Some(m.pos.file) == self.host_library)
     }
 
     /// `module` or `assembly`, as the module was written.
