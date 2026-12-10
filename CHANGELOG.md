@@ -2,6 +2,12 @@
 
 What each version of Veer added, newest first.
 
+## 0.25.2: faster vectors from hosts
+
+A speed fix for hosts only. Nothing in the language changes, and nothing a program does or says changes.
+
+- **For hosts (Luau):** `V.vector2`, `V.vector3` and `V.rotation` let ordinary numbers straight through, and check the long way only when one isn't. Each made two small lists on every call just to check its numbers, which cost about 0.45 µs: far more than the vector itself. Veer Game Engine makes one each time game code reads an entity's place, so a game moving 1,000 units read that much faster. The messages for a value that isn't an ordinary number are word for word as before (`tests/host_helpers.rs`).
+
 ## 0.25.1: hosts can destroy a module
 
 Decision 181 (2026-12-09, a fix for hosts only, as the project lead allows). Nothing in the language changes.
