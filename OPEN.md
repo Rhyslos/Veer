@@ -8,8 +8,7 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 
 Noted by the project lead, not yet designed or decided. Not part of the language until answered. `check` on values, saving modules and modules as keys were decided on 2026-12-08 (decisions 172 to 174) and built in 0.22.
 
-- **A review of the early decisions (the project lead, 2026-12-11, for later).** Much of Veer was decided in one night, quickly. Plan: go through those decisions one by one with the project lead, asking each question again *without* showing the old answer; record the new answers; compare them with what was decided before; and only where they differ, discuss whether to rework. No big rework before that comparison.
-  - **The basics were reviewed on 2026-12-11:** the same answers for everything, but for two additions, built in 0.29: comments over several lines (`--[[ … ]]`, decision 194) and single quotes for text (decision 195). `int hp;` stays a mistake (write `int hp: nothing;`), and `double` stays out until a compiled version.
+**The review of the early decisions is finished** (the project lead, 2026-12-11, decision 196). The plan was to ask each early question again without showing the old answer, compare, and rework only where the answers differed. The basics were reviewed: two changes, built in 0.29 (comments over several lines, `--[[ … ]]`, decision 194, and single quotes for text, decision 195), and two rules kept as they were (`int hp;` stays a mistake: write `int hp: nothing;`; and `double` stays out until a compiled version). States were skipped, and the rest (modules, events, saving, sharing between files) wasn't reviewed, at the project lead's choice.
 
 - *(Also raised: `>=` and `<=`. These already exist, since 0.2: rulebook section 9, "Comparing". Nothing to do.)*
 

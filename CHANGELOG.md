@@ -4,7 +4,7 @@ What each version of Veer added, newest first.
 
 ## 0.29.0: comments over several lines, and single quotes
 
-Decisions 194 and 195 (2026-12-11), the project lead's, from the review of the early decisions. Nothing that worked before changes meaning.
+Decisions 194 and 195 (2026-12-11), the project lead's, from the review of the early decisions, which is now finished (decision 196). Nothing that worked before changes meaning.
 
 - **Comments over several lines:** everything from `--[[` to the next `]]` is a comment, however many lines it takes, as in Lua. They don't nest (the first `]]` ends one), only `--[[` written together opens one (`---[[`, `-- see [[` and `--[==[` are comments to the end of their line), and `--[[` inside text is text. A `--[[` with no `]]` is a mistake on the line it opens, saying to add `]]` where the comment should end.
 - **Text in single quotes:** `'like this'` works exactly as `"like this"`, values in braces (`'{name} has {hp} hp'`), number patterns (`'{price:0.00}'`) and backslashes alike. A `"` inside single quotes needs no backslash, nor a `'` inside double quotes: `'She said "hi"'`, `"it's"`; `\'` writes a `'` inside single quotes. Imports (`from 'veer-kit'`), saves, tests and hints take either. The old mistake "Text goes in double quotes" is gone; an unclosed text in single quotes says how to write an apostrophe.
