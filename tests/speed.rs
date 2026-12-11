@@ -91,7 +91,8 @@ fn speed_programs_make_no_needless_calls() {
 /// A loop goes through an array without copying it, unless it's changed during the loop.
 #[test]
 fn loops_copy_only_arrays_changed_while_looping() {
-    let luau = include_str!("../src/luau/arrays.luau");
+    // A Windows checkout may end its lines with `\r\n`.
+    let luau = include_str!("../src/luau/arrays.luau").replace("\r\n", "\n");
     let each = &luau[luau.find("function V.each(t)").expect("V.each is there")..];
     let each = &each[..each.find("\nend\n").expect("V.each ends")];
     let copies = each.matches("table.clone").count();
