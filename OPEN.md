@@ -8,7 +8,7 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 
 Noted by the project lead, not yet designed or decided. Not part of the language until answered. `check` on values, saving modules and modules as keys were decided on 2026-12-08 (decisions 172 to 174) and built in 0.22.
 
-- **A review of the early decisions (the project lead, 2026-12-11, for later).** Much of Veer was decided in one night, quickly. Plan: go through those decisions one by one with the project lead, asking each question again *without* showing the old answer; record the new answers; compare them with what was decided before; and only where they differ, discuss whether to rework. No big rework before that comparison.
+**The review of the early decisions is finished** (the project lead, 2026-12-11, decision 196). The plan was to ask each early question again without showing the old answer, compare, and rework only where the answers differed. The basics were reviewed: two changes, built in 0.29 (comments over several lines, `--[[ … ]]`, decision 194, and single quotes for text, decision 195), and two rules kept as they were (`int hp;` stays a mistake: write `int hp: nothing;`; and `double` stays out until a compiled version). States were skipped, and the rest (modules, events, saving, sharing between files) wasn't reviewed, at the project lead's choice.
 
 - *(Also raised: `>=` and `<=`. These already exist, since 0.2: rulebook section 9, "Comparing". Nothing to do.)*
 
@@ -819,6 +819,22 @@ Building the project lead's decision 193 (2026-12-11): fields written straight i
 - **Order inside a module is free, and starting values are worked out in the order written,** a field after a method included, all before `init` runs, wherever `init` is written. (0.28)
 - **Underneath, each run of fields with nothing else between is one Luau function,** so every line of Luau stays on its Veer line for messages and the debugger; with several runs, the module's starting values run them in order. A module's parts (fields, `init`, methods, `update`s, links) are now written as Luau in the order they're written, so a field sharing a line with a method's `{` or `}` lands on the right side of it. (0.28)
 - **The rest is unchanged in behaviour:** `veer info`, a host's field tools and Properties (hints and groups), hot reload (fields added, removed or retyped anywhere in the module), the debugger and `Save`. `veer format` keeps the order as written and indents fields like methods; a file with `has { }` has a mistake, so it's left as it is. (0.28)
+
+### Made in 0.29
+
+Building the project lead's decisions 194 and 195 (2026-12-11): comments over several lines and single quotes. Each below is Claude's choice where the brief left a gap.
+
+- **`--[[ … ]]` doesn't nest:** the first `]]` ends it, as in Lua. Why: the simplest rule, and the one Lua users know. (0.29)
+- **No levels:** `--[==[ … ]==]` isn't part of Veer; `--[==[` is a comment to the end of its line. Why: it's only needed to put `]]` inside a comment, which is rare, and it's one more thing to learn. (0.29)
+- **Only `--[[` written together opens one:** `---[[` (as in Lua) and `-- see [[` are comments to the end of the line. (0.29)
+- **An unclosed `--[[`** is one mistake, on the line it opens, with the fix; everything after it is read as the comment, so its missing `end` and unclosed `{`s, knock-on effects, aren't said, and the rest isn't checked. (0.29)
+- **Inside a value in text** (`"{hp --[[ note ]]}"`), a `--[[` closed on the same line is a comment; one closed only on a later line is read as `--` to the end of the line, so text never runs over several lines. (0.29)
+- **`\'` writes a `'` inside single quotes,** as `\"` does inside double quotes (a backslash already takes any sign as it is). Either kind of quote works inside text of the other kind without one. (0.29)
+- **Everywhere text goes takes single quotes:** `import … from 'veer-kit'`, `Save.write('slot', …)`, `test '…' { }`, field hints' tips, `group '…';` and the rest, since they're all text to Veer. (0.29)
+- **An unclosed text in single quotes** adds how to write an apostrophe, its likeliest cause: `'it\'s'`, or `"it's"`. (0.29)
+- **Messages that show text** from the program show it in double quotes, as before, whichever quotes it was written in. (0.29)
+- **`veer format`** keeps every comment exactly as written, and never changes which quotes text is in. A comment that ends its line stays there, a `--[[ … ]]` over several lines keeping its later lines exactly (spaces at their ends go, as everywhere); one written before code on its line (`print(--[[ hp ]] 3);`) goes along with that code, with one space after it (and before it, except after an opening bracket, so a `-` is never joined onto it as `---`). Code after the `]]` of a comment over several lines can't be laid out without moving the comment, so the file is left as it is, with a mistake saying to start the code on a new line. The line map (for the debugger and editors) counts a comment's later lines as lines. (0.29)
+- **`veer info`, the debugger and hot reload** need no change: comments aren't tokens, and a line inside a comment has no code, so a breakpoint there moves to the next line with code, as for any comment. (0.29)
 
 ## Set aside, to bring back if needed
 

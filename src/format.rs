@@ -22,7 +22,11 @@
 //! - **An `attach`'s values,** one option to a line, are lined up in columns, as the rulebook
 //!   writes them: `Idle:     { speed: 0,   clip: "idle" };`.
 //! - **Comments stay exactly where they were,** on the line with the code they followed, with
-//!   the same spaces before them, so comments lined up stay lined up.
+//!   the same spaces before them, so comments lined up stay lined up. A `--[[ … ]]` over
+//!   several lines is kept exactly as written, its later lines and all. One written before
+//!   code on its line (`print(--[[ hp ]] 3);`) goes along with that code, with one space after
+//!   it. Code written after the `]]` of one over several lines can't be laid out, so the file
+//!   is left as it is, with a mistake saying how to write it.
 //! - **Blank lines** are kept, but never more than one in a row, nor at the start or end.
 //! - **Text is kept exactly as written,** values in braces and all. Trailing spaces go.
 //! - **`end` on the last line,** followed by a new line (and any comments written after it).
@@ -33,7 +37,7 @@
 //! `error`, where Veer doesn't look at lines. To be sure, the result is read again: it must have no mistakes and exactly the same tokens, or
 //! the file is left as it was. A file with mistakes that stop it being read is never changed.
 
-use crate::lexer::lex;
+use crate::lexer::{lex_with_comments, Comment};
 use crate::mistake::{Mistake, Mistakes, Pos};
 use crate::token::{Kind, Piece, Token};
 
@@ -69,22 +73,96 @@ pub fn format(source: &str) -> Result<Formatted, Vec<Mistake>> {
 
 fn format_here(source: &str) -> Result<Formatted, Vec<Mistake>> {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
-    let (tokens, hints) = read(source)?;
-    let lines: Vec<Vec<char>> = source
-        .split('\n')
-        .map(|l| l.strip_suffix('\r').unwrap_or(l).chars().collect())
-        .collect();
+    let (tokens, hints, comments) = read(source)?;
+    let lines = lines_of(source);
     let crlf = source.contains("\r\n");
-    let written = Layout::new(&lines, &tokens, &hints)
-        .and_then(|layout| layout.write(crlf))
-        .ok_or_else(veer_went_wrong)?;
-    // Read it again: anything but the same tokens, read the same way, without mistakes, and
-    // it's left alone.
+    let layout = match Layout::new(&lines, &tokens, &hints, &comments) {
+        Ok(layout) => layout,
+        Err(Problem::CodeAfterComment(pos)) => return Err(vec![code_after_comment(pos)]),
+        Err(Problem::VeerWentWrong) => return Err(veer_went_wrong()),
+    };
+    let written = layout.write(crlf).ok_or_else(veer_went_wrong)?;
+    // Read it again: anything but the same tokens, read the same way, and the same comments,
+    // without mistakes, and it's left alone.
+    let texts = comment_texts(&lines, &comments);
     match read(&written.text) {
-        Ok((again, again_hints)) if same_tokens(&tokens, &again) && hints == again_hints => {
+        Ok((again, again_hints, again_comments))
+            if same_tokens(&tokens, &again)
+                && hints == again_hints
+                && texts == comment_texts(&lines_of(&written.text), &again_comments) =>
+        {
             Ok(written)
         }
         _ => Err(veer_went_wrong()),
+    }
+}
+
+/// A program's lines, each as its letters, without their line ends.
+fn lines_of(source: &str) -> Vec<Vec<char>> {
+    source
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l).chars().collect())
+        .collect()
+}
+
+/// The letters from `from` to `to` (both included), over as many lines as they cover, with
+/// `\n` between lines.
+fn letters_between(lines: &[Vec<char>], from: Pos, to: Pos) -> Option<String> {
+    let mut out = String::new();
+    for line in from.line..=to.line {
+        let chars = lines.get(line - 1)?;
+        let start = if line == from.line {
+            from.column - 1
+        } else {
+            0
+        };
+        // A `\r` before a line's end isn't in `lines`, so a comment ending there stops short.
+        let end = if line == to.line {
+            to.column.min(chars.len())
+        } else {
+            chars.len()
+        };
+        if line != from.line {
+            out.push('\n');
+        }
+        out.extend(chars.get(start..end)?);
+    }
+    Some(out)
+}
+
+/// Every comment's text, in order, to be sure laying the file out kept each one as it was
+/// (but for spaces at the end of a line, which always go).
+fn comment_texts(lines: &[Vec<char>], comments: &[Comment]) -> Vec<Option<String>> {
+    comments
+        .iter()
+        .map(|c| {
+            letters_between(lines, c.pos, c.last).map(|text| {
+                text.lines()
+                    .map(str::trim_end)
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+        })
+        .collect()
+}
+
+/// Why a file couldn't be laid out.
+enum Problem {
+    /// Code after the `]]` of a comment over several lines, at this place.
+    CodeAfterComment(Pos),
+    /// Something that never happens with a file read without mistakes.
+    VeerWentWrong,
+}
+
+/// The mistake for code written after the `]]` of a comment over several lines: the program
+/// is fine, but `veer format` can't keep both where they are.
+fn code_after_comment(pos: Pos) -> Mistake {
+    Mistake {
+        pos,
+        message: "`veer format` can't lay out code written after the `]]` of a comment over \
+                  several lines, so the file was left as it is. Start the code on a new line \
+                  after the `]]`, then format it again."
+            .to_string(),
     }
 }
 
@@ -100,14 +178,17 @@ fn veer_went_wrong() -> Vec<Mistake> {
     }]
 }
 
-/// The program's tokens, if it can be read without mistakes.
-fn read(source: &str) -> Result<(Vec<Token>, Vec<usize>), Vec<Mistake>> {
+/// The program's tokens, its hints' openings and its comments, if it can be read without
+/// mistakes.
+type Read = (Vec<Token>, Vec<usize>, Vec<Comment>);
+
+fn read(source: &str) -> Result<Read, Vec<Mistake>> {
     let mut mistakes = Mistakes::default();
-    let tokens = lex(source, &mut mistakes);
+    let (tokens, comments) = lex_with_comments(source, 0, &mut mistakes);
     let program = crate::parser::parse(&tokens, &mut mistakes);
     if mistakes.is_empty() && !mistakes.too_deep {
         let hints = hint_opens(&program, &tokens);
-        Ok((tokens, hints))
+        Ok((tokens, hints, comments))
     } else {
         Err(mistakes.into_sorted())
     }
@@ -165,7 +246,10 @@ const WORDS_BEFORE_A_VALUE: &[&str] = &[
 /// A line as it will be written: its tokens (by number), and its comment.
 struct Line {
     tokens: Vec<usize>,
+    /// The comments after its code, as written: over several lines when a `--[[ … ]]` is.
     comment: Option<String>,
+    /// The original lines the comment carries on over, after the one it starts on.
+    comment_lines: Vec<usize>,
     /// The spaces before the comment, as written.
     gap: usize,
     /// The original line it starts on.
@@ -186,47 +270,111 @@ struct Layout<'a> {
 }
 
 impl<'a> Layout<'a> {
-    /// Cuts the original into lines of tokens and comments. `None` if anything can't be
-    /// placed, which never happens with a file the lexer read without mistakes.
-    fn new(source: &[Vec<char>], tokens: &'a [Token], hints: &'a [usize]) -> Option<Layout<'a>> {
-        let mut written = Vec::with_capacity(tokens.len());
+    /// Cuts the original into lines of tokens and comments. A problem only for code after a
+    /// comment over several lines; anything else that can't be placed never happens with a
+    /// file the lexer read without mistakes.
+    fn new(
+        source: &[Vec<char>],
+        tokens: &'a [Token],
+        hints: &'a [usize],
+        comments: &[Comment],
+    ) -> Result<Layout<'a>, Problem> {
+        let wrong = || Problem::VeerWentWrong;
+        let mut written: Vec<String> = Vec::with_capacity(tokens.len());
         for t in tokens {
             if t.pos.line != t.last.line {
-                return None;
+                return Err(wrong());
             }
-            let line = source.get(t.pos.line - 1)?;
-            written.push(line.get(t.pos.column - 1..t.last.column)?.iter().collect());
+            let line = source.get(t.pos.line - 1).ok_or_else(wrong)?;
+            let letters = line
+                .get(t.pos.column - 1..t.last.column)
+                .ok_or_else(wrong)?;
+            written.push(letters.iter().collect());
         }
+        // Comments written before code on their line go along with it: `--[[ hp ]] 3`.
+        let mut before_code = vec![false; comments.len()];
+        let mut first_before: Vec<Option<Pos>> = vec![None; tokens.len()];
+        for (i, c) in comments.iter().enumerate() {
+            let next = tokens.partition_point(|t| t.pos < c.last);
+            let Some(t) = tokens.get(next).filter(|t| t.pos.line == c.last.line) else {
+                continue;
+            };
+            if c.pos.line != c.last.line {
+                return Err(Problem::CodeAfterComment(t.pos));
+            }
+            before_code[i] = true;
+            first_before[next].get_or_insert(c.pos);
+        }
+        for (t, from) in first_before.iter().enumerate() {
+            if let Some(from) = *from {
+                let line = &source[from.line - 1];
+                let glued: String = line[from.column - 1..tokens[t].pos.column - 1]
+                    .iter()
+                    .collect();
+                written[t] = format!("{} {}", glued.trim_end(), written[t]);
+            }
+        }
+        let after_code: Vec<&Comment> = comments
+            .iter()
+            .zip(&before_code)
+            .filter(|(_, before)| !**before)
+            .map(|(c, _)| c)
+            .collect();
         let mut lines = Vec::with_capacity(source.len());
         let mut next = 0;
-        for (i, chars) in source.iter().enumerate() {
-            let number = i + 1;
+        let mut next_comment = 0;
+        let mut number = 0;
+        while number < source.len() {
+            number += 1;
+            let start = number;
+            let chars = &source[number - 1];
             let mut on_line = Vec::new();
             while next < tokens.len() && tokens[next].pos.line == number {
                 on_line.push(next);
                 next += 1;
             }
             let after = on_line.last().map_or(0, |&t| tokens[t].last.column);
-            let rest: String = chars.get(after..)?.iter().collect();
+            let rest: String = chars.get(after..).ok_or_else(wrong)?.iter().collect();
             let trimmed = rest.trim_start();
+            let mut comment_lines = Vec::new();
             let (comment, gap) = if trimmed.starts_with("--") {
                 let gap = rest.chars().count() - trimmed.chars().count();
-                (Some(trimmed.trim_end().to_string()), gap.max(1))
+                // The comments from here on, as long as each starts on a line an earlier one
+                // reaches: a `--[[ … ]]` over several lines takes those lines with it.
+                let mut reaches = number;
+                while let Some(c) = after_code.get(next_comment) {
+                    if c.pos.line > reaches {
+                        break;
+                    }
+                    reaches = reaches.max(c.last.line);
+                    next_comment += 1;
+                }
+                // Spaces at the end of each line go, as everywhere.
+                let mut comment = trimmed.trim_end().to_string();
+                for later in number + 1..=reaches {
+                    let letters: String = source.get(later - 1).ok_or_else(wrong)?.iter().collect();
+                    comment.push('\n');
+                    comment.push_str(letters.trim_end());
+                    comment_lines.push(later);
+                }
+                number = reaches;
+                (Some(comment), gap.max(1))
             } else if trimmed.trim_end().is_empty() {
                 (None, 0)
             } else {
-                return None;
+                return Err(wrong());
             };
             lines.push(Line {
                 tokens: on_line,
                 comment,
+                comment_lines,
                 gap,
-                from: number,
+                from: start,
                 joined: Vec::new(),
             });
         }
         if next != tokens.len() {
-            return None;
+            return Err(wrong());
         }
         let mut layout = Layout {
             tokens,
@@ -238,7 +386,7 @@ impl<'a> Layout<'a> {
         layout.join_braces();
         layout.split_statements();
         layout.open_blocks();
-        Some(layout)
+        Ok(layout)
     }
 
     fn sign(&self, t: usize) -> Option<&'static str> {
@@ -297,6 +445,7 @@ impl<'a> Layout<'a> {
                 before.tokens.extend(line.tokens);
                 before.joined.push(line.from);
                 before.comment = line.comment;
+                before.comment_lines = line.comment_lines;
                 before.gap = line.gap;
             } else {
                 joined.push(line);
@@ -334,6 +483,7 @@ impl<'a> Layout<'a> {
                 let head = Line {
                     tokens: line.tokens[..=open].to_vec(),
                     comment: None,
+                    comment_lines: Vec::new(),
                     gap: 0,
                     from: line.from,
                     joined: Vec::new(),
@@ -341,6 +491,7 @@ impl<'a> Layout<'a> {
                 let inside = Line {
                     tokens: line.tokens[open + 1..close].to_vec(),
                     comment: None,
+                    comment_lines: Vec::new(),
                     gap: 0,
                     from: line.from,
                     joined: Vec::new(),
@@ -440,6 +591,7 @@ impl<'a> Layout<'a> {
                 split.push(Line {
                     tokens: line.tokens[start..=i].to_vec(),
                     comment: None,
+                    comment_lines: Vec::new(),
                     gap: 0,
                     from: line.from,
                     joined: Vec::new(),
@@ -465,6 +617,9 @@ impl<'a> Layout<'a> {
         let mut carrying_on = false;
         let mut before: Option<usize> = None;
         let mut blank_waiting = false;
+        // The later lines of comments over several lines: the original line, the written line
+        // its comment starts on, and how many lines further on it is.
+        let mut carried_on: Vec<(usize, usize, usize)> = Vec::new();
         for line in &self.lines {
             if line.tokens.is_empty() && line.comment.is_none() {
                 blank_waiting = !out.is_empty();
@@ -479,6 +634,9 @@ impl<'a> Layout<'a> {
                 if map[from - 1] == 0 {
                     map[from - 1] = here + 1;
                 }
+            }
+            for (k, &later) in line.comment_lines.iter().enumerate() {
+                carried_on.push((later, here, k + 1));
             }
             // Closing brackets at the start come off before the line's indent is worked out.
             let closing = line
@@ -552,8 +710,22 @@ impl<'a> Layout<'a> {
             return None;
         }
         line_up(&mut out, entries);
+        // Each written line's number once the comments over several lines are counted.
+        let mut starts = Vec::with_capacity(out.len() + 1);
+        let mut at = 1;
+        for line in &out {
+            starts.push(at);
+            at += 1 + line.matches('\n').count();
+        }
+        starts.push(at);
+        for slot in map.iter_mut().filter(|slot| **slot != 0) {
+            *slot = starts[*slot - 1];
+        }
+        for (later, here, ahead) in carried_on {
+            map[later - 1] = starts[here] + ahead;
+        }
         // A line that went nowhere (a blank one dropped) is said to be where the next one is.
-        let mut later = out.len().max(1);
+        let mut later = starts[out.len()].saturating_sub(1).max(1);
         for slot in map.iter_mut().rev() {
             if *slot == 0 {
                 *slot = later;
@@ -561,9 +733,11 @@ impl<'a> Layout<'a> {
                 later = *slot;
             }
         }
-        let new_line = if crlf { "\r\n" } else { "\n" };
-        let mut text = out.join(new_line);
-        text.push_str(new_line);
+        let mut text = out.join("\n");
+        text.push('\n');
+        if crlf {
+            text = text.replace('\n', "\r\n");
+        }
         Some(Formatted { text, lines: map })
     }
 
@@ -650,6 +824,12 @@ impl<'a> Layout<'a> {
     /// Whether a space goes between tokens `a` and `b` on the same line.
     fn space_between(&self, a: usize, b: usize, open: &[Open]) -> bool {
         let (sa, sb) = (self.sign(a), self.sign(b));
+        if self.written[b].starts_with("--") {
+            // A comment written before `b` has a space before it, so it's never joined onto
+            // the token before (`---` would be a comment of its own), except straight after
+            // an opening bracket: `print(--[[ hp ]] 3)`.
+            return !matches!(sa, Some("(" | "["));
+        }
         if self.is_minus_in_front(a) {
             // `- -x` keeps its space: `--` would start a comment.
             return sb == Some("-");
@@ -877,6 +1057,29 @@ mod tests {
     fn files_with_mistakes_are_left_alone() {
         assert!(format("print(\"a\")\nend").is_err());
         assert!(format("print(\"a\");").is_err());
+    }
+
+    #[test]
+    fn comments_over_several_lines_are_kept_and_counted() {
+        let laid = format("int a:1; --[[ one\n  two ]]\n\n\nprint(--[[x]]a);\nend\n").unwrap();
+        assert_eq!(
+            laid.text,
+            "int a: 1; --[[ one\n  two ]]\n\nprint(--[[x]] a);\nend\n"
+        );
+        // Line 2, the comment's second line, stays line 2; the blank line 3 is dropped.
+        assert_eq!(laid.lines, vec![1, 2, 4, 4, 4, 5, 5]);
+        assert_eq!(
+            f("print(1); --[[ a\r\nb ]]\r\nend\r\n"),
+            "print(1); --[[ a\r\nb ]]\r\nend\r\n"
+        );
+    }
+
+    #[test]
+    fn code_after_a_comment_over_several_lines_is_left_alone() {
+        let mistakes = format("print(1); --[[ a\nb ]] print(2);\nend").unwrap_err();
+        assert_eq!(mistakes.len(), 1);
+        assert_eq!(mistakes[0].pos.line, 2);
+        assert!(mistakes[0].message.contains("Start the code on a new line"));
     }
 
     #[test]

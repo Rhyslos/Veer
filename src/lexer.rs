@@ -1,4 +1,7 @@
 //! The lexer cuts a program's text into tokens, skipping spaces and comments.
+//!
+//! Comments are `--` to the end of the line, or `--[[` to the next `]]`, over as many lines
+//! as it takes. Text is in double quotes or single quotes, which work the same.
 
 use crate::mistake::{Mistakes, Pos};
 use crate::token::{Kind, Piece, Token, SIGNS};
@@ -10,6 +13,25 @@ pub fn lex(source: &str, mistakes: &mut Mistakes) -> Vec<Token> {
 
 /// The same, for file number `file` of a program made of several files: every place is in it.
 pub fn lex_file(source: &str, file: usize, mistakes: &mut Mistakes) -> Vec<Token> {
+    lex_with_comments(source, file, mistakes).0
+}
+
+/// A comment: where its first `-` is, and its last letter (the second `]` of a `--[[ … ]]`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Comment {
+    pub pos: Pos,
+    pub last: Pos,
+    /// Whether it's a `--[[ … ]]`, rather than a `--` running to the end of its line.
+    pub block: bool,
+}
+
+/// The tokens and the comments of file number `file`, each in order, for `veer format`, which
+/// must keep every comment where it was.
+pub fn lex_with_comments(
+    source: &str,
+    file: usize,
+    mistakes: &mut Mistakes,
+) -> (Vec<Token>, Vec<Comment>) {
     let mut lexer = Lexer {
         file,
         chars: source.chars().collect(),
@@ -19,13 +41,14 @@ pub fn lex_file(source: &str, file: usize, mistakes: &mut Mistakes) -> Vec<Token
         tokens: Vec::new(),
         mistakes,
         texts_open: 0,
+        comments: Vec::new(),
     };
     // A mark some Windows editors put at the very start of a file; it isn't part of the program.
     if lexer.peek(0) == Some('\u{feff}') {
         lexer.at = 1;
     }
     lexer.run();
-    lexer.tokens
+    (lexer.tokens, lexer.comments)
 }
 
 struct Lexer<'m> {
@@ -38,6 +61,7 @@ struct Lexer<'m> {
     mistakes: &'m mut Mistakes,
     /// How many texts the lexer is inside, each in a value in braces in the one before.
     texts_open: usize,
+    comments: Vec<Comment>,
 }
 
 impl Lexer<'_> {
@@ -87,9 +111,7 @@ impl Lexer<'_> {
         if c.is_whitespace() {
             self.bump();
         } else if c == '-' && self.peek(1) == Some('-') {
-            while self.peek(0).is_some_and(|c| c != '\n') {
-                self.bump();
-            }
+            self.comment(pos);
         } else if c.is_ascii_digit() {
             self.number(pos);
         } else if c.is_ascii_alphabetic() || c == '_' {
@@ -104,8 +126,8 @@ impl Lexer<'_> {
                 self.bump();
             }
             self.push(Kind::Word(word), pos, last);
-        } else if c == '"' {
-            self.text(pos);
+        } else if c == '"' || c == '\'' {
+            self.text(pos, c);
         } else if let Some(sign) = self.sign() {
             for _ in 1..sign.chars().count() {
                 self.bump();
@@ -117,6 +139,61 @@ impl Lexer<'_> {
             return false;
         }
         true
+    }
+
+    /// A comment, with its `--` next: to the end of the line, or, starting `--[[`, to the next
+    /// `]]`. They don't nest: the first `]]` ends it. Inside a value in text (`"{hp --[[x]]}"`)
+    /// a `--[[` closed on a later line is read as `--` to the end of the line, so text never
+    /// runs over several lines.
+    fn comment(&mut self, pos: Pos) {
+        if self.peek(2) == Some('[') && self.peek(3) == Some('[') {
+            let close = (self.at + 4..self.chars.len().saturating_sub(1))
+                .find(|&i| self.chars[i] == ']' && self.chars[i + 1] == ']');
+            let one_line = |close: usize| !self.chars[self.at..close].contains(&'\n');
+            match close {
+                Some(close) if self.texts_open == 0 || one_line(close) => {
+                    while self.at < close + 1 {
+                        self.bump();
+                    }
+                    let last = self.pos();
+                    self.bump();
+                    self.note_comment(pos, last, true);
+                    return;
+                }
+                None if self.texts_open == 0 => {
+                    self.mistakes.add(
+                        pos,
+                        "This comment, opened with `--[[`, isn't closed, so everything after it \
+                         was read as part of it. Add `]]` where the comment should end: \
+                         `--[[ a note ]]`.",
+                    );
+                    // The rest of the file can't be read, so it isn't checked any further.
+                    self.mistakes.too_deep = true;
+                    self.mistakes.cut_short.push(self.file);
+                    let mut last = pos;
+                    while self.peek(0).is_some() {
+                        last = self.pos();
+                        self.bump();
+                    }
+                    self.note_comment(pos, last, true);
+                    return;
+                }
+                _ => {}
+            }
+        }
+        let mut last = pos;
+        while self.peek(0).is_some_and(|c| c != '\n') {
+            last = self.pos();
+            self.bump();
+        }
+        self.note_comment(pos, last, false);
+    }
+
+    /// Keeps a comment's place, unless it's in a value in text, where it's part of the text.
+    fn note_comment(&mut self, pos: Pos, last: Pos, block: bool) {
+        if self.texts_open == 0 {
+            self.comments.push(Comment { pos, last, block });
+        }
     }
 
     fn sign(&self) -> Option<&'static str> {
@@ -213,8 +290,10 @@ impl Lexer<'_> {
         }
     }
 
-    /// Text in double quotes, on one line, with any values in `{ }` cut into tokens of their own.
-    fn text(&mut self, pos: Pos) {
+    /// Text in double quotes or single quotes (`quote`), on one line, with any values in `{ }`
+    /// cut into tokens of their own. Both work the same; each takes the other kind of quote
+    /// inside it as it is.
+    fn text(&mut self, pos: Pos, quote: char) {
         if self.texts_open >= crate::parser::MOST_NESTED {
             // Text inside values in text, that far down: the rest of the line is passed over.
             self.mistakes.add(
@@ -233,11 +312,11 @@ impl Lexer<'_> {
             return;
         }
         self.texts_open += 1;
-        self.text_inside(pos);
+        self.text_inside(pos, quote);
         self.texts_open -= 1;
     }
 
-    fn text_inside(&mut self, pos: Pos) {
+    fn text_inside(&mut self, pos: Pos, quote: char) {
         self.bump();
         let mut pieces = Vec::new();
         let mut text = String::new();
@@ -245,13 +324,23 @@ impl Lexer<'_> {
             let here = self.pos();
             match self.peek(0) {
                 None | Some('\n') => {
+                    // In single quotes, an apostrophe is the likeliest reason: `'it's'`.
+                    let apostrophe = if quote == '\'' {
+                        " An apostrophe in text in single quotes is written `\\'`, as in \
+                         `'it\\'s'`, or the text can go in double quotes: `\"it's\"`."
+                    } else {
+                        ""
+                    };
                     self.mistakes.add(
                         pos,
-                        "This text isn't closed: it needs a `\"` at its end, on the same line.",
+                        format!(
+                            "This text isn't closed: it needs a `{quote}` at its end, on the same \
+                             line.{apostrophe}"
+                        ),
                     );
                     break;
                 }
-                Some('"') => {
+                Some(c) if c == quote => {
                     self.bump();
                     break;
                 }
@@ -286,7 +375,7 @@ impl Lexer<'_> {
                     if !text.is_empty() {
                         pieces.push(Piece::Text(std::mem::take(&mut text)));
                     }
-                    if !self.value_in_text(here, &mut pieces) {
+                    if !self.value_in_text(here, quote, &mut pieces) {
                         break;
                     }
                 }
@@ -324,17 +413,18 @@ impl Lexer<'_> {
         }
     }
 
-    /// Whether a `"` comes after the one here, before the line ends.
-    fn another_quote_on_the_line(&self) -> bool {
+    /// Whether a `quote` comes after the one here, before the line ends.
+    fn another_quote_on_the_line(&self, quote: char) -> bool {
         self.chars[self.at + 1..]
             .iter()
             .take_while(|c| **c != '\n')
-            .any(|c| *c == '"')
+            .any(|c| *c == quote)
     }
 
-    /// A value in text, `{hp + 1}`, starting at its `{`. Its tokens become a piece of their own.
-    /// False when the line ended before the `}`, which ends the text too.
-    fn value_in_text(&mut self, open: Pos, pieces: &mut Vec<Piece>) -> bool {
+    /// A value in text, `{hp + 1}`, starting at its `{`, in text that closes with `quote`. Its
+    /// tokens become a piece of their own. False when the line ended before the `}`, which
+    /// ends the text too.
+    fn value_in_text(&mut self, open: Pos, quote: char, pieces: &mut Vec<Piece>) -> bool {
         self.bump();
         let colon = self.pattern_colon();
         let outer = std::mem::take(&mut self.tokens);
@@ -359,8 +449,10 @@ impl Lexer<'_> {
                 None | Some('\n') => {
                     self.mistakes.add(
                         open,
-                        "The `{` in this text isn't closed: it needs a `}`, then a `\"` to end \
-                         the text, on the same line.",
+                        format!(
+                            "The `{{` in this text isn't closed: it needs a `}}`, then a \
+                             `{quote}` to end the text, on the same line."
+                        ),
                     );
                     break false;
                 }
@@ -368,13 +460,15 @@ impl Lexer<'_> {
                     self.bump();
                     break true;
                 }
-                // A `"` with no other after it on the line ends the text, not a text inside
-                // the braces: the `}` was left out.
-                Some('"') if !self.another_quote_on_the_line() => {
+                // The text's own quote with no other after it on the line ends the text, not a
+                // text inside the braces: the `}` was left out.
+                Some(c) if c == quote && !self.another_quote_on_the_line(quote) => {
                     self.mistakes.add(
                         open,
-                        "The `{` in this text isn't closed: it needs a `}` before the text's \
-                         closing `\"`.",
+                        format!(
+                            "The `{{` in this text isn't closed: it needs a `}}` before the \
+                             text's closing `{quote}`."
+                        ),
                     );
                     self.bump();
                     break false;
@@ -418,14 +512,25 @@ impl Lexer<'_> {
                 ')' | ']' => depth = depth.saturating_sub(1),
                 '}' if depth == 0 => return colon,
                 '}' => depth -= 1,
-                '-' if self.chars.get(at + 1) == Some(&'-') => return None,
-                '"' => {
-                    // Text inside the value: passed over to its closing `"`.
+                '-' if self.chars.get(at + 1) == Some(&'-') => {
+                    // A `--[[ … ]]` closed on this line is passed over; any other comment ends
+                    // the line, and the value with it.
+                    let opens = self.chars.get(at + 2..at + 4) == Some(&['[', '['][..]);
+                    let close = (at + 4..self.chars.len().saturating_sub(1))
+                        .take_while(|&i| self.chars[i] != '\n')
+                        .find(|&i| self.chars[i] == ']' && self.chars[i + 1] == ']');
+                    match close {
+                        Some(close) if opens => at = close + 1,
+                        _ => return None,
+                    }
+                }
+                quote @ ('"' | '\'') => {
+                    // Text inside the value: passed over to its closing quote.
                     at += 1;
                     while let Some(&c) = self.chars.get(at) {
                         match c {
                             '\\' => at += 1,
-                            '"' => break,
+                            c if c == quote => break,
                             '\n' => return None,
                             _ => {}
                         }
@@ -465,7 +570,6 @@ fn asks_a_question(tokens: &[Token]) -> bool {
 
 fn unknown_sign(c: char) -> String {
     match c {
-        '\'' => "Text goes in double quotes: \"like this\".".to_string(),
         '!' => "`!` isn't part of Veer. To turn a question round, write `not`.".to_string(),
         c if !c.is_ascii() => {
             format!("`{c}` isn't part of Veer here. Letters like it can go in text and comments.")
@@ -640,6 +744,69 @@ mod tests {
     fn unknown_signs_in_a_row_are_one_mistake() {
         let (_, m) = kinds("@@@\n#");
         assert_eq!(m.len(), 2);
+    }
+
+    #[test]
+    fn block_comments_run_over_lines_and_dont_nest() {
+        let (k, m) = kinds("a --[[ one\ntwo ]] b --[[ x --[[ y ]] c\n---[[ d\ne -- [[ f\ng");
+        assert!(m.is_empty(), "{m:?}");
+        let words: Vec<Kind> = ["a", "b", "c", "e", "g"]
+            .iter()
+            .map(|w| Kind::Word(w.to_string()))
+            .collect();
+        assert_eq!(k, words);
+        let mut mistakes = Mistakes::default();
+        let (tokens, comments) = lex_with_comments("x --[[ a\nbc ]] y", 0, &mut mistakes);
+        assert_eq!(tokens[1].pos, Pos::new(2, 7));
+        assert_eq!(
+            comments,
+            vec![Comment {
+                pos: Pos::new(1, 3),
+                last: Pos::new(2, 5),
+                block: true
+            }]
+        );
+    }
+
+    #[test]
+    fn an_unclosed_block_comment_is_a_mistake_where_it_opens() {
+        let mut mistakes = Mistakes::default();
+        let tokens = lex("a;\nb; --[[ never\nc;\nend", &mut mistakes);
+        assert_eq!(tokens.len(), 4);
+        assert!(mistakes.too_deep);
+        let m = mistakes.into_sorted();
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].pos, Pos::new(2, 4));
+        assert!(m[0].message.contains("Add `]]`"));
+    }
+
+    #[test]
+    fn block_comments_in_text_are_text() {
+        let (k, m) = kinds(r#""--[[ a ]]" '--[[' "{1 --[[ n ]]}""#);
+        assert!(m.is_empty(), "{m:?}");
+        assert_eq!(k[0], Kind::Text("--[[ a ]]".into()));
+        assert_eq!(k[1], Kind::Text("--[[".into()));
+        assert!(matches!(&k[2], Kind::Template(p) if p.len() == 1));
+        // Closed only on a later line, it's a comment to the end of the line: the text isn't
+        // closed.
+        let (_, m) = kinds("\"{1 --[[ n\n]]}\"");
+        assert_eq!(m[0].pos, Pos::new(1, 2));
+        assert!(m[0].message.contains("isn't closed"));
+    }
+
+    #[test]
+    fn single_quotes_work_as_double_quotes() {
+        let (k, m) = kinds(r#"'a "b" \' c' "it's" '{x:00} {'y'}'"#);
+        assert!(m.is_empty(), "{m:?}");
+        assert_eq!(k[0], Kind::Text(r#"a "b" ' c"#.into()));
+        assert_eq!(k[1], Kind::Text("it's".into()));
+        let Kind::Template(pieces) = &k[2] else {
+            panic!("{k:?}")
+        };
+        assert!(matches!(&pieces[0], Piece::Value(_, _, Some((p, _))) if p == "00"));
+        let (_, m) = kinds("'open\nend");
+        assert_eq!(m.len(), 1);
+        assert!(m[0].message.contains("a `'` at its end"));
     }
 
     #[test]
