@@ -1,0 +1,44 @@
+-- A name in reach that doesn't fit a state's place never hides one of its options (0.27).
+state Mood = [Calm, Busy, Angry];
+
+module Angry {
+    has {
+        int hp: 3;
+    }
+}
+
+method int Calm() {
+    return 7;
+}
+
+int Busy: 3;
+
+Mood mood: Busy;                -- `Busy` the `int` doesn't fit, so it's the option
+print(mood);
+mood: Angry;                    -- a module doesn't fit either
+print(mood);
+mood: Calm;                     -- nor a method
+print(mood);
+print(Busy + Calm());           -- where they fit, they're themselves
+Angry a: new Angry;
+print(a.hp);
+
+module Guard {
+    has {
+        state: Mood.Calm;
+        Mood other: Mood.Busy;
+    }
+
+    method annoy() {
+        state: other;           -- a field that fits is the field
+        is state == Busy? then {
+            state: Angry;
+        }
+    }
+}
+
+Guard g: new Guard;
+g.annoy();
+print(g.state);
+
+end

@@ -218,7 +218,7 @@ impl Writer {
             }
             ExprKind::ToBig(inner) => format!("V.big({})", self.value(inner)),
             ExprKind::Range { .. } => unreachable!("ranges are written by the loop or `in`"),
-            ExprKind::StateOption { state, path } => {
+            ExprKind::StateOption { state, path, .. } => {
                 format!("{}[{}]", self.name(state), luau_text(path))
             }
             ExprKind::Pick { subject, branches } => self.pick(subject, branches),

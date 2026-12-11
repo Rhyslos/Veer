@@ -1,0 +1,7 @@
+export state Mood = [Calm, Busy];
+int Busy: 9;
+export method show(Mood m) {
+    Mood n: Busy;
+    print(m, n, Busy);
+}
+end

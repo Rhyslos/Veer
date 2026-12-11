@@ -87,7 +87,7 @@ A field's or top-level variable's `start` is `{"kind": …, "value": …}`, the 
 | `nothing` | `null` | `Goblin friend: nothing;` |
 | `Vector2`, `Vector3`, `Rotation` | a list of numbers (a rotation's in degrees) | `Vector3 at: [1, 2.5, -3];` |
 | `Colour` | `[r, g, b, a]`, each from 0 to 1, a web code turned into these | `Colour sky: "#87ceeb";`, `Colour red: [1, 0, 0];` (see-through 1 when left out) |
-| `option` | the option's path, with its state in `"state"` | `Mood mood: Mood.Angry;` gives `{"kind": "option", "state": "Mood", "value": "Angry"}` |
+| `option` | the option's path, with its state in `"state"` | `Mood mood: Mood.Angry;` (or `Mood mood: Angry;`) gives `{"kind": "option", "state": "Mood", "value": "Angry"}` |
 
 ```json
 {"id": 12, "name": "speed", "kind": "field", "type": "float", …, "start": {"kind": "float", "value": 1.5}}
@@ -150,7 +150,7 @@ To suggest what follows `goblin.`, an editor finds the use under `goblin`, its d
 {"file": "hero.vr", "line": 16, "column": 9, "length": 2, "definition": 9}
 ```
 
-`length` is how many letters the name is, and `definition` the `id` of what it means. Every use of a name a program defines is listed: variables and values read or given a value, methods called or kept as values, fields and methods after a `.`, a call's named values (`hit(damage: 2)`), fields given with `new` (`new Goblin { hp: 3 }`, and `new k { hp: 3 }` with a blueprint, pointing at the fields of the module the blueprint names), fields given a new starting value written short (`cost: 7;`), a data block's values in braces (`{ speed: 9 }`), options in `when`, `update`, `enter`, `exit`, one-line checks and `attach`, modules, abilities, data blocks and states named in types (`Array(Goblin)`, `Hittable h`), abilities named after `can`, events in `send` and `link`, names in values inside text (`"{goblin.hp}"`), and names in `import` (a use of the definition in the other file).
+`length` is how many letters the name is, and `definition` the `id` of what it means. Every use of a name a program defines is listed: variables and values read or given a value, methods called or kept as values, fields and methods after a `.`, a call's named values (`hit(damage: 2)`), fields given with `new` (`new Goblin { hp: 3 }`, and `new k { hp: 3 }` with a blueprint, pointing at the fields of the module the blueprint names), fields given a new starting value written short (`cost: 7;`), a data block's values in braces (`{ speed: 9 }`), options in `when`, `update`, `enter`, `exit`, one-line checks and `attach`, options written without their state's name (`mood: Awake.Wary;`, each part a use of its option, 0.27), modules, abilities, data blocks and states named in types (`Array(Goblin)`, `Hittable h`), abilities named after `can`, events in `send` and `link`, names in values inside text (`"{goblin.hp}"`), and names in `import` (a use of the definition in the other file).
 
 **Renaming** a name means changing its definition's name and every use pointing at it: Veer's own tests do this for every name in every test program, all at once, and check that each program still does exactly the same. A use of an exported name in a file that imports it is listed only when that file is part of the program `veer info` was given: to rename across a whole project, give it `main.vr`, which (usually) imports every file.
 

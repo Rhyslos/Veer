@@ -947,10 +947,12 @@ pub enum ExprKind {
         name_pos: Pos,
     },
     /// One of a state's options: `GameState.ActiveGame.Combat` is state `GameState`, path
-    /// `ActiveGame.Combat`. Made by the checker.
+    /// `ActiveGame.Combat`. Made by the checker, also from an option written without its
+    /// state's name where Veer knows the state (`mood: Busy;`, decision 192): then `bare`.
     StateOption {
         state: String,
         path: String,
+        bare: bool,
     },
     /// A `check` giving a value (decision 174): on a value, `check lives { when 0 => "out"; or
     /// => "in"; }`, or with questions, `check { when hp <= 0 => Mood.Dead; or => Mood.Calm; }`.
@@ -1424,7 +1426,10 @@ pub fn shown(e: &Expr) -> String {
         ExprKind::In { value, range } => format!("{} in {}", shown(value), shown(range)),
         ExprKind::ToBig(inner) => shown(inner),
         ExprKind::Field { of, name, .. } => format!("{}.{name}", shown_of(of)),
-        ExprKind::StateOption { state, path } => format!("{state}.{path}"),
+        ExprKind::StateOption {
+            path, bare: true, ..
+        } => path.clone(),
+        ExprKind::StateOption { state, path, .. } => format!("{state}.{path}"),
         ExprKind::Pick { subject, .. } => format!("{} is? …", shown(subject)),
         ExprKind::Choose { subject, .. } => match subject {
             Some(subject) => format!("check {} {{ … }}", shown(subject)),

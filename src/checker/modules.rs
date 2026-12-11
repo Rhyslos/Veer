@@ -419,6 +419,20 @@ impl Checker<'_> {
             });
         }
         if let Some((at, value)) = &mut has.state {
+            // `state: Asleep;` in a `has`: the option written here says which state it is.
+            if let Some(full) = self.bare_in_has(value) {
+                self.mistakes.add(
+                    value.pos,
+                    format!(
+                        "A module's own state is set up here, in its `has`, so the state's name \
+                         goes in front of the option: `state: {full};`. That's how Veer knows \
+                         which state it is; then, inside the module's methods, `state: {};` is \
+                         enough.",
+                        shown(value)
+                    ),
+                );
+                return fields;
+            }
             self.expr(value, None);
             match &value.ty {
                 Type::State(_) => fields.push(FieldInfo {
@@ -1594,7 +1608,7 @@ impl Checker<'_> {
                 !c.needs_values
                     && !c.is_static
                     && (!c.private || self.inside_module(&c.owner))
-                    && c.sets.contains(&wanted)
+                    && c.sets.iter().any(|set| same_option(set, &wanted, value))
             }) {
                 return StateFix::Call(c.name.clone());
             }
@@ -2140,6 +2154,17 @@ fn changes_state(statements: &[Statement]) -> bool {
 }
 
 /// Every option a method's statements set its own state to, as written: `DoorState.Open`.
+/// Whether `set`, an option a method sets the state to as written (`Mood.Busy` or `Busy`), is
+/// `value`'s option, shown as `wanted`, however each is written.
+fn same_option(set: &str, wanted: &str, value: &Expr) -> bool {
+    match &value.kind {
+        ExprKind::StateOption { state, path, .. } => {
+            set == path || *set == format!("{state}.{path}")
+        }
+        _ => set == wanted,
+    }
+}
+
 fn options_set(statements: &[Statement], sets: &mut Vec<String>) {
     for s in statements {
         match s {

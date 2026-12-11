@@ -6,7 +6,9 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.26.0)
+## What works today (version 0.27.0)
+
+Version 0.27 lets **a state's option be written on its own** where Veer already knows the state (decision 192, and the [changelog](CHANGELOG.md)): `mood: Busy;` for `mood: Mood.Busy;`, `state: Angry;` inside a module, `is mood == Calm?`, `mood in Awake`, `setMood(Busy)`. The full form keeps working.
 
 Version 0.26 adds **game extras** (decisions 182 to 191, and the [changelog](CHANGELOG.md)): a **`Spring`** that follows a value smoothly (`Spring cam: 0.3;`, then `at: cam.follow(at, target, delta);`), **easing as a tool** (`Ease.Out(t)`) and `Maths.smoothStep`, **angles** the short way round (`Maths.deltaAngle`, `Maths.moveTowardsAngle`, `Maths.lerpAngle`), **vector extras** (`v.rotated(90)`, `v.reflect(normal)`, `v.perpendicular()`, `Vector3.down`, `Vector2.up` …), **looping tweens** (`… back and forth forever;`, `… repeat 3;`), **a tween as a value** (`Tween t: tween … ;`, then `t.stop();`, `t.done()`, `await t;`), **random extras** (`Random.range(2.5, 7.5)`, `Random.insideCircle()`, `Random.insideSphere()`), **random numbers of the game's own** (`Random dice: 42;`, then `dice.int(1, 6)`, saved where it's got to), **curves** (`Maths.bezier(start, bend, end, t)`) and **colour extras** (`c.r`, `a.lerp(b, t)`, `c.withAlpha(0.5)`, `Colour.fromHSV(h, s, v)`).
 
@@ -14,6 +16,7 @@ Version 0.25 adds **libraries** copied into a game's `libraries/` folder and use
 
 Version 0.20 readies the language for Veer Game Engine (decisions 162 to 165, and the [changelog](CHANGELOG.md)). Version 0.20.1 moves Veer to mlua 0.12, the engine's, and gives it to hosts as `veer::mlua` (decision 166). Version 0.20.2 adds three tools the engine asked for (decision 167): starting values for a module's fields from Rust (`Hosted::attach_with`), stable Luau helpers for a host's own Luau (`V.vector2`, `V.option`, …), and `veer info` for a program run inside a host (`veer::info::gather_hosted`).
 
+- **Options without the state's name** (0.27): `mood: Busy;`, `mood: Awake.Wary;`, `state: Angry;` in a module's methods, `return Calm;`, `Array(Mood) moods: [Calm, Busy];`, `is mood == Calm?` and `mood in Awake`, wherever Veer knows the state; where it can't (`print(Busy)`), a mistake shows the full form.
 - **Game extras** (0.26): `Spring` for smooth following; every `Ease.` a tool (`Ease.Out(0.5)`); `Maths.smoothStep`, `deltaAngle`, `moveTowardsAngle`, `lerpAngle` and `bezier`; `rotated`, `reflect` and `perpendicular` on vectors, with `Vector3.down`, `.left`, `.back` and `Vector2.up`, `.down`, `.left`, `.right`; tweens that go `back and forth`, `repeat 3` or `forever`, and kept in a `Tween` to `stop()`, ask `done()` or `await`; `Random.range`, `insideCircle` and `insideSphere`; a game's own seeded `Random` with the same tools, apart from the shared one and saved where it's got to; and a colour's `r`, `g`, `b`, `a`, `lerp`, `withAlpha` and `Colour.fromHSV`.
 - **Libraries** (0.25): a game keeps other people's Veer in a `libraries` folder next to its `main.vr`, each library a folder with its own `main.vr`, and uses one by its name: `import Button, Window from "veer-kit";`. A library's files name each other from its folder, and one library can use another from the game's folder.
 - **Modules that take a type** (0.25): `module Pool(T) { has { Array(T) free: []; } … }`, used as `Pool(Bullet) bullets: new Pool;`, the type given on the variable; `module Pair(K, V)`, limits (`module Deck(T like Card)`, `(T can Hittable)`), `Array(Pool(Bullet))`, and `module BulletPool like Pool(Bullet)`.
@@ -261,9 +264,9 @@ Version 0.19 gives hosts, such as Veer Game Engine, tools of their own, with no 
 
 **The easy way: let Ledger install it.** Ledger, the editor, downloads Veer, checks it and keeps it up to date for you.
 
-**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.26.0-windows-x64.zip` for Windows, or `veer-0.26.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
+**By hand:** from [Veer's releases](https://github.com/Rhyslos/veer/releases), download the zip for your computer: `veer-0.27.0-windows-x64.zip` for Windows, or `veer-0.27.0-linux-x64.zip` for Linux (both 64-bit). Unpack it anywhere: it holds `veer` (`veer.exe` on Windows), this README and the licence. Then run it from a terminal in that folder (`veer --version` says which version you have), or add the folder to your `PATH` to run `veer` from anywhere.
 
-Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.26.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
+Every release comes with `SHA256SUMS`, the checksum of each zip. A checksum is a long number worked out from every byte of the file: if your download's number is the same, the file arrived whole and unchanged. On Windows, `certutil -hashfile veer-0.27.0-windows-x64.zip SHA256` shows it; on Linux, `sha256sum -c SHA256SUMS --ignore-missing`.
 
 Versions below 1.0 are marked as pre-releases: Veer is new, and may still change.
 

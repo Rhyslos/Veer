@@ -792,6 +792,21 @@ Building the project lead's game extras (2026-12-10, decisions 182 to 191), whos
 - **Parts are read only:** setting `c.r: 0.5;` or tweening `c.a` is a mistake showing a whole colour or `withAlpha`. Why: a colour's numbers must each stay from 0 to 1, which a whole colour checks at once; a part set alone would need a check of its own on every line. (0.26)
 - **`a.lerp(b, t)` on colours** keeps each number from 0 to 1 when `t` goes past either end, as a tween's colours do. **`withAlpha`** and **`Colour.fromHSV`** (strength and brightness) stop the program plainly outside 0 to 1, as `[2, 0, 0]` does; the hue can be any angle, counted round the wheel. `fromHSV` gives a solid colour. `Color.fromHSV` works too. (0.26)
 
+### Made in 0.27
+
+Building the project lead's decision 192 (2026-12-11): a state's option written without the state's name. Each below is Claude's choice where the brief left a gap.
+
+- **The places it works are the places the checker already knows the type a value goes into:** a typed variable, field, array item or data block value (and their starting values and a method's default values), a value given to a method or an event, `return`, a typed array written out, a module's own `state: …` in its methods, `new M { field: … }`, and `either`, `??` and a `check` giving a value into such a place (the second answer of an `either` or a `??` also goes by the first: `either x? Mood.Calm or Busy`). Why: one rule ("Veer knows the state from the place") instead of a list to learn. (0.27)
+- **The path from the state, never a shortcut inside it:** `Awake.Wary`, not `Wary`, as `when` already writes it. `Wary` alone is a mistake showing `Awake.Wary`. Why: two groups can each have a `Wary`; the path is always one option. (0.27)
+- **`==` and `!=` go by either side:** `Busy == mood` works as `mood == Busy` does: the side that isn't a bare option is read first. `in` goes by the value on its left (`mood in Awake`). A group compared with `==` gets the same mistake as in full, suggesting `in`. (0.27)
+- **A name in reach wins only if its type fits the place** (the brief's recommendation): an `int Busy`, a module `Angry` or a method `Calm()` never hides an option where a `Mood` goes. When the name and the option both fit (a `Mood` variable called `Busy`), it's a mistake asking for `Mood.Busy` in full, or another name for the variable, so nothing is quietly picked. For `Awake.Wary` where `Awake` is a name in reach, Veer reads it as usual to see whether that fits. A variable whose type is already a mistake is read as the variable, so one mistake doesn't make two. (0.27)
+- **A module's own state in its `has` still needs the state's name:** that line is where the module's state is chosen, so there's no place to know it from. `state: Calm;` there is a mistake showing `state: Mood.Calm;` and saying the short form works in its methods. (0.27)
+- **Where Veer can't tell the state** (`print(Busy)`, a plain `Array`, a key, text), a name that's one of a state's options is a mistake showing it in full (`Mood.Busy`), or listing every state it could be from. A name that's nobody's option still gets the old "Veer doesn't know" message. (0.27)
+- **An option the state doesn't have,** written without the state's name, is a mistake listing the state's options, with the nearest as "did you mean" when one is a letter or two away; an option of another state says whose it is (`Work.Idle`). A lower-case name that's close to nothing stays "Veer doesn't know `…`", since it's most likely a variable. (0.27)
+- **Messages keep showing the full form** (`Mood.Busy`) in their fixes, since it works everywhere; a value written short is shown short when a message quotes it. (0.27)
+- **`veer info`:** each part of an option written short is a use of that option, so hovering and renaming it work as in full; the state's name isn't used there. **`veer format`** leaves both forms as written. (0.27)
+- **Files joined:** an option written short whose name is also something another file's import renamed inside is still read as the option written in its file. (0.27)
+
 ## Set aside, to bring back if needed
 
 - **Allowed moves between a state's options** (decision 101). If they come back: `moves Door { Locked -> Shut; }`, beside the state like `attach`.

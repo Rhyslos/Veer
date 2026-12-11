@@ -2932,3 +2932,110 @@ fn random_own_generators_repeat_and_stand_apart() {
         assert_eq!(lines[24], "false", "{source}\n{out}");
     }
 }
+
+/// Options written without their state's name (0.27): random states, and random uses of
+/// their options in every place Veer knows the state, each written short or in full at
+/// random. Every mix must print exactly what the program written all in full prints. Random
+/// broken uses (options the state doesn't have, groups, places that can't tell the state)
+/// must be plain mistakes, never a crash.
+#[test]
+fn random_bare_options_mean_the_full_ones() {
+    let mut random = Random(0xba2e_0b71_0000_0027);
+    for _ in 0..80 {
+        let mut paths = Vec::new();
+        let options = random_options(&mut random, "", 0, &mut paths);
+        let values: Vec<String> = leaves(&paths).into_iter().cloned().collect();
+        let groups: Vec<String> = paths
+            .iter()
+            .filter(|p| !values.contains(p))
+            .cloned()
+            .collect();
+        // Each use, with `{}` where the option goes and whether it's a group (after `in`).
+        let mut uses: Vec<(String, String, bool)> = Vec::new();
+        for _ in 0..12 {
+            let v = values[random.below(values.len())].clone();
+            let (shape, option, group) = match random.below(10) {
+                0 => ("s: {};\nprint(s);", v, false),
+                1 => ("print(s == {});", v, false),
+                2 => ("print({} != s);", v, false),
+                3 if !groups.is_empty() => (
+                    "print(s in {});",
+                    groups[random.below(groups.len())].clone(),
+                    true,
+                ),
+                3 => ("print(s in {});", v, true),
+                4 => ("print(give({}));", v, false),
+                5 => ("list.add({});\nprint(list);", v, false),
+                6 => ("s: either list.count() > 2? {} or s;\nprint(s);", v, false),
+                7 => ("g.set({});\nprint(g.state);", v, false),
+                8 => ("b: { held: {} };\nprint(b.held);", v, false),
+                _ => ("s: same(s) ?? {};\nprint(s);", v, false),
+            };
+            uses.push((shape.to_string(), option, group));
+        }
+        let first = &values[0];
+        let program = |short: &dyn Fn(usize) -> bool| {
+            let written = |i: usize, path: &str| {
+                if short(i) {
+                    path.to_string()
+                } else {
+                    format!("S.{path}")
+                }
+            };
+            let mut source = format!(
+                "state S = [{options}];\ndata Box {{ S held; }}\n\
+                 method S give(S x) {{ return x; }}\n\
+                 method S same(S x) {{ return x; }}\n\
+                 module G {{\n    has {{ state: S.{first}; }}\n    \
+                 method set(S to) {{ state: to; }}\n}}\n\
+                 S s: {};\nArray(S) list: [{}];\nG g: new G;\nBox b: {{ held: {} }};\n",
+                written(1000, first),
+                written(1001, first),
+                written(1002, first)
+            );
+            for (i, (shape, option, _)) in uses.iter().enumerate() {
+                source.push_str(&shape.replace("{}", &written(i, option)));
+                source.push('\n');
+            }
+            source.push_str("end\n");
+            source
+        };
+        let full = program(&|_| false);
+        let mut expected = Vec::new();
+        if let Err(stop) = veer::run::run(&full, &mut expected, CLOCK) {
+            panic!("{full}\n{stop:?}");
+        }
+        let coin: Vec<bool> = (0..1003).map(|_| random.below(2) == 0).collect();
+        let mixed = program(&|i| coin[i]);
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&mixed, &mut out, CLOCK) {
+            panic!("{mixed}\n{stop:?}");
+        }
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(expected).unwrap(),
+            "{mixed}"
+        );
+        // Broken: a name no option has, a group where a value goes, an inner option without
+        // its outer one, and an option where nothing says the state.
+        let inner = paths.iter().find(|p| p.contains('.'));
+        let mut broken = vec![
+            "s: Nope;".to_string(),
+            format!("print({first});"),
+            format!("Array loose: [{first}];"),
+            format!("s: {first}x;"),
+        ];
+        if let Some(group) = groups.first() {
+            broken.push(format!("s: {group};"));
+            broken.push(format!("print(s == {group});"));
+        }
+        if let Some(inner) = inner {
+            broken.push(format!("s: {};", inner.rsplit('.').next().unwrap()));
+        }
+        let pick = &broken[random.below(broken.len())];
+        let source = mixed.replace("end\n", &format!("{pick}\nend\n"));
+        let found = veer::check(&source);
+        assert!(!found.is_empty(), "{source}");
+        check_never_panics(&source);
+    }
+}

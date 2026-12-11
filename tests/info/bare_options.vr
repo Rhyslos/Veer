@@ -1,0 +1,22 @@
+state Mood = [Calm, Busy, Awake [Wary, Alert]];
+
+Mood mood: Busy;
+mood: Awake.Wary;
+is mood == Calm? then {
+    print("calm");
+}
+is mood in Awake? then {
+    print("awake");
+}
+
+module Guard {
+    has {
+        state: Mood.Calm;
+    }
+
+    method wake() {
+        state: Awake.Alert;
+    }
+}
+
+end

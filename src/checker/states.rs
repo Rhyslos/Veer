@@ -19,7 +19,7 @@ pub(super) struct StateInfo {
 }
 
 impl StateInfo {
-    fn has(&self, path: &str) -> bool {
+    pub(super) fn has(&self, path: &str) -> bool {
         self.paths.iter().any(|p| p == path)
     }
 
@@ -276,6 +276,12 @@ impl Checker<'_> {
     /// `a.b` without brackets. When it starts with a state's name, it's one of the state's
     /// options (`GameState.ActiveGame.Combat`), and becomes an [`ExprKind::StateOption`].
     pub(super) fn field(&mut self, e: &mut Expr) -> (Type, bool) {
+        // `Awake.Wary` where Veer can't tell the state: write it in full.
+        let needs_state = super::bare::written_path(e).and_then(|p| self.option_needs_state(&p));
+        if let Some(message) = needs_state {
+            self.mistakes.add(e.pos, message);
+            return (Type::Unknown, false);
+        }
         let ExprKind::Field { of, name, name_pos } = &mut e.kind else {
             unreachable!("field() is only given fields");
         };
@@ -295,6 +301,7 @@ impl Checker<'_> {
                     e.kind = ExprKind::StateOption {
                         state: state.clone(),
                         path: joined,
+                        bare: false,
                     };
                     return (Type::State(state.as_str().into()), false);
                 }
@@ -847,7 +854,8 @@ impl Checker<'_> {
     /// `value in option`: the option, or any option inside it.
     pub(super) fn inside(&mut self, value: &mut Expr, outer: &mut Expr) {
         let was = std::mem::replace(&mut self.group_ok, true);
-        self.expr(outer, None);
+        // `mood in Awake`: the option can be written without its state's name.
+        self.expr(outer, super::bare::state_type(&value.ty));
         self.group_ok = was;
         match (&value.ty, &outer.ty) {
             (_, Type::Unknown) | (Type::Unknown, _) => {}
