@@ -18,6 +18,15 @@ impl Checker<'_> {
 
     fn kind(&mut self, e: &mut Expr, expect: Option<Type>) -> (Type, bool) {
         let pos = e.pos;
+        // `mood: Busy;`: where a state's option goes, it can be written without the state's name.
+        if let Some(Type::State(state)) = &expect {
+            if matches!(e.kind, ExprKind::Name(_) | ExprKind::Field { .. }) {
+                let state = state.to_string();
+                if let Some(found) = self.bare_option(e, &state) {
+                    return found;
+                }
+            }
+        }
         // Values the checker made itself already know their type.
         let known = (e.ty.clone(), e.maybe_nothing);
         match &mut e.kind {
@@ -191,7 +200,10 @@ impl Checker<'_> {
                     (Type::Unknown, true)
                 }
                 Found::Unknown => {
-                    let message = self.unknown_name(name, false);
+                    let message = match self.option_needs_state(std::slice::from_ref(name)) {
+                        Some(message) => message,
+                        None => self.unknown_name(name, false),
+                    };
                     self.mistakes.add(pos, message);
                     (Type::Unknown, true)
                 }
@@ -728,18 +740,30 @@ impl Checker<'_> {
             }
             "==" | "!=" => {
                 self.group_compared(sign, left, right);
-                self.expr(left, None);
-                let right_expect = match &left.ty {
+                // `Busy == mood`: an option without its state's name can be on either side, so
+                // the side that says the state is read first.
+                let swapped = self.may_be_bare(left) && !self.may_be_bare(right);
+                let (first, second) = if swapped {
+                    (&mut *right, &mut *left)
+                } else {
+                    (&mut *left, &mut *right)
+                };
+                self.expr(first, None);
+                let second_expect = match &first.ty {
                     Type::BigInt
                     | Type::Vector2
                     | Type::Vector3
                     | Type::Rotation
                     | Type::Colour
                     | Type::Blueprint(_)
-                    | Type::Data(_) => Some(left.ty.clone()),
+                    | Type::Data(_)
+                    | Type::State(_) => Some(first.ty.clone()),
                     _ => None,
                 };
-                self.expr(right, right_expect);
+                if self.bare_group_compared(sign, second, first) {
+                    return (Type::Bool, false);
+                }
+                self.expr(second, second_expect);
                 self.not_a_range(left);
                 self.not_a_range(right);
                 if left.ty != Type::Nothing

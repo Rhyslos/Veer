@@ -1418,7 +1418,16 @@ impl<'c> Gather<'c> {
                 self.expr(value);
                 self.expr(range);
             }
-            ExprKind::StateOption { state, path } => {
+            ExprKind::StateOption {
+                state,
+                path,
+                bare: true,
+            } => {
+                // `mood: Awake.Alert;`: the parts start where the value does.
+                let parts: Vec<String> = path.split('.').map(str::to_string).collect();
+                self.path(Some(state), e.pos, &parts);
+            }
+            ExprKind::StateOption { state, path, .. } => {
                 let found = self.top.get(state).copied();
                 self.used(e.pos, found);
                 let parts: Vec<String> = path.split('.').map(str::to_string).collect();

@@ -870,7 +870,7 @@ fn written_key(key: &Expr) -> Option<String> {
     match &key.kind {
         ExprKind::Int(digits) => Some(digits.trim_start_matches('0').to_string()),
         ExprKind::Text(t) => Some(format!("\"{t}\"")),
-        ExprKind::StateOption { state, path } => Some(format!("{state}.{path}")),
+        ExprKind::StateOption { state, path, .. } => Some(format!("{state}.{path}")),
         ExprKind::Unary { sign: "-", value } => written_key(value).map(|k| format!("-{k}")),
         _ => None,
     }

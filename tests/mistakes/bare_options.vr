@@ -1,0 +1,47 @@
+-- Options written without the state's name, where that's a mistake (0.27).
+state Mood = [Calm, Busy, Angry, Awake [Wary, Alert]];
+state Work = [Idle, Busy];
+
+Mood mood: Calm;
+mood: Bussy;                    -- not one of Mood's options: the nearest is suggested
+mood: Sleepy;                   -- not one at all
+mood: Wary;                     -- inside Awake
+mood: Awake.Sleepy;             -- not inside Awake
+mood: Awake;                    -- a group isn't a value
+mood: Idle;                     -- Work's, not Mood's
+print(Calm);                    -- nothing says which state
+print(Awake.Wary);
+Array things: [Calm];           -- a plain Array holds anything
+string word: Busy;              -- an option of two states, in a place for text
+Array(int) prices: [1, 2];
+print(prices[Calm]);            -- a key isn't a state's place
+is mood == Awake? then {        -- a group compared with ==
+    print("awake");
+}
+is Awake != mood? then {
+    print("awake");
+}
+
+-- A name in reach that fits, and the option: both could be meant.
+Mood Angry: Mood.Calm;
+mood: Angry;
+
+module Guard {
+    has {
+        state: Calm;            -- the `has` says which state it is
+    }
+}
+
+module Door {
+    has {
+        Mood Busy: Mood.Calm;
+    }
+
+    method shut() {
+        Busy: Mood.Busy;
+        Mood m: Busy;           -- the field and the option both fit
+        print(m);
+    }
+}
+
+end

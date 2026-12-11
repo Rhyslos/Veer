@@ -1,0 +1,8 @@
+-- An option written without its state's name, beside variables of the same name in both files (0.27).
+import Mood, show from "other";
+
+int Busy: 5;
+Mood mood: Busy;
+show(mood);
+print(Busy);
+end

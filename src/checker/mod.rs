@@ -19,6 +19,7 @@
 
 mod abilities;
 mod arrays;
+mod bare;
 mod blueprints;
 mod choose;
 mod data;
@@ -284,7 +285,8 @@ impl Checker<'_> {
                     if self.already_named(&d.name, d.name_pos, "a variable") {
                         continue;
                     }
-                    let maybe_nothing = !d.lock || self.can_be_nothing(&d.value);
+                    let maybe_nothing = !d.lock
+                        || (self.can_be_nothing(&d.value) && !self.bare_option_of(&d.ty, &d.value));
                     self.top.insert(
                         d.name.clone(),
                         Var {
@@ -330,7 +332,7 @@ impl Checker<'_> {
         for p in params.iter_mut() {
             match &mut p.default {
                 Some(value) => {
-                    if self.uses_names(value) {
+                    if self.uses_names(value) && !self.bare_option_of(&p.ty, value) {
                         self.mistakes.add(
                             value.pos,
                             format!(

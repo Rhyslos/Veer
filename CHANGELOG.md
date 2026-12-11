@@ -2,6 +2,16 @@
 
 What each version of Veer added, newest first.
 
+## 0.27.0: options without the state's name
+
+Decision 192 (2026-12-11), the project lead's. Nothing that worked before changes meaning.
+
+- **A state's option on its own:** where Veer already knows the place holds a state, `mood: Busy;` works for `mood: Mood.Busy;`, and inside a module `state: Angry;` for `state: Mood.Angry;`. An option inside another keeps its path without the state's name: `mood: Awake.Wary;`. It works for variables, fields, array items, values given to methods and events, `return`, `==`, `!=` (either side), `in`, typed arrays, data blocks, and `either`, `??` and `check` giving a value. The full form keeps working.
+- **Mistakes:** an option written short where Veer can't tell the state (`print(Busy)`, a plain `Array`, a module's `state:` in its `has`) shows the full form; one the state doesn't have lists its options with the nearest; a name that could be both a variable and an option asks for the option in full.
+- **`veer info`:** an option written short points to the option's definition, so hover and rename work. `veer format` leaves both forms as written.
+
+**Changing your code:** nothing needs changing. A program that used a variable with an option's name where a value of that state goes, with the variable of that state too, is now a mistake asking which is meant.
+
 ## 0.26.0: game extras
 
 Decisions 182 to 191 (2026-12-10): additions the project lead approved, their names and shapes filled in by Claude at the project lead's request (OPEN.md, "Made in 0.26"). Nothing that worked before changes meaning.

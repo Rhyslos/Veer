@@ -139,7 +139,7 @@ pub fn start_of(ty: &Type, value: &Expr, renamed: &[(String, String)]) -> Option
             }
         },
         Type::State(_) => match &value.kind {
-            ExprKind::StateOption { state, path } => Start::Option {
+            ExprKind::StateOption { state, path, .. } => Start::Option {
                 state: as_written(state, renamed),
                 option: path.clone(),
             },

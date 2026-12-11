@@ -216,6 +216,22 @@ GameState now: GameState.MainMenu;
 now: GameState.ActiveGame.Combat;
 ```
 
+**The state's name can be left out** wherever Veer already knows the place holds that state: `mood: Busy;` instead of `mood: Mood.Busy;`. Both forms work, and mean the same:
+
+```
+state Mood = [Calm, Busy, Awake [Wary, Angry]];
+
+Mood mood: Calm;
+mood: Awake.Wary;                   -- an option inside another: its path, without `Mood.`
+is mood == Calm? then { … }
+is mood in Awake? then { … }
+setMood(Busy);                      -- when setMood takes a Mood
+```
+
+- **Where it works:** setting a variable, field or array item of the state's type (and their starting values), a module's own `state: Angry;` in its methods, a value given to a method or an event that takes the state, `return` from a method giving it, `==`, `!=` and `in` beside a value of the state (on either side of `==`), an array typed with it (`Array(Mood) moods: [Calm, Busy];`), a data block's value of it, and `either`, `??` and `check` giving a value into such a place. `when` and the one-line check have always taken options this way.
+- **Where it doesn't:** anywhere Veer can't tell which state is meant, such as `print(Busy)`, a plain `Array`, a key, or a module's `state: Mood.Calm;` in its `has` (which is where the module's state is chosen). There the state's name goes in front; leaving it out is a mistake that shows the full form.
+- **When a name could mean two things:** a variable, field or other name of the same name as the option is used only if it fits the place; when the name and the option both fit, it's a mistake asking for the option in full (`Mood.Busy`) or another name for the variable.
+
 **An option with options inside it is a group.** Something is always in one of a group's inner options, never in the group itself, so `GameState.ActiveGame` on its own isn't a value: a variable holds `GameState.ActiveGame.Exploration` or `GameState.ActiveGame.Combat`. A group is still named to ask about everything inside it: `now in GameState.ActiveGame` (section 9), `update ActiveGame`, `enter ActiveGame` and `exit ActiveGame` (section 14), and a `when` (section 7).
 
 ## 9. Maths, comparing and text
@@ -805,7 +821,7 @@ module Hero {
 
 ### A module's own state
 
-A module can have a state of its own, written in its `has` with the state's name in front of the option. Its own methods change it with `state: …`, and anyone can read it:
+A module can have a state of its own, written in its `has` with the state's name in front of the option. Its own methods change it with `state: …` (where the state's name can be left out: `state: DoorState.Shut;` or `state: Shut;`, section 8), and anyone can read it:
 
 ```
 state DoorState = [Locked, Shut, Open];
