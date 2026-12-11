@@ -44,6 +44,9 @@ pub struct Mistakes {
     /// program isn't checked any further, since what's missing would only give knock-on
     /// mistakes.
     pub too_deep: bool,
+    /// The files whose text ended inside a `--[[` comment that was never closed: their missing
+    /// `end` and unclosed `{`s are knock-on effects of that, so they aren't said.
+    pub cut_short: Vec<usize>,
 }
 
 impl Mistakes {

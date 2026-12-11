@@ -360,6 +360,11 @@ impl<'t> Parser<'t, '_> {
             // Each statement counts what joins its values afresh.
             self.links = 0;
             match self.peek() {
+                None if self.mistakes.cut_short.contains(&self.file) => {
+                    // The file ended inside an unclosed `--[[`, which is said already.
+                    let line = self.tokens.last().map_or(1, |t| t.last.line);
+                    return program(statements, line, imports, exports, export_all);
+                }
                 None => {
                     let line = self.tokens.last().map_or(1, |t| t.last.line);
                     self.mistakes.add_always(
@@ -485,6 +490,12 @@ impl<'t> Parser<'t, '_> {
     }
 
     fn unclosed(&mut self, open: Pos, statements: Vec<crate::ast::Statement>) -> Option<Block> {
+        let cut_short = self.peek().is_none() && self.mistakes.cut_short.contains(&self.file);
+        if cut_short {
+            // The `}` is inside an unclosed `--[[`, which is said already.
+            let close = self.after_last();
+            return Some(Block { statements, close });
+        }
         self.mistakes.add_always(
             open,
             format!(

@@ -1,0 +1,8 @@
+-- A `--[[` comment needs its closing pair of square brackets.
+int lives: 3;
+method hit() {
+    lives -: 1;    --[[ this note was never closed
+    print(lives);
+}
+hit();
+end

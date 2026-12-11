@@ -1,0 +1,19 @@
+--[[ Comments over several lines are kept exactly as written,
+       their later lines' spaces and all.   ]]
+  --[[ an indented one, moved to the block's indent ]]
+int lives:3;   --[[ after code,
+  carrying on ]]   -- and a line comment after it
+print( --[[ before a value ]]lives , - --[[ never joined to the minus ]] 1);
+method hit()
+{    --[[ after a brace moved up ]]
+lives -: 1; --[[ one ]] --[[ two,
+   over lines ]]
+    --[[ alone ]] print(lives);
+}
+hit();
+
+
+--[[ after blank lines
+]]
+end --[[ after end
+]]

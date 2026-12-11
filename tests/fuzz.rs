@@ -1895,17 +1895,19 @@ fn random_saves_come_back_the_same() {
     }
 }
 
-/// Where a line of code ends, leaving out a comment after it: the `--` outside text.
+/// Where a line of code ends, leaving out a comment after it: the `--` outside text (in
+/// double quotes or single quotes).
 fn code_end(line: &str) -> usize {
-    let mut in_text = false;
+    let mut in_text: Option<char> = None;
     let mut chars = line.char_indices().peekable();
     while let Some((i, c)) = chars.next() {
         match c {
-            '\\' if in_text => {
+            '\\' if in_text.is_some() => {
                 chars.next();
             }
-            '"' => in_text = !in_text,
-            '-' if !in_text && chars.peek().is_some_and(|(_, n)| *n == '-') => return i,
+            '"' | '\'' if in_text.is_none() => in_text = Some(c),
+            c if in_text == Some(c) => in_text = None,
+            '-' if in_text.is_none() && chars.peek().is_some_and(|(_, n)| *n == '-') => return i,
             _ => {}
         }
     }
@@ -3132,5 +3134,150 @@ fn random_fields_anywhere_in_a_module_start_as_a_model_says() {
         assert_eq!(found.len(), 1, "{broken}\n{found:?}");
         assert!(found[0].message.contains(says), "{broken}\n{found:?}");
         assert_eq!(found[0].pos.line, at + 2, "{broken}\n{found:?}");
+    }
+}
+
+/// Every program in `tests/run` (0.29), changed at random in ways that mean nothing: a
+/// `--[[ … ]]` put between some of the tokens on a line, some `--` comments written as
+/// `--[[ … ]]` (two in a row as one over both lines), and some texts in double quotes
+/// written in single quotes. Each must print exactly what it printed before, problems and
+/// their lines too. And random pieces of comments and quotes put anywhere never crash Veer.
+#[test]
+fn random_block_comments_and_single_quotes_change_nothing() {
+    let mut random = Random(0x0029_c033_e475_0029);
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
+    let mut files: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "vr"))
+        .collect();
+    files.sort();
+    let printed = |source: &str| {
+        let clock = veer::run::Clock::fixed(0.25, Some(2000));
+        let mut out = Vec::new();
+        let result = veer::run::run(source, &mut out, clock);
+        let stop = match result {
+            Ok(()) => String::new(),
+            Err(stop) => veer::run::report("program.vr", &stop),
+        };
+        (String::from_utf8(out).unwrap(), stop)
+    };
+    let mut changed = 0;
+    for path in files {
+        let source = fs::read_to_string(&path).unwrap();
+        // Programs with clocks of their own, or that run in real time, are left out.
+        if source.starts_with("-- veer run") || source.contains("quit") {
+            continue;
+        }
+        let mut mistakes = veer::mistake::Mistakes::default();
+        let (tokens, comments) = veer::lexer::lex_with_comments(&source, 0, &mut mistakes);
+        let lines: Vec<Vec<char>> = source.lines().map(|l| l.chars().collect()).collect();
+        // What goes in at each place (line, column), and what's swapped for what.
+        let mut inserts: Vec<(usize, usize, String)> = Vec::new();
+        let mut swaps: Vec<(usize, usize, char)> = Vec::new();
+        for pair in tokens.windows(2) {
+            let (a, b) = (&pair[0], &pair[1]);
+            if a.last.line == b.pos.line && random.below(6) == 0 {
+                inserts.push((b.pos.line, b.pos.column - 1, " --[[ x ]] ".to_string()));
+            }
+        }
+        for t in &tokens {
+            let written = &lines[t.pos.line - 1][t.pos.column - 1..t.last.column];
+            let plain = written.first() == Some(&'"')
+                && !written.contains(&'\'')
+                && matches!(
+                    t.kind,
+                    veer::token::Kind::Text(_) | veer::token::Kind::Template(_)
+                );
+            if plain && random.below(2) == 0 {
+                swaps.push((t.pos.line, t.pos.column - 1, '\''));
+                swaps.push((t.last.line, t.last.column - 1, '\''));
+            }
+        }
+        let mut c = 0;
+        while c < comments.len() {
+            let comment = comments[c];
+            let text: String = lines[comment.pos.line - 1][comment.pos.column - 1..]
+                .iter()
+                .collect();
+            let plain = !comment.block && !text.contains("]]") && !text.starts_with("--[");
+            if plain && random.below(3) == 0 {
+                // `-- a` becomes `--[[ a`, closed at the end of its line or the next one's.
+                let next = comments.get(c + 1).filter(|n| {
+                    let t: String = lines[n.pos.line - 1][n.pos.column - 1..].iter().collect();
+                    n.pos.line == comment.pos.line + 1
+                        && n.pos.column == 1
+                        && !n.block
+                        && !t.contains("]]")
+                });
+                inserts.push((comment.pos.line, comment.pos.column + 1, "[[".to_string()));
+                let closes = next.map_or(comment.pos.line, |n| n.pos.line);
+                let end = lines[closes - 1].len();
+                inserts.push((closes, end, " ]]".to_string()));
+                c += if next.is_some() { 2 } else { 1 };
+            } else {
+                c += 1;
+            }
+        }
+        if inserts.is_empty() && swaps.is_empty() {
+            continue;
+        }
+        let mut with = String::new();
+        for (n, line) in lines.iter().enumerate() {
+            let number = n + 1;
+            for (column, ch) in line.iter().enumerate().chain([(line.len(), &'\n')]) {
+                for (_, _, text) in inserts
+                    .iter()
+                    .filter(|(l, c, _)| *l == number && *c == column)
+                {
+                    with.push_str(text);
+                }
+                let swapped = swaps
+                    .iter()
+                    .find(|(l, c, _)| *l == number && *c == column)
+                    .map(|s| s.2);
+                with.push(swapped.unwrap_or(*ch));
+            }
+        }
+        changed += 1;
+        assert_eq!(
+            printed(&with),
+            printed(&source),
+            "{} with comments and quotes changed:\n{with}",
+            path.display()
+        );
+    }
+    assert!(changed > 150, "only {changed} programs were changed");
+
+    // Pieces of comments and quotes anywhere: never a crash.
+    let pieces = [
+        "--[[",
+        "]]",
+        "--[[ a\nb ]]",
+        "'",
+        "\"",
+        "'{x}'",
+        "\\'",
+        "--",
+        "\n",
+        "x",
+        "{",
+        "}",
+        "print(",
+        ");",
+        "end",
+        " ",
+        "-",
+        "[[",
+        "--[==[",
+        "'{'a'}'",
+    ];
+    for _ in 0..2000 {
+        let mut source = String::new();
+        for _ in 0..random.below(30) {
+            source.push_str(pieces[random.below(pieces.len())]);
+        }
+        let _ = veer::check(&source);
+        let _ = veer::format::format(&source);
     }
 }

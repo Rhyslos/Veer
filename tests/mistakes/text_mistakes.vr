@@ -1,7 +1,7 @@
 print("not closed);
 print("{name has hp");
 print("a\tb");
-print('single');
+print('not closed);
 print("a } b");
 print("a {} b");
 print("{1 2}");

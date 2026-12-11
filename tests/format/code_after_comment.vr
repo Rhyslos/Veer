@@ -1,0 +1,5 @@
+-- Code after the closing brackets of a comment over several lines can't be laid out, so
+-- the file is left as it is, with a mistake saying how to write it.
+print(1); --[[ a note
+over two lines ]] print(2);
+end

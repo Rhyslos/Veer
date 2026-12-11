@@ -6,7 +6,9 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.28.0)
+## What works today (version 0.29.0)
+
+Version 0.29 adds **comments over several lines** and **text in single quotes** (decisions 194 and 195, and the [changelog](CHANGELOG.md)), both from the review of the early decisions: `--[[ … ]]` is a comment however many lines it takes, and `'like this'` works exactly as `"like this"`. Nothing that worked before changes meaning.
 
 Version 0.28 writes **a module's fields straight in it** (decision 193, and the [changelog](CHANGELOG.md)): `module Goblin { int hp: 10; method hit() { … } }`, with no `has { }` around them, in any order with its `init` and methods. `init { }` stays optional and is the one place for setup code; code written straight in a module, and an old `has { }`, are mistakes that show how to write them now. Programs written for 0.27 need each `has {` and its `}` taken out (see the changelog's "Changing your code").
 
@@ -18,6 +20,8 @@ Version 0.25 adds **libraries** copied into a game's `libraries/` folder and use
 
 Version 0.20 readies the language for Veer Game Engine (decisions 162 to 165, and the [changelog](CHANGELOG.md)). Version 0.20.1 moves Veer to mlua 0.12, the engine's, and gives it to hosts as `veer::mlua` (decision 166). Version 0.20.2 adds three tools the engine asked for (decision 167): starting values for a module's fields from Rust (`Hosted::attach_with`), stable Luau helpers for a host's own Luau (`V.vector2`, `V.option`, …), and `veer info` for a program run inside a host (`veer::info::gather_hosted`).
 
+- **Comments over several lines** (0.29): `--[[ three tents and a fire ]]`, from `--[[` to the next `]]` across lines; `veer format` keeps them exactly as written.
+- **Text in single quotes** (0.29): `'Ada'`, `'{name} has {hp} hp'`, `'She said "hi"'` and `"it's"`, with `\'` for a `'` inside single quotes.
 - **Fields straight in the module** (0.28): `int hp: 10;`, `private int rage: 0;`, `group "Body";`, `state: Mood.Calm;` and `cost: 7;` (in a module built on another) written straight in a module, in any order with its methods; setup code goes in `init`.
 - **Options without the state's name** (0.27): `mood: Busy;`, `mood: Awake.Wary;`, `state: Angry;` in a module's methods, `return Calm;`, `Array(Mood) moods: [Calm, Busy];`, `is mood == Calm?` and `mood in Awake`, wherever Veer knows the state; where it can't (`print(Busy)`), a mistake shows the full form.
 - **Game extras** (0.26): `Spring` for smooth following; every `Ease.` a tool (`Ease.Out(0.5)`); `Maths.smoothStep`, `deltaAngle`, `moveTowardsAngle`, `lerpAngle` and `bezier`; `rotated`, `reflect` and `perpendicular` on vectors, with `Vector3.down`, `.left`, `.back` and `Vector2.up`, `.down`, `.left`, `.right`; tweens that go `back and forth`, `repeat 3` or `forever`, and kept in a `Tween` to `stop()`, ask `done()` or `await`; `Random.range`, `insideCircle` and `insideSphere`; a game's own seeded `Random` with the same tools, apart from the shared one and saved where it's got to; and a colour's `r`, `g`, `b`, `a`, `lerp`, `withAlpha` and `Colour.fromHSV`.

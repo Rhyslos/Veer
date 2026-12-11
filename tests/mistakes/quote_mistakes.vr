@@ -1,0 +1,7 @@
+-- Single quotes work as double quotes do, and need closing the same way.
+print('{1 + 2');
+print('fine', "also fine");
+print('it's');
+print("{"a" + 'b'}");
+print('{price:0.00');
+end

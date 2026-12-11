@@ -211,13 +211,25 @@ fn laying_out_twice_changes_nothing_and_keeps_every_token() {
 }
 
 /// Shuffles the spaces in a program: random spaces between tokens (never inside one, and
-/// never before a comment, whose spaces are kept as written) and random indents.
+/// never before a comment, whose spaces are kept as written) and random indents. The later
+/// lines of a comment over several lines are kept as written, as is a gap holding a comment.
 fn shuffle_spaces(source: &str, random: &mut Random) -> String {
     let lines: Vec<&str> = source.split('\n').collect();
-    let toks = tokens(source);
+    let (toks, comments) =
+        veer::lexer::lex_with_comments(source, 0, &mut veer::mistake::Mistakes::default());
     let mut out = String::new();
     for (i, line) in lines.iter().enumerate() {
         let number = i + 1;
+        let inside_a_comment = comments
+            .iter()
+            .any(|c| c.pos.line < number && number <= c.last.line);
+        if inside_a_comment {
+            out.push_str(line);
+            if i + 1 < lines.len() {
+                out.push('\n');
+            }
+            continue;
+        }
         let chars: Vec<char> = line.chars().collect();
         let on_line: Vec<&veer::token::Token> =
             toks.iter().filter(|t| t.pos.line == number).collect();
@@ -225,11 +237,20 @@ fn shuffle_spaces(source: &str, random: &mut Random) -> String {
         let mut at = 0;
         for (k, t) in on_line.iter().enumerate() {
             let start = t.pos.column - 1;
+            if k == 0 {
+                // A comment written before the line's first token stays before it.
+                let before: String = chars[..start].iter().collect();
+                if before.contains("--") {
+                    out.push_str(before.trim_start());
+                }
+            }
             if k > 0 {
                 let gap: String = chars[at..start].iter().collect();
                 // Words and numbers need a space between them; any other pair can lose it.
                 let needs = !gap.is_empty() || random.below(2) == 0;
-                if needs {
+                if gap.contains("--") {
+                    out.push_str(&gap);
+                } else if needs {
                     out.push_str(&" ".repeat(1 + random.below(3)));
                 }
             }
@@ -286,6 +307,14 @@ const PIECES: &[&str] = &[
     "loop 3 {",
     "state S = [A, B [C]];",
     "\"text {x}\"",
+    // New in 0.29: comments over several lines, and text in single quotes.
+    "--[[ a\nb ]]",
+    "--[[c]]",
+    "--[[",
+    "]]",
+    "'text {x}'",
+    "'it\\'s'",
+    "'",
     "+",
     "..",
     ".",

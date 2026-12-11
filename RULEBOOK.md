@@ -19,6 +19,18 @@ A statement ends with `;`. A comment starts with `--` and runs to the end of the
 int lives: 3;      -- how many tries are left
 ```
 
+**A comment over several lines** starts with `--[[` and runs to the next `]]`, however many lines later:
+
+```
+--[[ The goblins' camp:
+     three tents and a fire. ]]
+int tents: 3;
+```
+
+- **They don't nest:** the first `]]` ends the comment, even after a second `--[[`.
+- **Only `--[[` written together opens one.** `--[[` and `]]` inside text are text, and `-- see [[`, `---[[` and `--[==[` are comments to the end of their line.
+- **A `--[[` with no `]]` after it is a mistake,** naming the line it opens on, with the fix: add `]]` where the comment should end.
+
 A `;` after a block's closing `}` is allowed but not needed. A line that sets a value still ends with `;`, even when the value ends with `}`: `Timer t: every 0.5 { … };`.
 
 Every file ends with the word `end` on its last line:
@@ -47,7 +59,7 @@ bool alive: true;
 | `bigInt` | whole numbers of any size, more slowly |
 | `float` | numbers with a point |
 | `bool` | `true` or `false` |
-| `string` | text, in double quotes |
+| `string` | text, in double quotes or single quotes |
 | `Array`, `Array(int)` | many values: any type, or one type (section 10) |
 | `key` | an array's key: text, a state's option or a whole number (section 10) |
 | a data block's name | a group of plain values, copied when handed over (section 13) |
@@ -446,6 +458,14 @@ is hp < 5 || poisoned? then {
 is not alive? then {
     print("Game over");
 }
+```
+
+**Text goes in double quotes or single quotes,** which work exactly the same: `'Ada'` is `"Ada"`, values in braces, patterns and backslashes and all. Inside single quotes a `"` needs nothing before it, and inside double quotes a `'` needs nothing; the quote that ends the text is written with a backslash:
+
+```
+print('She said "hi"');       -- She said "hi"
+print("it's", 'it\'s');        -- it's it's
+print('{name} has {hp} hp');
 ```
 
 **Joining text:** `+` joins text. When one side is text, the other is turned into text first, so numbers and bools join too:
