@@ -37,9 +37,9 @@ fn files(list: &[(&str, &str)]) -> InMemory {
     files
 }
 
-const POOL: &str = "module Bullet { has { int speed: 10; } }
+const POOL: &str = "module Bullet { int speed: 10; }
 module Pool(T) {
-    has { Array(T) free: []; }
+    Array(T) free: [];
     method add(T thing) { free.add(thing); }
     method T take() { return free[5]; }
 }

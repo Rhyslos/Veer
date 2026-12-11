@@ -121,7 +121,7 @@ local MODULES_SHOWN = 3
 
 -- A module as text, as it's written: its name, then its state and fields in braces,
 -- `Goblin { state: Calm, hp: 10, name: "Grub" }`. Its state comes first, then its fields in
--- the order its `has` gives them (those it gets with `like` first).
+-- the order they're written in (those it gets with `like` first).
 local function show_module(x, meta, seen): string
 	local name = rawget(meta, "__shown") or meta.__name
 	seen = seen or {}

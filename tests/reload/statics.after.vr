@@ -1,16 +1,16 @@
 module Goblin {
-    has {
-        static int count: 100;
-        static float tag: 0.5;
-        static int wave: 3;
-        int hp: 10;
-    }
+
+    static int count: 100;
+    static float tag: 0.5;
+    static int wave: 3;
+    int hp: 10;
+
     method tick() { count +: 1; print("new", count, tag, wave, Troll.made); }
 }
 module Troll {
-    has {
-        static int made: 7;
-    }
+
+    static int made: 7;
+
 }
 Goblin g: new Goblin;
 every 0.02 { g.tick(); }

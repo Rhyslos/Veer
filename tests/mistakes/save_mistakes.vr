@@ -1,5 +1,5 @@
 -- What can't be saved, and Save used the wrong way.
-module Hero { has { int hp: 3; } }
+module Hero { int hp: 3; }
 data Stats { int hp; }
 Hero h: new Hero;
 Save.write("hero", h);

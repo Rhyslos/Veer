@@ -1,21 +1,15 @@
 -- Problems while running with saved modules, module keys and `check` on a value: each stops
 -- only its own piece of code.
 module Goblin {
-    has {
-        int hp: 2;
-    }
+    int hp: 2;
 }
 module Hero {
-    has {
-        int hp: 10;
-        Array(int) loot: [];
-        key best: 0;
-    }
+    int hp: 10;
+    Array(int) loot: [];
+    key best: 0;
 }
 single module Game {
-    has {
-        int score: 0;
-    }
+    int score: 0;
 }
 method readWrong() {
     Save.write("goblin", new Goblin);

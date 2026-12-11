@@ -16,10 +16,10 @@ use veer::run::Stop;
 const LIBRARY: &str = "\
 export state FrameEvent = [Step, Swing];
 export module Hit {
-    has {
+    
         Vector2 point: [0, 0];
         float distance: 0;
-    }
+    
 }
 export module Entity {
     event Landed();
@@ -71,9 +71,9 @@ module Tiler {
 }
 
 module Quiet {
-    has {
+    
         int hp: 3;
-    }
+    
 }
 
 module Door {

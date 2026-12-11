@@ -14,7 +14,7 @@ single module Helper {
 }
 
 export module Goblin {
-    has { state: Mood.Calm; }
+    state: Mood.Calm;
     method growl() {
         Helper.help();
         print("grr, feeling", state);

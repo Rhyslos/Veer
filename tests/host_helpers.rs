@@ -37,15 +37,15 @@ end
 const GAME: &str = "\
 import Mood, Component, Entity from \"game\";
 module Health can Component {
-    has {
+    
         int hp: 10;
-    }
+    
     method string label() { return \"health \" + hp; }
 }
 module Mana can Component {
-    has {
+    
         int mp: 4;
-    }
+    
     method string label() { return \"mana \" + mp; }
 }
 module Probe {

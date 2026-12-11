@@ -27,15 +27,11 @@ Mood Angry: Mood.Calm;
 mood: Angry;
 
 module Guard {
-    has {
-        state: Calm;            -- the `has` says which state it is
-    }
+    state: Calm;            -- the `has` says which state it is
 }
 
 module Door {
-    has {
-        Mood Busy: Mood.Calm;
-    }
+    Mood Busy: Mood.Calm;
 
     method shut() {
         Busy: Mood.Busy;

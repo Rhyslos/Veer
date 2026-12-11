@@ -1,14 +1,12 @@
 -- A field given a new starting value in a module built on another, written short (decision
 -- 176): `cost: 7;` keeps the field's type, marks and hints from the module it's built on.
 module Card {
-    has {
-        group "Numbers";
-        int cost: 1 (0..10, "What it costs to play");
-        int attack: 1;
-        int health: 1;
-        private int secret: 4;
-        lock string kind: "card";
-    }
+    group "Numbers";
+    int cost: 1 (0..10, "What it costs to play");
+    int attack: 1;
+    int health: 1;
+    private int secret: 4;
+    lock string kind: "card";
 
     method show() {
         print("{kind}: {cost}/{attack}/{health}, secret {secret}");
@@ -16,26 +14,20 @@ module Card {
 }
 
 module Undead like Card {
-    has {
-        cost: 2;
-        secret: 9;
-        kind: "undead";
-    }
+    cost: 2;
+    secret: 9;
+    kind: "undead";
 }
 
 module LichKing like Undead {
-    has {
-        cost: 7 (5..10);
-        attack: 5;
-        health: 7;
-        float glow: 0.5;
-    }
+    cost: 7 (5..10);
+    attack: 5;
+    health: 7;
+    float glow: 0.5;
 }
 
 module Ghoul like Undead {
-    has {
-        int attack: 3;
-    }
+    int attack: 3;
 }
 
 new Card.show();

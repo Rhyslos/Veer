@@ -238,7 +238,7 @@ impl Checker<'_> {
                 Some(format!(
                     "`{name}` is a state, and `can` names abilities: lists of methods {kind} \
                      promises to have. To give a module a state of its own, write \
-                     `state: {}.…;` in its `has`.",
+                     `state: {}.…;` straight in the module.",
                     name
                 ))
             } else {

@@ -1,5 +1,5 @@
 ability Hittable {
-    has { int hp: 1; }
+    int hp: 1;
     method hit(int damage) { print(damage); }
     event Hit();
     private method a();

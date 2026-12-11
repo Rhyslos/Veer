@@ -1,10 +1,8 @@
 state DoorState = [Locked, Shut, Open [Ajar, Wide]];
 
 module Door {
-    has {
-        int strength: 3;
-        state: DoorState.Locked;
-    }
+    int strength: 3;
+    state: DoorState.Locked;
 
     -- Only a door's own methods change its state.
     method unlock() {
@@ -55,10 +53,8 @@ is back.state in DoorState.Open? then {
 -- A one-of-a-kind module with a state of its own.
 state Phase = [Day, Night];
 single module World {
-    has {
-        state: Phase.Day;
-        int days: 1;
-    }
+    state: Phase.Day;
+    int days: 1;
 
     method nightFalls() {
         state: Phase.Night;

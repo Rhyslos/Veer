@@ -1,13 +1,11 @@
 -- Mistakes with modules that take a type.
-module Card { has { int cost: 1; } }
+module Card { int cost: 1; }
 module Rock { }
 ability Hittable { method hit(int damage); }
 module Crate can Hittable { method hit(int damage) { } }
 
 module Pool(T) {
-    has {
-        Array(T) free: [];
-    }
+    Array(T) free: [];
 
     method add(T thing) {
         free.add(thing);
@@ -16,11 +14,11 @@ module Pool(T) {
 }
 
 module Deck(T like Card) {
-    has { Array(T) cards: []; }
+    Array(T) cards: [];
 }
 
 module Targets(T can Hittable) {
-    has { Array(T) all: []; }
+    Array(T) all: [];
 }
 
 Pool p: new Pool;

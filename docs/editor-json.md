@@ -101,7 +101,7 @@ Since 0.20, a field written with hints (`float speed: 5 (0..10, "How fast it wal
 | --- | --- |
 | `range` | `[low, high]`, the range its number should stay in: whole numbers for an `int` (`[0, 3]`), numbers with their point for a `float` (`[0.0, 10.0]`), and the digits as text for a `bigInt` (`["0", "99999999999999999999"]`). Veer never keeps a value inside it: it's for a slider. |
 | `tip` | What the field is for, in a few words, to show beside it. |
-| `group` | The heading it's under: the `group "…";` above it in its module's `has`. |
+| `group` | The heading it's under: the `group "…";` above it in its module. |
 
 ```json
 {"id": 12, "name": "speed", "kind": "field", "type": "float", …, "start": {"kind": "float", "value": 5.0}, "range": [0.0, 10.0], "tip": "How fast it walks", "group": "Movement"}

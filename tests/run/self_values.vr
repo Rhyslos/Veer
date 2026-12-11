@@ -8,10 +8,8 @@ ability Hittable {
 event Joined(Goblin who);
 
 single module World {
-    has {
-        Array(Goblin) foes: [];
-        Goblin leader: nothing;
-    }
+    Array(Goblin) foes: [];
+    Goblin leader: nothing;
 
     method bool isMe(World other) {
         return other == self;          -- in a single module, `self` is the module itself
@@ -19,12 +17,10 @@ single module World {
 }
 
 module Goblin can Hittable {
-    has {
-        string name: "Grub";
-        int hp: 10;
-        state: Mood.Calm;
-        Goblin friend: self;           -- a field's starting value can use it too
-    }
+    string name: "Grub";
+    int hp: 10;
+    state: Mood.Calm;
+    Goblin friend: self;           -- a field's starting value can use it too
 
     event Hurt(Goblin who, int left);
 
@@ -82,9 +78,7 @@ module Goblin can Hittable {
 }
 
 module Shaman like Goblin {
-    has {
-        int spells: 3;
-    }
+    int spells: 3;
 }
 
 link Joined: welcome;

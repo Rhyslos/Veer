@@ -293,7 +293,7 @@ fn veer_test_lists_each_test() {
     std::fs::write(
         folder.join("hero.vr"),
         "module Hero {\n\
-         \x20   has { int hp: 10; }\n\
+         \x20   int hp: 10;\n\
          \x20   method hit(int n) { hp: Maths.max(hp - n, 0); }\n\
          }\n\
          print(\"the game starts\");\n\
@@ -418,7 +418,7 @@ fn hints_for_a_missing_keys_fallback_and_a_private_fields_hints() {
     let file = folder.join("main.vr");
     std::fs::write(
         &file,
-        "module Goblin {\n    has {\n        private int rage: 0 (0..9);\n    }\n}\n\
+        "module Goblin {\n    \n        private int rage: 0 (0..9);\n    \n}\n\
          Array(int) prices: [\"sword\": 10];\nprint(prices[\"pear\"] ?? 0);\nend\n",
     )
     .unwrap();
@@ -682,9 +682,9 @@ fn saving_a_module_names_the_fields_it_leaves_out() {
     let file = folder.join("main.vr");
     std::fs::write(
         &file,
-        "module Goblin { }\nassembly Door {\n    has {\n        Goblin owner: nothing;\n    }\n}\n\
-         assembly Hero {\n    has {\n        int hp: 3;\n        Goblin target: nothing;\n        \
-         Array(Goblin) foes: [];\n        Door front;\n    }\n}\nHero h: new Hero;\n\
+        "module Goblin { }\nassembly Door {\n    \n        Goblin owner: nothing;\n    \n}\n\
+         assembly Hero {\n    \n        int hp: 3;\n        Goblin target: nothing;\n        \
+         Array(Goblin) foes: [];\n        Door front;\n    \n}\nHero h: new Hero;\n\
          Save.write(\"hero\", h);\nend\n",
     )
     .unwrap();
@@ -707,7 +707,7 @@ fn saving_a_module_names_the_fields_it_leaves_out() {
 fn a_module_read_from_an_older_save_gets_its_new_fields_starting_values() {
     let folder = fresh_folder("saves-022");
     let file = folder.join("main.vr");
-    let before = "module Hero {\n    has {\n        int hp: 3;\n        int gone: 1;\n    }\n}\n\
+    let before = "module Hero {\n    \n        int hp: 3;\n        int gone: 1;\n    \n}\n\
                   Hero h: new Hero { hp: 7 };\nSave.write(\"hero\", h);\nend\n";
     std::fs::write(&file, before).unwrap();
     let file_name = file.display().to_string();
@@ -717,8 +717,7 @@ fn a_module_read_from_an_older_save_gets_its_new_fields_starting_values() {
     assert!(saved.contains("\"module\": \"Hero\""), "{saved}");
     // The module gains a field and loses one: the new one starts as written, the old one is
     // left out, quietly.
-    let after =
-        "module Hero {\n    has {\n        int hp: 3;\n        string name: \"Bo\";\n    }\n\
+    let after = "module Hero {\n    \n        int hp: 3;\n        string name: \"Bo\";\n    \n\
                  }\nHero h: Save.read(\"hero\");\nprint(h.hp, h.name);\nend\n";
     std::fs::write(&file, after).unwrap();
     let out = veer(&["run", &file_name]);

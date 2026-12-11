@@ -90,7 +90,8 @@ impl<'t> Parser<'t, '_> {
                 }
                 Some(t) => {
                     let at = t.pos;
-                    let message = if t.is_word("has") {
+                    // `has` was where fields went before Veer 0.28.
+                    let message = if t.is_word("has") || self.field_ahead() {
                         format!(
                             "An ability lists only methods, not fields: each module that can \
                              `{name}` keeps its own. For a value every one of them has, list a \

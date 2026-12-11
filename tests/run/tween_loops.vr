@@ -40,10 +40,8 @@ loop 8 {
 
 -- Forever, until a new tween on the same value replaces it, or it's stopped.
 module Lamp {
-    has {
-        float glow: 0;
-        Vector3 bob: [0, 0, 0];
-    }
+    float glow: 0;
+    Vector3 bob: [0, 0, 0];
 }
 
 Lamp lamp: new Lamp;

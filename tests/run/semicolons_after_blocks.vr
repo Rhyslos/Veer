@@ -17,10 +17,8 @@ attach Move: Phase {
 event Rang(int times);
 
 module Bell {
-    has {
-        int rings: 0;
-        state: Phase.Rest;
-    };
+    int rings: 0;
+    state: Phase.Rest;
 
     init {
         print("bell made");
@@ -58,14 +56,12 @@ module Bell {
 };
 
 module Door {
-    has { int opened: 0; };
+    int opened: 0;
     method open() { opened +: 1; };
 };
 
 assembly House {
-    has {
-        Door front;
-    };
+    Door front;
 };
 
 method heard(int times) {

@@ -1,6 +1,6 @@
 -- Changing a field of a module that is nothing stops the program, saying so plainly.
 module Enemy {
-    has { int hp: 5; }
+    int hp: 5;
 }
 Enemy target: nothing;
 target.hp -: 1;

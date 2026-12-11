@@ -525,8 +525,8 @@ fn a_hosts_state_change_runs_exit_and_enter_and_loading_does_not() {
             .set_state(&crate_, &option("Mood", "Calm"))
             .unwrap_err()
             .0,
-        "`Crate` has no state of its own, so it can't be put in an option. Give it one in its \
-         `has`, like `state: DoorState.Locked;`."
+        "`Crate` has no state of its own, so it can't be put in an option. Give it one, written \
+         straight in the module, like `state: DoorState.Locked;`."
     );
 }
 
@@ -611,8 +611,8 @@ fn a_host_in_luau_reads_and_writes_with_veers_own_values() {
 #[test]
 fn an_assemblys_parts_are_saved_inside_it_and_never_swapped() {
     let source = "state DoorState = [Shut, Open];\n\
-                  module Door {\n    has {\n        string where: \"front\";\n        state: DoorState.Shut;\n    }\n}\n\
-                  assembly House {\n    has {\n        Door front;\n        int visitors: 0;\n    }\n    \
+                  module Door {\n    \n        string where: \"front\";\n        state: DoorState.Shut;\n    \n}\n\
+                  assembly House {\n    \n        Door front;\n        int visitors: 0;\n    \n    \
                   method show() { print(visitors, front.where, front.state); }\n}\n\
                   House h: new House;\nend";
     let game = start(source);
@@ -658,11 +658,10 @@ fn names_two_files_share_are_shown_as_written() {
     let mut files = InMemory::default();
     files.files.insert(
         "other".into(),
-        "state Mood = [Up, Down];\nexport module Thing {\n    has { Mood mood: Mood.Up; }\n}\nend"
-            .into(),
+        "state Mood = [Up, Down];\nexport module Thing {\n    Mood mood: Mood.Up;\n}\nend".into(),
     );
     let main = "import Thing from \"other\";\nstate Mood = [Calm, Angry];\n\
-                module Goblin {\n    has { Mood mood: Mood.Calm; Array(Mood) moods: []; }\n}\n\
+                module Goblin {\n    Mood mood: Mood.Calm; Array(Mood) moods: [];\n}\n\
                 Goblin g: new Goblin;\nThing t: new Thing;\nend";
     let editing = Editing {
         debug: None,
@@ -864,7 +863,7 @@ fn random_values_never_corrupt_anything() {
 fn a_fields_hints_reach_the_host_for_its_properties_panel() {
     let game = start(
         r#"module Hero {
-    has {
+    
         group "Movement";
         float speed: 5 (0..10, "How fast it walks");
         int jumps: 1 (0..3);
@@ -873,10 +872,10 @@ fn a_fields_hints_reach_the_host_for_its_properties_panel() {
         string name: "Ada" ("Shown above its head");
         private int rage: 0 (-5..5);
         bool brave: true;
-    }
+    
 }
 module Plain {
-    has { int hp: 3; }
+    int hp: 3;
 }
 Hero h: new Hero;
 Plain p: new Plain;

@@ -1,7 +1,5 @@
 export state Mood = [Calm, Angry];
 export module Goblin {
-    has {
-        Mood mood: Mood.Calm;
-    }
+    Mood mood: Mood.Calm;
 }
 end

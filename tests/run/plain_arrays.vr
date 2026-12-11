@@ -1,7 +1,7 @@
 -- A plain Array holds values of any type, checked as they're taken out.
 state Mood = [Calm, Angry];
 module Dog {
-    has { string name: "Rex"; }
+    string name: "Rex";
 }
 Array stuff: [10, "sword", true, 1.5, Mood.Angry, nothing];
 stuff.add(new Dog);

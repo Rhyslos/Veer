@@ -2,9 +2,7 @@
 state Mood = [Calm, Busy, Angry];
 
 module Angry {
-    has {
-        int hp: 3;
-    }
+    int hp: 3;
 }
 
 method int Calm() {
@@ -24,10 +22,8 @@ Angry a: new Angry;
 print(a.hp);
 
 module Guard {
-    has {
-        state: Mood.Calm;
-        Mood other: Mood.Busy;
-    }
+    state: Mood.Calm;
+    Mood other: Mood.Busy;
 
     method annoy() {
         state: other;           -- a field that fits is the field

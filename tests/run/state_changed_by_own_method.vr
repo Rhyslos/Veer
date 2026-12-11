@@ -1,24 +1,20 @@
 -- Each fix offered in state_from_outside_mistakes, written out: every one must run.
 state DoorState = [Locked, Shut, Open];
 module Door {
-    has {
-        state: DoorState.Locked;
-    }
+    state: DoorState.Locked;
     method unlock() { state: DoorState.Shut; }
     method open() { state: DoorState.Open; }
     method changeTo(DoorState next) { state: next; }
 }
 module Hatch {
-    has {
-        int shut: 0;
-        state: DoorState.Open;
-    }
+    int shut: 0;
+    state: DoorState.Open;
     method lockUp(int code) { state: DoorState.Locked; }
     method changeToShut() { state: DoorState.Shut; }
     method locked() { state: DoorState.Locked; }
 }
 module Gate {
-    has { state: DoorState.Locked; }
+    state: DoorState.Locked;
     method open() { state: DoorState.Open; }
 }
 Door front: new Door;

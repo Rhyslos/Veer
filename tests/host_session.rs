@@ -13,16 +13,16 @@ use veer::project::{translate_hosted_for_editor, Built, Host, InMemory};
 
 /// The host's library: every module it puts on a thing gets `entity`.
 const LIBRARY: &str =
-    "export module Entity {\n    has {\n        Vector2 position: [0, 0];\n    }\n}\nend\n";
+    "export module Entity {\n    \n        Vector2 position: [0, 0];\n    \n}\nend\n";
 
 /// The host's side in Luau: puts a module on a new thing.
 const HOST_LUAU: &str = "local V = ...\nreturn function(name) return V.attach(name, { entity = V.new(V.modules.Entity) }) end";
 
 const GAME: &str = "\
 module Spinner {
-    has {
+    
         int turns: 0;
-    }
+    
 
     update {
         turns +: 1;
@@ -416,16 +416,16 @@ end
     const BLUEPRINT_GAME: &str = "\
 import Component, Thing from \"game\";
 module Health can Component {
-    has {
+    
         int hp: 10;
-    }
+    
     method string label() { return \"health \" + hp; }
 }
 module Mana can Component {
-    has {
+    
         int mp: 4;
         Blueprint(Component) next: Health;
-    }
+    
     method string label() { return \"mana \" + mp; }
 }
 Thing thing: new Thing;

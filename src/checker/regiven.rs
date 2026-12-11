@@ -66,8 +66,10 @@ impl Checker<'_> {
                             "`{0}` needs its type: a field is written with its type, its name and \
                              a value, as in `{ty} {0}: {value};`. Only a module built on another \
                              with `like` gives one of that module's fields a new starting value \
-                             without its type.",
-                            f.name
+                             without its type. If this line is meant to set something when {1}, \
+                             it goes in `init`: `init {{ {0}: {value}; }}`.",
+                            f.name,
+                            when_made(&d.name, d.one_of_a_kind)
                         ),
                     );
                     continue;
@@ -121,7 +123,17 @@ impl Checker<'_> {
                     // A method of that name: pointed out with the other clashes with `like`.
                     _ if self.method_of(parent, &f.name).is_some() => {}
                     _ => {
-                        let message = self.not_a_parent_field(parent, &f.name, f.value.as_ref());
+                        let message = format!(
+                            "{} If this line is meant to set something when {}, it goes in \
+                             `init`: `init {{ {}: {}; }}`.",
+                            self.not_a_parent_field(parent, &f.name, f.value.as_ref()),
+                            when_made(&d.name, d.one_of_a_kind),
+                            f.name,
+                            f.value
+                                .as_ref()
+                                .map(crate::ast::shown)
+                                .unwrap_or_else(|| "…".to_string())
+                        );
                         self.mistakes.add(f.name_pos, message);
                     }
                 }
@@ -164,6 +176,16 @@ impl Checker<'_> {
              starting value here. {add}"
         )
     }
+}
+
+/// "a goblin is made", or "Game is made" for a single module: when a module's `init` runs, for
+/// mistakes that say what goes there.
+pub(super) fn when_made(module: &str, single: bool) -> String {
+    if single {
+        return format!("{module} is made");
+    }
+    let lower = super::modules::lower_first(module);
+    format!("{} {lower} is made", crate::ast::a_or_an(&lower))
 }
 
 /// The type a starting value written out plainly has, for examples in mistakes.

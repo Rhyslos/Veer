@@ -3,9 +3,7 @@ strict;
 -- that called into it carries on, and nothing stops the program.
 
 module Goblin {
-    has {
-        int hp: 2;
-    }
+    int hp: 2;
 
     method hit() {
         hp -: 1;

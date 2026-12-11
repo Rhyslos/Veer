@@ -4,9 +4,7 @@
 event Died(Goblin who);
 
 module Goblin {
-    has {
-        string name: "Grub";
-    }
+    string name: "Grub";
     event Shout(string what);
 
     method die() {
@@ -36,9 +34,7 @@ module Mourner {
 }
 
 module Chain {
-    has {
-        Goblin next: nothing;
-    }
+    Goblin next: nothing;
     method onDied(Goblin who) {
         print("chain heard " + who.name);
         is next != nothing? then {

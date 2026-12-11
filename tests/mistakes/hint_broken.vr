@@ -1,10 +1,8 @@
 module Hero {
-    has {
-        int hp: maxHp() (0..100)
-        int lives: 3 (0..9);
-        float speed: 2 (0..x10);
-        int jumps: 1 2 (0..3);
-    }
+    int hp: maxHp() (0..100)
+    int lives: 3 (0..9);
+    float speed: 2 (0..x10);
+    int jumps: 1 2 (0..3);
 
     method int maxHp() {
         return 50;

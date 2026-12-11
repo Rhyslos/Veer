@@ -1,5 +1,5 @@
 module Goblin {
-    has { int hp: 3; }
+    int hp: 3;
     method hit(int damage) { hp -: damage; }
 }
 Goblin goblin: new Goblin;

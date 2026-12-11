@@ -1,14 +1,10 @@
 -- Modules that take a type (0.25): `module Pool(T)`, made as `Pool(Bullet) p: new Pool;`.
 module Bullet {
-    has {
-        int speed: 10;
-    }
+    int speed: 10;
 }
 
 module Pool(T) {
-    has {
-        Array(T) free: [];
-    }
+    Array(T) free: [];
 
     method add(T thing) {
         free.add(thing);
@@ -39,20 +35,16 @@ print(numbers);
 
 -- Several types, and a limit.
 module Card {
-    has {
-        int cost: 1;
-    }
+    int cost: 1;
 }
 
 module Imp like Card {
-    has { cost: 2; }
+    cost: 2;
 }
 
 module Pair(K, V) {
-    has {
-        Array(K) keys: [];
-        Array(V) values: [];
-    }
+    Array(K) keys: [];
+    Array(V) values: [];
 
     method put(K k, V v) {
         keys.add(k);
@@ -65,9 +57,7 @@ named.put("imp", new Imp);
 print(named.keys[0], named.values[0].cost);
 
 module Deck(T like Card) {
-    has {
-        Array(T) cards: [];
-    }
+    Array(T) cards: [];
 
     method int total() {
         int sum: 0;

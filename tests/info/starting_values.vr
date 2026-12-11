@@ -12,16 +12,14 @@ Colour glass: [0.6, 0.8, 1, 0.3];
 Vector2 spot: [lives, 2];
 string hi: "hi {lives}";
 module Goblin {
-    has {
-        Mood mood: Mood.Angry;
-        string name: "Grub";
-        bigInt gold: 12345678901234567890;
-        bool angry: false;
-        Goblin friend: nothing;
-        Array(int) loot: [1, 2];
-        Rotation turn: [0, 90, 0];
-        static int count: 0;
-        private float rage: 1;
-    }
+    Mood mood: Mood.Angry;
+    string name: "Grub";
+    bigInt gold: 12345678901234567890;
+    bool angry: false;
+    Goblin friend: nothing;
+    Array(int) loot: [1, 2];
+    Rotation turn: [0, 90, 0];
+    static int count: 0;
+    private float rage: 1;
 }
 end

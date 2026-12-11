@@ -7,35 +7,29 @@ data Stats {
     int dex;
 }
 module Door {
-    has {
-        int strength: 3;
-    }
+    int strength: 3;
     init {
         print("door made");
     }
 }
 module Goblin {
-    has {
-        int hp: 2;
-    }
+    int hp: 2;
 }
 module Ogre like Goblin { }
 assembly Hero {
-    has {
-        int hp: 10;
-        private int secret: 4;
-        lock string name: "Ann";
-        static int count: 0;
-        Stats stats: { str: 1, dex: 2 };
-        Door front;
-        Goblin target: nothing;
-        Array(Goblin) foes: [];
-        Grid(Goblin) map: Grid.filled(2, 3, nothing);
-        Blueprint(Goblin) spawns: Goblin;
-        Array(int) loot: [1, 2];
-        Cooldown rest: 2;
-        state: Mood.Calm;
-    }
+    int hp: 10;
+    private int secret: 4;
+    lock string name: "Ann";
+    static int count: 0;
+    Stats stats: { str: 1, dex: 2 };
+    Door front;
+    Goblin target: nothing;
+    Array(Goblin) foes: [];
+    Grid(Goblin) map: Grid.filled(2, 3, nothing);
+    Blueprint(Goblin) spawns: Goblin;
+    Array(int) loot: [1, 2];
+    Cooldown rest: 2;
+    state: Mood.Calm;
     init {
         print("hero made");
         Hero.count +: 1;
@@ -84,10 +78,8 @@ print(kindBack);
 
 print("--- a single module, back in place");
 single module Game {
-    has {
-        int score: 0;
-        Hero best: nothing;
-    }
+    int score: 0;
+    Hero best: nothing;
 }
 Game.score: 5;
 Game.best: h;

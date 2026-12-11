@@ -13,10 +13,8 @@ case: 2;
 print(case);
 
 module Pet {
-    has {
-        int me: 1;
-        string this: "a pet";
-    }
+    int me: 1;
+    string this: "a pet";
 
     method switch(int n) {
         print(this + " switched " + n);
@@ -33,9 +31,7 @@ method int len(string text) {
 print(len("four"));
 
 module struct {
-    has {
-        int hp: 7;
-    }
+    int hp: 7;
 }
 struct record: new struct;
 print(record.hp);

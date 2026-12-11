@@ -1,10 +1,10 @@
 state Mood = [Calm, Angry];
 module Goblin {
-    has {
-        int hp: 10;
-        float speed: 1.5;
-        state: Mood.Calm;
-    }
+
+    int hp: 10;
+    float speed: 1.5;
+    state: Mood.Calm;
+
     method hit(int damage) {
         int left: hp - damage;
         hp: left;

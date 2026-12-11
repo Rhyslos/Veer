@@ -3,10 +3,8 @@
 state Gun = [Pistol, Rifle];
 
 module Enemy {
-    has {
-        int hp: 10;
-        Vector3 at: [0, 0, 0];
-    }
+    int hp: 10;
+    Vector3 at: [0, 0, 0];
 }
 
 Array(int) scores: [10, 20, 30];                    -- keys 0, 1 and 2

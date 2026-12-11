@@ -1,13 +1,11 @@
 -- More modules that take a type (0.25): where `new` finds its type, limits used inside,
 -- data blocks and states as the type, saving, and a filled-in module's fields from braces.
 module Card {
-    has {
-        int cost: 1;
-    }
+    int cost: 1;
 }
 
 module Imp like Card {
-    has { cost: 2; }
+    cost: 2;
 }
 
 data Item {
@@ -18,9 +16,7 @@ data Item {
 state Mood = [Calm, Angry];
 
 module Box(T) {
-    has {
-        T held: nothing;
-    }
+    T held: nothing;
 
     method put(T thing) {
         held: thing;
@@ -32,9 +28,7 @@ module Box(T) {
 }
 
 module Deck(T like Card) {
-    has {
-        Array(T) cards: [];
-    }
+    Array(T) cards: [];
 
     method int imps() {
         int found: 0;
@@ -48,9 +42,7 @@ module Deck(T like Card) {
 }
 
 module Shelf {
-    has {
-        Box(Item) top: new Box;
-    }
+    Box(Item) top: new Box;
 }
 
 -- From a method's value, what a method gives back, an array's items and braces' fields.

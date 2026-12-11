@@ -38,10 +38,8 @@ error +: "!";
 print(error);
 
 module Box {
-    has {
-        int first: 1;
-        int all: 2;
-    }
+    int first: 1;
+    int all: 2;
 
     method int twice(int start) {
         return start * all + first;

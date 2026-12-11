@@ -17,7 +17,7 @@ check now {
 
 -- Coming into an inner option from outside comes into its groups first.
 module Player {
-    has { state: GameState.MainMenu; }
+    state: GameState.MainMenu;
     enter ActiveGame { print("enter ActiveGame"); }
     enter ActiveGame.Combat { print("enter Combat"); }
     enter ActiveGame.Combat.Brawl { print("enter Brawl"); }

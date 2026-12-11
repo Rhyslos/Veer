@@ -1,18 +1,18 @@
 -- A single module is used by its name, never made with `new`.
 single module Game {
-    has { int score: 0; }
+    int score: 0;
     method addPoint() { score +: 1; }
 }
 Game g: new Game;
 
 -- A template is made with `new`: used by its name, the fix says how.
 module Dog {
-    has { string name: "Rex"; }
+    string name: "Rex";
     method bark() { print(name); }
 }
 Dog.bark();
 module Cat {
-    has { string name: "Tom"; }
+    string name: "Tom";
 }
 Cat c: new Cat;
 print(Cat.name);
@@ -26,9 +26,9 @@ module Pup like Game { }
 
 -- A single module can't be a part: a part is made with each assembly.
 single module Door {
-    has { int strength: 3; }
+    int strength: 3;
 }
 assembly House {
-    has { Door front; }
+    Door front;
 }
 end

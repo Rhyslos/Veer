@@ -12,9 +12,7 @@ ability Marked {
 }
 
 export module Crate can Hittable, Marked {
-    has {
-        int strength: 3;
-    }
+    int strength: 3;
 
     method hit(int damage: 1) {
         strength -: damage;

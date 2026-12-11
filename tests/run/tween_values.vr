@@ -2,10 +2,8 @@
 -- A tween kept in a `Tween`, to stop it, ask whether it's done, or wait for it later.
 
 module Door {
-    has {
-        Vector3 at: [0, 0, 0];
-        Tween moving: nothing;
-    }
+    Vector3 at: [0, 0, 0];
+    Tween moving: nothing;
 
     method open() {
         moving: tween at: [0, 4, 0] over 1;

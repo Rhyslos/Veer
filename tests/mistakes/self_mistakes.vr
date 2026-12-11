@@ -1,9 +1,7 @@
 module Goblin {
-    has {
-        int hp: 10;
-        static int count: 0;
-        static int most: self.hp;
-    }
+    int hp: 10;
+    static int count: 0;
+    static int most: self.hp;
 
     static method spawnWave(int size) {
         print(self);

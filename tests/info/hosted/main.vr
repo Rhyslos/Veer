@@ -1,14 +1,10 @@
 import Component from "game";
 module Health can Component {
-    has {
-        int hp: 10;
-    }
+    int hp: 10;
     method string label() { return "health " + hp; }
 }
 module Walker {
-    has {
-        float speed: 2;
-    }
+    float speed: 2;
     link entity.Landed: landed;
     method landed() { print("landed"); }
     update {

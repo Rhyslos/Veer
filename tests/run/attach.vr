@@ -35,10 +35,8 @@ loop (Pose p in Pose) {
 
 -- Read from a module's own state.
 module Hero {
-    has {
-        float slow: 1;
-        state: Pose.Idle;
-    }
+    float slow: 1;
+    state: Pose.Idle;
 
     method run() {
         state: Pose.Run.Sneak;
@@ -63,9 +61,7 @@ print(clip, now.clip);
 
 -- An attached value can start a field, written out in full.
 module Runner {
-    has {
-        float top: Pose.Run.Fast.speed;
-    }
+    float top: Pose.Run.Fast.speed;
 }
 print(new Runner.top);
 

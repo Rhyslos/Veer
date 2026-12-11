@@ -51,6 +51,6 @@ Vector3 copy: Vector3;
 print(Vector3.up.cross(Vector2.up));
 method roll(int sides: Random.int(1, 6)) { print(sides); }
 module Die {
-    has { float size: Maths.sqrt(4); Vector3 up: Vector3.up; }
+    float size: Maths.sqrt(4); Vector3 up: Vector3.up;
 }
 end

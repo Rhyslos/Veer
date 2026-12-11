@@ -4,11 +4,9 @@ ability Hittable {
     method hit(int d);
 }
 module Enemy can Hittable {
-    has {
-        int hp: 3;
-        private int secret: 1;
-        static int made: 0;
-    }
+    int hp: 3;
+    private int secret: 1;
+    static int made: 0;
     method hit(int d) { }
     method shout() { }
     method aim(int at) { }

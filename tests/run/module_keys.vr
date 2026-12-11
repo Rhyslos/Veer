@@ -1,9 +1,7 @@
 -- Modules as keys (decision 173): added, read, asked about, looped, removed, and taken out
 -- of every array keyed by them when they're destroyed.
 module Goblin {
-    has {
-        string name: "Grub";
-    }
+    string name: "Grub";
 }
 Goblin a: new Goblin { name: "A" };
 Goblin b: new Goblin { name: "B" };

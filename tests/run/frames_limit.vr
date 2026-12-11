@@ -2,7 +2,7 @@
 -- `update { }` runs every frame for ever, so this test runs three frames only.
 
 module Spinner {
-    has { float turned: 0; }
+    float turned: 0;
     update {
         turned +: 90 * delta;
         print("turned", turned);

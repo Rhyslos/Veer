@@ -5,10 +5,8 @@
 state Mood = [Calm, Awake [Alert, Angry]];
 
 module Guard {
-    has {
-        string name: "Bram";
-        state: Mood.Calm;
-    }
+    string name: "Bram";
+    state: Mood.Calm;
 
     method wake() {
         state: Mood.Awake.Alert;
@@ -39,9 +37,7 @@ module Guard {
 
 -- One of a kind, with a state too.
 single module Weather {
-    has {
-        state: Mood.Calm;
-    }
+    state: Mood.Calm;
 
     method storm() {
         state: Mood.Awake.Angry;

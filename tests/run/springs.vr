@@ -11,10 +11,8 @@ loop 8 {
 
 -- A vector, in a module's field, following a target that moves.
 module Camera {
-    has {
-        Vector3 at: [0, 0, 0];
-        Spring smooth: 0.3;
-    }
+    Vector3 at: [0, 0, 0];
+    Spring smooth: 0.3;
 
     method chase(Vector3 target) {
         at: smooth.follow(at, target, delta);

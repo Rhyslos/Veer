@@ -12,9 +12,7 @@ ability Burnable can Hittable {
 }
 
 module Enemy {
-    has {
-        int hp: 10;
-    }
+    int hp: 10;
 
     method hit(int damage: 1) {
         hp -: damage;
@@ -54,9 +52,7 @@ module Orc like Goblin {
 }
 
 single module Ground can Hittable {
-    has {
-        int cracks: 0;
-    }
+    int cracks: 0;
 
     method hit(int damage: 1) {
         cracks +: damage;
@@ -128,9 +124,7 @@ fromMixed.hit(1);
 
 -- A field that holds an ability, and an array's tools.
 module Hammer {
-    has {
-        Hittable target: nothing;
-    }
+    Hittable target: nothing;
 
     method swingAt() {
         target.hit(5);

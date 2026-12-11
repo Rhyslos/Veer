@@ -18,7 +18,7 @@ string changed: word.upper();
 print(changed);
 print(scores.count(int s => s > 10));
 module Dog {
-    has { string name: "Rex"; }
+    string name: "Rex";
     method bark() { print(name); }
 }
 Dog kept: new Dog { name: "Bo" };

@@ -688,7 +688,7 @@ impl Checker<'_> {
                     )),
                     Some(f) if f.lock => Some(format!(
                         "`{h}` is locked: it keeps the value it starts with, so `{s}` can't \
-                         change. To change it, take `lock` off in `{m}`'s `has` (line {}).",
+                         change. To change it, take `lock` off its field in `{m}` (line {}).",
                         f.pos.line
                     )),
                     _ => None,
@@ -796,7 +796,7 @@ impl Checker<'_> {
             "`{}` is attached to `{state}`'s options, so it's fixed: it's the same for \
              everything in that option, and changing it would change it for every one of them at \
              once. A change for one character lives on that character instead, as a field of its \
-             own: `has {{ float slow: 1; }}`.",
+             own: `float slow: 1;` in its module.",
             shown(attached)
         )
     }
@@ -808,12 +808,12 @@ fn not_plain(data: &str, name: &str, ty: &Type) -> Option<String> {
         Type::Module(m) => format!(
             "`{m}` is a module, and a data block holds plain values, which are copied when \
              handed over; modules are shared, not copied. To keep {}, give a module a field \
-             for it: `has {{ {m} {name}: nothing; }}`.",
+             for it: `{m} {name}: nothing;`.",
             crate::ast::a(m)
         ),
         Type::Method(_) => format!(
             "A data block holds plain values, not methods. To keep a method with values, make \
-             `{data}` a module, with a field for it: `has {{ {} {name}: nothing; }}`.",
+             `{data}` a module, with a field for it: `{} {name}: nothing;`.",
             ty.word()
         ),
         // Arrays and grids are copied along with the data block, so they must hold plain
@@ -826,18 +826,18 @@ fn not_plain(data: &str, name: &str, ty: &Type) -> Option<String> {
         Type::Blueprint(_) => format!(
             "A data block holds plain values, and a `Blueprint` names one of the program's modules, \
              which only lives while it runs, so saves can't hold it. Keep it in a module's \
-             field instead: `has {{ {} {name}: nothing; }}`.",
+             field instead: `{} {name}: nothing;`.",
             ty.word()
         ),
         Type::Random => format!(
             "A data block holds plain values, and a `Random` is a generator that moves on with \
              every number it gives: it's shared, not copied. Keep it in a module's field \
-             instead: `has {{ Random {name}: 42; }}`."
+             instead: `Random {name}: 42;`."
         ),
         Type::Task | Type::Timer | Type::Cooldown | Type::Spring | Type::Tween => format!(
             "A data block holds plain values, and {} keeps time: it's shared, not copied, \
              and saves never hold one. Keep it in a module's field instead: \
-             `has {{ {} {name}: nothing; }}`.",
+             `{} {name}: nothing;`.",
             crate::ast::a(&ty.word()),
             ty.word()
         ),

@@ -16,6 +16,6 @@ Timer t: every 0.5 { print("tick"); };
 Move m: { speed: 2, clip: "c" };
 Mood mood: Mood.Calm;
 string s: mood is? Calm: "x" | Busy: "y";
-module Dog { has { string name: "Rex"; } method bark() { print(name); } }
+module Dog { string name: "Rex"; method bark() { print(name); } }
 Dog d: new Dog { name: "Bo" };
 end

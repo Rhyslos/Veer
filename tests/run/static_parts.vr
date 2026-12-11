@@ -2,14 +2,12 @@
 event Paused();
 
 module Goblin {
-    has {
-        static int count: 0;
-        static lock int most: 3;
-        static Array(string) names: [];
-        static float speed: 1.5;
-        static method int(int n) rule: nothing;
-        string name: "Grub";
-    }
+    static int count: 0;
+    static lock int most: 3;
+    static Array(string) names: [];
+    static float speed: 1.5;
+    static method int(int n) rule: nothing;
+    string name: "Grub";
 
     init {
         count +: 1;
@@ -46,9 +44,7 @@ module Goblin {
 }
 
 module Orc like Goblin {
-    has {
-        int rage: 1;
-    }
+    int rage: 1;
 }
 
 Goblin grub: new Goblin;

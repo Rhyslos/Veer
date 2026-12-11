@@ -5,11 +5,9 @@
 state Phase = [Calm, Fighting, Battle [Melee, Ranged], Sleeping];
 
 module Hero {
-    has {
-        float hp: 10;
-        float stamina: 5;
-        state: Phase.Calm;
-    }
+    float hp: 10;
+    float stamina: 5;
+    state: Phase.Calm;
 
     update Calm {
         hp +: 1 * delta;
@@ -38,7 +36,7 @@ module Hero {
 
 -- `update { }` runs every frame for a module without a state of its own.
 module Clock {
-    has { int ticks: 0; }
+    int ticks: 0;
 
     update {
         ticks +: 1;
@@ -48,7 +46,7 @@ module Clock {
 
 -- In a module with a state, `update { }` covers the options no other `update` covers.
 module Lamp {
-    has { state: Phase.Calm; }
+    state: Phase.Calm;
 
     update Calm {
         print("Lamp calm");

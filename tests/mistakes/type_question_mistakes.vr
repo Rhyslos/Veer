@@ -1,13 +1,11 @@
 -- `?` after a type isn't in Veer (it's set aside in OPEN.md): every value can already be
 -- `nothing`. Each place a type is written says so, with the type written without it.
 module Node {
-    has {
-        Node? next;
-        int v: 0;
-        private int? best;
-        lock string? label: "top";
-        Array(Node?) kids: [];
-    }
+    Node? next;
+    int v: 0;
+    private int? best;
+    lock string? label: "top";
+    Array(Node?) kids: [];
     method Node? following() { return next; }
     method pick(int? n) { }
     event Moved(int? by);

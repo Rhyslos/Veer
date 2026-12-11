@@ -8,7 +8,7 @@ Rotation turn: [0, 0, 0];
 Colour sky: [0, 0, 0];
 
 module Door {
-    has { float open: 0; }
+    float open: 0;
 }
 
 Door door: new Door;

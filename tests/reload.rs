@@ -485,7 +485,7 @@ fn random_program(r: &mut Random) -> String {
     if r.chance(3) {
         p.push_str("data Item { int weight; }\n");
     }
-    p.push_str("module Goblin {\n    has {\n");
+    p.push_str("module Goblin {\n    \n");
     let mut shown = Vec::new();
     for name in ["hp", "mana", "speed", "tag"] {
         if r.chance(6) {
@@ -499,7 +499,7 @@ fn random_program(r: &mut Random) -> String {
         p.push_str(&format!("        state: Mood.{first};\n"));
         shown.push("state");
     }
-    p.push_str("    }\n");
+    p.push_str("    \n");
     p.push_str(&format!(
         "    method tick() {{ print({}); }}\n",
         if shown.is_empty() {
@@ -519,9 +519,7 @@ fn random_program(r: &mut Random) -> String {
     }
     p.push_str("}\n");
     if r.chance(5) {
-        p.push_str(
-            "module Ghost { has { int n: 0; } update { n +: 1; } }\nGhost ghost: new Ghost;\n",
-        );
+        p.push_str("module Ghost { int n: 0; update { n +: 1; } }\nGhost ghost: new Ghost;\n");
     }
     let (ty, value) = types[r.below(types.len())];
     p.push_str(&format!("{ty} score: {value};\n"));

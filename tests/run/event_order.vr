@@ -5,7 +5,7 @@ event Paused();
 event Scored(int points, string who);
 
 module Board {
-    has { int total: 0; }
+    int total: 0;
 
     method add(int points, string who) {
         total +: points;
@@ -28,7 +28,7 @@ module Sound {
 }
 
 module Player {
-    has { string name: "Ada"; }
+    string name: "Ada";
     event Jumped(int height);
 
     method score() {

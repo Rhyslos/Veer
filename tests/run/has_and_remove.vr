@@ -1,7 +1,7 @@
 -- has and remove on an array say whether they mean a key or a value (decision 145).
 state Gun = [Pistol, Rifle];
 module Enemy {
-    has { string name: ""; }
+    string name: "";
 }
 data Item {
     string name;

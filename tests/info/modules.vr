@@ -2,10 +2,8 @@
 state Mood = [Calm, Awake [Alert, Angry]];
 
 module Hero {
-    has {
-        int hp: 10;
-        state: Mood.Calm;
-    }
+    int hp: 10;
+    state: Mood.Calm;
     event Hurt(int damage);
 
     method hit(int damage) {

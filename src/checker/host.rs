@@ -1,6 +1,6 @@
 //! A host's fields (RULEBOOK section 18): a host, such as a game engine, can give every module
 //! it puts on its things fields of its own, filled by the host (`entity`, say). Every module
-//! has them, as if written in its `has`, locked; a module whose own code uses one is one the
+//! has them, as if written in it, locked; a module whose own code uses one is one the
 //! host puts on its things, so it can't be a single module.
 
 use super::modules::FieldInfo;

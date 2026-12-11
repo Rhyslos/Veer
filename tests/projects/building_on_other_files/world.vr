@@ -7,7 +7,7 @@ attach Move: Pose {
 }
 
 export module Goblin {
-    has { int hp: 7; Stats stats: { hp: 7, name: "gob" }; }
+    int hp: 7; Stats stats: { hp: 7, name: "gob" };
     method growl() { print("grr"); }
     method hurt() {
         hp -: 2;
@@ -17,7 +17,7 @@ export module Goblin {
 }
 
 export single module Game {
-    has { int points: 0; }
+    int points: 0;
     method addPoint() { points +: 1; }
 }
 

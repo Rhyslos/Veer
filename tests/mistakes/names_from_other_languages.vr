@@ -1,7 +1,5 @@
 module Dog {
-    has {
-        int hp: 3;
-    }
+    int hp: 3;
 
     method hit() {
         this.hp -: 1;

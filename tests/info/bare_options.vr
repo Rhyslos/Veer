@@ -10,9 +10,7 @@ is mood in Awake? then {
 }
 
 module Guard {
-    has {
-        state: Mood.Calm;
-    }
+    state: Mood.Calm;
 
     method wake() {
         state: Awake.Alert;

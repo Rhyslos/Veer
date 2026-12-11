@@ -149,10 +149,10 @@ const PIECES: &[&str] = &[
     "base",
     "can",
     "ability",
-    "single module Game { has { int n: 1; } method go() { n +: 1; } }",
+    "single module Game { int n: 1; method go() { n +: 1; } }",
     "Game.go();",
     "Game.n",
-    "module Gob { has { static int count: 0; private int rage: 1; } static method spawn() { \
+    "module Gob { static int count: 0; private int rage: 1; static method spawn() { \
      count +: 1; } private method growl() { rage +: 1; } method hit() { growl(); } }",
     "module Hob like Gob { method hit() { base.hit(); } init { base.init(); } }",
     "Gob.count",
@@ -164,7 +164,7 @@ const PIECES: &[&str] = &[
     "base.rage",
     "private method secret() { }",
     "static method shared() { }",
-    "has { private static int n: 1; }",
+    "private static int n: 1;",
     // New in 0.18.
     "ability Hittable { method hit(int damage: 1); }",
     "ability Burnable can Hittable { async method burn(); }",
@@ -184,10 +184,10 @@ const PIECES: &[&str] = &[
     "like",
     "destroy",
     "Dog",
-    "module Dog { has { int hp: 3; } method bark() { print(hp); } }",
+    "module Dog { int hp: 3; method bark() { print(hp); } }",
     "module Pup like Dog { method bark() { print(1); } }",
-    "assembly Home { has { Dog dog; int n: 1; } }",
-    "has { int hp: 3; state: Mood.Calm; }",
+    "assembly Home { Dog dog; int n: 1; }",
+    "int hp: 3; state: Mood.Calm;",
     "Dog d: new Dog;",
     "new Dog { hp: 1 }",
     "d.hp",
@@ -291,7 +291,7 @@ const PIECES: &[&str] = &[
     "Cooldown",
     "all(",
     "first(",
-    "module Gate { has { state: Mood.Calm; int n: 0; } event Opened(int k); \
+    "module Gate { state: Mood.Calm; int n: 0; event Opened(int k); \
      update Calm { n +: 1; } enter Angry { wait 1; } exit Angry { } \
      method open() { send Opened(n); state: Mood.Angry; } \
      async method later() { wait 0.5; } }",
@@ -356,7 +356,7 @@ const PIECES: &[&str] = &[
     "quit;",
     "init",
     "init { print(1); }",
-    "module Hp { has { int hp: 1; int most: hp * 2; } init { print(most); } }",
+    "module Hp { int hp: 1; int most: hp * 2; init { print(most); } }",
     "Hp hp: new Hp { hp: 4 };",
     "\"a\\nb\"",
     "Random.seed(7);",
@@ -468,7 +468,7 @@ const PIECES: &[&str] = &[
     "state Kind = [A, B];",
     "Kind k: Kind.A;",
     "Array(Kind(Pet)) old: [Pet];",
-    "module Pet { has { int hp: 1 (0..3, \"tip\"); } }",
+    "module Pet {  int hp: 1 (0..3, \"tip\");  }",
     "group \"g\";",
     "has",
     "(0..10)",
@@ -499,10 +499,15 @@ const PIECES: &[&str] = &[
     "new (ks.first())",
     "new (",
     "new kd {",
-    "module Pup2 like Dog { has { hp: 4; } }",
-    "has { hp: 4; }",
+    "module Pup2 like Dog { hp: 4; }",
+    "hp: 4;",
     "hp: 4;",
     "cots: 1;",
+    "group \"G\";",
+    "lock int k: 1;",
+    "static int c: 0;",
+    "has {",
+    "init { print(hp); }",
 ];
 
 /// Whether a translated program ran, or stopped with one of Veer's own plain messages. A
@@ -620,10 +625,10 @@ fn random_self_uses_never_crash() {
             code[place].push('\n');
         }
         let source = format!(
-            "single module World {{ has {{ Array(Goblin) all: []; }} }}\n\
+            "single module World {{ Array(Goblin) all: []; }}\n\
              event Hurt(Goblin who);\n\
              module Goblin {{\n\
-             has {{ int hp: 3; static int count: 0; Goblin other: nothing; }}\n\
+             int hp: 3; static int count: 0; Goblin other: nothing;\n\
              init {{\n{}}}\n\
              method poke() {{ print(\"poked\"); }}\n\
              method go(int hp) {{\n{}}}\n\
@@ -679,7 +684,7 @@ fn random_question_marks_after_types_never_crash() {
     const SHAPES: &[&str] = &[
         "{t}{a}\nend\n",
         "lock {t}{a}\nend\n",
-        "module Node {{ has {{ {t}{a} }} }}\nend\n",
+        "module Node {{ {t}{a} }}\nend\n",
         "module Node {{ method {t}{a} {{ }} }}\nend\n",
         "method f({t}{a}) {{ }}\nend\n",
         "data D {{ {t}{a} }}\nend\n",
@@ -881,9 +886,9 @@ fn random_values_never_crash() {
             "int i: 3; float f: 1.5; string s: \"x\"; bool b: true; bigInt big: 5;\n\
              state Mood = [Calm, Angry [Red]]; Mood m: Mood.Angry.Red;\n\
              method int g() { return 2; }\nmethod float h(float x) { return x; }\n\
-             module Dog { has { int hp: 3; state: Mood.Calm; } method int age() { return hp; } \
+             module Dog { int hp: 3; state: Mood.Calm; method int age() { return hp; } \
              method calm() { state: Mood.Calm; } }\n\
-             module Pup like Dog { }\nmodule Game { has { int score: 1; } }\n\
+             module Pup like Dog { }\nmodule Game { int score: 1; }\n\
              Dog d: new Pup; method int(int n) rule: int n => n + 1;\n\
              Array(int) a: [1, 2, 3]; Array stuff: [1, \"x\", 2.5, nothing]; key k: \"x\";\n\
              Grid(int) gr: Grid.filled(2, 2, 1); Vector3 v: [1, 2, 3]; Rotation rot: [0, 90, 0];\n\
@@ -966,7 +971,7 @@ fn random_method_items_never_crash() {
                  Array(method int(int n)) rules: [\"triple\": triple];\n\
                  Array(int) a: [1]; Array stuff: [1, \"x\"]; key k: \"triple\";\n\
                  method method int(int n) pick() { return rules[\"triple\"]; }\n\
-                 module C { has { Array(async method()) parts: [wave]; } }\n\
+                 module C { Array(async method()) parts: [wave]; }\n\
                  C c: new C;\n";
     assert!(veer::check(&format!("{start}end\n")).is_empty());
     let mut random = Random(0x3e7a_0d5e_17e5_0003);
@@ -1099,7 +1104,7 @@ fn random_like_trees_answer_like_rightly() {
             match parent {
                 Some(p) => source.push_str(&format!("module M{i} like M{p} {{ }}\n")),
                 None => source.push_str(&format!(
-                    "module M{i} {{ has {{ int n: {i}; }} method int which() {{ return {i}; }} }}\n"
+                    "module M{i} {{ int n: {i}; method int which() {{ return {i}; }} }}\n"
                 )),
             }
         }
@@ -1164,7 +1169,7 @@ fn random_base_chains_run_every_version_in_order() {
                     source.push_str("}\n");
                 }
                 None => source.push_str(&format!(
-                    "module M{i} {{\n    has {{ static int made: 0; }}\n    init {{ made +: 1; }}\n    \
+                    "module M{i} {{\n    static int made: 0;\n    init {{ made +: 1; }}\n    \
                      method int which() {{ return {i}; }}\n}}\n"
                 )),
             }
@@ -1346,7 +1351,7 @@ fn random_assemblies_destroy_every_part() {
     for _ in 0..60 {
         let count = 2 + random.below(6);
         // Each assembly's parts are assemblies made later, so there are no loops.
-        let mut source = String::from("module Leaf { has { int n: 1; } }\n");
+        let mut source = String::from("module Leaf { int n: 1; }\n");
         let mut parts: Vec<Vec<(String, String)>> = Vec::new();
         for i in 0..count {
             let mut own = Vec::new();
@@ -1359,10 +1364,7 @@ fn random_assemblies_destroy_every_part() {
                 own.push((format!("p{j}"), ty));
             }
             let fields: Vec<String> = own.iter().map(|(n, t)| format!("{t} {n};")).collect();
-            source.push_str(&format!(
-                "assembly A{i} {{ has {{ {} }} }}\n",
-                fields.join(" ")
-            ));
+            source.push_str(&format!("assembly A{i} {{ {} }}\n", fields.join(" ")));
             parts.push(own);
         }
         source.push_str("A0 root: new A0;\n");
@@ -1423,7 +1425,7 @@ fn random_data_copies_never_share() {
     for _ in 0..80 {
         let mut source = String::from(
             "data Q { int y; }\ndata P { int x; Q q; }\n\
-             module H { has { P p: { x: 0, q: { y: 0 } }; } }\n\
+             module H { P p: { x: 0, q: { y: 0 } }; }\n\
              method P bump(P p) { p.x +: 1000; p.q.y +: 1000; return p; }\n\
              method poke(P p) { p.x: -1; }\n\
              H h: new H;\n",
@@ -1581,7 +1583,7 @@ fn random_timers_run_on_the_right_frame() {
     let mut random = Random(0x71e5_f1e5_0000_0007);
     for _ in 0..60 {
         let mut source = String::from(
-            "module Clock {\n    has { float seconds: 0; }\n    update { seconds +: delta; }\n}\n\
+            "module Clock {\n    float seconds: 0;\n    update { seconds +: delta; }\n}\n\
              Clock clock: new Clock;\n",
         );
         // (due time, the order it was made, what it prints)
@@ -1644,7 +1646,7 @@ fn random_state_changes_enter_and_exit_in_order() {
         // A module is always in an option a value can be in, never a group.
         let places = leaves(&paths);
         let mut source = format!(
-            "state S = [{options}];\nmodule M {{\n    has {{ state: S.{}; }}\n",
+            "state S = [{options}];\nmodule M {{\n    state: S.{};\n",
             places[0]
         );
         for p in &paths {
@@ -1701,7 +1703,7 @@ fn random_waits_go_on_in_order() {
     let mut random = Random(0x3a17_0000_0000_0009);
     for _ in 0..60 {
         let mut source = String::from(
-            "module Clock {\n    has { float seconds: 0; }\n    update { seconds +: delta; }\n}\n\
+            "module Clock {\n    float seconds: 0;\n    update { seconds +: delta; }\n}\n\
              Clock clock: new Clock;\n",
         );
         let count = 1 + random.below(5);
@@ -2039,7 +2041,7 @@ fn random_state_changes_keep_state_time_and_origin() {
     for _ in 0..60 {
         let names = ["A", "B", "C"];
         let mut source = String::from(
-            "state S = [A, B, C];\nmodule M {\n    has { state: S.A; }\n    \
+            "state S = [A, B, C];\nmodule M {\n    state: S.A;\n    \
              method go(S to) { print(stateTime, stateOrigin); state: to; }\n}\nM m: new M;\n",
         );
         let mut expected = String::new();
@@ -2161,7 +2163,7 @@ fn random_field_hints_are_checked_as_a_model_says() {
             ""
         };
         let source = format!(
-            "module M {{\n    has {{\n        group \"G\";\n        {ty} v: {start} ({low}..{high}{tip});\n    }}\n}}\nM m: new M;\nprint(m.v);\nend\n"
+            "module M {{\n    \n        group \"G\";\n        {ty} v: {start} ({low}..{high}{tip});\n    \n}}\nM m: new M;\nprint(m.v);\nend\n"
         );
         let number = |s: &str| s.parse::<f64>().unwrap();
         let whole = |s: &str| !s.contains('.');
@@ -2345,9 +2347,8 @@ fn random_value_checks_pick_as_a_model_says() {
 fn random_module_keys_leave_with_their_module() {
     let mut random = Random(0x6e75_0b1e_0022_0002);
     for _ in 0..60 {
-        let mut source = String::from(
-            "module G {\n    has {\n        int id: 0;\n    }\n}\nArray(int) loot: [];\n",
-        );
+        let mut source =
+            String::from("module G {\n    \n        int id: 0;\n    \n}\nArray(int) loot: [];\n");
         for i in 0..5 {
             source.push_str(&format!("G g{i}: new G {{ id: {i} }};\n"));
         }
@@ -2419,7 +2420,7 @@ fn random_saved_modules_come_back_the_same() {
             shown.push(format!("m.f{i}"));
         }
         let source = format!(
-            "state Mood = [Calm, Angry];\nmodule M {{\n    has {{\n{has}        M other: nothing;\n    }}\n}}\n\
+            "state Mood = [Calm, Angry];\nmodule M {{\n    \n{has}        M other: nothing;\n    \n}}\n\
              M m: new M {{ {} }};\nm.other: m;\nprint({});\nSave.write(\"m\", m);\nm: Save.read(\"m\");\n\
              print({});\nprint(m.other);\nend\n",
             given.join(", "),
@@ -2447,7 +2448,7 @@ fn random_last_events_are_heard_before_destroy() {
     for _ in 0..40 {
         let mut source = String::from(
             "state Mood = [Calm];\nevent Note(G who, int n);\n\
-             module G {\n    has {\n        int id: 0;\n        state: Mood.Calm;\n    }\n    event Ping(int n);\n\
+             module G {\n    \n        int id: 0;\n        state: Mood.Calm;\n    \n    event Ping(int n);\n\
              \x20   method act(int k, bool die) {\n        loop (int i in 1..k) {\n            \
              is i % 2 == 0? then {\n                send Ping(i);\n            } or {\n                \
              send Note(self, i);\n            }\n        }\n        is die? then {\n            \
@@ -2525,12 +2526,11 @@ fn random_blueprints_make_modules_with_their_nearest_starting_values() {
         let mut source = String::new();
         for (i, parent) in parents.iter().enumerate() {
             match (parent, gives[i]) {
-                (None, n) => source.push_str(&format!(
-                    "module M0 {{ has {{ int n: {}; }} }}\n",
-                    n.unwrap_or(1)
-                )),
+                (None, n) => {
+                    source.push_str(&format!("module M0 {{ int n: {}; }}\n", n.unwrap_or(1)))
+                }
                 (Some(p), Some(n)) => {
-                    source.push_str(&format!("module M{i} like M{p} {{ has {{ n: {n}; }} }}\n"))
+                    source.push_str(&format!("module M{i} like M{p} {{ n: {n}; }}\n"))
                 }
                 (Some(p), None) => source.push_str(&format!("module M{i} like M{p} {{ }}\n")),
             }
@@ -2692,17 +2692,17 @@ fn random_number_patterns_show_as_a_model_says() {
 #[test]
 fn random_typed_modules_never_crash() {
     const LINES: &[&str] = &[
-        "module Bullet { has { int speed: 3; } }",
-        "module Card { has { int cost: 1; } }",
+        "module Bullet { int speed: 3; }",
+        "module Card { int cost: 1; }",
         "module Imp like Card { }",
         "ability Hittable { method hit(); }",
         "module Crate can Hittable { method hit() { print(\"hit\"); } }",
-        "module Pool(T) { has { Array(T) free: []; } method add(T t) { free.add(t); } method T last() { return free.last(); } }",
-        "module Pair(K, V) { has { K k: nothing; V v: nothing; } }",
-        "module Deck(T like Card) { has { Array(T) cards: []; } method int total() { int s: 0; loop (T c in cards) { s +: c.cost; } return s; } }",
+        "module Pool(T) { Array(T) free: []; method add(T t) { free.add(t); } method T last() { return free.last(); } }",
+        "module Pair(K, V) { K k: nothing; V v: nothing; }",
+        "module Deck(T like Card) { Array(T) cards: []; method int total() { int s: 0; loop (T c in cards) { s +: c.cost; } return s; } }",
         "module Hits(T can Hittable) { method go(T t) { t.hit(); } }",
         "module Stack(T) like Pool(T) { method T top() { return free.last(); } }",
-        "module Grow(T) { has { Grow(Array(T)) g: nothing; } }",
+        "module Grow(T) { Grow(Array(T)) g: nothing; }",
         "module Bad(T like Hittable) { }",
         "Pool(Bullet) p: new Pool;",
         "Pool(int) q: new Pool;",
@@ -2986,7 +2986,7 @@ fn random_bare_options_mean_the_full_ones() {
                 "state S = [{options}];\ndata Box {{ S held; }}\n\
                  method S give(S x) {{ return x; }}\n\
                  method S same(S x) {{ return x; }}\n\
-                 module G {{\n    has {{ state: S.{first}; }}\n    \
+                 module G {{\n    state: S.{first};\n    \
                  method set(S to) {{ state: to; }}\n}}\n\
                  S s: {};\nArray(S) list: [{}];\nG g: new G;\nBox b: {{ held: {} }};\n",
                 written(1000, first),
@@ -3037,5 +3037,100 @@ fn random_bare_options_mean_the_full_ones() {
         let found = veer::check(&source);
         assert!(!found.is_empty(), "{source}");
         check_never_panics(&source);
+    }
+}
+
+/// Fields written straight in a module (0.28), at random places among its methods, `init` and
+/// events, a few static and a few given with `new`: each field starts from the one written
+/// before it, `init` sees them all, and what's printed is what a model in Rust says. A loose
+/// line of code or an old `has { }` put in at a random place is always one plain mistake.
+#[test]
+fn random_fields_anywhere_in_a_module_start_as_a_model_says() {
+    let mut random = Random(0x0028_f1e1_d500_0193);
+    for _ in 0..60 {
+        let count = 1 + random.below(8);
+        let first = random.below(50) as i64;
+        let fields: Vec<String> = (0..count)
+            .map(|i| match i {
+                0 => format!("int f0: {first};"),
+                _ => format!("int f{i}: f{} + {i};", i - 1),
+            })
+            .collect();
+        let statics = random.below(3);
+        let mut others: Vec<String> = (0..statics)
+            .map(|k| format!("static int s{k}: {};", 7 * (k + 1)))
+            .collect();
+        let shown: Vec<String> = (0..count).map(|i| format!("{{f{i}}}")).collect();
+        others.push(format!("init {{ print(\"{}\"); }}", shown.join(" ")));
+        let methods = 1 + random.below(3);
+        let asked: Vec<usize> = (0..methods).map(|_| random.below(count)).collect();
+        for (j, k) in asked.iter().enumerate() {
+            others.push(format!("method int m{j}() {{ return f{k}; }}"));
+        }
+        others.push("event Ping();".to_string());
+        // Fields stay in their order, as do the others; the two are shuffled together.
+        let (mut f, mut o) = (fields.iter().peekable(), others.iter().peekable());
+        let mut body: Vec<&String> = Vec::new();
+        while f.peek().is_some() || o.peek().is_some() {
+            let take_field = match (f.peek(), o.peek()) {
+                (Some(_), None) => true,
+                (None, _) => false,
+                _ => random.below(2) == 0,
+            };
+            body.push(if take_field { f.next() } else { o.next() }.unwrap());
+        }
+        let module: String = body.iter().map(|l| format!("    {l}\n")).collect();
+        // Sometimes one field is given with `new`, and those after it start from it.
+        let given = (random.below(2) == 0).then(|| random.below(count));
+        let mut values: Vec<i64> = Vec::new();
+        for i in 0..count {
+            let v = match (i, given) {
+                (_, Some(g)) if g == i => 1000,
+                (0, _) => first,
+                _ => values[i - 1] + i as i64,
+            };
+            values.push(v);
+        }
+        let made = match given {
+            Some(g) => format!("new M {{ f{g}: 1000 }}"),
+            None => "new M".to_string(),
+        };
+        let mut source = format!("module M {{\n{module}}}\nM m: {made};\n");
+        let mut expected = values
+            .iter()
+            .map(|v| v.to_string())
+            .collect::<Vec<_>>()
+            .join(" ")
+            + "\n";
+        for (j, k) in asked.iter().enumerate() {
+            source.push_str(&format!("print(m.m{j}());\n"));
+            expected.push_str(&format!("{}\n", values[*k]));
+        }
+        for k in 0..statics {
+            source.push_str(&format!("print(M.s{k});\n"));
+            expected.push_str(&format!("{}\n", 7 * (k + 1)));
+        }
+        source.push_str("end\n");
+        let mut out = Vec::new();
+        if let Err(stop) = veer::run::run(&source, &mut out, CLOCK) {
+            panic!("{source}\n{stop:?}");
+        }
+        assert_eq!(String::from_utf8(out).unwrap(), expected, "{source}");
+
+        // The same module with a loose line or an old `has` put in somewhere.
+        let (wrong, says) = match random.below(4) {
+            0 => ("print(\"made\");", "is code straight inside the module"),
+            1 => ("f0 +: 1;", "is code straight inside the module"),
+            2 => ("has { int z: 1; }", "with no `has { }` around them"),
+            _ => ("zz: 1;", "needs its type"),
+        };
+        let mut lines: Vec<String> = body.iter().map(|l| format!("    {l}")).collect();
+        let at = random.below(lines.len() + 1);
+        lines.insert(at, format!("    {wrong}"));
+        let broken = format!("module M {{\n{}\n}}\nM m: new M;\nend\n", lines.join("\n"));
+        let found = veer::check(&broken);
+        assert_eq!(found.len(), 1, "{broken}\n{found:?}");
+        assert!(found[0].message.contains(says), "{broken}\n{found:?}");
+        assert_eq!(found[0].pos.line, at + 2, "{broken}\n{found:?}");
     }
 }

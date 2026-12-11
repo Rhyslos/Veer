@@ -1,9 +1,7 @@
 -- What's private to a module is only for its own code, and modules built on it.
 module Goblin {
-    has {
-        private int rage: 0;
-        private static int angriest: 0;
-    }
+    private int rage: 0;
+    private static int angriest: 0;
     private method growl() { print(rage); }
 }
 module Orc like Goblin {

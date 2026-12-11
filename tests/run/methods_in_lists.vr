@@ -50,9 +50,7 @@ print(pick("double")(21));
 
 -- An array of methods kept in a module's field.
 module Cutscene {
-    has {
-        Array(async method()) parts: [openGate];
-    }
+    Array(async method()) parts: [openGate];
 
     async method play() {
         loop (int i: 0; i < parts.count(); i +: 1) {

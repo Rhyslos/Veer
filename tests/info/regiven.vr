@@ -1,25 +1,19 @@
 -- Fields given a new starting value written short, and modules made from kinds.
 module Card {
-    has {
-        group "Numbers";
-        int cost: 1 (0..10, "What it costs");
-        int attack: 1;
-        private int secret: 4;
-    }
+    group "Numbers";
+    int cost: 1 (0..10, "What it costs");
+    int attack: 1;
+    private int secret: 4;
 }
 
 module Undead like Card {
-    has {
-        cost: 2;
-        secret: 9;
-    }
+    cost: 2;
+    secret: 9;
 }
 
 module LichKing like Undead {
-    has {
-        cost: 7 (5..10);
-        attack: 5;
-    }
+    cost: 7 (5..10);
+    attack: 5;
 }
 
 Array(Blueprint(Card)) pool: [Undead, LichKing];

@@ -19,15 +19,13 @@ print(none == nothing);
 
 -- A module destroyed while its own `update` runs stops right there.
 module Boss {
-    has { Hero target: nothing; }
+    Hero target: nothing;
     method kill() { destroy target; }
 }
 
 module Hero {
-    has {
-        int hp: 3;
-        Boss enemy: nothing;
-    }
+    int hp: 3;
+    Boss enemy: nothing;
 
     update {
         print("hero update", hp);

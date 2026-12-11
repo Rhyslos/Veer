@@ -15,12 +15,12 @@ use veer::project::{translate_hosted, Host, InMemory};
 const LIBRARY: &str = r#"
 -- A thing in the game. The host fills in a module's `entity` with one.
 export module Entity {
-    has {
+    
         Vector2 position: [0, 0];
         float turn: 0;
         float size: 1;
         bool mirrored: false;
-    }
+    
 }
 
 export state Action = [Move, Jump];
@@ -384,7 +384,7 @@ fn only_a_template_is_put_on_a_thing() {
     let game = Engine::start(
         r#"
 single module Score {
-    has { int points: 0; }
+    int points: 0;
 }
 end
 "#,
@@ -439,7 +439,7 @@ fn the_hosts_fields_and_library_have_plain_mistakes() {
     let found = mistakes(
         r#"import Input, Action from "game";
 module Walker {
-    has { int entity: 3; }
+    int entity: 3;
     method entity() { }
 }
 module Hopper {
@@ -512,7 +512,7 @@ fn the_host_library_is_read_even_when_nothing_imports_it() {
     // A program with its own `Entity` keeps it: the library's is known by an inside name.
     assert_eq!(
         mistakes(
-            "module Entity { has { int hp: 3; } }\nEntity e: new Entity;\nmodule A { update { \
+            "module Entity { int hp: 3; }\nEntity e: new Entity;\nmodule A { update { \
              entity.position.x +: e.hp; } }\nend\n"
         ),
         Vec::<String>::new()
@@ -539,7 +539,7 @@ fn self_is_the_module_put_on_a_thing_not_the_thing() {
     let game = Engine::start(
         r#"
 single module World {
-    has { Array(Spinner) all: []; }
+    Array(Spinner) all: [];
 }
 
 module Spinner {

@@ -1,0 +1,11 @@
+module Hero {
+group "Movement";
+  float speed: 5 (0..10, "How fast it walks");   int jumps: 1;
+    method jump() { jumps -: 1; }
+        static int count: 0;
+  init { count +: 1; }
+state: Mood.Calm;
+}
+module Wizard like Hero { speed: 7; }
+state Mood = [Calm];
+end

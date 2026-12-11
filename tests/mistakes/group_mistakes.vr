@@ -14,6 +14,6 @@ check now {
 }
 print(GameState.ActiveGame);
 module Hero {
-    has { state: GameState.ActiveGame; }
+    state: GameState.ActiveGame;
 }
 end

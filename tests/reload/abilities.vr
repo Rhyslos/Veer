@@ -2,17 +2,17 @@ ability Hittable {
     method hit(int damage);
 }
 module Crate can Hittable {
-    has {
-        int hp: 100;
-    }
+
+    int hp: 100;
+
     method hit(int damage) {
         hp -: damage;
     }
 }
 module Rock {
-    has {
-        int size: 3;
-    }
+
+    int size: 3;
+
 }
 Crate crate: new Crate;
 Rock rock: new Rock;

@@ -26,7 +26,7 @@ game_extras_mistakes.vr, line 33: `Random.range()` takes 2 values, as in `Random
 game_extras_mistakes.vr, line 34: `n` is an `int`, but `Random.range(…)` is a `float`. Round it first: `.round()`, `.floor()` or `.ceil()`.
 game_extras_mistakes.vr, line 35: `Colour.fromHSV()` takes 3 values, as in `Colour.fromHSV(120, 1, 1)`.
 game_extras_mistakes.vr, line 36: A plain `Array` holds values, and `ok` is a `Spring`, which keeps time. Keep it in an array of its own type, like `Array(Spring) kept: [ … ];`.
-game_extras_mistakes.vr, line 38: A data block holds plain values, and a `Random` is a generator that moves on with every number it gives: it's shared, not copied. Keep it in a module's field instead: `has { Random dice: 42; }`.
+game_extras_mistakes.vr, line 38: A data block holds plain values, and a `Random` is a generator that moves on with every number it gives: it's shared, not copied. Keep it in a module's field instead: `Random dice: 42;`.
 game_extras_mistakes.vr, line 40: `ok` can't be saved: a save holds values, never what's happening, so a `Spring` can't go in one. Save the values the game needs to pick up again instead, like the seconds left.
 game_extras_mistakes.vr, line 41: `t` can't be saved: a save holds values, never what's happening, so a `Tween` can't go in one. Save the values the game needs to pick up again instead, like the seconds left.
 game_extras_mistakes.vr, line 43: `await tween …` is a statement on its own line, and gives no value: `await tween hp: 0 over 2;`.

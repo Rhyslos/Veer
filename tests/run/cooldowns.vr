@@ -1,10 +1,8 @@
 -- A cooldown: "can go again in 0.5 seconds". A new one starts out ready.
 
 module Gun {
-    has {
-        Cooldown reload: 0.5;
-        int shots: 0;
-    }
+    Cooldown reload: 0.5;
+    int shots: 0;
 
     method fire() {
         is reload.ready()? then {

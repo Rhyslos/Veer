@@ -21,7 +21,7 @@ try {
 
 -- Each frame's `update` is a piece: only that frame's run of it stops.
 single module Counter {
-    has { int n: 0; int broken: nothing; }
+    int n: 0; int broken: nothing;
     update {
         n +: 1;
         is n == 2? then { print(broken + 1); }

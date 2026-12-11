@@ -4,11 +4,9 @@
 state Mood = [Calm, Angry];
 
 single module World {
-    has {
-        Array(Goblin) foes: [];
-        Array(Goblin) dead: [];
-        Goblin last: nothing;
-    }
+    Array(Goblin) foes: [];
+    Array(Goblin) dead: [];
+    Goblin last: nothing;
 }
 
 event Died(Goblin who);
@@ -16,11 +14,9 @@ event Score(int points);
 event Killed(Goblin who);
 
 module Goblin {
-    has {
-        string name: "Grub";
-        int hp: 3;
-        state: Mood.Calm;
-    }
+    string name: "Grub";
+    int hp: 3;
+    state: Mood.Calm;
     event Hurt(int damage);
     event Bye(Goblin who);
 

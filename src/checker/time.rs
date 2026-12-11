@@ -102,7 +102,8 @@ impl Checker<'_> {
                 r.pos,
                 format!(
                     "`{module}` has no state of its own, so it never comes into or goes out of \
-                     `{}`. Give it a state in its `has`, with the option it starts in, like \
+                     `{}`. Give it a state, written straight in the module with the option it \
+                     starts in, like \
                      `state: Phase.Calm;`.{fix}",
                     r.path.join(".")
                 ),
@@ -602,7 +603,7 @@ impl Checker<'_> {
                     )),
                     Some(f) if f.lock => Some(format!(
                         "`{s}` is locked: it keeps the value it starts with, so it can't slide. \
-                         Take `lock` off in `{m}`'s `has` (line {}).",
+                         Take `lock` off its field in `{m}` (line {}).",
                         f.pos.line
                     )),
                     _ => None,
