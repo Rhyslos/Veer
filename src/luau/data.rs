@@ -197,8 +197,8 @@ impl Writer {
             let held = self.hidden("h");
             let _ = write!(
                 text,
-                "local {held} = V.n({from}, {}); ",
-                luau_text(&message)
+                "local {held} = {}; ",
+                super::values::or_miss(&from, &luau_text(&message))
             );
             let ks = match step {
                 Step::Item(k) => {

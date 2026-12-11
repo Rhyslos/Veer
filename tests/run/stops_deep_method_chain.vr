@@ -1,0 +1,30 @@
+-- A problem deep inside methods calling methods stops only the method it happened in: the
+-- one that called it carries on, given nothing back (0.30 keeps this, decision 197).
+module Chain {
+    int depth: 0;
+    Chain next: nothing;
+    int broken: nothing;
+
+    method int down(int left) {
+        print("down", left);
+        is left == 0? then {
+            return broken + 1;
+        }
+        int got: next.down(left - 1) ?? -1;
+        print("back at", left, "got", got);
+        return got + 1;
+    }
+}
+
+Chain first: new Chain;
+Chain at: first;
+loop 5 {
+    Chain made: new Chain;
+    at.next: made;
+    at: made;
+}
+print(first.down(5) ?? -100);
+first.next.next.broken: 10;
+print(first.down(2) ?? -100);
+print("the end");
+end

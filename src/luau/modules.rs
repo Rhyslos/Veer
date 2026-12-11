@@ -440,13 +440,15 @@ impl Writer {
         };
         if matches!(of.kind, ExprKind::Me | ExprKind::SelfWord) {
             self.held = Some("self".to_string());
-            let v = self.value(value);
-            self.held = None;
             if name == "state" {
+                let v = self.value(value);
+                self.held = None;
                 // `exit` and `enter` run as the state changes.
                 return format!("V.set_state(self, {v});");
             }
-            return format!("self.v_{name} = {v};");
+            let text = self.set_to(&format!("self.v_{name}"), value);
+            self.held = None;
+            return text;
         }
         let s = shown(of);
         let o = self.module_value(
@@ -458,9 +460,9 @@ impl Writer {
         );
         let held = self.hidden("o");
         self.held = Some(held.clone());
-        let v = self.value(value);
+        let set = self.set_to(&format!("{held}.v_{name}"), value);
         self.held = None;
-        format!("do local {held} = {o}; {held}.v_{name} = {v}; end;")
+        format!("do local {held} = {o}; {set} end;")
     }
 
     /// How one of a module's methods (or its `init`), kept at `at`, is wrapped: guarded
@@ -600,7 +602,7 @@ impl Writer {
                         "{s}.{name} is nothing, so it can't be called. Give it a method first, \
                          or ask before calling it: `is {s}.{name} != nothing? then {{ … }}`."
                     );
-                    let f = format!("V.n({o}.v_{name}, {})", luau_text(&message));
+                    let f = super::values::or_miss(&format!("{o}.v_{name}"), &luau_text(&message));
                     self.call_with(None, "V.go_value", vec![f], args, written_order)
                 } else if *alongside {
                     let o = self.module_value(of, &format!("{name}() can't be called on it"));
@@ -611,7 +613,8 @@ impl Writer {
                         "{s}.{name} is nothing, so it can't be called. Give it a method first, \
                          or ask before calling it: `is {s}.{name} != nothing? then {{ … }}`."
                     );
-                    let callee = format!("V.n({o}.v_{name}, {})", luau_text(&message));
+                    let callee =
+                        super::values::or_miss(&format!("{o}.v_{name}"), &luau_text(&message));
                     self.call_to(None, &callee, args, written_order)
                 } else {
                     let o = self.module_value(of, &format!("{name}() can't be called on it"));

@@ -2,6 +2,34 @@
 
 What each version of Veer added, newest first.
 
+## 0.30.0: faster, doing exactly the same
+
+Decision 197 (2026-12-11), the project lead's. Programs run faster; nothing a program does or prints changes: the same output, the same mistakes and problems with the same words and lines, and the debugger, hot reload, hosts and saves as before.
+
+- **Checks for `nothing` cost no call when the value is there:** the program asks in its own Luau (`(lives or V.miss("…"))`, or `if x == nil` for a `bool`, where `false` is a value), and a module held by a variable is asked whether it's destroyed in place too.
+- **Checks that can't fail are left out:** numbers written as themselves, loop counters, `self`, dividing by a number written as itself that isn't 0 (`i % 7`), and a local `int`, `float`, `string` or `bool` given a value and never set again in its block.
+- **A sum set straight into a variable or field** (`score +: 10;`, `hp: hp - hit;`) is checked to still fit in an int in place, and, as before, only set once it fits.
+- **An item taken out of a plain `Array` as a module** is checked in place when it's one of that very module, which it almost always is.
+- **Loops copy their array only when it changes during the loop.** A loop still goes through the items as they were when it started, whatever is added, removed or destroyed inside it; the copy is made only then (for grids too).
+- **Native code:** the program is run as Luau's native code (mlua's `luau-jit`), except when debugging; Veer's runtime stays plain Luau, which starts about 50 ms sooner. Hosts get it too (docs/host-api.md).
+- **Smaller savings in the runtime:** no work after a piece of code when it sent no events, and a state's chain of options worked out once.
+- **Speed tests:** seven programs in `tests/speed`, each with its own focus, timed by `tools/speed/speed.sh`; `tests/speed.rs` counts the checking calls in their Luau, so a change that brings needless ones back fails, and runs random programs written the new way and the old, which must print exactly the same.
+- **Kept as it was:** each method is still guarded on its own (a problem inside it stops only it, and the code that called it carries on), which needs Luau's `pcall` around every method call; it's the biggest cost left in method calls.
+
+Before and after, the quickest of five runs (with starting Veer):
+
+| Program | Veer 0.29.0 | Veer 0.30.0 |
+| --- | ---: | ---: |
+| arithmetic | 390 ms | 81 ms |
+| arrays | 512 ms | 262 ms |
+| events | 1081 ms | 856 ms |
+| methods | 462 ms | 329 ms |
+| mixed | 1079 ms | 482 ms |
+| states | 761 ms | 653 ms |
+| vectors | 221 ms | 195 ms |
+
+**Changing your code:** nothing needs changing.
+
 ## 0.29.0: comments over several lines, and single quotes
 
 Decisions 194 and 195 (2026-12-11), the project lead's, from the review of the early decisions, which is now finished (decision 196). Nothing that worked before changes meaning.

@@ -155,6 +155,8 @@ impl Hosted {
             // with every name kept, so a debugger's run isn't optimised: every variable shows.
             lua.set_compiler(Compiler::new().set_debug_level(2).set_optimization_level(0));
         }
+        // Veer's runtime is loaded as plain Luau, as `veer run` loads it (decision 197).
+        lua.enable_jit(false);
         let renamed = Rc::new(RefCell::new(program.renamed.clone()));
         let problems: Rc<RefCell<Vec<Stop>>> = Rc::default();
         let debug =
@@ -236,6 +238,10 @@ impl Hosted {
             ))
         })();
         let (helpers, frame, status) = made.map_err(|e| problem(e, &program.renamed))?;
+        // The program, and code loaded after (a reload's, the host's own), is native code,
+        // unless debugging: the debugger reads each piece of code's place on the call stack,
+        // which only plain Luau keeps exactly.
+        lua.enable_jit(!debugging);
         let hosted = Hosted {
             lua,
             helpers,

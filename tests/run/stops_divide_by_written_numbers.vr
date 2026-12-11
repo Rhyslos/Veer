@@ -1,0 +1,23 @@
+-- Dividing by a number written as itself that isn't 0 can't fail, so 0.30 doesn't ask
+-- (decision 197). The answers must be the same as before, and dividing by a value that is 0
+-- must still stop with the same message.
+int sum: 0;
+loop (int i in -5..5) {
+    sum +: i % 7;
+    print(i % 3, i % -3, i / 2, i / 0.5, i % 2.5);
+}
+print(sum);
+float f: 7.5;
+print(f % 2, f / 4, f % 0.5, -f % 2);
+method zeroFloat() {
+    float z: 0;
+    print(f / z);
+}
+zeroFloat();
+method zeroValue() {
+    int z: 0;
+    print(sum % z, 1);
+}
+zeroValue();
+print("the end");
+end

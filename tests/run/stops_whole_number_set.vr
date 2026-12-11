@@ -1,0 +1,56 @@
+-- 0.30 checks that a sum set straight into a variable or field still fits in an int in the
+-- program's own code (decision 197). The problem must be the same, on the same line, and
+-- the variable or field must keep the value it had, as before.
+int top: 9007199254740990;
+method topSums() {
+    top +: 1;
+    print(top);
+    top +: 1;
+    print(top);
+}
+topSums();
+print(top);
+method topTimes() {
+    top: top * 2;
+}
+topTimes();
+print(top);
+
+module Counter {
+    int n: 9007199254740990;
+    method bump(int by) {
+        n +: by;
+        print("bumped to", n);
+    }
+    method double() {
+        n: n * 2 - 1;
+        print("doubled to", n);
+    }
+}
+Counter c: new Counter;
+c.bump(1);
+c.bump(1);
+print(c.n);
+c.double();
+print(c.n);
+c.n -: 9007199254740991;
+print(c.n);
+c.n: c.n - 9007199254740991;
+print(c.n);
+
+method local() {
+    int a: 9007199254740991;
+    int b: a + 1;
+    print(b);
+}
+local();
+
+-- Inside a sum, each step is still checked: going past the most and coming back stops too.
+int big: 9007199254740991;
+method there() {
+    int back: big + 1 - 2;
+    print(back);
+}
+there();
+print("the end");
+end

@@ -526,7 +526,8 @@ impl Checker<'_> {
             self.made_at_top.insert(d.name.clone());
             return;
         }
-        let maybe_nothing = !d.lock || d.value.maybe_nothing;
+        let steady = self.steady.remove(&(d as *const Declare as usize));
+        let maybe_nothing = !(d.lock || steady) || d.value.maybe_nothing;
         self.make_var(
             &d.name,
             Var {
@@ -651,6 +652,7 @@ impl Checker<'_> {
 
     /// A block's statements, in a new scope holding `vars` (a loop's counter, say).
     pub(super) fn block(&mut self, block: &mut Block, vars: &[(String, Var)]) {
+        steady(&block.statements, &mut self.steady);
         self.scopes.push(HashMap::new());
         for (name, var) in vars {
             self.make_var(name, var.clone());
@@ -666,6 +668,7 @@ impl Checker<'_> {
     /// [`Self::block`], except that a value may share a field's name and hide it inside, where
     /// `self.` still reaches the field (`method setHp(int hp) { self.hp: hp; }`).
     pub(super) fn method_block(&mut self, block: &mut Block, vars: &[(String, Var)]) {
+        steady(&block.statements, &mut self.steady);
         self.scopes.push(HashMap::new());
         for (name, var) in vars {
             self.make_value(name, var.clone());
@@ -945,5 +948,41 @@ pub(super) fn short_made_float(s: &str, is: &str, short: &str, value: &Expr) -> 
             "`{s}` {is} an `int`, but this would make it a `float`. Round the value first: \
              `.round()`, `.floor()` or `.ceil()`."
         ),
+    }
+}
+
+/// Notes in `out` each variable declared in `statements` that's an `int`, `float`, `string` or
+/// `bool` given a value, and never set again anywhere after it in the block (inside blocks,
+/// loops and blocks made on the spot too): it can never be nothing (decision 197). Only these
+/// plain types are noted, as nothing but setting the variable itself changes them. When
+/// checks are written the old way (`crate::luau::write_checks_as_calls`), none are.
+fn steady(statements: &[Statement], out: &mut std::collections::HashSet<usize>) {
+    if crate::luau::checks_as_calls() {
+        return;
+    }
+    for (i, statement) in statements.iter().enumerate() {
+        let Statement::Declare(d) = statement else {
+            continue;
+        };
+        if d.lock
+            || !matches!(
+                d.ty,
+                crate::ast::Type::Int
+                    | crate::ast::Type::Float
+                    | crate::ast::Type::Text
+                    | crate::ast::Type::Bool
+            )
+        {
+            continue;
+        }
+        let mut set = false;
+        crate::walk::each_statement(&statements[i + 1..], &mut |s| {
+            if let Statement::Set { name, .. } = s {
+                set |= *name == d.name;
+            }
+        });
+        if !set {
+            out.insert(d as *const Declare as usize);
+        }
     }
 }

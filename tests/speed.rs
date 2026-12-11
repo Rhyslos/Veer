@@ -1,0 +1,305 @@
+//! Veer 0.30 made programs faster without changing what they do (decision 197). These tests
+//! keep it that way.
+//!
+//! Times are too noisy to test on shared computers, so slowdowns are caught by counting
+//! instead: the speed programs in `tests/speed` must be translated with no more calls to the
+//! runtime's checking helpers than they have now. `tools/speed/speed.sh` times them.
+//!
+//! What a program does is checked by writing it both ways: with each check asked in the
+//! program's own code, as Veer does now, and with each check a call to the runtime and every
+//! loop copying its array, as Veer did before. Every program in `tests/run` written the old way
+//! must still print its `.out`, and random programs must print exactly the same both ways.
+
+use std::fs;
+use std::path::Path;
+
+use veer::run::{run_luau, Clock};
+
+/// Frames of a quarter of a second, and never more than a few hundred, so every run ends.
+const CLOCK: Clock = Clock {
+    step: Some(0.25),
+    frames: Some(400),
+};
+
+/// The checking helpers watched, and the most calls to each in each speed program's Luau.
+/// `V.as_module(` counts only where it's called straight away, not after the quick question
+/// that comes first (`if getmetatable(x) == C.Ball then x else V.as_module(…)`).
+const MOST_CALLS: &[(&str, &[(&str, usize)])] = &[
+    ("arithmetic", &[]),
+    ("arrays", &[]),
+    ("events", &[("V.m(", 1), ("V.guard(", 1)]),
+    ("methods", &[("V.whole(", 1), ("V.guard(", 3)]),
+    ("mixed", &[("V.guard(", 1)]),
+    ("states", &[("V.guard(", 1)]),
+    ("vectors", &[]),
+];
+
+const WATCHED: &[&str] = &[
+    "V.n(",
+    "V.m(",
+    "V.whole(",
+    "V.remainder(",
+    "V.divide(",
+    "V.as_module(",
+    "V.guard(",
+];
+
+fn calls(luau: &str, helper: &str) -> usize {
+    let all = luau.matches(helper).count();
+    if helper == "V.as_module(" {
+        return all - luau.matches("else V.as_module(").count();
+    }
+    all
+}
+
+#[test]
+fn speed_programs_make_no_needless_calls() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/speed");
+    let mut seen = 0;
+    let mut wrong = Vec::new();
+    for entry in fs::read_dir(&folder).expect("tests/speed is there") {
+        let path = entry.expect("a file").path();
+        if path.extension().is_none_or(|e| e != "vr") {
+            continue;
+        }
+        let name = path.file_stem().unwrap().to_string_lossy().to_string();
+        let most = MOST_CALLS
+            .iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("{name}.vr needs its line in MOST_CALLS"))
+            .1;
+        let source = fs::read_to_string(&path).unwrap();
+        let luau = translate(&source, false).expect("the speed programs have no mistakes");
+        for helper in WATCHED {
+            let allowed = most
+                .iter()
+                .find(|(h, _)| h == helper)
+                .map_or(0, |(_, n)| *n);
+            let found = calls(&luau, helper);
+            if found > allowed {
+                wrong.push(format!(
+                    "{name}.vr calls {helper}…) {found} times, but at most {allowed}"
+                ));
+            }
+        }
+        seen += 1;
+    }
+    assert_eq!(seen, MOST_CALLS.len(), "every speed program is counted");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A loop goes through an array without copying it, unless it's changed during the loop.
+#[test]
+fn loops_copy_only_arrays_changed_while_looping() {
+    let luau = include_str!("../src/luau/arrays.luau");
+    let each = &luau[luau.find("function V.each(t)").expect("V.each is there")..];
+    let each = &each[..each.find("\nend\n").expect("V.each ends")];
+    let copies = each.matches("table.clone").count();
+    assert_eq!(copies, 0, "V.each copies only through `changing`:\n{each}");
+}
+
+/// A program as Luau, written the old way (`old`) or the new. Writing the old way is one
+/// switch for the whole process, so only one translation happens at a time.
+fn translate(source: &str, old: bool) -> Result<String, Vec<veer::Mistake>> {
+    static TRANSLATING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = TRANSLATING.lock().unwrap_or_else(|e| e.into_inner());
+    veer::luau::write_checks_as_calls(old);
+    let translated = veer::translate(source);
+    veer::luau::write_checks_as_calls(false);
+    translated
+}
+
+/// What a program prints, written the old way (`old`) or the new.
+fn printed(source: &str, old: bool) -> Option<String> {
+    let mut luau = translate(source, old).ok()?;
+    if old {
+        let start = "local V = ...;";
+        assert!(luau.starts_with(start), "{luau}");
+        luau = luau.replacen(start, "local V = ...; V.copy_every_loop = true;", 1);
+    }
+    let mut out = Vec::new();
+    let result = run_luau(&luau, &mut out, CLOCK);
+    let mut text = String::from_utf8_lossy(&out).to_string();
+    if let Err(stop) = result {
+        text.push_str(&format!(
+            "(didn't run to its end)\n{}",
+            veer::run::report("program.vr", &stop)
+        ));
+    }
+    Some(text)
+}
+
+/// Every program in `tests/run`, written the old way, still prints its `.out`: so comparing
+/// with the old way compares with what Veer did before.
+#[test]
+fn run_programs_print_the_same_written_the_old_way() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/run");
+    let mut wrong = Vec::new();
+    for entry in fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "vr") {
+            continue;
+        }
+        let source = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+        // Programs that want another clock are run by the suite; these compare both ways.
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let (Some(old), Some(new)) = (printed(&source, true), printed(&source, false)) else {
+            continue;
+        };
+        if old != new {
+            wrong.push(format!(
+                "{name}\n--- old way ---\n{old}--- new way ---\n{new}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A small, repeatable random number maker (xorshift).
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+
+    fn pick<'a>(&mut self, from: &[&'a str]) -> &'a str {
+        from[self.below(from.len())]
+    }
+}
+
+const INTS: &[&str] = &[
+    "nothing",
+    "0",
+    "1",
+    "7",
+    "-3",
+    "9007199254740990",
+    "9007199254740991",
+    "-9007199254740991",
+];
+const FLOATS: &[&str] = &["nothing", "0.0", "1.5", "-2.25", "123456789.5"];
+const BOOLS: &[&str] = &["nothing", "true", "false"];
+const TEXTS: &[&str] = &["nothing", "\"\"", "\"ab\""];
+const DIVISORS: &[&str] = &["1", "2", "7", "-3", "0.5", "a", "b", "f"];
+
+/// One random statement, using the method's variables: ints `a` and `b`, float `f`, bool `q`,
+/// text `t`, a `Box` `x`, an `Array(int)` `xs` and a plain `Array` `p`.
+fn statement(random: &mut Random) -> String {
+    let int = |r: &mut Random| match r.below(4) {
+        0 => r.pick(INTS).replace("nothing", "a").to_string(),
+        1 => "a".to_string(),
+        2 => "b".to_string(),
+        _ => "x.n".to_string(),
+    };
+    match random.below(22) {
+        0 => format!("a +: {};", int(random)),
+        1 => format!("b -: {};", int(random)),
+        2 => format!("a: {} * {};", int(random), int(random)),
+        3 => format!("b: {} + {} - {};", int(random), int(random), int(random)),
+        4 => format!(
+            "print(a % {}, b / {});",
+            random.pick(DIVISORS),
+            random.pick(DIVISORS)
+        ),
+        5 => format!("f +: {} * 0.5;", int(random)),
+        6 => "print(f > 1, f * 2, a < b);".to_string(),
+        7 => "is q? then { print(\"yes\"); } or { print(\"no\"); }".to_string(),
+        8 => "print(q && true, q || false, not q);".to_string(),
+        9 => "print(t.upper(), t + \"!\", t.count());".to_string(),
+        10 => format!("x.poke({});", int(random)),
+        11 => "print(x.get(), x.n, x.f);".to_string(),
+        12 => format!("x.n +: {};", int(random)),
+        13 => "x.other: new Box; x.other.poke(1); print(x.other.n);".to_string(),
+        14 => "destroy x.other;".to_string(),
+        15 => "print(x.other.get());".to_string(),
+        16 => format!(
+            "loop (int v in xs) {{ {} print(v); }}",
+            random.pick(&[
+                "xs.add(v + 1);",
+                "xs.remove(key: 0);",
+                "xs.clear();",
+                "xs[0]: 9;",
+                "is v > 1? then { stop; }",
+                ""
+            ])
+        ),
+        17 => format!(
+            "loop (key k, int v in xs) {{ {} print(k, v); }}",
+            random.pick(&["xs.remove(key: k);", "xs[\"k\"]: v;", "xs.add(v);", ""])
+        ),
+        18 => "bool z: p[0]; print(z, z || true);".to_string(),
+        19 => "int w: p[1]; print(w + 1);".to_string(),
+        20 => "print(xs, xs.count());".to_string(),
+        _ => "x.flip(); print(x.b);".to_string(),
+    }
+}
+
+/// A random program: a module and several methods, each with random variables (some of them
+/// nothing) and random statements, each method called once, so a problem in one stops only it.
+fn program(random: &mut Random) -> String {
+    let mut out = String::from(
+        "module Box {\n    int n: 1;\n    float f: 0.5;\n    bool b: false;\n    Box other: nothing;\n\
+         \x20   method int get() { return n; }\n    method poke(int by) { n +: by; f *: 2; }\n\
+         \x20   method flip() { b: not b; }\n}\n",
+    );
+    let methods = 2 + random.below(4);
+    for m in 0..methods {
+        out.push_str(&format!("method m{m}() {{\n"));
+        out.push_str(&format!("    int a: {};\n", random.pick(INTS)));
+        out.push_str(&format!("    int b: {};\n", random.pick(INTS)));
+        out.push_str(&format!("    float f: {};\n", random.pick(FLOATS)));
+        out.push_str(&format!("    bool q: {};\n", random.pick(BOOLS)));
+        out.push_str(&format!("    string t: {};\n", random.pick(TEXTS)));
+        out.push_str(&format!(
+            "    Box x: {};\n",
+            random.pick(&["new Box", "new Box", "nothing"])
+        ));
+        out.push_str(&format!(
+            "    Array(int) xs: {};\n",
+            random.pick(&["[1, 2, 3]", "[]", "nothing", "[\"a\": 1, \"b\": 2]"])
+        ));
+        out.push_str(&format!(
+            "    Array p: {};\n",
+            random.pick(&["[false, 1]", "[true, nothing]", "[nothing, 2]"])
+        ));
+        for _ in 0..(2 + random.below(6)) {
+            out.push_str(&format!("    {}\n", statement(random)));
+        }
+        out.push_str("}\n");
+    }
+    for m in 0..methods {
+        out.push_str(&format!("m{m}();\n"));
+    }
+    out.push_str("print(\"the end\");\nend\n");
+    out
+}
+
+#[test]
+fn random_programs_print_the_same_both_ways() {
+    let mut random = Random(0x5eed_0030);
+    let mut ran = 0;
+    for _ in 0..300 {
+        let source = program(&mut random);
+        let (Some(old), Some(new)) = (printed(&source, true), printed(&source, false)) else {
+            continue;
+        };
+        assert_eq!(old, new, "printed differently:\n{source}");
+        ran += 1;
+    }
+    // Most random programs must have no mistakes, or this tests little.
+    if ran <= 200 {
+        let source = program(&mut Random(7));
+        panic!(
+            "only {ran} of 300 random programs ran; this one has mistakes:\n{source}\n{:?}",
+            veer::translate(&source).err()
+        );
+    }
+}

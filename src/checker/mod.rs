@@ -76,6 +76,7 @@ impl<'m> Checker<'m> {
             place: time::Place::Top,
             first_wait: None,
             made_at_top: HashSet::new(),
+            steady: HashSet::new(),
             scopes: Vec::new(),
             method: None,
             module: None,
@@ -214,6 +215,10 @@ struct Checker<'m> {
     /// Top variables whose line has been passed, outside methods: using one before that is a
     /// mistake.
     made_at_top: HashSet<String>,
+    /// Local variables (by where their `Declare` is) that are given a value that isn't
+    /// nothing and never set again in their block: they're never nothing, so using one needs
+    /// no check (decision 197). See [`statements::steady`].
+    steady: HashSet<usize>,
     /// Variables inside blocks and methods, innermost last.
     scopes: Vec<HashMap<String, Var>>,
     /// The method being checked: its name and what it gives back.

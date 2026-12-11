@@ -1,0 +1,21 @@
+-- Speed: maths in loops. Whole numbers and floats added, multiplied and divided, with a
+-- remainder by a written number, over a few million steps.
+int sum: 0;
+loop (int i in 1..3000000) {
+    sum +: i % 7;
+}
+float total: 0;
+float scale: 0.5;
+loop (int i in 1..2000000) {
+    total +: i * scale / 4;
+}
+int count: 0;
+int n: 0;
+loop 1000000 {
+    n +: 3;
+    is n % 2 == 0? then {
+        count +: 1;
+    }
+}
+print(sum, total, count);
+end

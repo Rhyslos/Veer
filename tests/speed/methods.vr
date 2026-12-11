@@ -1,0 +1,39 @@
+-- Speed: calling module methods. A thousand modules, each moved two thousand times, with a
+-- method calling another and one giving back a value.
+module Ball {
+    float x: 0;
+    float vx: 1.5;
+    int hits: 0;
+
+    method move(float d) {
+        x +: vx * d;
+        is x > 100? then {
+            bounce();
+        }
+    }
+
+    method bounce() {
+        x: 0;
+        hits +: 1;
+    }
+
+    method int score() {
+        return hits * 2;
+    }
+}
+
+Array(Ball) balls: [];
+loop 1000 {
+    balls.add(new Ball);
+}
+loop 2000 {
+    loop (Ball b in balls) {
+        b.move(0.5);
+    }
+}
+int total: 0;
+loop (Ball b in balls) {
+    total +: b.score();
+}
+print(total);
+end

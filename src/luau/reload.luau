@@ -246,6 +246,10 @@ do
 			seen[x] = true
 			local meta = getmetatable(x)
 			local veer = meta and rawget(meta, "__veer")
+			if veer == "Array" or veer == "Grid" then
+				-- A loop going through it goes on through it as it was.
+				V.changing(x)
+			end
 			if veer == "Array" then
 				if x.vs == nil then
 					for i = 1, #x do

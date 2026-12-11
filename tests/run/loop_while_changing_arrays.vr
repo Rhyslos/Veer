@@ -1,0 +1,104 @@
+-- A loop goes through an array as it was when the loop started: adding, removing, clearing
+-- and destroying inside the loop doesn't upset it. 0.30 copies the array only when it's
+-- changed during a loop, rather than at the start of every loop (decision 197); every loop
+-- here must go just as before.
+module Goblin {
+    string name: "g";
+}
+
+Array(int) xs: [1, 2, 3];
+loop (int x in xs) {
+    xs.add(x * 10);
+    print("saw", x, "count", xs.count());
+}
+print(xs);
+
+loop (key k, int x in xs) {
+    is x > 5? then { xs.remove(key: k); }
+    print("key", k, "item", x);
+}
+print(xs);
+
+Array(int) scores: [];
+scores["ada"]: 3;
+scores["bo"]: 5;
+scores["cy"]: 9;
+loop (key k, int s in scores) {
+    scores.remove(key: "bo");
+    scores["dee"]: s;
+    print(k, s);
+}
+print(scores);
+
+loop (int x in xs) {
+    xs.clear();
+    print("cleared, still saw", x);
+}
+print(xs, xs.count());
+
+-- Destroying a module takes it out of every array, but the loop still goes through it.
+Goblin a: new Goblin { name: "a" };
+Goblin b: new Goblin { name: "b" };
+Goblin c: new Goblin { name: "c" };
+Array(Goblin) band: [a, b, c];
+loop (Goblin g in band) {
+    is g == a? then { destroy b; }
+    print("goblin", g == nothing, band.count());
+}
+print(band.count());
+
+-- Loops inside loops over the same array, with a change inside.
+Array(int) ys: [1, 2];
+loop (int y in ys) {
+    loop (int z in ys) {
+        is z == 2? then { ys.add(y + z); }
+        print(y, z);
+    }
+}
+print(ys);
+
+-- A loop left early, then the array changed and gone through again.
+Array(int) zs: [5, 6, 7];
+loop (int z in zs) {
+    is z == 6? then { stop; }
+}
+zs.add(8);
+loop (int z in zs) { print("z", z); }
+method int firstBig(Array(int) list) {
+    loop (int v in list) {
+        is v > 5? then { return v; }
+    }
+    return 0;
+}
+print(firstBig(zs));
+zs.remove(key: 0);
+zs[1]: 70;
+loop (int z in zs) {
+    zs[2]: 700;
+    print("z again", z);
+}
+print(zs);
+
+-- Grids too.
+Grid(int) tiles: Grid.filled(2, 2, 1);
+loop (int x, int y, int t in tiles) {
+    tiles[1, 1]: 9;
+    print(x, y, t);
+}
+print(tiles);
+
+-- Code waiting inside a loop while other code changes the array.
+Array(string) names: ["p", "q", "r"];
+async method slowly() {
+    loop (string n in names) {
+        print("slowly", n);
+        wait 0.25;
+    }
+}
+slowly();
+wait 0.25;
+names.add("s");
+names.remove(key: 0);
+wait 1;
+print(names);
+end

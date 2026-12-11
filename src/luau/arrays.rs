@@ -282,10 +282,17 @@ impl Writer {
             Type::Module(ability) if self.is_ability(ability) => {
                 format!("V.as_can({v}, {}, {b}, {a})", luau_text(ability))
             }
-            Type::Module(module) => format!(
-                "V.as_module({v}, {}, {b}, {a})",
-                crate::luau::module_ref(module)
-            ),
+            Type::Module(module) => {
+                // Made from that very module, it's one, and not destroyed (a destroyed module
+                // is given another metatable): asked here, so that costs no call.
+                let m = crate::luau::module_ref(module);
+                if super::checks_as_calls() {
+                    return format!("V.as_module({v}, {m}, {b}, {a})");
+                }
+                format!(
+                    "(if getmetatable({v}) == {m} then {v} else V.as_module({v}, {m}, {b}, {a}))"
+                )
+            }
             Type::Array(_)
             | Type::Grid(_)
             | Type::Vector2

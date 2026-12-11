@@ -102,6 +102,49 @@ function V.list(items, of: string)
 	return setmetatable(items, array_meta(of))
 end
 
+-- Arrays and grids being looped through. A loop goes through the items as they were when it
+-- started, so adding or removing items inside the loop doesn't upset it. Rather than copying
+-- the items at the start of every loop, each loop notes that it's going through the array (a
+-- walk), and reads the array itself; only when something is about to change an array that
+-- has walks is a copy made, as the array still is, and every walk under way goes on through
+-- that copy (`changing`). Walks are kept weakly: a loop left early (`stop`, `return`, a
+-- problem) is let go of with its loop, and at worst a change copies once for it.
+local walks = setmetatable({}, { __mode = "k" })
+
+-- A new walk through array or grid `t`, and the set of walks it's in.
+local function walk(t)
+	local set = walks[t]
+	if set == nil then
+		set = setmetatable({}, { __mode = "k" })
+		walks[t] = set
+	end
+	local w = {}
+	set[w] = true
+	return w, set
+end
+
+-- Before anything changes array or grid `t`: each walk going through it gets a copy of it as it
+-- is now, to go on through.
+local function changing(t)
+	local set = walks[t]
+	if set == nil or next(set) == nil then
+		return
+	end
+	local copy
+	if t.cells ~= nil then
+		copy = table.clone(t.cells)
+	elseif t.vs == nil then
+		copy = table.clone(t)
+	else
+		copy = { ks = table.clone(t.ks), vs = table.clone(t.vs) }
+	end
+	for w in set do
+		w.copy = copy
+	end
+	table.clear(set)
+end
+V.changing = changing
+
 -- The fuller form, made in place from a plain list.
 local function to_full(t)
 	local n = #t
@@ -226,12 +269,14 @@ end
 
 -- scores[k]: v;
 function V.set(t, k, v)
+	changing(t)
 	put(t, k, keep(v))
 	hold(t, v)
 end
 
 -- scores.add(v): to the end, with the next whole-number key.
 function V.add(t, v)
+	changing(t)
 	hold(t, v)
 	if t.vs == nil then
 		t[#t + 1] = keep(v)
@@ -255,6 +300,7 @@ end
 
 -- scores.remove(k): the other items keep their keys. A key that isn't there does nothing.
 function V.remove(t, k)
+	changing(t)
 	local vs = t.vs
 	if vs == nil then
 		if type(k) ~= "number" then
@@ -318,6 +364,7 @@ end
 
 -- scores.clear(): no items, and a plain list again.
 function V.clear(t)
+	changing(t)
 	table.clear(t)
 end
 
@@ -361,6 +408,26 @@ local function keys_and_items(t)
 	return ks, list
 end
 
+-- For tests only (tests/speed.rs): with `V.copy_every_loop` set, every loop copies its array
+-- as it starts, as before 0.30, so the two ways can be compared.
+local function copied_each(t)
+	local ks, list
+	if t.vs == nil then
+		list = table.clone(t)
+	else
+		ks, list = keys_and_items(t)
+	end
+	local i = 0
+	return function()
+		i += 1
+		local v = list[i]
+		if v == nil then
+			return nil
+		end
+		return if ks then ks[i] else i - 1, out(v)
+	end
+end
+
 -- For `loop (key k, int s in scores)`: each key and item, in order, as they were when the loop
 -- started, so adding or removing items inside the loop doesn't upset it. A stable helper for
 -- hosts too (docs/host-api.md), going through an array given to a host's call: so it refuses
@@ -371,28 +438,37 @@ function V.each(t)
 		local what = if t == nil then "nothing" elseif type(t) == "table" and meta and type(rawget(meta, "__veer")) == "string" then "a `" .. rawget(meta, "__veer") .. "`" else "a " .. type(t)
 		V.stop("`V.each` goes through an array's keys and items, and was given " .. what .. ". Give it an array, like `for key, item in V.each(list) do … end`; ask whether a value is nothing first.")
 	end
+	if V.copy_every_loop then
+		return copied_each(t)
+	end
+	local w, set = walk(t)
+	local i = 0
 	if t.vs == nil then
-		-- A plain list: its keys are the positions, so only the items are copied.
-		local list = table.clone(t)
-		local i = 0
+		-- A plain list: its keys are the positions.
 		return function()
 			i += 1
-			local v = list[i]
+			local v = (w.copy or t)[i]
 			if v == nil then
+				set[w] = nil
 				return nil
 			end
 			return i - 1, out(v)
 		end
 	end
-	local ks, list = keys_and_items(t)
-	local i = 0
 	return function()
-		i += 1
-		local k = ks[i]
-		if k == nil then
-			return nil
+		local from = w.copy or t
+		local ks = from.ks
+		while true do
+			i += 1
+			local k = ks[i]
+			if k == nil then
+				set[w] = nil
+				return nil
+			end
+			if k ~= HOLE then
+				return k, out(from.vs[k])
+			end
 		end
-		return k, out(list[i])
 	end
 end
 
@@ -806,18 +882,34 @@ function V.grid_set(g, x: number, y: number, v, where: string)
 				.. ".height()? then { … }`."
 		)
 	end
+	changing(g)
 	g.cells[y * g.w + x + 1] = keep(v)
 	hold(g, v)
 end
 
 -- For `loop (int x, int y, int tile in tiles)`: row by row, the top row first.
 function V.grid_each(g)
-	local w, cells = g.w, table.clone(g.cells)
+	local w = g.w
+	if V.copy_every_loop then
+		local cells = table.clone(g.cells)
+		local i = 0
+		return function()
+			i += 1
+			local v = cells[i]
+			if v == nil then
+				return nil
+			end
+			local x = (i - 1) % w
+			return x, (i - 1 - x) // w, out(v)
+		end
+	end
+	local walking, set = walk(g)
 	local i = 0
 	return function()
 		i += 1
-		local v = cells[i]
+		local v = (walking.copy or g.cells)[i]
 		if v == nil then
+			set[walking] = nil
 			return nil
 		end
 		local x = (i - 1) % w
@@ -835,6 +927,7 @@ function V.let_go(thing)
 	holders[thing] = nil
 	for t in held do
 		if rawget(getmetatable(t), "__veer") == "Grid" then
+			changing(t)
 			local cells = t.cells
 			for i, v in cells do
 				if v == thing then
