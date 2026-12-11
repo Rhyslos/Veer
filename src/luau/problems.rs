@@ -187,14 +187,12 @@ impl Writer {
     pub(super) fn save_tool(&mut self, e: &Expr, name: &str, args: &[Arg]) -> String {
         let save = self.value(&args[0].value);
         let save = if args[0].value.maybe_nothing {
-            format!(
-                "V.n({save}, {})",
-                luau_text(&format!(
-                    "{} is nothing, so it can't be a save's name. Give it a name first, like \
-                     \"slot1\".",
-                    shown(&args[0].value)
-                ))
-            )
+            let message = format!(
+                "{} is nothing, so it can't be a save's name. Give it a name first, like \
+                 \"slot1\".",
+                shown(&args[0].value)
+            );
+            super::values::or_miss(&save, &luau_text(&message))
         } else {
             save
         };

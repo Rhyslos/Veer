@@ -127,7 +127,8 @@ do
 	-- it was sent.
 	local hearing = false
 	function W.deliver(mark: number)
-		if hearing then
+		-- Nothing sent since `mark` is the usual case: then there's nothing to do.
+		if hearing or #W.queue <= mark then
 			return
 		end
 		hearing = true

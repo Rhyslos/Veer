@@ -1,0 +1,35 @@
+-- Speed: the program first measured for 0.30, a mix of module method calls and a long sum.
+module Ball {
+    float x: 0;
+    float vx: 1.5;
+    int hits: 0;
+
+    method move(float d) {
+        x +: vx * d;
+        is x > 100? then {
+            x: 0;
+            hits +: 1;
+        }
+    }
+}
+
+Array balls: [];
+loop 1000 {
+    balls.add(new Ball);
+}
+int total: 0;
+loop 2000 {
+    loop (Ball b in balls) {
+        b.move(0.5);
+    }
+}
+loop (Ball b in balls) {
+    total +: b.hits;
+}
+int sum: 0;
+loop (int i in 1..3000000) {
+    sum +: i % 7;
+}
+print(total);
+print(sum);
+end

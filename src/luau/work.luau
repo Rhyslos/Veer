@@ -736,6 +736,9 @@ do
 
 	-- Lets every task that can go on now go on, in the order they became ready.
 	function W.drain()
+		if next(W.ready) == nil then
+			return
+		end
 		local i = 1
 		while W.ready[i] do
 			local w = W.ready[i]

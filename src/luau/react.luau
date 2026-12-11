@@ -15,12 +15,21 @@
 
 do
 	-- The options `option` is in, outermost first, ending with itself.
+	-- Worked out once for each option, as an option's place never changes; only read.
+	local chains = setmetatable({}, { __mode = "k" })
+	local NO_OPTION = {}
 	local function options(option)
-		local out = {}
-		while option ~= nil do
-			table.insert(out, 1, option)
-			option = option.outer
+		local out = chains[option or NO_OPTION]
+		if out ~= nil then
+			return out
 		end
+		out = {}
+		local at = option
+		while at ~= nil do
+			table.insert(out, 1, at)
+			at = at.outer
+		end
+		chains[option or NO_OPTION] = out
 		return out
 	end
 

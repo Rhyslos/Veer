@@ -1,0 +1,32 @@
+-- Speed: going through arrays. Loops over arrays of numbers and of keys, adding up, finding
+-- the biggest and filling a new array, many times over.
+Array(int) numbers: [];
+loop (int i in 0..9999) {
+    numbers.add(i % 100);
+}
+int sum: 0;
+int most: 0;
+loop 300 {
+    loop (int v in numbers) {
+        sum +: v;
+        is v > most? then {
+            most: v;
+        }
+    }
+}
+Array(float) halves: [];
+loop (int v in numbers) {
+    halves.add(v / 2);
+}
+Array(int) scores: [];
+scores["ada"]: 3;
+scores["bo"]: 5;
+scores["cy"]: 9;
+int keyed: 0;
+loop 200000 {
+    loop (key k, int s in scores) {
+        keyed +: s;
+    }
+}
+print(sum, most, halves.count(), keyed);
+end

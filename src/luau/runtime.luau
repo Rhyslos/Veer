@@ -141,15 +141,28 @@ function V.n(x, message: string)
 	return x
 end
 
+-- A value found to be nothing where it mustn't be. The program asks first, in its own code,
+-- so a value that's there costs no call: `(lives or V.miss("lives is nothing, …"))`.
+function V.miss(message: string): never
+	stop(message)
+end
+
 -- An int, checked to still fit in an int after maths.
 function V.whole(x: number): number
 	if x ~= x or x > MOST or x < -MOST then
-		stop(
-			"A whole number went past 9,007,199,254,740,991, the most an int holds. "
-				.. "For bigger numbers, use a bigInt."
-		)
+		V.too_big()
 	end
 	return x
+end
+
+-- An int that went past the most an int holds. The program asks first, in its own code, when
+-- a sum is set straight into a variable or field: `if not (_w >= -M and _w <= M) then
+-- V.too_big() end`.
+function V.too_big(): never
+	stop(
+		"A whole number went past 9,007,199,254,740,991, the most an int holds. "
+			.. "For bigger numbers, use a bigInt."
+	)
 end
 
 function V.divide(a: number, b: number, message: string): number
@@ -756,7 +769,8 @@ function V.is_module(x): boolean
 	return meta ~= nil and rawget(meta, "__module") == true
 end
 
--- A module that mustn't be nothing (or destroyed) here.
+-- A module that mustn't be nothing (or destroyed) here. A module held by a name is asked about
+-- in the program's own code instead: `(if b == nil or b.__gone then V.miss("…") else b)`.
 function V.m(thing, message: string)
 	if thing == nil or thing.__gone then
 		stop(message)

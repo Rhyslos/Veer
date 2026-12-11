@@ -1,0 +1,19 @@
+-- Speed: vectors and the maths tools. Points moved, measured and turned, a few hundred
+-- thousand times.
+Vector3 at: [0, 0, 0];
+Vector3 heading: [1, 0, 0.5];
+float far: 0;
+loop (int i in 1..300000) {
+    at +: heading * 0.01;
+    far +: at.length();
+    is i % 1000 == 0? then {
+        heading: heading.normalized();
+    }
+}
+Vector2 a: [3, 4];
+float angles: 0;
+loop (int i in 1..200000) {
+    angles +: Maths.sin(i) + Maths.abs(Maths.cos(i)) + Maths.clamp(a.x, 0, 2);
+}
+print(at, far, angles);
+end

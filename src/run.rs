@@ -180,6 +180,9 @@ pub(crate) fn runtime(
     program: &Translated,
     values: impl mlua::IntoLuaMulti,
 ) -> mlua::Result<Table> {
+    // The runtime runs as plain Luau: made native, it would take about 50 ms longer to load,
+    // every run, for little gain (decision 197). The program itself, loaded after, is native.
+    lua.enable_jit(false);
     let (helpers, inside): (Table, Table) = lua.load(RUNTIME).set_name("=runtime").call(values)?;
     if program.shape.is_some() {
         lua.load(RELOAD_RUNTIME)
@@ -191,6 +194,7 @@ pub(crate) fn runtime(
             .set_name("=debugger")
             .call::<()>((&helpers, &inside))?;
     }
+    lua.enable_jit(program.debug.is_none());
     Ok(helpers)
 }
 

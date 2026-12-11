@@ -27,6 +27,8 @@ Luau's C++ is built by mlua's `luau0-src` crate, which since mlua 0.12 leaves Lu
 LUAU_CXXFLAGS = "-DNDEBUG"
 ```
 
+**Native code** (since 0.30, decision 197): Veer's `run` feature turns on mlua's `luau-jit`, so the Luau Veer brings can turn code into the computer's own native code, which runs faster. Cargo joins features together, so this is the host's Luau too, on Windows and Linux alike. `Hosted::new` loads Veer's runtime as plain Luau (made native, it would take about 50 ms longer to load, for little gain), then leaves native code on for what's loaded after it: the program, new code from a reload, and the host's own Luau. When the program was translated for debugging, native code stays off, since the debugger reads each piece of code's place on the call stack, which only plain Luau keeps exactly. A host that wants plain Luau calls `game.lua().enable_jit(false)` after `Hosted::new` and before `start()`: the program and everything loaded after it is then plain Luau, doing exactly the same, only slower. What a host chooses before `Hosted::new` is replaced by it.
+
 When Veer moves to a newer `mlua`, the host moves with it by taking the newer Veer, and Veer's changelog says what changed for hosts.
 
 ## Running a program: `Hosted`
@@ -55,7 +57,7 @@ loop {
 }
 ```
 
-- **`Hosted::new(lua, program, names, options)`** loads Veer's runtime into the host's own Luau (it takes the `Lua`), with reloading's side when the program was translated for an editor's session and the debugger's when for debugging. Nothing of the program runs yet, so the host can set up `V.hosted` and its own Luau first, through **`helpers()`**.
+- **`Hosted::new(lua, program, names, options)`** loads Veer's runtime into the host's own Luau (it takes the `Lua`), with reloading's side when the program was translated for an editor's session and the debugger's when for debugging, and turns on native code for what's loaded after it unless debugging ([above](#use-veermlua-never-a-mlua-of-your-own)). Nothing of the program runs yet, so the host can set up `V.hosted` and its own Luau first, through **`helpers()`**.
 - **`Options`** says where what's printed goes (`print`), where problems go (`problem`; without it they're kept for `take_problems()`), where `Save` keeps saves (`saves`), the host's own random numbers (`chance`, anything with `float()` and `seed(n)`, so a game plays the same every run; it gives the shared `Random`'s numbers and `Random.seed`, while a game's own generators, `Random dice: 42;` since 0.26, are Veer's own and never call it), and the debugger's [`Steer`](#debugging-from-rust).
 - **`start()`** runs the top of the file. **`frame(delta)`** runs one frame; it does nothing while the program is paused or stopped. **`status()`** says `Busy`, `Done` or `Quit` (waiting code stuck for good is a problem). **`quit()`** stops the program as `quit;` does.
 - **`attach(module, fields)`** puts a module on one of the host's things, as `V.attach` does, and gives it back as a [`Module`](#reading-and-writing-fields).

@@ -129,6 +129,25 @@ const MOST_HANDED: usize = 50;
 /// the top of a file, they're kept in a table instead (`T.v_lives`), which has no limit.
 const MOST_TOP_LOCALS: usize = 150;
 
+/// See [`write_checks_as_calls`].
+static CHECKS_AS_CALLS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// For tests only: from now on, write every check as a call to the runtime, as Veer did
+/// before 0.30 (`V.n(x, "…")`, `V.whole(a + b)`, `V.remainder(a, 7, "…")`), rather than
+/// asking in the program's own code (decision 197). A program must do exactly the same either
+/// way: `tests/speed.rs` runs random programs both ways and compares. It's one switch for the
+/// whole process (translating may happen on a thread of its own), so a test using it keeps
+/// other translations from running meanwhile.
+#[doc(hidden)]
+pub fn write_checks_as_calls(on: bool) {
+    CHECKS_AS_CALLS.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether checks are written as calls (see [`write_checks_as_calls`]).
+pub(crate) fn checks_as_calls() -> bool {
+    CHECKS_AS_CALLS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The program as Luau. It takes the runtime's helpers as its value (`...`). Tests are left
 /// out, as `veer run` wants.
 pub fn write(program: &Program) -> String {
@@ -540,6 +559,10 @@ struct Writer {
     /// value gives the name. A long sum is written one step at a time this way (see
     /// `values.rs`).
     preset: Option<(*const crate::ast::Expr, String)>,
+    /// A sum of whole numbers about to be set straight into a variable or field, written
+    /// without `V.whole`: the statement checks that it fits in an int itself (see
+    /// [`Writer::set_to`]). Taken once it's written.
+    bare_whole: Option<*const crate::ast::Expr>,
     /// How many values the value being written is inside, so a deep one can be given room of
     /// its own (see `values.rs`).
     value_depth: usize,
@@ -598,6 +621,7 @@ impl Writer {
             try_loops: 0,
             count_round: None,
             preset: None,
+            bare_whole: None,
             value_depth: 0,
             block_depth: 0,
             tests,
@@ -795,6 +819,7 @@ impl Writer {
             try_loops: 0,
             count_round: None,
             preset: None,
+            bare_whole: None,
             value_depth: 0,
             block_depth: 0,
             tests: self.tests,
@@ -972,7 +997,7 @@ mod tests {
             "{luau}"
         );
         assert_eq!(lines[1], "v_s = v_S[\"B.C\"];");
-        assert_eq!(lines[2], "V.print(V.bool_text(V.inside(V.n(v_s, \"s is nothing, so it isn't any option, and can't be inside S.B. Ask first: `is s != nothing && s in S.B?`.\"), v_S[\"B\"])));");
+        assert_eq!(lines[2], "V.print(V.bool_text(V.inside((if v_s == nil then V.miss(\"s is nothing, so it isn't any option, and can't be inside S.B. Ask first: `is s != nothing && s in S.B?`.\") else v_s), v_S[\"B\"])));");
     }
 
     #[test]
@@ -982,8 +1007,8 @@ mod tests {
                 .unwrap();
         let line = luau.lines().nth(2).unwrap();
         assert!(
-            line.starts_with("v_n = (if V.n(v_s, ")
-                && line.contains(") == v_S[\"A\"] then 1 else 2);"),
+            line.starts_with("v_n = (if (if v_s == nil then V.miss(")
+                && line.contains(" else v_s) == v_S[\"A\"] then 1 else 2);"),
             "{line}"
         );
     }
@@ -1030,7 +1055,7 @@ mod tests {
         let lines: Vec<&str> = luau.lines().collect();
         assert!(lines[0].ends_with("v_f = function(v_n)"), "{luau}");
         assert!(
-            lines[1].starts_with("local v_m = V.whole(V.n(v_n, "),
+            lines[1].starts_with("local v_m = V.whole((v_n or V.miss("),
             "{luau}"
         );
         assert_eq!(lines[2], "do return v_m end;");
@@ -1061,15 +1086,15 @@ mod tests {
         let source = "data Q { int y; }\ndata P { Q q; }\nP p: { q: { y: 1 } };\np.q.y +: 2;\nend";
         let luau = crate::translate(source).unwrap();
         let line = luau.lines().nth(3).unwrap();
-        assert!(line.starts_with("do local _h1 = V.n(v_p, "), "{line}");
-        assert!(line.contains("local _h2 = V.n(_h1.v_q, "), "{line}");
+        assert!(line.starts_with("do local _h1 = (v_p or V.miss("), "{line}");
+        assert!(line.contains("local _h2 = (_h1.v_q or V.miss("), "{line}");
         assert!(
             line.contains(
-                "v_p = V.dwith(_h1, \"v_q\", V.dwith(_h2, \"v_y\", V.whole(V.n(_h2.v_y, "
+                "v_p = V.dwith(_h1, \"v_q\", V.dwith(_h2, \"v_y\", V.whole((_h2.v_y or V.miss("
             ),
             "{line}"
         );
-        assert!(line.ends_with(") + 2))); end;"), "{line}");
+        assert!(line.ends_with(")) + 2))); end;"), "{line}");
     }
 
     #[test]

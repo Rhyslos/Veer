@@ -1,0 +1,119 @@
+-- 0.30 asks whether a value is nothing in the program's own code, rather than calling a
+-- helper (decision 197). Each problem must still be the same message on the same line, for
+-- every kind of value: numbers, text, bools (where `false` is a value, not nothing),
+-- modules (destroyed ones count as nothing), arrays, fields and method values.
+module Dog {
+    string name: "Rex";
+    int hp: 3;
+    float speed: 1.5;
+    bool happy: false;
+    Dog friend: nothing;
+
+    method hurt(int by) {
+        hp -: by;
+        print(name, "hp", hp);
+    }
+
+    method run() {
+        speed *: 2;
+        print(name, "speed", speed);
+    }
+
+    method mood() {
+        is happy? then { print(name, "is happy"); } or { print(name, "isn't happy"); }
+    }
+
+    method visit() {
+        print(name, "visits", friend.name);
+    }
+
+    method greet() {
+        print(friend.name, "says hello");
+    }
+
+    method shout() {
+        print(name.upper());
+    }
+}
+
+Dog rex: new Dog;
+rex.hurt(1);
+rex.run();
+rex.mood();
+rex.visit();
+rex.shout();
+
+-- Fields set to nothing: each method stops on its own line, and the game carries on.
+rex.hp: nothing;
+rex.hurt(1);
+rex.speed: nothing;
+rex.run();
+rex.happy: nothing;
+rex.mood();
+rex.name: nothing;
+rex.shout();
+print("still going");
+
+-- A field holding a destroyed module counts as nothing.
+Dog bo: new Dog { name: "Bo" };
+rex.name: "Rex";
+rex.friend: bo;
+rex.visit();
+destroy bo;
+rex.greet();
+
+-- Variables of every kind.
+method numbers() {
+    int a: nothing;
+    print(a + 1);
+}
+numbers();
+method floats() {
+    float f: nothing;
+    print(f * 2);
+}
+floats();
+method words() {
+    string s: nothing;
+    print(s.count());
+}
+words();
+method answers() {
+    bool yes: false;
+    bool maybe: nothing;
+    print(yes && true, yes || true);
+    print(maybe && true);
+}
+answers();
+method compared() {
+    float f: nothing;
+    print(f > 1);
+}
+compared();
+method lists() {
+    Array(int) xs: nothing;
+    xs.add(1);
+}
+lists();
+method kept() {
+    Dog d: new Dog { name: "Kit" };
+    d.hurt(1);
+    destroy d;
+    d.hurt(1);
+}
+kept();
+method called() {
+    method int(int n) twice: nothing;
+    print(twice(2));
+}
+called();
+method falseInPlainArray() {
+    Array stuff: [false, true, nothing];
+    bool first: stuff[0];
+    print(first, first || true);
+    bool last: stuff[2];
+    print(last && true);
+}
+falseInPlainArray();
+print("the end");
+end

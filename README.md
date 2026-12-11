@@ -6,7 +6,9 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.29.0)
+## What works today (version 0.30.0)
+
+Version 0.30 makes **programs run faster, doing exactly the same** (decision 197, and the [changelog](CHANGELOG.md)): checks for `nothing` are asked in place rather than by calling a helper, checks that can't fail are left out, loops copy their array only when it changes during the loop, and the program runs as Luau's native code. A program mixing a thousand modules' method calls with a long sum went from about 1.1 seconds to under half a second. Nothing a program prints or stops with changes. `tools/speed/speed.sh` times the speed programs in `tests/speed`.
 
 Version 0.29 adds **comments over several lines** and **text in single quotes** (decisions 194 and 195, and the [changelog](CHANGELOG.md)), both from the review of the early decisions: `--[[ … ]]` is a comment however many lines it takes, and `'like this'` works exactly as `"like this"`. Nothing that worked before changes meaning.
 
@@ -351,6 +353,7 @@ The tests are described in [tests/README.md](tests/README.md), and how the code 
 | [RELEASING.md](RELEASING.md) | How a release of Veer is made. |
 | [src/](src/README.md) | The translator and the `veer` command. |
 | [tests/](tests/README.md) | Test programs and the tests that run them. |
+| [tools/speed/](tools/speed/README.md) | `speed.sh`, which times the speed programs in `tests/speed`, before and after a change. |
 | [.cargo/config.toml](.cargo/config.toml) | Builds Luau without its self-checks in release builds, so it runs at full speed. |
 | [.github/](.github/README.md) | The checks GitHub runs on every change, and the workflow that makes a release. |
 | [CLAUDE.md](CLAUDE.md) | Working notes for Claude sessions. |

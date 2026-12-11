@@ -1,0 +1,16 @@
+1 -2 -2.5 -10.0 0.0
+2 -1 -2.0 -8.0 1.0
+0 0 -1.5 -6.0 2.0
+1 -2 -1.0 -4.0 0.5
+2 -1 -0.5 -2.0 1.5
+0 0 0.0 0.0 0.0
+1 -2 0.5 2.0 1.0
+2 -1 1.0 4.0 2.0
+0 0 1.5 6.0 0.5
+1 -2 2.0 8.0 1.5
+2 -1 2.5 10.0 0.0
+35
+1.5 1.875 0.0 0.5
+stops_divide_by_written_numbers.vr, line 14: z is 0, and numbers can't be divided by 0. Ask first: `is z != 0? then { … }`.
+stops_divide_by_written_numbers.vr, line 19: z is 0, and numbers can't be divided by 0. Ask first: `is z != 0? then { … }`.
+the end

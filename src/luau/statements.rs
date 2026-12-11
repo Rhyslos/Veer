@@ -271,10 +271,11 @@ impl Writer {
 
     /// `int lives: 3;`: a new local, or a top name given its value.
     fn declare(&mut self, d: &Declare) -> String {
-        let value = self.value(&d.value);
         if self.depth == 0 {
-            format!("{} = {value};", self.name(&d.name))
+            let target = self.name(&d.name);
+            self.set_to(&target, &d.value)
         } else {
+            let value = self.value(&d.value);
             format!("local v_{} = {value};", d.name)
         }
     }
@@ -283,7 +284,8 @@ impl Writer {
     fn change(&mut self, statement: &Statement) -> String {
         match statement {
             Statement::Set { name, value, .. } => {
-                format!("{} = {};", self.name(name), self.value(value))
+                let target = self.name(name);
+                self.set_to(&target, value)
             }
             Statement::Call(call) => {
                 // Changing an array kept in a data block is a whole statement of its own.

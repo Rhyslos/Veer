@@ -115,7 +115,7 @@ impl Writer {
                             "{name} is nothing, so it can't be called. Give it a method first, \
                              or ask before calling it: `is {name} != nothing? then {{ … }}`."
                         );
-                        let f = format!("V.n({held}, {})", luau_text(&message));
+                        let f = or_miss(&held, &luau_text(&message));
                         return self.call_with(None, "V.go_value", vec![f], args, written_order);
                     }
                     Callee::Method => ("nil".to_string(), self.name(name)),
@@ -149,7 +149,7 @@ impl Writer {
                         "{name} is nothing, so it can't be called. Give it a method first, or ask \
                          before calling it: `is {name} != nothing? then {{ … }}`."
                     );
-                    let callee = format!("V.n({held}, {})", luau_text(&message));
+                    let callee = or_miss(&held, &luau_text(&message));
                     self.call_to(None, &callee, args, written_order)
                 }
             },
@@ -236,6 +236,27 @@ impl Writer {
         }
     }
 
+    /// `target = value;`, for a variable or field. A sum of whole numbers set this way is
+    /// checked to fit in an int by the statement itself rather than by a call to `V.whole`,
+    /// and only set once it's known to fit, as before: `do local _w = a + b; if not (_w >=
+    /// -M and _w <= M) then V.too_big() end; target = _w; end;`.
+    pub(super) fn set_to(&mut self, target: &str, value: &Expr) -> String {
+        if !whole_sum(value) || super::checks_as_calls() {
+            return format!("{target} = {};", self.value(value));
+        }
+        self.bare_whole = Some(value as *const Expr);
+        let v = self.value(value);
+        if self.bare_whole.take().is_some() {
+            // Written some other way, with its own check.
+            return format!("{target} = {v};");
+        }
+        let w = self.hidden("w");
+        format!(
+            "do local {w} = {v}; if not ({w} >= -{MOST} and {w} <= {MOST}) then V.too_big() end; \
+             {target} = {w}; end;"
+        )
+    }
+
     /// A value, stopping the program with `message` when it's `nothing`. Only values that
     /// might be `nothing` are checked.
     pub(super) fn checked(&mut self, e: &Expr, message: &str) -> String {
@@ -249,13 +270,48 @@ impl Writer {
         } else {
             format!("{message}{}", nothing_fix(e))
         };
-        // A module also counts as nothing once it's destroyed.
-        let helper = if matches!(e.ty, Type::Module(_)) {
-            "V.m"
-        } else {
-            "V.n"
-        };
-        format!("{helper}({v}, {})", luau_text(&message))
+        let message = luau_text(&message);
+        if super::checks_as_calls() {
+            let helper = if matches!(e.ty, Type::Module(_)) {
+                "V.m"
+            } else {
+                "V.n"
+            };
+            return format!("{helper}({v}, {message})");
+        }
+        // The question is asked here, in the program's own code, so a value that's there
+        // costs no call (decision 197). The message is only handed over when it's needed.
+        let again = self.read_twice(e);
+        if matches!(e.ty, Type::Module(_)) {
+            // A module also counts as nothing once it's destroyed.
+            if again {
+                return format!("(if {v} == nil or {v}.__gone then V.miss({message}) else {v})");
+            }
+            return format!("V.m({v}, {message})");
+        }
+        if never_false(&e.ty) {
+            // Only nothing (nil) and `false` fail `or`, and a value of this type is never
+            // `false`.
+            return or_miss(&v, &message);
+        }
+        if again {
+            return format!("(if {v} == nil then V.miss({message}) else {v})");
+        }
+        format!("V.n({v}, {message})")
+    }
+
+    /// Whether a value can be read twice over in Luau, giving the same both times and doing
+    /// nothing else: a variable, or a field of the module whose code is running (never a
+    /// host's stand-in), but not one the host fills in, which it may work out each time.
+    pub(super) fn read_twice(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Name(_) => true,
+            ExprKind::FieldOf { of, name } => {
+                matches!(of.kind, ExprKind::Me | ExprKind::SelfWord)
+                    && !self.host_fields.contains(name)
+            }
+            _ => false,
+        }
     }
 
     /// A question's value: `nothing` isn't a yes or a no, so it stops the program.
@@ -552,6 +608,14 @@ impl Writer {
                      `is {r} != 0? then {{ … }}`."
                 ));
                 let big = left.ty == Type::BigInt || right.ty == Type::BigInt;
+                // A number written as itself that isn't 0 can always be divided by.
+                if !big
+                    && matches!(sign, "/" | "%")
+                    && written_not_zero(right)
+                    && !super::checks_as_calls()
+                {
+                    return format!("({a} {sign} {b})");
+                }
                 match (sign, big, &e.ty) {
                     ("/", true, _) => format!("V.big_divide({a}, {b}, {zero})"),
                     ("/", false, _) => format!("V.divide({a}, {b}, {zero})"),
@@ -560,6 +624,10 @@ impl Writer {
                     ("+", true, _) => format!("V.big_add({a}, {b})"),
                     ("-", true, _) => format!("V.big_take({a}, {b})"),
                     ("*", true, _) => format!("V.big_times({a}, {b})"),
+                    (_, false, Type::Int) if self.bare_whole == Some(e as *const Expr) => {
+                        self.bare_whole = None;
+                        format!("({a} {sign} {b})")
+                    }
                     (_, false, Type::Int) => format!("V.whole({a} {sign} {b})"),
                     _ => format!("({a} {sign} {b})"),
                 }
@@ -603,6 +671,65 @@ fn nothing_fix(e: &Expr) -> String {
         _ => "…",
     };
     format!(" Give a value to use instead of nothing with `??`: `{s} ?? {example}`.")
+}
+
+/// `value`, which mustn't be nothing and is never `false`, stopping the program with
+/// `message` (already Luau text) when it's nothing: `(value or V.miss("…"))`, which calls
+/// nothing when it's there.
+pub(super) fn or_miss(value: &str, message: &str) -> String {
+    if super::checks_as_calls() {
+        return format!("V.n({value}, {message})");
+    }
+    format!("({value} or V.miss({message}))")
+}
+
+/// The biggest whole number an int holds, as the runtime's `MOST`.
+const MOST: &str = "9007199254740991";
+
+/// Whether a value is a sum, difference or product of whole numbers (not bigInts), which
+/// `V.whole` checks still fits in an int.
+fn whole_sum(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Binary { sign, left, right } => {
+            e.ty == Type::Int
+                && matches!(*sign, "+" | "-" | "*")
+                && left.ty != Type::BigInt
+                && right.ty != Type::BigInt
+        }
+        _ => false,
+    }
+}
+
+/// Whether a value is a number written as itself (`7`, `0.5`) that isn't 0.
+fn written_not_zero(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Int(digits) => {
+            e.ty != Type::BigInt && digits.bytes().any(|b| matches!(b, b'1'..=b'9'))
+        }
+        ExprKind::Float(f) => *f != 0.0,
+        _ => false,
+    }
+}
+
+/// Whether a value of this type, when it's there, is never Luau's `false`, so `value or …`
+/// only goes on to the `…` when the value is nothing. A `bool` can be `false`, and a value
+/// whose type isn't known while translating (a plain `Array`'s item, a key) might be one.
+fn never_false(ty: &Type) -> bool {
+    matches!(
+        ty,
+        Type::Int
+            | Type::Float
+            | Type::BigInt
+            | Type::Text
+            | Type::Module(_)
+            | Type::Array(_)
+            | Type::Grid(_)
+            | Type::Vector2
+            | Type::Vector3
+            | Type::Rotation
+            | Type::Colour
+            | Type::Data(_)
+    )
 }
 
 /// What to say when one side of a sum is `nothing`: for the left side, then the right.

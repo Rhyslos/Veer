@@ -1,0 +1,47 @@
+saw 1 count 4
+saw 2 count 5
+saw 3 count 6
+[1, 2, 3, 10, 20, 30]
+key 0 item 1
+key 1 item 2
+key 2 item 3
+key 3 item 10
+key 4 item 20
+key 5 item 30
+[1, 2, 3]
+ada 3
+bo 5
+cy 9
+["ada": 3, "cy": 9, "dee": 9]
+cleared, still saw 1
+cleared, still saw 2
+cleared, still saw 3
+[] 0
+goblin false 2
+goblin true 2
+goblin false 2
+2
+1 1
+1 2
+2 1
+2 2
+2 3
+[1, 2, 3, 4]
+z 5
+z 6
+z 7
+z 8
+6
+z again 70
+z again 7
+z again 8
+[1: 70, 2: 700, 3: 8]
+0 0 1
+1 0 1
+0 1 1
+1 1 1
+[[1, 1], [1, 9]]
+slowly p
+slowly q
+slowly r
+[1: "q", 2: "r", 3: "s"]
