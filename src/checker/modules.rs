@@ -123,6 +123,16 @@ impl Checker<'_> {
             if !self.is_module(&d.name) {
                 continue;
             }
+            // `like Pool(Bullett)`: the types given are checked as anywhere a type is used.
+            let (parent, at) = (parent.clone(), *at);
+            let filled = self
+                .modules
+                .get(&parent)
+                .is_some_and(|m| m.filled.is_some());
+            if filled && self.typed_known(&parent, at) {
+                continue;
+            }
+            let (parent, at) = (&parent, &at);
             let message = if self.is_ability(parent) {
                 Some(format!(
                     "`{parent}` is an ability, a list of methods, and `like` builds on a module. \

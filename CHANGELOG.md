@@ -11,6 +11,7 @@ Decision 193 (2026-12-11), the project lead's. A change to how modules are writt
 - **`init { }` stays optional, and is the one place for setup code.** Code written straight in a module (`print("made");`, `World.foes.add(self);`, `hp +: 1;`) is a mistake showing the line moved into `init`, or into an `async` method for code that waits.
 - **`has { }` is a mistake** that shows the lines to write without it. `veer format` doesn't change it by itself, since it leaves files with mistakes as they are.
 - **`hp: 5;` straight in a module** without such a field in the module it's built on is a mistake saying a field needs its type (`int hp: 5;`), or showing it in `init` if it's meant as setup.
+- **Fixed:** a module built on one filled in with a type Veer doesn't know (`module BulletPool like Pool(Bullett)`) is now a mistake naming the type; before, it could stop the translator.
 - **Tools:** `veer info`, a host's field tools and Properties (hints and groups), hot reload (fields added, taken out or retyped anywhere in a module), the debugger, `Save` and `veer format` (which keeps the order as written) work as before.
 
 **Changing your code:** take out each `has {` and its `}`, keeping the fields inside, one to a line: `has { int hp: 10; }` becomes `int hp: 10;`, and
