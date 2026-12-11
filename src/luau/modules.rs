@@ -69,6 +69,10 @@ impl Writer {
         if let Some(methods) = self.methods_about(d) {
             self.put(d.pos.line, &methods);
         }
+        // What each run of fields writes, line by line: written below in the order the module
+        // is written, so a run sharing a line with a method's `}` or `{` comes after or before
+        // it, as written.
+        let mut run_puts: Vec<Vec<(usize, String)>> = vec![Vec::new(); field_runs(d).len()];
         if let Some(has) = d
             .has
             .as_ref()
@@ -84,13 +88,13 @@ impl Writer {
                     format!("{{\"v_{0}\", \"{0}\"{float}}}", f.name)
                 })
                 .collect();
-            self.put(
+            run_puts[0].push((
                 first_field_line(d),
-                &format!("M.__fields = {{{}}};", fields.join(", ")),
-            );
+                format!("M.__fields = {{{}}};", fields.join(", ")),
+            ));
         }
         if let Some(about) = self.about(d) {
-            self.put(first_field_line(d), &about);
+            run_puts[0].push((first_field_line(d), about));
         }
         if let Some(has) = &d.has {
             // `g` holds the fields given in `new Dog { … }`, each in a table of its own (it may
@@ -160,11 +164,10 @@ impl Writer {
             };
             let mut fields = fields.into_iter().peekable();
             for (i, (first, end)) in runs.iter().enumerate() {
-                self.put(
+                run_puts[i].push((
                     first.line,
-                    &format!("{} = function(self, g{only}{st})", named(i)),
-                );
-                self.depth += 1;
+                    format!("{} = function(self, g{only}{st})", named(i)),
+                ));
                 while let Some((pos, key, text, is_static)) =
                     fields.next_if(|(pos, _, _, _)| pos < end)
                 {
@@ -181,36 +184,87 @@ impl Writer {
                         (false, false, true) => format!("if not st then {text} end;"),
                         (false, false, false) => text,
                     };
-                    self.put(pos.line, &text);
+                    run_puts[i].push((pos.line, text));
                 }
-                self.depth -= 1;
-                self.put(end.line, "end;");
+                run_puts[i].push((end.line, "end;".to_string()));
             }
+            let last = runs.len() - 1;
+            let after = runs[last].1.line;
             if runs.len() > 1 {
                 let calls: Vec<String> = (0..runs.len())
                     .map(|i| format!("{}(self, g{only}{st});", named(i)))
                     .collect();
-                self.put(
-                    d.close.line,
-                    &format!(
+                run_puts[last].push((
+                    after,
+                    format!(
                         "M.__own = function(self, g{only}{st}) {} end;",
                         calls.join(" ")
                     ),
-                );
+                ));
             }
             if statics {
                 // Gives the static fields their starting values: as the program starts, or,
                 // when reloading, those in `only`.
-                self.put(
-                    d.close.line,
-                    "M.__start_static = function(only) M.__own(M.__static, nil, only, true) end;",
-                );
+                run_puts[last].push((
+                    after,
+                    "M.__start_static = function(only) M.__own(M.__static, nil, only, true) end;"
+                        .to_string(),
+                ));
             }
         }
         let outer = std::mem::replace(&mut self.in_module, true);
         let outer_module = self
             .module_name
             .replace(crate::project::as_written(&d.name, &self.renamed));
+        // Everything in the module, written in the order it's written in, so pieces sharing a
+        // line come out in the right order.
+        enum Part {
+            Fields(usize),
+            Init,
+            Method(usize),
+            Reaction(usize),
+            Links,
+        }
+        let mut parts: Vec<(crate::mistake::Pos, Part)> = field_runs(d)
+            .iter()
+            .enumerate()
+            .map(|(i, (first, _))| (*first, Part::Fields(i)))
+            .collect();
+        parts.extend(d.init.iter().map(|(at, _)| (*at, Part::Init)));
+        parts.extend(
+            d.methods
+                .iter()
+                .enumerate()
+                .map(|(i, m)| (m.pos, Part::Method(i))),
+        );
+        parts.extend(
+            d.reactions
+                .iter()
+                .enumerate()
+                .map(|(i, r)| (r.pos, Part::Reaction(i))),
+        );
+        parts.extend(d.links.first().map(|l| (l.pos, Part::Links)));
+        parts.sort_by_key(|(at, _)| *at);
+        for (_, part) in parts {
+            match part {
+                Part::Fields(i) => {
+                    for (line, text) in std::mem::take(&mut run_puts[i]) {
+                        self.put(line, &text);
+                    }
+                }
+                Part::Init => self.module_init(d),
+                Part::Method(i) => self.module_method(&d.methods[i]),
+                Part::Reaction(i) => self.reaction(&d.reactions[i]),
+                Part::Links => self.module_links(&d.links),
+            }
+        }
+        self.in_module = outer;
+        self.module_name = outer_module;
+        self.put(d.close.line, "end; P[#P + 1] = function()");
+    }
+
+    /// A module's `init`, as `M.__init`.
+    fn module_init(&mut self, d: &ModuleDef) {
         if let Some((pos, body)) = &d.init {
             self.put(pos.line, "M.__init = function(self)");
             self.naming = Some(("init", "init".to_string()));
@@ -218,35 +272,30 @@ impl Writer {
             let guard = self.own_guard("M.__init", false);
             self.put(body.close.line, &format!("end;{guard}"));
         }
-        for m in &d.methods {
-            for p in &m.params {
-                self.note_variable(m.pos.line, &p.name, &p.ty);
-            }
-            self.naming = Some(("method", m.name.clone()));
-            let params: Vec<String> = std::iter::once("self".to_string())
-                .chain(m.params.iter().map(|p| format!("v_{}", p.name)))
-                .collect();
-            self.put(
-                m.pos.line,
-                &format!("M.v_{} = function({})", m.name, params.join(", ")),
-            );
-            self.function_body(m.pos.line, m.body.close.line, &m.body.statements, true);
-            let guard = self.own_guard(&format!("M.v_{}", m.name), m.is_async || m.is_static);
-            let guard = if self.guard && !m.is_async && guard.is_empty() {
-                // A static method has no module of its own: guarded as one at the top is.
-                format!(" M.v_{0} = V.guard(M.v_{0});", m.name)
-            } else {
-                guard
-            };
-            self.put(m.body.close.line, &format!("end;{guard}"));
+    }
+
+    /// One of a module's methods, as `M.v_name`.
+    fn module_method(&mut self, m: &crate::ast::Method) {
+        for p in &m.params {
+            self.note_variable(m.pos.line, &p.name, &p.ty);
         }
-        for r in &d.reactions {
-            self.reaction(r);
-        }
-        self.module_links(&d.links);
-        self.in_module = outer;
-        self.module_name = outer_module;
-        self.put(d.close.line, "end; P[#P + 1] = function()");
+        self.naming = Some(("method", m.name.clone()));
+        let params: Vec<String> = std::iter::once("self".to_string())
+            .chain(m.params.iter().map(|p| format!("v_{}", p.name)))
+            .collect();
+        self.put(
+            m.pos.line,
+            &format!("M.v_{} = function({})", m.name, params.join(", ")),
+        );
+        self.function_body(m.pos.line, m.body.close.line, &m.body.statements, true);
+        let guard = self.own_guard(&format!("M.v_{}", m.name), m.is_async || m.is_static);
+        let guard = if self.guard && !m.is_async && guard.is_empty() {
+            // A static method has no module of its own: guarded as one at the top is.
+            format!(" M.v_{0} = V.guard(M.v_{0});", m.name)
+        } else {
+            guard
+        };
+        self.put(m.body.close.line, &format!("end;{guard}"));
     }
 
     /// What a host needs to know of a module's fields to read and write them by name

@@ -1,0 +1,18 @@
+-- Fields sharing a line with a method's braces, as a file not yet laid out may have them:
+-- each still starts with its value, and the methods around them still work.
+module Goblin {
+    private static int angriest: 7;
+    method growl() { print("grr"); }    int hp: 3;
+    static method int most() {
+        return angriest;
+    }}
+
+module Orc { int a: 1; method f() { print(a); } int b: a + 1; method g() { print(b); } }
+
+Goblin g: new Goblin;
+g.growl();
+print(g.hp, Goblin.most());
+Orc o: new Orc;
+o.f();
+o.g();
+end
