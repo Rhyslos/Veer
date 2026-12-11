@@ -8,6 +8,8 @@ Gaps the rulebook still needs filled, each with Claude's recommendation. The pro
 
 Noted by the project lead, not yet designed or decided. Not part of the language until answered. `check` on values, saving modules and modules as keys were decided on 2026-12-08 (decisions 172 to 174) and built in 0.22.
 
+- **A review of the early decisions (the project lead, 2026-12-11, for later).** Much of Veer was decided in one night, quickly. Plan: go through those decisions one by one with the project lead, asking each question again *without* showing the old answer; record the new answers; compare them with what was decided before; and only where they differ, discuss whether to rework. No big rework before that comparison. Known candidate: a module's `has { }` and `init { }` (the project lead first wanted `has` to be the setup; options discussed: fields and setup in one block, or `has`/`init` optional with fields and code straight in the module, or a keyword for looser modules — not decided).
+
 - *(Also raised: `>=` and `<=`. These already exist, since 0.2: rulebook section 9, "Comparing". Nothing to do.)*
 
 ## Next: where Veer meets the engine
