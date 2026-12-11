@@ -248,7 +248,7 @@ impl Checker<'_> {
             .is_some_and(|info| info.has(&path.join(".")))
     }
 
-    /// `state: Asleep;` in a `has`, where the state isn't known yet: the option in full
+    /// `state: Asleep;` straight in a module, where the state isn't known yet: the option in full
     /// (the first state's, if several have it), when it's one of a state's options.
     pub(super) fn bare_in_has(&self, e: &Expr) -> Option<String> {
         let path = written_path(e)?;

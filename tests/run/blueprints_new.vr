@@ -5,12 +5,10 @@ ability Playable {
 }
 
 module Card can Playable {
-    has {
-        int cost: 1;
-        int attack: 1;
-        int health: 1;
-        private int played: 0;
-    }
+    int cost: 1;
+    int attack: 1;
+    int health: 1;
+    private int played: 0;
 
     init {
         print("A card is drawn");
@@ -25,11 +23,11 @@ module Card can Playable {
 }
 
 module Skeleton like Card {
-    has { attack: 2; }
+    attack: 2;
 }
 
 module LichKing like Card {
-    has { cost: 7; attack: 5; health: 7; }
+    cost: 7; attack: 5; health: 7;
 
     method arrival() {
         print("The Lich King rises");

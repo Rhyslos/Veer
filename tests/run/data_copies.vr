@@ -33,9 +33,7 @@ print(sprint.clip, back.clip);
 
 -- To a field.
 module Hero {
-    has {
-        Move move: { speed: 5, clip: "walk" };
-    }
+    Move move: { speed: 5, clip: "walk" };
 }
 Hero hero: new Hero;
 hero.move: sprint;

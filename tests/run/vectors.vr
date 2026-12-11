@@ -30,7 +30,7 @@ print(a.x, copy.x);
 
 -- In arrays and modules.
 module Ship {
-    has { Vector3 place: [0, 0, 0]; }
+    Vector3 place: [0, 0, 0];
     method move() { place.z +: 1; }
 }
 Ship ship: new Ship;

@@ -17,6 +17,6 @@ data_value_mistakes.vr, line 21: `l` is a `float`, but `j` is a `Move`. Give it 
 data_value_mistakes.vr, line 22: `Move` is a data block, not a method, so it can't be called with `( )`. Its values are written in braces: `Move kept: { speed: …, clip: … };`.
 data_value_mistakes.vr, line 23: `Move` is a data block's shape, so it can't be given a value. To keep one, make a variable: `Move kept: { speed: …, clip: … };`.
 data_value_mistakes.vr, line 24: `Move` is a data block, and `like` asks about modules. A data block's type is known before running; to compare its values, use `==`: `j == { speed: …, clip: … }`.
-data_value_mistakes.vr, line 25: `Move` is a data block, and `like` builds on a module. Build on a module, or give `Pet` a field that holds a `Move`: `has { Move kept: { … }; }`.
+data_value_mistakes.vr, line 25: `Move` is a data block, and `like` builds on a module. Build on a module, or give `Pet` a field that holds a `Move`: `Move kept: { … };`.
 data_value_mistakes.vr, line 27: `j` is a `Move` and `Mood.Calm` is a `Mood`, so they can never be the same. Compare it with a `Move`, like `j == { speed: …, clip: … }`.
 Nothing was run.

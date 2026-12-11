@@ -68,7 +68,7 @@ impl Checker<'_> {
             .map_or("DoorState.Locked".to_string(), |s| self.first_option(s));
         format!(
             "`{module}` has no state of its own, so it has no `{name}`. To give it a state, \
-             write the option it starts in inside its `has`: `state: {example};`."
+             write the option it starts in straight in the module: `state: {example};`."
         )
     }
 

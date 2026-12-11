@@ -1,7 +1,7 @@
 -- A problem in waiting code names its own line.
 
 module Gate {
-    has { int opened: nothing; }
+    int opened: nothing;
 
     async method open() {
         wait 0.5;

@@ -12,7 +12,7 @@ use veer::project::{translate_hosted, Host, InMemory};
 use veer::run::Stop;
 
 const LIBRARY: &str =
-    "export module Entity {\n    has {\n        Vector2 position: [0, 0];\n    }\n}\nend\n";
+    "export module Entity {\n    \n        Vector2 position: [0, 0];\n    \n}\nend\n";
 
 const GAME: &str = "\
 state Mood = [Calm, Angry, Combat [Melee, Ranged]];
@@ -22,37 +22,37 @@ data Move {
     string clip;
 }
 module Crate {
-    has {
+    
         int hp: 3;
-    }
+    
 }
 module Barrel {
-    has {
+    
         int hp: 1;
-    }
+    
 }
 module BigCrate like Crate {
-    has {
+    
         hp: 9;
-    }
+    
 }
 module Depot {
-    has {
+    
         Blueprint(Crate) kind: BigCrate;
         Crate made: nothing;
-    }
+    
     init {
         made: new kind;
         print(\"made\", made, made.hp);
     }
 }
 single module Score {
-    has {
+    
         int points: 0;
-    }
+    
 }
 module Goblin {
-    has {
+    
         int hp: 10;
         bigInt gold: 5;
         float speed: 1.5;
@@ -75,7 +75,7 @@ module Goblin {
         lock int id: 7;
         static int count: 0;
         Cooldown reload: 0.5;
-    }
+    
     init {
         Goblin.count +: 1;
         print(\"init\", hp, gold, speed, angry, name, spot, place, turn, tint, mood, move);
@@ -84,10 +84,10 @@ module Goblin {
     method string later() { return \"later \" + hp; }
 }
 assembly Camp {
-    has {
+    
         Crate store;
         int fires: 1;
-    }
+    
 }
 print(\"ready\");
 end

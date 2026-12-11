@@ -2,14 +2,14 @@
 -- quarter of a second; `seconds` counts them, so every line shows when it ran.
 
 module Clock {
-    has { float seconds: 0; }
+    float seconds: 0;
     update { seconds +: delta; }
 }
 
 Clock clock: new Clock;
 
 module Gate {
-    has { int opened: 0; }
+    int opened: 0;
 
     async method openForAWhile() {
         print(clock.seconds, "Gate opens");

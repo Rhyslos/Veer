@@ -17,9 +17,9 @@ use veer::run::Stop;
 const LIBRARY: &str = "\
 export module Entity {
     event Entered(Entity who);
-    has {
+    
         string name: \"\";
-    }
+    
 }
 end
 ";

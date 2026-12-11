@@ -2,11 +2,9 @@
 event Taunted();
 
 module Goblin {
-    has {
-        int hp: 10;
-        private int rage: 0;
-        private static int angriest: 0;
-    }
+    int hp: 10;
+    private int rage: 0;
+    private static int angriest: 0;
 
     link Taunted: growl;
 

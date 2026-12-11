@@ -5,9 +5,7 @@
 state Mood = [Asleep, Awake [Alert, Angry], Gone];
 
 module Goblin {
-    has {
-        state: Mood.Asleep;
-    }
+    state: Mood.Asleep;
 
     method go(Mood to) {
         state: to;

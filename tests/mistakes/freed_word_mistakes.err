@@ -1,4 +1,4 @@
-freed_word_mistakes.vr, line 1: `group "…";` names a heading for the fields after it, so it goes inside a module's `has`: `has { group "Movement"; float speed: 5; }`.
+freed_word_mistakes.vr, line 1: `group "…";` names a heading for the fields after it, so it goes inside a module, above them: `module Hero { group "Movement"; float speed: 5; }`.
 freed_word_mistakes.vr, line 2: `when` goes inside a `check`, one for each option: `check mood { when Calm { … } when Angry { … } }`.
 freed_word_mistakes.vr, line 3: `error` goes straight after a `try` block: `try { … } error (string message) { … }`.
 freed_word_mistakes.vr, line 4: `error` goes straight after a `try` block: `try { … } error (string message) { … }`.

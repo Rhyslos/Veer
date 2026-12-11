@@ -11,15 +11,13 @@ data Move {
 }
 
 module Goblin {
-    has {
-        string name: "Grub";
-        int hp: 10;
-        float speed: 2;
-        Move move: { speed: 3, clip: "walk" };
-        Goblin friend: nothing;
-        method int(int n) rule: nothing;
-        state: Mood.Calm;
-    }
+    string name: "Grub";
+    int hp: 10;
+    float speed: 2;
+    Move move: { speed: 3, clip: "walk" };
+    Goblin friend: nothing;
+    method int(int n) rule: nothing;
+    state: Mood.Calm;
 
     method rage() {
         state: Mood.Angry;
@@ -27,26 +25,20 @@ module Goblin {
 }
 
 module Shaman like Goblin {
-    has {
-        int mana: 5;
-        int hp: 6;
-    }
+    int mana: 5;
+    int hp: 6;
 }
 
 module Rock {
 }
 
 module Box {
-    has {
-        Box inside: nothing;
-    }
+    Box inside: nothing;
 }
 
 assembly Hut {
-    has {
-        Box chest;
-        int doors: 1;
-    }
+    Box chest;
+    int doors: 1;
 }
 
 Goblin g: new Goblin { name: "Grøt" };

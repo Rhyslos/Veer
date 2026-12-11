@@ -7,8 +7,6 @@ ability B can A {
 }
 
 assembly House {
-    has {
-        A door;
-    }
+    A door;
 }
 end

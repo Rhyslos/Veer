@@ -337,8 +337,8 @@ impl Checker<'_> {
                     .min()
                     .map_or("DoorState.Locked".to_string(), |s| self.first_option(s));
                 format!(
-                    "`{module}` has no state of its own. Give it one in its `has`, with the \
-                     option it starts in: `state: {example};`."
+                    "`{module}` has no state of its own. Give it one, written straight in the \
+                     module with the option it starts in: `state: {example};`."
                 )
             }
             None => "`state` on its own means a module's own state, inside one of its methods: \
@@ -369,7 +369,7 @@ impl Checker<'_> {
                 ExprKind::MethodValue { .. } => Some(format!(
                     "`{s}` is a method, so it can't be given a value. To keep a method in a \
                      module, give it a field that holds one: \
-                     `has {{ method int(int n) rule: nothing; }}`."
+                     `method int(int n) rule: nothing;`."
                 )),
                 ExprKind::StateOption { .. } => Some(format!(
                     "`{s}` is one of a state's options, which never change. To keep an option, \
@@ -420,7 +420,7 @@ impl Checker<'_> {
                 pos,
                 format!(
                     "`{s}` is locked: it keeps the value it starts with. To change it, take `lock` \
-                     off in `{module}`'s `has` (line {}).",
+                     off its field in `{module}` (line {}).",
                     field.pos.line
                 ),
             );

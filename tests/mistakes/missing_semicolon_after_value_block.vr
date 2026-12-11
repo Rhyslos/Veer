@@ -9,10 +9,8 @@ attach Move: Pose {
     Run: { speed: 6, clip: "run" };
 }
 module Hero {
-    has {
-        Move move: { speed: 5, clip: "walk" }
-        int hp: 3;
-    }
+    Move move: { speed: 5, clip: "walk" }
+    int hp: 3;
 }
 Timer spawning: every 0.5 {
     print("spawn");

@@ -2,6 +2,39 @@
 
 What each version of Veer added, newest first.
 
+## 0.28.0: fields straight in the module
+
+Decision 193 (2026-12-11), the project lead's. A change to how modules are written: programs with `has { }` need changing (below).
+
+- **Fields are written straight in a module:** `int hp: 10;` on its own line inside `module Goblin { … }`, with no `has { }` around it. Everything fields had works the same: hints (`(0..20, "tip")`), `group "…";` headings, `private`, `static`, `lock`, parts in an assembly, the module's own `state: Mood.Calm;`, and fields given a new starting value written short (`cost: 7;`) in a module built on another.
+- **Any order:** fields, `init`, methods, `update` and the rest can come in any order. Starting values are still worked out in the order written, all before `init` runs.
+- **`init { }` stays optional, and is the one place for setup code.** Code written straight in a module (`print("made");`, `World.foes.add(self);`, `hp +: 1;`) is a mistake showing the line moved into `init`, or into an `async` method for code that waits.
+- **`has { }` is a mistake** that shows the lines to write without it. `veer format` doesn't change it by itself, since it leaves files with mistakes as they are.
+- **`hp: 5;` straight in a module** without such a field in the module it's built on is a mistake saying a field needs its type (`int hp: 5;`), or showing it in `init` if it's meant as setup.
+- **Tools:** `veer info`, a host's field tools and Properties (hints and groups), hot reload (fields added, taken out or retyped anywhere in a module), the debugger, `Save` and `veer format` (which keeps the order as written) work as before.
+
+**Changing your code:** take out each `has {` and its `}`, keeping the fields inside, one to a line: `has { int hp: 10; }` becomes `int hp: 10;`, and
+
+```
+module Goblin {
+    has {
+        int hp: 10;
+        private int rage: 0;
+    }
+}
+```
+
+becomes
+
+```
+module Goblin {
+    int hp: 10;
+    private int rage: 0;
+}
+```
+
+Veer's mistake on each `has` shows the lines to keep. For hosts: a library's own `.vr` files need the same change; nothing in the Rust or Luau tools changes.
+
 ## 0.27.0: options without the state's name
 
 Decision 192 (2026-12-11), the project lead's. Nothing that worked before changes meaning.

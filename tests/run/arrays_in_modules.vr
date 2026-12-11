@@ -1,9 +1,7 @@
 -- Arrays in fields: each module made gets its own. Arrays are shared, not copied.
 module Bag {
-    has {
-        Array(int) items: [];
-        Array(string) names: ["a"];
-    }
+    Array(int) items: [];
+    Array(string) names: ["a"];
     method put(int n) {
         items.add(n);
         items[0] +: 100;

@@ -623,7 +623,7 @@ end
 -- Modules
 --
 -- A module (`C.Dog`) is a table holding its methods, with `__own`, which gives a new one the
--- fields its `has` says. A module made from it is a table whose metatable is `C.Dog`, so its
+-- fields written in it. A module made from it is a table whose metatable is `C.Dog`, so its
 -- methods are found there; `like` sends anything a module hasn't got on to the one it's built
 -- on. A destroyed module is emptied and given a metatable that counts it as nothing, so living
 -- modules cost nothing extra.
@@ -685,7 +685,7 @@ function V.new(module, ...)
 	end
 	own_fields(module, thing, given)
 	if given then
-		-- A field given that the module only gets with `like` from a module without a `has`.
+		-- A field given that the module only gets with `like` from a module without fields of its own.
 		for key, value in given do
 			if rawget(thing, key) == nil then
 				thing[key] = value[1]

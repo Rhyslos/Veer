@@ -1,10 +1,10 @@
 export module Goblin {
-    has { int hp: 10; }
+    int hp: 10;
     method tick() { hp +: 1; print("old", hp); }
 }
 export method hello() { print("hello from before"); }
 module Ghost {
-    has { int n: 0; }
+    int n: 0;
     update { n +: 1; }
 }
 Ghost ghost: new Ghost;

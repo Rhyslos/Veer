@@ -81,7 +81,7 @@ impl<'t> Parser<'t, '_> {
                 t.pos,
                 format!(
                     "A data block holds values only, never methods. To give `{data}` methods, \
-                     make it a module: `module {data} {{ has {{ … }} method … }}`."
+                     make it a module: `module {data} {{ … method … }}`, its fields straight in it."
                 ),
             );
         }

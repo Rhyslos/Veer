@@ -1,6 +1,6 @@
 -- Two files may each have something of their own with the same name: each file sees its own.
 import showOther, Box from "other";
-module Helper { has { int n: 1; } }
+module Helper { int n: 1; }
 int count: 10;
 method helper() { print("main's helper, count", count); }
 helper();

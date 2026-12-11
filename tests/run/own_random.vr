@@ -52,10 +52,8 @@ print(low.int(1, 100) == fromA[0]);
 
 -- Kept in a module, each game's own: one dungeon's rolls never change another's.
 module Dungeon {
-    has {
-        Random rolls: 3;
-        int depth: 1;
-    }
+    Random rolls: 3;
+    int depth: 1;
 
     method roll() {
         print("room", depth, rolls.int(1, 20));

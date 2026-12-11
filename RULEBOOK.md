@@ -32,7 +32,7 @@ end
 
 A variable is declared with its type, its name and a value. It keeps that type forever.
 
-**`:` sets a value,** whenever and wherever one is set: declaring a variable, changing it, a field in `has` or `new`, a key in an array. `=` is only used to define a state's options (section 8), and `==` compares (section 9). Inside a text's braces, `:` gives a number's pattern (section 9). This is a trial: if `:` doesn't work out in practice, it can go back to `=`.
+**`:` sets a value,** whenever and wherever one is set: declaring a variable, changing it, a field in a module or in `new`, a key in an array. `=` is only used to define a state's options (section 8), and `==` compares (section 9). Inside a text's braces, `:` gives a number's pattern (section 9). This is a trial: if `:` doesn't work out in practice, it can go back to `=`.
 
 ```
 int lives: 3;
@@ -64,7 +64,7 @@ bool alive: true;
 - **A `float` holds about 15 to 17 digits.** There's no `double` for now: a `float` already holds as much as one would. `double` may come with a compiled version, if it's needed then.
 - There are no sized number types: no `int8`, `uint32` and the like.
 
-**Names** are made of letters, digits and `_`. Veer's own words can't be names, except those with a job in only one place, which are names everywhere else: `from` (in `import`), `by` (after a range), `over` and `ease` (in a `tween`), `then` (after a question), `when` (in a `check`), `error` (after a `try`), `all` and `first` (after `await`, and `all` after `export` and `import`), `strict` (on its own: `strict;`), `can` (after a module's or ability's name, and in `is x can Hittable?`), and `group` and `has` (inside a module). So `int first: 1;`, `string error: "";` and `method bool has(Blueprint K)` are fine, and each word still does its job in its own place:
+**Names** are made of letters, digits and `_`. Veer's own words can't be names, except those with a job in only one place, which are names everywhere else: `from` (in `import`), `by` (after a range), `over` and `ease` (in a `tween`), `then` (after a question), `when` (in a `check`), `error` (after a `try`), `all` and `first` (after `await`, and `all` after `export` and `import`), `strict` (on its own: `strict;`), `can` (after a module's or ability's name, and in `is x can Hittable?`), and `group` (inside a module) and `has` (only in `has {`, which is a mistake since Veer 0.28: section 13). So `int first: 1;`, `string error: "";` and `method bool has(Blueprint K)` are fine, and each word still does its job in its own place:
 
 ```
 int first: 1;
@@ -229,7 +229,7 @@ setMood(Busy);                      -- when setMood takes a Mood
 ```
 
 - **Where it works:** setting a variable, field or array item of the state's type (and their starting values), a module's own `state: Angry;` in its methods, a value given to a method or an event that takes the state, `return` from a method giving it, `==`, `!=` and `in` beside a value of the state (on either side of `==`), an array typed with it (`Array(Mood) moods: [Calm, Busy];`), a data block's value of it, and `either`, `??` and `check` giving a value into such a place. `when` and the one-line check have always taken options this way.
-- **Where it doesn't:** anywhere Veer can't tell which state is meant, such as `print(Busy)`, a plain `Array`, a key, or a module's `state: Mood.Calm;` in its `has` (which is where the module's state is chosen). There the state's name goes in front; leaving it out is a mistake that shows the full form.
+- **Where it doesn't:** anywhere Veer can't tell which state is meant, such as `print(Busy)`, a plain `Array`, a key, or a module's `state: Mood.Calm;` written straight in the module (which is where the module's state is chosen). There the state's name goes in front; leaving it out is a mistake that shows the full form.
 - **When a name could mean two things:** a variable, field or other name of the same name as the option is used only if it fits the place; when the name and the option both fit, it's a mistake asking for the option in full (`Mood.Busy`) or another name for the variable.
 
 **An option with options inside it is a group.** Something is always in one of a group's inner options, never in the group itself, so `GameState.ActiveGame` on its own isn't a value: a variable holds `GameState.ActiveGame.Exploration` or `GameState.ActiveGame.Combat`. A group is still named to ask about everything inside it: `now in GameState.ActiveGame` (section 9), `update ActiveGame`, `enter ActiveGame` and `exit ActiveGame` (section 14), and a `when` (section 7).
@@ -685,14 +685,12 @@ print(pack);        -- [Goblin { state: Calm, hp: 10, name: "Grub" }, Goblin { �
 
 ## 13. Modules and methods
 
-A `module` describes a thing: its fields in `has { }`, and its methods after them. Veer has no `class` or `object`: a module is both.
+A `module` describes a thing: its fields, written straight in it, and its methods. Veer has no `class` or `object`: a module is both.
 
 ```
 module Dog {
-    has {
-        string name: "Rex";
-        int hp: 10;
-    }
+    string name: "Rex";
+    int hp: 10;
 
     method bark() {
         print(name + " says woof!");
@@ -714,9 +712,7 @@ print(pet.name);
 
 ```
 single module Game {
-    has {
-        int score: 0;
-    }
+    int score: 0;
 
     method addPoint() {
         score +: 1;
@@ -733,6 +729,29 @@ Game.addPoint();
 - **A module a host puts on its things** (section 18) is a template, one for each thing.
 - `.` reads a field and calls a method: `pet.name`, `pet.bark()`.
 
+### Fields: written straight in the module
+
+A module's **fields** are written straight in it, one to a line, each with its type, its name and its starting value: `int hp: 10;`. Its fields, `init`, methods, `update`, `enter`, `exit`, events and links can come **in any order**; fields are often written first, but a field below a method works the same.
+
+```
+module Goblin {
+    int hp: 10;
+    private int rage: 0;
+
+    method growl() {
+        rage +: 1;
+    }
+
+    static int count: 0;
+}
+```
+
+- **Everything a field can have works here:** hints and `group "…";` headings (below), `private`, `static` and `lock` in front, a part with no value in an assembly, and, in a module built on another, a field given a new starting value written short (`cost: 7;`, below). The module's own state is chosen here too: `state: Mood.Calm;`.
+- **Starting values are worked out in the order the fields are written,** each time a module is made, before its `init` runs, wherever `init` is written.
+- **Code that does something never goes straight in a module:** setup goes in `init`, and code for another time in a method or an `update` block. A line like `print("a goblin is made");` written straight in a module is a mistake that shows it moved: "`print("a goblin is made");` is code straight inside the module. Code that should run when a goblin is made goes in `init`: `init { print("a goblin is made"); }`. Code that should run at another time goes in a method or an `update` block." Code that waits (`wait 1;`) is shown in an `async` method instead, since `init` can't wait.
+- **`hp: 5;` straight in a module** gives a field of the module it's built on a new starting value (below). In a module not built on another, or one whose field it isn't, it's a mistake saying a field needs its type, `int hp: 5;`, or, if it's meant as setup, to put it in `init`: `init { hp: 5; }`.
+- **Until Veer 0.28, fields went in a `has { }`.** It's a mistake now that shows the lines to write: "Fields go straight in the module now, with no `has { }` around them (Veer 0.28): take out `has {` and its `}`, and write `int hp: 10;` and `private int rage: 0;` on their own." `veer format` never changes it by itself, since it leaves a file with mistakes as it is.
+
 ### self: the module itself
 
 Inside a module's own code, **`self`** is the module whose code is running: this very goblin, not goblins in general. Its fields and methods can be used by name alone (`hp -: 1;`); `self` is for when the module itself is needed, as a value:
@@ -741,9 +760,7 @@ Inside a module's own code, **`self`** is the module whose code is running: this
 event Died(Goblin who);
 
 module Goblin {
-    has {
-        int hp: 10;
-    }
+    int hp: 10;
 
     init {
         World.foes.add(self);        -- the world keeps a list of every goblin
@@ -777,15 +794,13 @@ module Goblin {
 
 ### Setup when a module is made
 
-A field's starting value can be worked out: a new module, a method's answer, a random number. They're worked out in order, each time a module is made, so a field can use the fields above it. Then `init { }` runs, once:
+**`init { }` is optional, and is the one place for code that sets a module up.** A field's starting value can be worked out: a new module, a method's answer, a random number. They're worked out in order, each time a module is made, so a field can use the fields above it. Then `init { }` runs, once:
 
 ```
 module Hero {
-    has {
-        Sword weapon: new Sword;      -- each hero gets a sword of its own
-        int hp: Random.int(8, 12);
-        int most: hp;
-    }
+    Sword weapon: new Sword;      -- each hero gets a sword of its own
+    int hp: Random.int(8, 12);
+    int most: hp;
 
     init {
         print("A hero with " + hp + " hp");
@@ -797,17 +812,15 @@ module Hero {
 
 ### Hints for a Properties panel
 
-An editor's Properties panel shows a module's fields, to see and change them while making a game. **Hints** say how: after a field's starting value, in brackets, a **range** its number should stay in, a **tip** saying what it's for, or both, in that order. **`group "…";`** above fields puts them under a heading, until the next `group` or the end of `has`:
+An editor's Properties panel shows a module's fields, to see and change them while making a game. **Hints** say how: after a field's starting value, in brackets, a **range** its number should stay in, a **tip** saying what it's for, or both, in that order. **`group "…";`** above fields puts them under a heading, until the next `group` or the module's end:
 
 ```
 module Hero {
-    has {
-        group "Movement";
-        float speed: 5 (0..10, "How fast it walks");
-        int jumps: 1 (0..3);
-        group "Looks";
-        string name: "Ada" ("Shown above its head");
-    }
+    group "Movement";
+    float speed: 5 (0..10, "How fast it walks");
+    int jumps: 1 (0..3);
+    group "Looks";
+    string name: "Ada" ("Shown above its head");
 }
 ```
 
@@ -815,22 +828,20 @@ module Hero {
 - **A tip is plain text,** without values in it.
 - **Veer only checks them; it never keeps a value inside its range.** `hero.speed: 50;` is fine: a range is for the panel's slider, and the game's own code decides what happens.
 - **A private field can have hints,** but a Properties panel doesn't show private fields, so Veer gives a hint saying so.
-- Mistakes, each with the fix: a range on text, a `bool` or anything else that isn't a number; a range the wrong way round (`10..0`); a point in a whole number's range (`0.5..2` on an `int`); a starting value outside the range; a tip with values in it; `group` outside a module's `has`, an empty group name, and a group with no fields after it.
+- Mistakes, each with the fix: a range on text, a `bool` or anything else that isn't a number; a range the wrong way round (`10..0`); a point in a whole number's range (`0.5..2` on an `int`); a starting value outside the range; a tip with values in it; `group` outside a module, an empty group name, and a group with no fields after it.
 - **`init` can't wait,** and a module built on another with `like` gets its `init`, unless it has one of its own, which replaces it, as methods do. Its own `init` can run the one it replaced first, with `base.init();` (below).
 - A single module is made before the first line of the file runs, so its starting values can't use the file's variables yet.
 
 ### A module's own state
 
-A module can have a state of its own, written in its `has` with the state's name in front of the option. Its own methods change it with `state: …` (where the state's name can be left out: `state: DoorState.Shut;` or `state: Shut;`, section 8), and anyone can read it:
+A module can have a state of its own, written straight in it with the state's name in front of the option. Its own methods change it with `state: …` (where the state's name can be left out: `state: DoorState.Shut;` or `state: Shut;`, section 8), and anyone can read it:
 
 ```
 state DoorState = [Locked, Shut, Open];
 
 module Door {
-    has {
-        int strength: 3;
-        state: DoorState.Locked;
-    }
+    int strength: 3;
+    state: DoorState.Locked;
 
     method unlock() {
         state: DoorState.Shut;
@@ -854,9 +865,7 @@ print(front.state);
 state Mood = [Asleep, Awake [Alert, Angry]];
 
 module Guard {
-    has {
-        state: Mood.Asleep;
-    }
+    state: Mood.Asleep;
 
     update Awake.Alert {
         is stateTime > 3? then {
@@ -881,14 +890,12 @@ When the state changes, it's changed first, then the `exit`s run, then the `ente
 
 ### Private fields and methods
 
-`private` in front of a field in `has`, or in front of a method, keeps it to the module's own code:
+`private` in front of a field or a method keeps it to the module's own code:
 
 ```
 module Goblin {
-    has {
-        int hp: 10;
-        private int rage: 0;
-    }
+    int hp: 10;
+    private int rage: 0;
 
     private method growl() {
         rage +: 1;
@@ -914,14 +921,12 @@ print(g.rage);   -- a mistake
 
 ### Static fields and methods: shared by every one
 
-`static` in front of a field in `has`, or in front of a method, makes it belong to the template rather than to each module made from it: one value, shared by every copy, used with the module's name.
+`static` in front of a field or a method makes it belong to the template rather than to each module made from it: one value, shared by every copy, used with the module's name.
 
 ```
 module Goblin {
-    has {
-        static int count: 0;
-        int hp: 10;
-    }
+    static int count: 0;
+    int hp: 10;
 
     init {
         count +: 1;              -- by its name alone inside Goblin's code
@@ -953,9 +958,7 @@ print(Goblin.count);             -- 3
 
 ```
 module Hero {
-    has {
-        int hp: 10;
-    }
+    int hp: 10;
 
     method attack() {
         print("Swing!");
@@ -974,17 +977,17 @@ module Wizard like Hero {
 
 ```
 module Card {
-    has {
-        int cost: 1 (0..10, "What it costs to play");
-        int attack: 1;
-        int health: 1;
-    }
+    int cost: 1 (0..10, "What it costs to play");
+    int attack: 1;
+    int health: 1;
 
     method arrival(Game game) { }
 }
 
 module LichKing like Card {
-    has { cost: 7; attack: 5; health: 7; }
+    cost: 7;
+    attack: 5;
+    health: 7;
 
     method arrival(Game game) {
         print("The Lich King rises");
@@ -1034,9 +1037,7 @@ ability Hittable {
 }
 
 module Crate can Hittable {
-    has {
-        int strength: 3;
-    }
+    int strength: 3;
 
     method hit(int damage) {
         strength -: 1;
@@ -1142,9 +1143,7 @@ A module can take a type, written in brackets after its name, so one module work
 
 ```
 module Pool(T) {
-    has {
-        Array(T) free: [];
-    }
+    Array(T) free: [];
 
     method add(T thing) {
         free.add(thing);
@@ -1184,11 +1183,11 @@ ability Component {
     method string label();
 }
 
-module Health can Component { has { int hp: 10; } method string label() { return "health"; } }
-module Mana can Component { has { int mp: 5; } method string label() { return "mana"; } }
+module Health can Component { int hp: 10; method string label() { return "health"; } }
+module Mana can Component { int mp: 5; method string label() { return "mana"; } }
 
 module Entity {
-    has { Array(Component) parts: []; }
+    Array(Component) parts: [];
 
     method K get(Blueprint(Component) K) {
         loop (Component part in parts) {
@@ -1257,16 +1256,14 @@ method greet(string who) {
 
 ### Assemblies: modules built from parts
 
-An `assembly` is a module built from other modules, its **parts**, and it owns them. A module field in its `has` with no value is a part: it's made together with the assembly.
+An `assembly` is a module built from other modules, its **parts**, and it owns them. A module field with no value is a part: it's made together with the assembly.
 
 ```
 assembly House {
-    has {
-        Door front;
-        Door back;
-        Alarm alarm;
-        int visitors: 0;
-    }
+    Door front;
+    Door back;
+    Alarm alarm;
+    int visitors: 0;
 
     link front.Opened: alarm.ring;
     link back.Opened: alarm.ring;
@@ -1322,9 +1319,7 @@ It's used like any other value, in variables, fields and events:
 Move sprint: { speed: 9, clip: "sprint" };
 
 module Hero {
-    has {
-        Move move: { speed: 5, clip: "walk" };
-    }
+    Move move: { speed: 5, clip: "walk" };
 }
 
 event Moved(Move how);
@@ -1362,7 +1357,7 @@ float s: Pose.Run.speed;    -- 6.5
 - **Every option gets a value,** as every `check` covers every option: one left out is a mistake that names it. A group (section 8) needs no values of its own.
 - **Options inside options** take any value they don't give themselves from their outer option, so an inner option can change just one: `Run.Fast: { speed: 10 };` keeps `Run`'s clip.
 - **A state can have several data blocks attached** (`Move`, `Sound`…). Two attached blocks with a value of the same name is a mistake, so `pose.speed` always means one thing.
-- **Attached values are fixed:** `Pose.Run.speed: 3;` is a mistake. They're the same for everything in that option, so a change would reach every character at once; a change for one character lives on that character instead (`has { float slow: 1; }`).
+- **Attached values are fixed:** `Pose.Run.speed: 3;` is a mistake. They're the same for everything in that option, so a change would reach every character at once; a change for one character lives on that character instead (`float slow: 1;` in its module).
 
 ## 14. Reacting over time
 
@@ -1374,11 +1369,9 @@ While the game runs, `update` blocks run once every frame. A module with a state
 state Phase = [Calm, Fighting];
 
 module Hero {
-    has {
-        float hp: 10;
-        float stamina: 5;
-        state: Phase.Calm;
-    }
+    float hp: 10;
+    float stamina: 5;
+    state: Phase.Calm;
 
     update Calm {
         hp +: 1 * delta;          -- heal slowly
@@ -1569,9 +1562,7 @@ A `Cooldown` is a wait-before-again: "can fire again in 0.3 seconds".
 
 ```
 module Gun {
-    has {
-        Cooldown reload: 0.3;
-    }
+    Cooldown reload: 0.3;
 
     method fire() {
         is reload.ready()? then {
@@ -1644,10 +1635,8 @@ A `Spring` moves a value smoothly towards a target that may move, as a camera fo
 
 ```
 module Camera {
-    has {
-        Vector3 at: [0, 5, -10];
-        Spring smooth: 0.3;       -- catches up in about 0.3 seconds
-    }
+    Vector3 at: [0, 5, -10];
+    Spring smooth: 0.3;       -- catches up in about 0.3 seconds
 
     update {
         at: smooth.follow(at, hero.at + [0, 5, -10], delta);

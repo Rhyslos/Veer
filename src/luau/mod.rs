@@ -990,7 +990,7 @@ mod tests {
 
     #[test]
     fn modules_are_made_between_the_pieces() {
-        let source = "module Dog {\n    has { int hp: 3; }\n    method bark() { print(hp); }\n}\n\
+        let source = "module Dog {\n    int hp: 3;\n    method bark() { print(hp); }\n}\n\
                       single module Game { }\nDog d: new Dog;\nend";
         let luau = crate::translate(source).unwrap();
         let lines: Vec<&str> = luau.lines().collect();
@@ -1006,11 +1006,12 @@ mod tests {
             lines[1],
             "M.__fields = {{\"v_hp\", \"hp\"}}; M.__about = function() return { fields = \
              {{\"v_hp\", \"hp\", \"int\", \"\", \"int\"}} } end; M.__own = function(self, g) if g and g.v_hp then \
-             self.v_hp = g.v_hp[1] else self.v_hp = 3; end; end;"
+             self.v_hp = g.v_hp[1] else self.v_hp = 3; end;"
         );
+        // The fields' function ends where the next thing in the module starts.
         assert_eq!(
             lines[2],
-            "M.v_bark = function(self) V.print(V.int_text(self.v_hp)); end; \
+            "end; M.v_bark = function(self) V.print(V.int_text(self.v_hp)); end; \
              M.v_bark = V.guard(M.v_bark);"
         );
         assert_eq!(lines[5], "v_d = V.new(C.Dog);");

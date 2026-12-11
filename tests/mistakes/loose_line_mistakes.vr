@@ -1,0 +1,32 @@
+-- Code written straight in a module, outside `init`, its methods and `update`.
+event Died();
+
+module Goblin {
+    int hp: 10;
+
+    print("a goblin is made");
+    World.foes.add(self);
+    hp +: 1;
+    self.hp: 2;
+    is hp > 5? then {
+        print("strong");
+    }
+    loop 3 { print("hi"); }
+    send Died();
+    destroy self;
+    after 2 { print("later, and this line is long enough to be cut short"); }
+    hp: 5;
+    mp: 5;
+    return;
+}
+
+single module World {
+    Array(Goblin) foes: [];
+    foes.add(nothing);
+    wait 1;
+}
+
+module Orc like Goblin {
+    legs: 2;
+}
+end

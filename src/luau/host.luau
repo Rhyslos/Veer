@@ -838,7 +838,7 @@ do
 		local _, state = about(meta)
 		local shown = rawget(meta, "__shown") or meta.__name
 		if state == nil then
-			error("`" .. shown .. "` has no state of its own, so it can't be put in an option. Give it one in its `has`, like `state: DoorState.Locked;`.", 0)
+			error("`" .. shown .. "` has no state of its own, so it can't be put in an option. Give it one, written straight in the module, like `state: DoorState.Locked;`.", 0)
 		end
 		if p.t == "nothing" then
 			error("A " .. shown .. " is always in one of its options, never in nothing. Give it " .. example({ state = state }) .. ".", 0)
@@ -1329,7 +1329,7 @@ do
 			local field = by_name[name]
 			if field == nil then
 				if #names == 0 then
-					error("`" .. shown .. "` has no fields, so " .. where .. " can't give `" .. name .. "`. A module's fields are written in its `has`.", 0)
+					error("`" .. shown .. "` has no fields, so " .. where .. " can't give `" .. name .. "`. A module's fields are written straight in it, like `int hp: 10;`.", 0)
 				end
 				error("`" .. shown .. "` has no field called `" .. name .. "`, so " .. where .. " can't give it. Its fields are " .. listed(names) .. ".", 0)
 			end
@@ -1348,7 +1348,7 @@ do
 				error("`" .. shown .. "." .. name .. "` is written `lock` in the library, so game code only reads it, and `V.hosted." .. shown .. ".fields." .. name .. "` can't give it a `set`. Leave its `set` out.", 0)
 			end
 			if not locked and pair.set == nil then
-				error("`V.hosted." .. shown .. ".fields." .. name .. "` gives only `get`, so `" .. name .. "` could only be read, but the library lets game code set it. Write it `lock` in `" .. shown .. "`'s `has` (`lock " .. written(field.type) .. " " .. name .. ": …;`), or give it a `set` too.", 0)
+				error("`V.hosted." .. shown .. ".fields." .. name .. "` gives only `get`, so `" .. name .. "` could only be read, but the library lets game code set it. Write it `lock` in `" .. shown .. "` (`lock " .. written(field.type) .. " " .. name .. ": …;`), or give it a `set` too.", 0)
 			end
 			entry.get[field.key] = pair.get
 			if pair.set ~= nil then

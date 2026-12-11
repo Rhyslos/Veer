@@ -1,5 +1,5 @@
 module Enemy {
-    has { int hp: 3; }
+    int hp: 3;
 }
 Enemy e: new Enemy;
 Array(Enemy) enemies: [e];

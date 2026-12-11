@@ -1,9 +1,9 @@
-module Helper { has { string label: "other's" ; } }
+module Helper { string label: "other's" ; }
 int count: 20;
 method helper() { print("other's helper, count", count); }
 export method showOther() { helper(); }
 export module Box {
-    has { Helper keep: nothing; }
+    Helper keep: nothing;
     method Helper inside() {
         keep: new Helper;
         return keep;

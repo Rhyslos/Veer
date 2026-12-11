@@ -5,7 +5,7 @@
 event Paused();
 
 module Alarm {
-    has { int rings: 0; }
+    int rings: 0;
     method ring() { rings +: 1; print("alarm rings", rings); }
     method hit(int damage) { print("alarm hit", damage); }
 }
@@ -22,17 +22,15 @@ module Door {
 }
 
 assembly House {
-    has {
-        Door front;
-        Door back;
-        Alarm alarm;
-    }
+    Door front;
+    Door back;
+    Alarm alarm;
     link front.Opened: alarm.ring;
     link back.Opened: alarm.ring;
 }
 
 module Enemy {
-    has { string name: "x"; }
+    string name: "x";
     link Paused: freeze;
     method freeze() { print(name, "freezes"); }
 }

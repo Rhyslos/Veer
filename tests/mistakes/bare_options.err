@@ -12,6 +12,6 @@ bare_options.vr, line 17: `Calm` is one of `Mood`'s options, but nothing here sa
 bare_options.vr, line 18: `Awake` has options inside it, so it's a group: nothing is ever exactly `Awake`, only one of the options inside it, and `==` would always say no. To ask whether `mood` is anywhere in the group, write `mood in Awake`.
 bare_options.vr, line 21: `Awake` has options inside it, so it's a group: nothing is ever exactly `Awake`, only one of the options inside it, and `!=` would always say yes. To ask whether `mood` is anywhere in the group, write `not (mood in Awake)`.
 bare_options.vr, line 27: `Angry` could mean the variable `Angry` (line 26) or `Mood.Angry`, one of `Mood`'s options, and both fit here. Write the option in full, `Mood.Angry`, or give `Angry` another name.
-bare_options.vr, line 31: A module's own state is set up here, in its `has`, so the state's name goes in front of the option: `state: Mood.Calm;`. That's how Veer knows which state it is; then, inside the module's methods, `state: Calm;` is enough.
-bare_options.vr, line 42: `Busy` could mean the field `Busy` (line 37) or `Mood.Busy`, one of `Mood`'s options, and both fit here. Write the option in full, `Mood.Busy`, or give `Busy` another name.
+bare_options.vr, line 30: A module's own state is set up here, straight in the module, so the state's name goes in front of the option: `state: Mood.Calm;`. That's how Veer knows which state it is; then, inside the module's methods, `state: Calm;` is enough.
+bare_options.vr, line 38: `Busy` could mean the field `Busy` (line 34) or `Mood.Busy`, one of `Mood`'s options, and both fit here. Write the option in full, `Mood.Busy`, or give `Busy` another name.
 Nothing was run.

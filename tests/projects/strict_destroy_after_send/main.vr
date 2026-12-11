@@ -5,10 +5,8 @@ event Died(Goblin who);
 event Score(int points);
 
 module Goblin {
-    has {
-        string name: "Grub";
-        int hp: 1;
-    }
+    string name: "Grub";
+    int hp: 1;
 
     method hit() {
         hp -: 1;

@@ -1,13 +1,9 @@
 -- Mistakes in saving modules (decision 172) and module keys (decision 173).
 module Goblin {
-    has {
-        int hp: 2;
-    }
+    int hp: 2;
 }
 single module Game {
-    has {
-        int score: 0;
-    }
+    int score: 0;
 }
 Goblin g: new Goblin;
 Array(Goblin) foes: [g];

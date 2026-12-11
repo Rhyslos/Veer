@@ -86,10 +86,8 @@ send Changed(Awake.Wary);
 
 -- A module's fields and its own state.
 module Guard {
-    has {
-        state: Mood.Calm;
-        Mood last: Busy;
-    }
+    state: Mood.Calm;
+    Mood last: Busy;
 
     method wake() {
         state: Awake.Wary;

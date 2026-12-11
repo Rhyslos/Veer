@@ -5,7 +5,7 @@ state Phase = [Calm, Fighting];
 event Paused();
 
 module Hero {
-    has { state: Phase.Calm; }
+    state: Phase.Calm;
     event Fell();
 
     link Paused: rest;

@@ -54,10 +54,8 @@ print(maybe(10));
 
 -- Methods kept in a module's fields, and a module's own methods as values.
 module Counter {
-    has {
-        int count: 0;
-        method int(int n) step: int n => n + 1;
-    }
+    int count: 0;
+    method int(int n) step: int n => n + 1;
 
     method tick() {
         count: step(count);
@@ -88,9 +86,7 @@ print(fromCounter(1), c.useOwn(int n => n * 2), c.twiceAdded(0));
 
 -- A block made inside a module's method reads its fields.
 single module Scale {
-    has {
-        int factor: 4;
-    }
+    int factor: 4;
 
     method method int(int n) maker() {
         return int n => n * factor;

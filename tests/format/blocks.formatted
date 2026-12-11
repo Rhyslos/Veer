@@ -1,9 +1,7 @@
 -- Blocks indented by 4, `{` on the same line, one statement per line, every block opened.
 module Dog {
-    has {
-        string name: "Rex";
-        int hp: 10;
-    }
+    string name: "Rex";
+    int hp: 10;
 
     method bark() {
         print(name + " says woof!");

@@ -1,14 +1,14 @@
 {
   "format": 1,
-  "veer": "0.27.0",
+  "veer": "0.28.0",
   "file": "main.vr",
   "files": ["main.vr", "enemies.vr"],
   "definitions": [
-    {"id": 0, "name": "Mood", "kind": "state", "type": "state", "file": "enemies.vr", "line": 1, "column": 14, "endColumn": 18, "visible": {"file": "enemies.vr", "from": 1, "to": 7}, "inside": null, "exported": true, "locked": false, "members": [{"name": "Calm", "kind": "option", "type": "Mood", "definition": 1, "from": "Mood"}, {"name": "Angry", "kind": "option", "type": "Mood", "definition": 2, "from": "Mood"}]},
-    {"id": 1, "name": "Calm", "kind": "option", "type": "Mood", "file": "enemies.vr", "line": 1, "column": 22, "endColumn": 26, "visible": {"file": "enemies.vr", "from": 1, "to": 7}, "inside": 0, "exported": false, "locked": false, "path": "Calm"},
-    {"id": 2, "name": "Angry", "kind": "option", "type": "Mood", "file": "enemies.vr", "line": 1, "column": 28, "endColumn": 33, "visible": {"file": "enemies.vr", "from": 1, "to": 7}, "inside": 0, "exported": false, "locked": false, "path": "Angry"},
-    {"id": 3, "name": "Goblin", "kind": "module", "type": "module", "file": "enemies.vr", "line": 2, "column": 15, "endColumn": 21, "visible": {"file": "enemies.vr", "from": 1, "to": 7}, "inside": null, "exported": true, "locked": false, "members": [{"name": "mood", "kind": "field", "type": "Mood", "definition": 4, "from": "Goblin"}]},
-    {"id": 4, "name": "mood", "kind": "field", "type": "Mood", "file": "enemies.vr", "line": 4, "column": 14, "endColumn": 18, "visible": {"file": "enemies.vr", "from": 2, "to": 6}, "inside": 3, "exported": false, "locked": false, "start": {"kind": "option", "state": "Mood", "value": "Calm"}},
+    {"id": 0, "name": "Mood", "kind": "state", "type": "state", "file": "enemies.vr", "line": 1, "column": 14, "endColumn": 18, "visible": {"file": "enemies.vr", "from": 1, "to": 5}, "inside": null, "exported": true, "locked": false, "members": [{"name": "Calm", "kind": "option", "type": "Mood", "definition": 1, "from": "Mood"}, {"name": "Angry", "kind": "option", "type": "Mood", "definition": 2, "from": "Mood"}]},
+    {"id": 1, "name": "Calm", "kind": "option", "type": "Mood", "file": "enemies.vr", "line": 1, "column": 22, "endColumn": 26, "visible": {"file": "enemies.vr", "from": 1, "to": 5}, "inside": 0, "exported": false, "locked": false, "path": "Calm"},
+    {"id": 2, "name": "Angry", "kind": "option", "type": "Mood", "file": "enemies.vr", "line": 1, "column": 28, "endColumn": 33, "visible": {"file": "enemies.vr", "from": 1, "to": 5}, "inside": 0, "exported": false, "locked": false, "path": "Angry"},
+    {"id": 3, "name": "Goblin", "kind": "module", "type": "module", "file": "enemies.vr", "line": 2, "column": 15, "endColumn": 21, "visible": {"file": "enemies.vr", "from": 1, "to": 5}, "inside": null, "exported": true, "locked": false, "members": [{"name": "mood", "kind": "field", "type": "Mood", "definition": 4, "from": "Goblin"}]},
+    {"id": 4, "name": "mood", "kind": "field", "type": "Mood", "file": "enemies.vr", "line": 3, "column": 10, "endColumn": 14, "visible": {"file": "enemies.vr", "from": 2, "to": 4}, "inside": 3, "exported": false, "locked": false, "start": {"kind": "option", "state": "Mood", "value": "Calm"}},
     {"id": 5, "name": "g", "kind": "variable", "type": "Goblin", "file": "main.vr", "line": 2, "column": 8, "endColumn": 9, "visible": {"file": "main.vr", "from": 1, "to": 5}, "inside": null, "exported": false, "locked": false, "start": null}
   ],
   "uses": [
@@ -22,9 +22,9 @@
     {"file": "main.vr", "line": 3, "column": 14, "length": 5, "definition": 2},
     {"file": "main.vr", "line": 4, "column": 7, "length": 1, "definition": 5},
     {"file": "main.vr", "line": 4, "column": 9, "length": 4, "definition": 4},
-    {"file": "enemies.vr", "line": 4, "column": 9, "length": 4, "definition": 0},
-    {"file": "enemies.vr", "line": 4, "column": 20, "length": 4, "definition": 0},
-    {"file": "enemies.vr", "line": 4, "column": 25, "length": 4, "definition": 1}
+    {"file": "enemies.vr", "line": 3, "column": 5, "length": 4, "definition": 0},
+    {"file": "enemies.vr", "line": 3, "column": 16, "length": 4, "definition": 0},
+    {"file": "enemies.vr", "line": 3, "column": 21, "length": 4, "definition": 1}
   ],
   "links": [],
   "mistakes": []

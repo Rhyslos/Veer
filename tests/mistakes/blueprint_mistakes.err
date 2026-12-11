@@ -10,5 +10,5 @@ blueprint_mistakes.vr, line 36: `Game` is a single module: there's only one, and
 blueprint_mistakes.vr, line 37: `Rock` can't `Component`, so `k` can't take it: it takes modules that can `Component`. Give `Rock` the ability: `module Rock can Component { … }`.
 blueprint_mistakes.vr, line 39: `narrow` takes modules that fit `Component`, but `plain` is a plain `Blueprint`, which could name any module. Keep it in a `Blueprint(Component)` instead.
 blueprint_mistakes.vr, line 41: `r` is a `Rock`, but `e.get(…)` is a `Health`. Give it a `Rock`, or a module built on one with `like`, such as `new Rock`.
-blueprint_mistakes.vr, line 43: A data block holds plain values, and a `Blueprint` names one of the program's modules, which only lives while it runs, so saves can't hold it. Keep it in a module's field instead: `has { Blueprint what: nothing; }`.
+blueprint_mistakes.vr, line 43: A data block holds plain values, and a `Blueprint` names one of the program's modules, which only lives while it runs, so saves can't hold it. Keep it in a module's field instead: `Blueprint what: nothing;`.
 Nothing was run.

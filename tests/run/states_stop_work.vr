@@ -4,10 +4,8 @@
 state Phase = [Calm, Fighting];
 
 module Hero {
-    has {
-        float rage: 0;
-        state: Phase.Calm;
-    }
+    float rage: 0;
+    state: Phase.Calm;
 
     enter Fighting {
         print("Draws sword");

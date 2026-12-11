@@ -4,13 +4,14 @@
 //!
 //! `statements.rs` reads statements and blocks; `values.rs` reads values (`hp + 1`, `"a"`);
 //! `states.rs` reads states, `check` and the one-line check; `modules.rs` reads modules,
-//! assemblies and `destroy`; `abilities.rs` reads abilities and the `can` after a module's
+//! assemblies and `destroy`; `fields.rs` reads a module's fields, written straight in it; `abilities.rs` reads abilities and the `can` after a module's
 //! name; `data.rs` reads data blocks, their values in `{ }`, and `attach`;
 //! `time.rs` reads what reacts over time: `update`, `enter` and `exit`, events, `link`,
 //! waiting, timers and `tween`.
 
 mod abilities;
 mod data;
+mod fields;
 mod modules;
 mod problems;
 mod sharing;
@@ -633,4 +634,83 @@ fn shown_line(tokens: &[Token]) -> String {
         line.push_str(&t.shown());
     }
     line
+}
+
+/// Tokens written out again as the code they were, for a mistake that shows code moved
+/// somewhere else: text with its quotes and backslashes, values in text in their braces, and
+/// spaces where there were some (a new line becomes one space).
+pub(crate) fn written_line(tokens: &[Token]) -> String {
+    let mut line = String::new();
+    for (i, t) in tokens.iter().enumerate() {
+        if i > 0 {
+            let before = &tokens[i - 1];
+            if t.pos.line != before.last.line || t.pos.column > before.last.column + 1 {
+                line.push(' ');
+            }
+        }
+        line.push_str(&written(t));
+    }
+    line
+}
+
+/// The same, made short for a long statement holding a block: up to its first `{`, then
+/// `{ … }`.
+pub(crate) fn written_short(tokens: &[Token]) -> String {
+    let whole = written_line(tokens);
+    let one_line = tokens
+        .first()
+        .zip(tokens.last())
+        .is_none_or(|(a, b)| a.pos.line == b.last.line);
+    match tokens.iter().position(|t| t.is_sign("{")) {
+        Some(open) if !one_line || whole.chars().count() > 60 => {
+            format!("{} {{ … }}", written_line(&tokens[..open]))
+        }
+        _ => whole,
+    }
+}
+
+/// One token as it was written.
+fn written(t: &Token) -> String {
+    use crate::token::{Kind, Piece};
+    fn text(s: &str) -> String {
+        let mut out = String::new();
+        for c in s.chars() {
+            match c {
+                '\n' => out.push_str("\\n"),
+                '"' | '\\' | '{' | '}' => {
+                    out.push('\\');
+                    out.push(c);
+                }
+                c => out.push(c),
+            }
+        }
+        out
+    }
+    match &t.kind {
+        Kind::Text(s) => format!("\"{}\"", text(s)),
+        Kind::Template(pieces) => {
+            let mut out = String::from("\"");
+            for piece in pieces {
+                match piece {
+                    Piece::Text(s) => out.push_str(&text(s)),
+                    Piece::Value(tokens, _, pattern) => {
+                        out.push('{');
+                        out.push_str(&written_line(tokens));
+                        if let Some((pattern, _)) = pattern {
+                            out.push(':');
+                            out.push_str(pattern);
+                        }
+                        out.push('}');
+                    }
+                }
+            }
+            out.push('"');
+            out
+        }
+        Kind::Float(f) => crate::ast::shown(&crate::ast::Expr::new(
+            crate::ast::ExprKind::Float(*f),
+            t.pos,
+        )),
+        _ => t.shown(),
+    }
 }

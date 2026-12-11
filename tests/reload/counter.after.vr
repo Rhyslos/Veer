@@ -1,5 +1,5 @@
 module Counter {
-    has { int n: 0; }
+    int n: 0;
     method tick() {
         n +: 10;
         print("new", n);

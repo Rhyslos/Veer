@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! end; do local M = V.module("Dog", nil); C.Dog = M;
-//!   M.__own = function(self)        -- its `has`: gives a new Dog its fields
+//!   M.__own = function(self)        -- its fields: gives a new Dog its starting values
 //!     self.v_name = "Rex";
 //!   end;
 //!   M.v_bark = function(self) … end;
@@ -85,12 +85,12 @@ impl Writer {
                 })
                 .collect();
             self.put(
-                has.pos.line,
+                first_field_line(d),
                 &format!("M.__fields = {{{}}};", fields.join(", ")),
             );
         }
-        if let (Some(about), Some(has)) = (self.about(d), &d.has) {
-            self.put(has.pos.line, &about);
+        if let Some(about) = self.about(d) {
+            self.put(first_field_line(d), &about);
         }
         if let Some(has) = &d.has {
             // `g` holds the fields given in `new Dog { … }`, each in a table of its own (it may
@@ -100,18 +100,19 @@ impl Writer {
             // Static fields are written on their lines too, but run only for `st`: then `self`
             // is the module's `__static` table, and only they are given values (see
             // `M.__start_static` below).
+            //
+            // Fields are written straight in the module, maybe with methods between them
+            // (decision 193), and each Luau line stays on its Veer line. So each run of fields
+            // with nothing else between is a function of its own, ending where the next thing
+            // in the module starts; with several, `M.__own` runs them in order.
             let statics = has.fields.iter().any(|f| f.is_static);
             let only = if self.reload || statics { ", only" } else { "" };
             let st = if statics { ", st" } else { "" };
-            self.put(
-                has.pos.line,
-                &format!("M.__own = function(self, g{only}{st})"),
-            );
+            let runs = field_runs(d);
             self.depth += 1;
+            let mut fields: Vec<(crate::mistake::Pos, String, String, bool)> = Vec::new();
             self.in_function = true;
             let outer = std::mem::replace(&mut self.in_module, true);
-            // Each field on its own line, in the order written.
-            let mut fields: Vec<(crate::mistake::Pos, String, String, bool)> = Vec::new();
             for f in &has.fields {
                 self.line = f.pos.line;
                 let key = format!("v_{}", f.name);
@@ -149,29 +150,61 @@ impl Writer {
                 ));
             }
             fields.sort_by_key(|(pos, _, _, _)| *pos);
-            for (pos, key, text, is_static) in fields {
-                let text = match (is_static, self.reload, statics) {
-                    (true, _, _) => format!("if st and (not only or only.{key}) then {text} end;"),
-                    (false, true, true) => {
-                        format!("if not st and (not only or only.{key}) then {text} end;")
-                    }
-                    (false, true, false) => format!("if not only or only.{key} then {text} end;"),
-                    (false, false, true) => format!("if not st then {text} end;"),
-                    (false, false, false) => text,
-                };
-                self.put(pos.line, &text);
-            }
             self.depth -= 1;
+            let named = |i: usize| {
+                if runs.len() == 1 {
+                    "M.__own".to_string()
+                } else {
+                    format!("M.__own_{}", i + 1)
+                }
+            };
+            let mut fields = fields.into_iter().peekable();
+            for (i, (first, end)) in runs.iter().enumerate() {
+                self.put(
+                    first.line,
+                    &format!("{} = function(self, g{only}{st})", named(i)),
+                );
+                self.depth += 1;
+                while let Some((pos, key, text, is_static)) =
+                    fields.next_if(|(pos, _, _, _)| pos < end)
+                {
+                    let text = match (is_static, self.reload, statics) {
+                        (true, _, _) => {
+                            format!("if st and (not only or only.{key}) then {text} end;")
+                        }
+                        (false, true, true) => {
+                            format!("if not st and (not only or only.{key}) then {text} end;")
+                        }
+                        (false, true, false) => {
+                            format!("if not only or only.{key} then {text} end;")
+                        }
+                        (false, false, true) => format!("if not st then {text} end;"),
+                        (false, false, false) => text,
+                    };
+                    self.put(pos.line, &text);
+                }
+                self.depth -= 1;
+                self.put(end.line, "end;");
+            }
+            if runs.len() > 1 {
+                let calls: Vec<String> = (0..runs.len())
+                    .map(|i| format!("{}(self, g{only}{st});", named(i)))
+                    .collect();
+                self.put(
+                    d.close.line,
+                    &format!(
+                        "M.__own = function(self, g{only}{st}) {} end;",
+                        calls.join(" ")
+                    ),
+                );
+            }
             if statics {
                 // Gives the static fields their starting values: as the program starts, or,
                 // when reloading, those in `only`.
                 self.put(
-                    has.close.line,
-                    "end; M.__start_static = function(only) M.__own(M.__static, nil, only, true) \
-                     end;",
+                    d.close.line,
+                    "M.__start_static = function(only) M.__own(M.__static, nil, only, true) end;",
                 );
-            } else {
-                self.put(has.close.line, "end;");
             }
         }
         let outer = std::mem::replace(&mut self.in_module, true);
@@ -684,4 +717,44 @@ fn hints_about(f: &crate::ast::FieldDef) -> String {
     } else {
         format!(", {{ {} }}", parts.join(", "))
     }
+}
+
+/// The line of a module's first field (or its own state), where what's said about its fields
+/// is written.
+fn first_field_line(d: &ModuleDef) -> usize {
+    field_runs(d)
+        .first()
+        .map_or(d.pos.line, |(first, _)| first.line)
+}
+
+/// Where each run of a module's fields (and its own state) starts, and where the next thing
+/// written in the module after it starts (its `}` after the last): fields with nothing else
+/// written between them are one run.
+fn field_runs(d: &ModuleDef) -> Vec<(crate::mistake::Pos, crate::mistake::Pos)> {
+    let Some(has) = &d.has else {
+        return Vec::new();
+    };
+    let mut items: Vec<crate::mistake::Pos> = has.fields.iter().map(|f| f.pos).collect();
+    items.extend(has.state.iter().map(|(at, _)| *at));
+    items.sort();
+    let mut others: Vec<crate::mistake::Pos> = d
+        .methods
+        .iter()
+        .map(|m| m.pos)
+        .chain(d.reactions.iter().map(|r| r.pos))
+        .chain(d.events.iter().map(|e| e.pos))
+        .chain(d.links.iter().map(|l| l.pos))
+        .chain(d.init.iter().map(|(at, _)| *at))
+        .collect();
+    others.sort();
+    let next_after =
+        |at: crate::mistake::Pos| others.iter().copied().find(|&o| o > at).unwrap_or(d.close);
+    let mut runs: Vec<(crate::mistake::Pos, crate::mistake::Pos)> = Vec::new();
+    for at in items {
+        match runs.last_mut() {
+            Some((_, end)) if at < *end => {}
+            _ => runs.push((at, next_after(at))),
+        }
+    }
+    runs
 }

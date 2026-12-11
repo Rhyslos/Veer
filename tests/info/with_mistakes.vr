@@ -1,8 +1,6 @@
 -- Mistakes don't stop it: everything it can work out is still there.
 module Goblin {
-    has {
-        int hp: 10;
-    }
+    int hp: 10;
 }
 Goblin g: new Goblin;
 print(g.hp + nope);

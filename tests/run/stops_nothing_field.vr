@@ -1,5 +1,5 @@
 module Dog {
-    has { string name: "Rex"; }
+    string name: "Rex";
 }
 Dog pet: nothing;
 print(pet.name);

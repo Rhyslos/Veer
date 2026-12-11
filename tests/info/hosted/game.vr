@@ -3,9 +3,7 @@ export ability Component {
 }
 export module Entity {
     event Landed();
-    has {
-        Vector2 position: [0, 0];
-    }
+    Vector2 position: [0, 0];
     method K get(Blueprint(Component) K) { return nothing; }
     method Vector2 lineTrace(Vector2 to) { return to; }
 }

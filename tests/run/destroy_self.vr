@@ -2,19 +2,15 @@
 state Mood = [Calm, Angry];
 
 single module World {
-    has {
-        Array(Goblin) foes: [];
-    }
+    Array(Goblin) foes: [];
 }
 
 event Died(Goblin who);
 
 module Goblin {
-    has {
-        string name: "Grub";
-        int hp: 3;
-        state: Mood.Calm;
-    }
+    string name: "Grub";
+    int hp: 3;
+    state: Mood.Calm;
 
     init {
         World.foes.add(self);

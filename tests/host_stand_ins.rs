@@ -18,12 +18,12 @@ const LIBRARY: &str = "\
 export state Clip = [Idle, Run [Fast, Slow]];
 export module Entity {
     event Landed();
-    has {
+    
         Vector2 position: [0, 0];
         Array(int) layers: [1];
         lock bool isOnGround: false;
         Clip clip: nothing;
-    }
+    
     method move(Vector2 by) { }
     method string clipName(Clip which) { return \"\"; }
 }
@@ -54,9 +54,9 @@ module Walker {
 }
 
 module Watcher {
-    has {
+    
         Entity seen: nothing;
-    }
+    
 }
 end
 ";
@@ -287,9 +287,9 @@ fn a_stand_in_can_be_what_an_event_carries() {
     const LIB: &str = "\
 export module Entity {
     event Entered(Entity who);
-    has {
+    
         string name: \"\";
-    }
+    
 }
 end
 ";
@@ -476,9 +476,9 @@ end
     // A program's own `lock` field keeps its own message.
     let game = "\
 module Rock {
-    has {
+    
         lock int weight: 3;
-    }
+    
     init {
         weight: 4;
     }
@@ -535,7 +535,7 @@ fn v_hosted_is_checked_against_the_library_as_the_program_starts() {
         (
             format!("{{ Entity = {{ fields = {{ {} }}, {METHODS} }} }}", FIELDS.replace("layers = { get = function() end, set = function() end }", "layers = { get = function() end }")),
             "`V.hosted.Entity.fields.layers` gives only `get`, so `layers` could only be read, but \
-             the library lets game code set it. Write it `lock` in `Entity`'s `has` (`lock \
+             the library lets game code set it. Write it `lock` in `Entity` (`lock \
              Array(int) layers: …;`), or give it a `set` too.",
         ),
         (
@@ -572,9 +572,9 @@ fn v_hosted_is_checked_against_the_library_as_the_program_starts() {
 /// the library is loaded only when the game imports from it.
 const SMALL_LIBRARY: &str = "\
 export module Entity {
-    has {
+    
         Vector2 position: [0, 0];
-    }
+    
     method move(Vector2 by) { }
 }
 export single module Camera {
@@ -710,7 +710,7 @@ fn first_mistake(shown: &str, name: &str, game: &str, host: &Host) -> String {
 
 #[test]
 fn a_game_file_named_like_the_library_is_a_plain_mistake() {
-    let game = "module Coin { has { int worth: 5; } }\nend\n";
+    let game = "module Coin { int worth: 5; }\nend\n";
     let said = "`game.vr` has the same name as the library it's run with, `game`, so \
                 `import … from \"game\"` couldn't tell them apart. Rename the file, like `main.vr`.";
     // With the host's fields and without: the program's own file is never taken for the library.
@@ -737,7 +737,7 @@ fn a_game_file_named_like_the_library_is_a_plain_mistake() {
 #[test]
 fn a_game_file_with_another_name_beside_the_library_is_fine() {
     // The same game, named `main`, with the library read as the library.
-    let game = "module Coin { has { int worth: 5; } }\nend\n";
+    let game = "module Coin { int worth: 5; }\nend\n";
     let (program, _) = translated(LIBRARY, game);
     assert_eq!(
         program

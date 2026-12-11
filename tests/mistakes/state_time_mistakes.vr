@@ -1,9 +1,7 @@
 state Mood = [Calm, Angry];
 
 module Goblin {
-    has {
-        state: Mood.Calm;
-    }
+    state: Mood.Calm;
 
     method reset() {
         stateTime: 0;
@@ -12,10 +10,8 @@ module Goblin {
 }
 
 module Rock {
-    has {
-        int weight: 3;
-        float stateTime: 0;
-    }
+    int weight: 3;
+    float stateTime: 0;
 
     method shown() {
         print(stateOrigin);

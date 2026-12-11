@@ -1,7 +1,7 @@
-stops_save_modules.vr, line 22: The save "goblin" holds a `Goblin`, so it can't be read as a `Hero`. Read it as a `Goblin`, or save a `Hero` under another name.
-stops_save_modules.vr, line 27: The save "goblin" holds a `Goblin`, so it can't be read as a `Hero`. Read it as a `Goblin`, or save a `Hero` under another name.
+stops_save_modules.vr, line 16: The save "goblin" holds a `Goblin`, so it can't be read as a `Hero`. Read it as a `Goblin`, or save a `Hero` under another name.
+stops_save_modules.vr, line 21: The save "goblin" holds a `Goblin`, so it can't be read as a `Hero`. Read it as a `Goblin`, or save a `Hero` under another name.
+stops_save_modules.vr, line 28: A module used as a key (Goblin { hp: 2 }) can't be saved: a save holds values, and a module as a key is the living thing itself. Key it by something that can be saved instead, like the module's name: `loot[goblin.name]`.
 stops_save_modules.vr, line 34: A module used as a key (Goblin { hp: 2 }) can't be saved: a save holds values, and a module as a key is the living thing itself. Key it by something that can be saved instead, like the module's name: `loot[goblin.name]`.
-stops_save_modules.vr, line 40: A module used as a key (Goblin { hp: 2 }) can't be saved: a save holds values, and a module as a key is the living thing itself. Key it by something that can be saved instead, like the module's name: `loot[goblin.name]`.
-stops_save_modules.vr, line 45: lives is nothing, so `check` has no value to go by. Give it one first, or a value for nothing with `??`: `check (lives ?? 0) { … }`.
-stops_save_modules.vr, line 52: h is nothing, so the save has no module to go back into. Make one first, or read it as a new one: `Hero h: Save.read("hero");`.
-stops_save_modules.vr, line 61: The save "game" holds the single module `Game`, and there's only ever one of it, so it can't be read as a new one. Read it back into it: `Save.read("game", Game);`.
+stops_save_modules.vr, line 39: lives is nothing, so `check` has no value to go by. Give it one first, or a value for nothing with `??`: `check (lives ?? 0) { … }`.
+stops_save_modules.vr, line 46: h is nothing, so the save has no module to go back into. Make one first, or read it as a new one: `Hero h: Save.read("hero");`.
+stops_save_modules.vr, line 55: The save "game" holds the single module `Game`, and there's only ever one of it, so it can't be read as a new one. Read it back into it: `Save.read("game", Game);`.

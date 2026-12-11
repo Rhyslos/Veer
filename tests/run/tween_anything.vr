@@ -1,7 +1,7 @@
 -- Tweens slide anything that can be set with `:`, except a variable inside a block.
 data Move { float speed; Vector3 at; }
 module Hero {
-    has { Move move: { speed: 1, at: [0, 0, 0] }; }
+    Move move: { speed: 1, at: [0, 0, 0] };
 }
 Hero h: new Hero;
 Array(int) scores: [0, 10];

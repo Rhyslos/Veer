@@ -1,5 +1,5 @@
 single module Level {
-    has { int number: 1; }
+    int number: 1;
 }
 destroy Level;
 print(Level.number);

@@ -132,8 +132,8 @@ impl<'t> Parser<'t, '_> {
                 self.set(pos)
             }
             "state" => self.state(pos),
-            "module" => self.module_def(pos, false),
-            "assembly" => self.module_def(pos, true),
+            "module" => self.module_def(pos, false, false),
+            "assembly" => self.module_def(pos, true, false),
             "single" => self.single_module(pos),
             "ability" => self.ability_def(pos),
             "private" | "static" => {
@@ -192,13 +192,13 @@ impl<'t> Parser<'t, '_> {
             }
             "has" if self.peek_at(1).is_some_and(|t| t.is_sign("{")) => self.fail(
                 pos,
-                "`has` goes inside a module, before its methods: \
-                 `module Dog { has { int hp: 10; } }`.",
+                "A module's fields go straight in it, with no `has { }` around them (Veer \
+                 0.28): `module Dog { int hp: 10; }`.",
             ),
             "init" => self.fail(
                 pos,
                 "`init` goes inside a module, and runs once when one is made: \
-                 `module Dog { has { int hp: 10; } init { print(\"made\"); } }`.",
+                 `module Dog { int hp: 10; init { print(\"made\"); } }`.",
             ),
             "check" => self.check(pos),
             "try" => self.try_statement(pos),
@@ -246,7 +246,7 @@ impl<'t> Parser<'t, '_> {
                 self.fail(
                     pos,
                     "`group \"…\";` names a heading for the fields after it, so it goes inside a \
-                     module's `has`: `has { group \"Movement\"; float speed: 5; }`.",
+                     module, above them: `module Hero { group \"Movement\"; float speed: 5; }`.",
                 )
             }
             "when"
@@ -680,7 +680,7 @@ impl<'t> Parser<'t, '_> {
     }
 
     /// Whether a type and then a name start the statement: `Kind(Card) b`, not `Kind(x);`.
-    fn declares_ahead(&self) -> bool {
+    pub(super) fn declares_ahead(&self) -> bool {
         self.type_end(0).is_some_and(|j| {
             matches!(self.peek_at(j), Some(Token { kind: Kind::Word(w), .. }) if !is_reserved(w))
         })
@@ -1409,14 +1409,13 @@ impl<'t> Parser<'t, '_> {
 /// The mistake for `private` or `static` outside a module, where it means nothing.
 pub(super) fn marks_outside_module(word: &str) -> String {
     if word == "private" {
-        "`private` goes in front of a module's field (in its `has`) or method, to keep it to the \
-         module's own code: `has { private int rage: 0; }`. Take it out here: anything else is \
+        "`private` goes in front of a module's field or method, to keep it to the module's own \
+         code: `private int rage: 0;` inside the module. Take it out here: anything else is \
          its file's own already, and only `export` shares it with other files."
             .to_string()
     } else {
-        "`static` goes in front of a module's field (in its `has`) or method, for one value or \
-         method shared by every module made from it: `has { static int count: 0; }`. Take it out \
-         here."
+        "`static` goes in front of a module's field or method, for one value or method shared by \
+         every module made from it: `static int count: 0;` inside the module. Take it out here."
             .to_string()
     }
 }

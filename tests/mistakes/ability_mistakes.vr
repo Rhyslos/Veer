@@ -26,9 +26,7 @@ module Fox can Hittable like Crate {
 }
 
 module Door can Hittable {
-    has {
-        int armour: 3;
-    }
+    int armour: 3;
     async method hit(int damage) { }
 }
 

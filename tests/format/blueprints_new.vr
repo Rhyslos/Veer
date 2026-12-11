@@ -1,9 +1,8 @@
 module Card {
-    has { int cost: 1;   int attack: 1; }
+    int cost: 1;   int attack: 1;
 }
 module LichKing like Card {
-    has {   cost: 7;
-      attack:5; }
+    cost: 7; attack:5;
 }
 Array(Blueprint(Card)) pool: [LichKing];
 Card a: new   pool[ 0 ]{cost:2};

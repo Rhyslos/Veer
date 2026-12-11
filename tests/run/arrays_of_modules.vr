@@ -1,9 +1,7 @@
 -- Tables of modules: arrays whose items are modules (tables of data blocks are in tables.vr).
 module Enemy {
-    has {
-        string name: "Goblin";
-        int hp: 10;
-    }
+    string name: "Goblin";
+    int hp: 10;
 
     method hit(int damage) {
         hp -: damage;

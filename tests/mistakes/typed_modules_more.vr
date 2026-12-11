@@ -3,9 +3,7 @@
 module Bullet { }
 
 module Box(T) {
-    has {
-        T held: nothing;
-    }
+    T held: nothing;
 
     method bool isBullet(T x) {
         return x like Bullet;
@@ -17,9 +15,7 @@ module Box(T) {
 }
 
 module Grow(T) {
-    has {
-        Grow(Array(T)) next: nothing;
-    }
+    Grow(Array(T)) next: nothing;
 }
 
 Grow(int) g: new Grow;

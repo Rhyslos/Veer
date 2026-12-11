@@ -3,10 +3,8 @@
 state Kind = [Fire, Ice, Stone];
 
 module Spell {
-    has {
-        Kind element: Kind.Fire;
-        int power: 3;
-    }
+    Kind element: Kind.Fire;
+    int power: 3;
 
     method string describe() {
         return "{element} for {power}";

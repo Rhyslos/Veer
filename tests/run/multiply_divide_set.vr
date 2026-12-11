@@ -7,10 +7,8 @@ data Shot {
 }
 
 module Hero {
-    has {
-        float speed: 4;
-        int coins: 3;
-    }
+    float speed: 4;
+    int coins: 3;
 
     method boost() {
         speed *: 1.5;

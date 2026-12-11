@@ -2,7 +2,7 @@
 -- waiting for ever.
 
 module Door {
-    has { bool open: false; }
+    bool open: false;
 }
 
 Door door: new Door;

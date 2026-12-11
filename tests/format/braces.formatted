@@ -42,9 +42,7 @@ Move m: { speed: 2, clip: "c" };
 Mood mood: Mood.Calm;
 string s: mood is? Calm: "x" | Busy: "y";
 module Dog {
-    has {
-        string name: "Rex";
-    }
+    string name: "Rex";
     method bark() {
         print(name);
     }

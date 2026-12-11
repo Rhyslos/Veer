@@ -1,6 +1,6 @@
 -- `base` runs the version of a method a module built on another replaced.
 module Hero {
-    has { int hp: 10; }
+    int hp: 10;
     init { print("hero"); }
     method attack() { }
     static method count() { }

@@ -15,10 +15,8 @@ module Hinge {
 }
 
 assembly House {
-    has {
-        Door front: new Door;
-        Hinge hinge;
-    }
+    Door front: new Door;
+    Hinge hinge;
     event Sold();
     link Sold: celebrate;
     link front.Opened: welcome;

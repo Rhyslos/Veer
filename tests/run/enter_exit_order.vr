@@ -4,10 +4,8 @@
 state Phase = [Calm, Fighting, Battle [Melee, Ranged]];
 
 module Hero {
-    has {
-        string name: "Ada";
-        state: Phase.Calm;
-    }
+    string name: "Ada";
+    state: Phase.Calm;
 
     enter Calm { print(name, "enter Calm"); }
     exit Calm { print(name, "exit Calm"); }
@@ -29,7 +27,7 @@ module Hero {
 
 -- A module that changes its state again as it enters an option.
 module Door {
-    has { state: Phase.Calm; }
+    state: Phase.Calm;
 
     enter Fighting {
         print("Door enter Fighting, and straight back");

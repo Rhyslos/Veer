@@ -1,4 +1,4 @@
-module Dog { has { int hp: 1; } }
+module Dog { int hp: 1; }
 data Bad {
     Array list;
     Dog pet;

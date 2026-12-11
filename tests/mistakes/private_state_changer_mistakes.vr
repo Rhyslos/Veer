@@ -2,7 +2,7 @@
 -- code here may call it, never a private or static one.
 state Mood = [Calm, Angry, Sleepy];
 module Goblin {
-    has { state: Mood.Calm; }
+    state: Mood.Calm;
     private method anger() { state: Mood.Angry; }
     method rest() { state: Mood.Sleepy; }
 }

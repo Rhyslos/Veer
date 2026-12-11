@@ -1,10 +1,8 @@
 -- A template: made with `new`, so each one is a separate thing.
 module Dog {
-    has {
-        string name: "Rex";
-        int hp: 10;
-        bool good: true;
-    }
+    string name: "Rex";
+    int hp: 10;
+    bool good: true;
 
     method bark() {
         print(name + " says woof!");
@@ -50,10 +48,8 @@ print(spot.hp);
 
 -- A one-of-a-kind module: never made with `new`, used by its name.
 single module Game {
-    has {
-        int score: 0;
-        string title: "Dog Park";
-    }
+    int score: 0;
+    string title: "Dog Park";
 
     method addPoint(int points: 1) {
         score +: points;
@@ -80,10 +76,8 @@ print(stronger(pet, stray).name);
 
 -- A field can hold a module, or nothing.
 single module Walker {
-    has {
-        Dog dog: nothing;
-        int walks: 0;
-    }
+    Dog dog: nothing;
+    int walks: 0;
 
     method walk() {
         is dog == nothing? then {
@@ -116,7 +110,7 @@ Board.place(y: nextCall(), x: nextCall());
 
 -- A counting loop can change a field, inside the module's own method.
 single module Countdown {
-    has { int left: 3; }
+    int left: 3;
 
     method run() {
         loop (int i: 0; left > 0; left -: 1) {

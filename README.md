@@ -6,20 +6,23 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.27.0)
+## What works today (version 0.28.0)
+
+Version 0.28 writes **a module's fields straight in it** (decision 193, and the [changelog](CHANGELOG.md)): `module Goblin { int hp: 10; method hit() { … } }`, with no `has { }` around them, in any order with its `init` and methods. `init { }` stays optional and is the one place for setup code; code written straight in a module, and an old `has { }`, are mistakes that show how to write them now. Programs written for 0.27 need each `has {` and its `}` taken out (see the changelog's "Changing your code").
 
 Version 0.27 lets **a state's option be written on its own** where Veer already knows the state (decision 192, and the [changelog](CHANGELOG.md)): `mood: Busy;` for `mood: Mood.Busy;`, `state: Angry;` inside a module, `is mood == Calm?`, `mood in Awake`, `setMood(Busy)`. The full form keeps working.
 
 Version 0.26 adds **game extras** (decisions 182 to 191, and the [changelog](CHANGELOG.md)): a **`Spring`** that follows a value smoothly (`Spring cam: 0.3;`, then `at: cam.follow(at, target, delta);`), **easing as a tool** (`Ease.Out(t)`) and `Maths.smoothStep`, **angles** the short way round (`Maths.deltaAngle`, `Maths.moveTowardsAngle`, `Maths.lerpAngle`), **vector extras** (`v.rotated(90)`, `v.reflect(normal)`, `v.perpendicular()`, `Vector3.down`, `Vector2.up` …), **looping tweens** (`… back and forth forever;`, `… repeat 3;`), **a tween as a value** (`Tween t: tween … ;`, then `t.stop();`, `t.done()`, `await t;`), **random extras** (`Random.range(2.5, 7.5)`, `Random.insideCircle()`, `Random.insideSphere()`), **random numbers of the game's own** (`Random dice: 42;`, then `dice.int(1, 6)`, saved where it's got to), **curves** (`Maths.bezier(start, bend, end, t)`) and **colour extras** (`c.r`, `a.lerp(b, t)`, `c.withAlpha(0.5)`, `Colour.fromHSV(h, s, v)`).
 
-Version 0.25 adds **libraries** copied into a game's `libraries/` folder and used by name (`import Button, Window from "veer-kit";`), **modules that take a type** (`module Pool(T) { … }`, made as `Pool(Bullet) bullets: new Pool;`) and **number patterns in text** (`"{gold:000}"`, `"{price:0.00}"`): decisions 178 to 180, and the [changelog](CHANGELOG.md). Version 0.24 renames **`Kind` to `Blueprint`** (decision 177): a module's name as a value is written `Blueprint`, `Blueprint(Card)`, `method K get(Blueprint K)`, and `Kind` is a name again, with a plain mistake for the old word; Rust hosts change `Value::Kind` to `Value::Blueprint`. See the [changelog](CHANGELOG.md)'s "Changing your code". Version 0.23 adds **`new` from a kept blueprint** (`Card c: new pool[Random.int(0, pool.count() - 1)];` from an `Array(Blueprint(Card))`, or `new k`, giving the broad type, `Card`) and **short re-given fields** in a module built on another (`module LichKing like Card { has { cost: 7; attack: 5; } }`, keeping each field's type, marks and hints): decisions 175 and 176, and the [changelog](CHANGELOG.md). Version 0.22.1 fixes events sent just before a module is destroyed (`send Died(self); destroy self;`, the rulebook's own example): they're now heard first, with the module still whole, rather than getting `nothing`; see the [changelog](CHANGELOG.md). Version 0.22 adds **saving modules** (`Save.write("hero", hero);`, then `Hero h: Save.read("hero");`, which makes a new one without running `init` or `enter`; a single module is put back with `Save.read("game", Game);`), **modules as array keys** (`loot[goblin]: 3;`, the item leaving with the module when it's destroyed) and **`check` on values and questions** (`check lives { when 0 => gameOver(); when 1..3 => warn(); or => { } }`, `Mood m: check { when hp <= 0 => Mood.Dead; or => Mood.Calm; };`): decisions 172 to 174, and the [changelog](CHANGELOG.md). Version 0.21 adds **`self`** (decision 171, and the [changelog](CHANGELOG.md)): inside a module's own code, `self` is the module whose code is running, so it can hand itself on (`World.foes.add(self);`, `send Died(self);`), compare itself (`other == self`), reach a field a method's value hides (`method setHp(int hp) { self.hp: hp; }`) and remove itself: `destroy self;` ends the rest of its own code running, quietly. `self` can no longer be a name. Version 0.21.1 changes `veer format`'s layout: every block with something inside now opens onto lines of its own, so `veer format --check` will report most existing files once.
+Version 0.25 adds **libraries** copied into a game's `libraries/` folder and used by name (`import Button, Window from "veer-kit";`), **modules that take a type** (`module Pool(T) { … }`, made as `Pool(Bullet) bullets: new Pool;`) and **number patterns in text** (`"{gold:000}"`, `"{price:0.00}"`): decisions 178 to 180, and the [changelog](CHANGELOG.md). Version 0.24 renames **`Kind` to `Blueprint`** (decision 177): a module's name as a value is written `Blueprint`, `Blueprint(Card)`, `method K get(Blueprint K)`, and `Kind` is a name again, with a plain mistake for the old word; Rust hosts change `Value::Kind` to `Value::Blueprint`. See the [changelog](CHANGELOG.md)'s "Changing your code". Version 0.23 adds **`new` from a kept blueprint** (`Card c: new pool[Random.int(0, pool.count() - 1)];` from an `Array(Blueprint(Card))`, or `new k`, giving the broad type, `Card`) and **short re-given fields** in a module built on another (`module LichKing like Card { cost: 7; attack: 5; }`, keeping each field's type, marks and hints): decisions 175 and 176, and the [changelog](CHANGELOG.md). Version 0.22.1 fixes events sent just before a module is destroyed (`send Died(self); destroy self;`, the rulebook's own example): they're now heard first, with the module still whole, rather than getting `nothing`; see the [changelog](CHANGELOG.md). Version 0.22 adds **saving modules** (`Save.write("hero", hero);`, then `Hero h: Save.read("hero");`, which makes a new one without running `init` or `enter`; a single module is put back with `Save.read("game", Game);`), **modules as array keys** (`loot[goblin]: 3;`, the item leaving with the module when it's destroyed) and **`check` on values and questions** (`check lives { when 0 => gameOver(); when 1..3 => warn(); or => { } }`, `Mood m: check { when hp <= 0 => Mood.Dead; or => Mood.Calm; };`): decisions 172 to 174, and the [changelog](CHANGELOG.md). Version 0.21 adds **`self`** (decision 171, and the [changelog](CHANGELOG.md)): inside a module's own code, `self` is the module whose code is running, so it can hand itself on (`World.foes.add(self);`, `send Died(self);`), compare itself (`other == self`), reach a field a method's value hides (`method setHp(int hp) { self.hp: hp; }`) and remove itself: `destroy self;` ends the rest of its own code running, quietly. `self` can no longer be a name. Version 0.21.1 changes `veer format`'s layout: every block with something inside now opens onto lines of its own, so `veer format --check` will report most existing files once.
 
 Version 0.20 readies the language for Veer Game Engine (decisions 162 to 165, and the [changelog](CHANGELOG.md)). Version 0.20.1 moves Veer to mlua 0.12, the engine's, and gives it to hosts as `veer::mlua` (decision 166). Version 0.20.2 adds three tools the engine asked for (decision 167): starting values for a module's fields from Rust (`Hosted::attach_with`), stable Luau helpers for a host's own Luau (`V.vector2`, `V.option`, …), and `veer info` for a program run inside a host (`veer::info::gather_hosted`).
 
+- **Fields straight in the module** (0.28): `int hp: 10;`, `private int rage: 0;`, `group "Body";`, `state: Mood.Calm;` and `cost: 7;` (in a module built on another) written straight in a module, in any order with its methods; setup code goes in `init`.
 - **Options without the state's name** (0.27): `mood: Busy;`, `mood: Awake.Wary;`, `state: Angry;` in a module's methods, `return Calm;`, `Array(Mood) moods: [Calm, Busy];`, `is mood == Calm?` and `mood in Awake`, wherever Veer knows the state; where it can't (`print(Busy)`), a mistake shows the full form.
 - **Game extras** (0.26): `Spring` for smooth following; every `Ease.` a tool (`Ease.Out(0.5)`); `Maths.smoothStep`, `deltaAngle`, `moveTowardsAngle`, `lerpAngle` and `bezier`; `rotated`, `reflect` and `perpendicular` on vectors, with `Vector3.down`, `.left`, `.back` and `Vector2.up`, `.down`, `.left`, `.right`; tweens that go `back and forth`, `repeat 3` or `forever`, and kept in a `Tween` to `stop()`, ask `done()` or `await`; `Random.range`, `insideCircle` and `insideSphere`; a game's own seeded `Random` with the same tools, apart from the shared one and saved where it's got to; and a colour's `r`, `g`, `b`, `a`, `lerp`, `withAlpha` and `Colour.fromHSV`.
 - **Libraries** (0.25): a game keeps other people's Veer in a `libraries` folder next to its `main.vr`, each library a folder with its own `main.vr`, and uses one by its name: `import Button, Window from "veer-kit";`. A library's files name each other from its folder, and one library can use another from the game's folder.
-- **Modules that take a type** (0.25): `module Pool(T) { has { Array(T) free: []; } … }`, used as `Pool(Bullet) bullets: new Pool;`, the type given on the variable; `module Pair(K, V)`, limits (`module Deck(T like Card)`, `(T can Hittable)`), `Array(Pool(Bullet))`, and `module BulletPool like Pool(Bullet)`.
+- **Modules that take a type** (0.25): `module Pool(T) { Array(T) free: []; … }`, used as `Pool(Bullet) bullets: new Pool;`, the type given on the variable; `module Pair(K, V)`, limits (`module Deck(T like Card)`, `(T can Hittable)`), `Array(Pool(Bullet))`, and `module BulletPool like Pool(Bullet)`.
 - **Number patterns in text** (0.25): `"{gold:000}"` gives `007`, `"{price:0.00}"` gives `3.50`, `"{hp:3}"` gives `  7`, and `"{d:+0}"` gives `+3`.
 - **`Blueprint`, a module's name as a value** (called `Kind` until 0.24): `method K get(Blueprint(Component) K)` takes the name of a module, and `K` is that module's type in the method's head and insides, so `Health h: other.get(Health);` is known to be a Health before running. Blueprints can be kept (`Blueprint(Component) b: Health;`, `Array(Blueprint(Component))`) and asked about (`is part like K?`), and a host's methods receive them. Since 0.23, `new` makes a module from a kept blueprint: `Card c: new pool[n];`, `new b`, `new (blueprints.first())`, giving the broad type (`Card`), and `new K` inside the method taking `K`.
 - **Field hints for a Properties panel:** `float speed: 5 (0..10, "How fast it walks");` and `group "Movement";`, checked before running, never clamping; `veer info` and the host's field API give them.
@@ -63,7 +66,7 @@ Version 0.13 lets a module know how long it has been in its state (`stateTime`) 
 state Mood = [Asleep, Awake [Alert, Angry]];
 
 module Guard {
-    has { state: Mood.Asleep; }
+    state: Mood.Asleep;
 
     update Awake.Alert {
         is stateTime > 3? then { state: Mood.Awake.Angry; }
@@ -84,7 +87,7 @@ ability Hittable {
 }
 
 module Crate can Hittable {
-    has { int strength: 3; }
+    int strength: 3;
     method hit(int damage) { strength -: 1; }
 }
 
@@ -105,15 +108,13 @@ Version 0.17 fills gaps in modules, which stay Veer's one way to describe things
 
 ```
 single module Game {
-    has { int score: 0; }
+    int score: 0;
     method addPoint() { score +: 1; }
 }
 
 module Goblin {
-    has {
-        static int count: 0;      -- one value, shared by every goblin
-        private int rage: 0;      -- only Goblin's own code uses it
-    }
+    static int count: 0;      -- one value, shared by every goblin
+    private int rage: 0;      -- only Goblin's own code uses it
     init { count +: 1; }
     method attack() { rage +: 1; }
 }
@@ -130,7 +131,7 @@ end
 - **`single module`** is one of a kind, used by its name; **a plain `module` is always a template,** made with `new`. Code written for 0.16 adds `single` in front of each module it uses by its name (see the [changelog](CHANGELOG.md)).
 - **`private`** keeps a field or method to the module's own code, and to modules built on it with `like`.
 - **`static`** makes a field or method the template's, shared by every copy: `Goblin.count`, `Goblin.spawnWave()`.
-- **A field given a new starting value in a module built on another** can be written short, `has { cost: 7; }`, keeping the field's type, marks and hints (since 0.23); written with its type, it works as before.
+- **A field given a new starting value in a module built on another** can be written short, `cost: 7;`, keeping the field's type, marks and hints (since 0.23); written with its type, it works as before.
 - **`base.attack()`** runs the version a module built with `like` replaced, and `base.init();` the `init` it replaced.
 - `veer info` marks private and static parts and single modules; the debugger shows static fields; reloading keeps their values; and a debugger's `problem` message says whether it stopped the whole program.
 
@@ -163,7 +164,7 @@ Version 0.9.1 makes Veer's mistakes better at offering a fix that works as writt
 -- enemies.vr
 export data Progress { int level; int coins; }
 export module Goblin {
-    has { int hp: 3; }
+    int hp: 3;
     method hit(int damage) { hp: Maths.max(hp - damage, 0); }
 }
 end
@@ -243,7 +244,7 @@ end
 
 Version 0.19 gives hosts, such as Veer Game Engine, tools of their own, with no change to the language ([docs/host-api.md](docs/host-api.md)): a host written in Rust runs a program on its own frame loop (`veer::host::Hosted`), **puts new code in while the game runs** at a frame boundary it picks, getting back the same report an editor gets, **debugs it from Rust** (breakpoints, pausing, stepping, the call stack and values, with the game paused between frames while the host keeps drawing), and **reads and writes a module's fields by name**, with Veer's types, every write checked first and refused in plain words when it doesn't fit: for a Properties panel, and for saving a module and loading it back (`snapshot` and `restore`). `veer info` now gives each field's and variable's starting value when it's written out plainly (`"start": {"kind": "float", "value": 1.5}`).
 
-**Modules (from 0.4):** `module Dog { has { … } method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names (written `single module` since 0.17), fields and methods with `.`, a module's own state that only its own methods change (with `stateTime` and `stateOrigin` since 0.13), `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere (and since 0.10.4 leaves every array holding it). Since 0.18, abilities: `ability Hittable { method hit(int damage); }` and `module Crate can Hittable { … }`.
+**Modules (from 0.4):** `module Dog { … method bark() { … } }`, templates made with `new` and one-of-a-kind modules used by their names (written `single module` since 0.17), fields and methods with `.`, a module's own state that only its own methods change (with `stateTime` and `stateOrigin` since 0.13), `like`, methods kept as values (`int n => n * 3`), assemblies with parts, and `destroy`, after which a module counts as `nothing` everywhere (and since 0.10.4 leaves every array holding it). Since 0.18, abilities: `ability Hittable { method hit(int damage); }` and `module Crate can Hittable { … }`.
 
 **States (from 0.3):** `state GameState = [MainMenu, ActiveGame [Exploration, Combat]];`, states as types, `check` and `when` covering every option (since 0.22 also `when Calm => …;`, and `check` on a whole number, text or `true`/`false` with fixed values, ranges and a required `or =>`, or with questions, the first yes winning, as a statement or giving a value), the one-line check (`mood is? Calm: "relaxed" | Angry: "furious"`), `==` for exactly an option and `in` for an option or any inside it, and loops through a state's options.
 

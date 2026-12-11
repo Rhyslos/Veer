@@ -926,12 +926,12 @@ mod tests {
     #[test]
     fn a_plan_says_what_is_new_gone_and_of_another_type() {
         let old = shape(
-            "state Mood = [Calm, Sleepy];\nmodule Goblin { has { int hp: 1; string tag: \"a\"; } }\n\
+            "state Mood = [Calm, Sleepy];\nmodule Goblin { int hp: 1; string tag: \"a\"; }\n\
              single module Ghost { }\nint score: 1;\nint lives: 3;\nend",
         );
         let new = shape(
-            "state Mood = [Calm];\nmodule Goblin { has { float hp: 1.5; int speed: 2; state: \
-             Mood.Calm; } }\nfloat score: 1.0;\nint gold: 0;\nend",
+            "state Mood = [Calm];\nmodule Goblin { float hp: 1.5; int speed: 2; state: \
+             Mood.Calm; }\nfloat score: 1.0;\nint gold: 0;\nend",
         );
         let plan = Plan::between(&old, &new);
         assert_eq!(plan.fresh, ["v_score", "v_gold"]);
@@ -967,7 +967,7 @@ mod tests {
 
     #[test]
     fn the_same_program_changes_nothing() {
-        let old = shape("module Goblin { has { int hp: 1; } }\nGoblin g: new Goblin;\nend");
+        let old = shape("module Goblin { int hp: 1; }\nGoblin g: new Goblin;\nend");
         let plan = Plan::between(&old, &old);
         assert!(plan.fresh.is_empty() && plan.dropped.is_empty() && plan.fields.is_empty());
         let report = plan.report(&Counts::default(), &old, &old);

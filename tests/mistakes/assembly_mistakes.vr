@@ -1,29 +1,23 @@
 module Door {
-    has { int strength: 3; }
+    int strength: 3;
 }
 assembly House {
-    has {
-        Door front;
-        lock Door back;
-        int rooms;
-    }
+    Door front;
+    lock Door back;
+    int rooms;
 }
 assembly Tree {
-    has {
-        Tree branch;
-    }
+    Tree branch;
 }
 assembly Egg {
-    has { Chicken mother; }
+    Chicken mother;
 }
 assembly Chicken {
-    has { Egg egg; }
+    Egg egg;
 }
 assembly Mansion like House {
-    has {
-        Door front;
-        Door spare: nothing;
-    }
+    Door front;
+    Door spare: nothing;
 }
 House home: new House { front: new Door };
 home.front: new Door;

@@ -69,10 +69,8 @@ print(other == look);
 
 -- Data in a module's field, with a starting value.
 module Hero {
-    has {
-        Move move: { speed: 5, clip: "walk" };
-        float slow: 1;
-    }
+    Move move: { speed: 5, clip: "walk" };
+    float slow: 1;
 
     method float pace() {
         return move.speed * slow;

@@ -113,7 +113,7 @@ pub enum Statement {
         /// `or => …`, with where `or` is written.
         or: Option<(Pos, Block)>,
     },
-    /// `module Dog { has { … } method … }`, or `assembly House { … }`.
+    /// `module Dog { int hp: 10; method … }`, or `assembly House { … }`.
     Module(ModuleDef),
     /// `ability Hittable { method hit(int damage); }`: a list of methods a module promises to
     /// have when it says `can Hittable`.
@@ -400,7 +400,7 @@ pub struct ModuleDef {
     pub like: Option<(String, Pos)>,
     /// `can Hittable, Burnable`: the abilities it has, and where each is written.
     pub can: Vec<(String, Pos)>,
-    /// Its `has { }`, if it has one.
+    /// Its fields and its own state, if it has any.
     pub has: Option<Has>,
     pub methods: Vec<Method>,
     /// Its `update`, `enter` and `exit` blocks.
@@ -468,17 +468,16 @@ pub struct AbilityDef {
     pub close: Pos,
 }
 
-/// A module's `has { … }`: its fields, and its own state.
+/// A module's fields and its own state, written straight in it, in the order written (until
+/// Veer 0.28 they went in a `has { }`, which gave this its name).
 #[derive(Clone)]
 pub struct Has {
-    pub pos: Pos,
     pub fields: Vec<FieldDef>,
     /// `state: DoorState.Locked;`, and where it's written.
     pub state: Option<(Pos, Expr)>,
-    pub close: Pos,
 }
 
-/// One field in a `has`: `int hp: 10;`, or `Door front;` (a part, in an assembly).
+/// One field of a module: `int hp: 10;`, or `Door front;` (a part, in an assembly).
 #[derive(Clone)]
 pub struct FieldDef {
     pub pos: Pos,
@@ -496,7 +495,7 @@ pub struct FieldDef {
     /// What a Properties panel shows beside it, in brackets after its value:
     /// `(0..10, "How fast it walks")`. Veer only checks them (decision 163).
     pub hints: Hints,
-    /// The `group "Movement";` heading above it in its `has`, if any, and where that's written.
+    /// The `group "Movement";` heading above it in its module, if any, and where that's written.
     pub group: Option<(String, Pos)>,
     /// Written without its type, `cost: 7;`: a field the module it's built on with `like`
     /// already has, given a new starting value (decision 176). The checker fills in its type,

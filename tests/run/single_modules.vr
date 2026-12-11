@@ -1,10 +1,8 @@
 -- A single module is one of a kind, made before the top of the file runs, and used by its name.
 -- Any other module is a template, made with `new`.
 single module Game {
-    has {
-        int score: 0;
-        string title: "Goblin Hunt";
-    }
+    int score: 0;
+    string title: "Goblin Hunt";
 
     init {
         print("Game made, score " + score);
@@ -16,9 +14,7 @@ single module Game {
 }
 
 module Enemy {
-    has {
-        int hp: 3;
-    }
+    int hp: 3;
 
     method hit() {
         hp -: 1;
@@ -28,9 +24,7 @@ module Enemy {
 
 -- A single module can be built on a template.
 single module Boss like Enemy {
-    has {
-        int hp: 10;
-    }
+    int hp: 10;
 }
 
 -- A template that's never made is fine: it's only a shape until `new` makes one.

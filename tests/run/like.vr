@@ -1,11 +1,9 @@
 state Mood = [Calm, Angry];
 
 module Hero {
-    has {
-        string name: "Hero";
-        int hp: 10;
-        state: Mood.Calm;
-    }
+    string name: "Hero";
+    int hp: 10;
+    state: Mood.Calm;
 
     method attack() {
         print("{name}: Swing!");
@@ -19,11 +17,9 @@ module Hero {
 
 -- A Wizard has everything a Hero has, and its own `attack` replaces the Hero's.
 module Wizard like Hero {
-    has {
-        int mana: 5;
-        -- A new starting value for a field it gets from Hero.
-        int hp: 6;
-    }
+    int mana: 5;
+    -- A new starting value for a field it gets from Hero.
+    int hp: 6;
 
     method attack() {
         mana -: 1;
@@ -74,10 +70,8 @@ print(h like Wizard, w like Wizard, a like Wizard, a like Archmage, w like Hero)
 
 -- A one-of-a-kind module built on a template.
 single module Boss like Hero {
-    has {
-        string name: "The Boss";
-        int hp: 100;
-    }
+    string name: "The Boss";
+    int hp: 100;
 
     method attack() {
         print("{name}: Crush!");

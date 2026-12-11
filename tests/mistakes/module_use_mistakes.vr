@@ -1,14 +1,12 @@
 module Dog {
-    has {
-        string name: "Rex";
-        int hp: 10;
-        lock int legs: 4;
-    }
+    string name: "Rex";
+    int hp: 10;
+    lock int legs: 4;
     method bark(int times: 1) { print(name); }
     method int age() { return 3; }
 }
 module Cat {
-    has { int lives: 9; }
+    int lives: 9;
 }
 Dog pet: new Dog;
 print(pet.nmae);

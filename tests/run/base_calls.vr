@@ -1,9 +1,7 @@
 -- `base` runs the version of a method (or `init`) that a module built on another replaced.
 module Hero {
-    has {
-        string name: "Ada";
-        int hp: 10;
-    }
+    string name: "Ada";
+    int hp: 10;
 
     init {
         print("a hero is made");

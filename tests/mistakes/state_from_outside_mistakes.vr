@@ -1,20 +1,16 @@
 -- Changing a module's state from outside: the fix names the option the code tried to set.
 state DoorState = [Locked, Shut, Open];
 module Door {
-    has {
-        state: DoorState.Locked;
-    }
+    state: DoorState.Locked;
     method unlock() { state: DoorState.Shut; }
 }
 module Hatch {
-    has {
-        int shut: 0;
-        state: DoorState.Open;
-    }
+    int shut: 0;
+    state: DoorState.Open;
     method lockUp(int code) { state: DoorState.Locked; }
 }
 module Gate {
-    has { state: DoorState.Locked; }
+    state: DoorState.Locked;
 }
 Door front: new Door;
 front.state: DoorState.Shut;      -- unlock() already does this

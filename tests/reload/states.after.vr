@@ -1,6 +1,6 @@
 state Mood = [Calm, Angry];
 module Cat {
-    has { state: Mood.Angry; }
+    state: Mood.Angry;
     method tick() { print("new", state, kept, other); }
     enter Calm { print("enter Calm"); }
 }

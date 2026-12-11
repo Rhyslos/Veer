@@ -44,7 +44,7 @@ print(a == d, a == b, d.nums == a.nums);
 
 -- In a module's field, and in a save.
 module Shop {
-    has { Bag stock: { nums: [1], items: [], tiles: Grid.filled(1, 1, 0), rows: [] }; }
+    Bag stock: { nums: [1], items: [], tiles: Grid.filled(1, 1, 0), rows: [] };
 }
 Shop shop: new Shop;
 shop.stock.nums.add(2);

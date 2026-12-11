@@ -2,7 +2,7 @@
 -- keep their keys. A grid square holding it holds nothing, since a square can't be removed.
 -- Variables and fields that held it hold nothing.
 module Enemy {
-    has { string name: "x"; }
+    string name: "x";
 }
 
 Enemy a: new Enemy { name: "Ann" };
@@ -62,7 +62,7 @@ print(list.count(), list[0].name, list[1].name);
 
 -- An assembly's parts leave arrays too, as they go with it.
 assembly Squad {
-    has { Enemy lead; }
+    Enemy lead;
 }
 Squad s: new Squad;
 Array(Enemy) leads: [s.lead, a];

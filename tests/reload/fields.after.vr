@@ -1,9 +1,9 @@
 module Goblin {
-    has {
-        float hp: 2.5;
-        int speed: 4;
-    }
+    float hp: 2.5;
+
     method tick() { print("new", hp, speed, score, lives); }
+
+    int speed: 4;                    -- a field after a method, given its value all the same
 }
 Goblin g: new Goblin;
 int score: 100;

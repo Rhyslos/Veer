@@ -3,7 +3,7 @@
 -- Each frame is half a second.
 
 module Clock {
-    has { float seconds: 0; }
+    float seconds: 0;
     update { seconds +: delta; }
 }
 

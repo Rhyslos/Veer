@@ -161,7 +161,7 @@ impl Checker<'_> {
                 Some(format!(
                     "`{parent}` is a data block, and `like` builds on a module. Build on a \
                      module, or give `{}` a field that holds {}: \
-                     `has {{ {parent} kept: {}; }}`.",
+                     `{parent} kept: {};`.",
                     d.name,
                     crate::ast::a(parent),
                     self.data_example(parent)
@@ -169,7 +169,7 @@ impl Checker<'_> {
             } else if self.states.contains_key(parent) {
                 Some(format!(
                     "`{parent}` is a state, and `like` builds on a module. Build on a module, \
-                     or give `{}` a state of its own: `state: {parent}.…;` in its `has`.",
+                     or give `{}` a state of its own: `state: {parent}.…;` straight in it.",
                     d.name
                 ))
             } else {
@@ -309,7 +309,7 @@ impl Checker<'_> {
         self.check_parts(statements);
     }
 
-    /// A module's fields from its `has`, with their types worked out.
+    /// A module's fields, with their types worked out.
     fn module_fields(&mut self, d: &mut ModuleDef) -> Vec<FieldInfo> {
         let mut fields: Vec<FieldInfo> = Vec::new();
         let Some(has) = &mut d.has else {
@@ -326,14 +326,30 @@ impl Checker<'_> {
                 continue;
             }
             if let Some(first) = fields.iter().find(|g| g.name == f.name) {
-                self.mistakes.add(
-                    f.name_pos,
+                let message = if f.short {
+                    // `hp: 5;` below `int hp: 10;`: most likely meant as setup.
+                    let value = f
+                        .value
+                        .as_ref()
+                        .map(crate::ast::shown)
+                        .unwrap_or_else(|| "…".to_string());
+                    format!(
+                        "`{0}` is already one of {1}'s fields (line {2}), so it can't be given a \
+                         second starting value here. Change its starting value on line {2}, or, \
+                         to set it when {3}, put it in `init`: `init {{ {0}: {value}; }}`.",
+                        f.name,
+                        d.name,
+                        first.pos.line,
+                        super::regiven::when_made(&d.name, d.one_of_a_kind)
+                    )
+                } else {
                     format!(
                         "`{}` already has a field called `{}` (line {}). Give this one another \
                          name.",
                         d.name, f.name, first.pos.line
-                    ),
-                );
+                    )
+                };
+                self.mistakes.add(f.name_pos, message);
                 continue;
             }
             let part = f.value.is_none();
@@ -419,12 +435,12 @@ impl Checker<'_> {
             });
         }
         if let Some((at, value)) = &mut has.state {
-            // `state: Asleep;` in a `has`: the option written here says which state it is.
+            // `state: Asleep;` straight in a module: the option written here says which state it is.
             if let Some(full) = self.bare_in_has(value) {
                 self.mistakes.add(
                     value.pos,
                     format!(
-                        "A module's own state is set up here, in its `has`, so the state's name \
+                        "A module's own state is set up here, straight in the module, so the state's name \
                          goes in front of the option: `state: {full};`. That's how Veer knows \
                          which state it is; then, inside the module's methods, `state: {};` is \
                          enough.",
@@ -960,8 +976,8 @@ impl Checker<'_> {
             self.not_in_ability(&module, &shown(of), name, false)
         } else if name == "state" {
             format!(
-                "{} has no state of its own. To give it one, write `state: …;` in its \
-                 `has`, with the option it starts in.",
+                "{} has no state of its own. To give it one, write `state: …;` \
+                 straight in the module, with the option it starts in.",
                 crate::ast::capital_a(&module)
             )
         } else if super::kept::is_kept(name) {
@@ -1453,7 +1469,7 @@ impl Checker<'_> {
                     ),
                     None => format!(
                         "Veer doesn't know a module called `{module}`. Make it, with its fields: \
-                         `module {module} {{ has {{ … }} }}`."
+                         `module {module} {{ int hp: 10; }}`."
                     ),
                 }
             };
@@ -1525,7 +1541,7 @@ impl Checker<'_> {
                 )),
                 None if name == "state" => Some(format!(
                     "{} has no state of its own to set; and a module always starts \
-                     in the state its `has` gives it.",
+                     in the state written in it.",
                     crate::ast::capital_a(&module)
                 )),
                 None => Some(
@@ -1566,7 +1582,7 @@ impl Checker<'_> {
                         ),
                     };
                     Some(format!(
-                        "A module starts in the state its `has` gives it, and only its own \
+                        "A module starts in the state written in it, and only its own \
                          methods change it. Leave out `state: {}` here: {fix}.",
                         shown(value)
                     ))
@@ -2006,7 +2022,7 @@ impl Checker<'_> {
             "static int count: 0;"
         };
         format!(
-            "To keep a value in it, give it a field in its `has`, like `{field}`, and set that: \
+            "To keep a value in it, give it a field, like `{field}`, and set that: \
              `{module}.count: …;`."
         )
     }

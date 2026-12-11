@@ -2,17 +2,17 @@ ability Component {
     method string label();
 }
 module Health can Component {
-    has { int hp: 10; }
+    int hp: 10;
     method string label() { return "health"; }
 }
 module Rock {
-    has { int weight: 3; }
+    int weight: 3;
 }
 single module Game {
-    has { int score: 0; }
+    int score: 0;
 }
 module Entity {
-    has { Array(Component) parts: []; }
+    Array(Component) parts: [];
 
     method K get(Blueprint(Component) K) {
         loop (Component c in parts) {

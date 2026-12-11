@@ -2,9 +2,9 @@ ability Hittable {
     method hit(int damage);
 }
 module Goblin can Hittable {
-    has {
-        int hp: 10;
-    }
+
+    int hp: 10;
+
     method hit(int damage) {
         hp -: damage;
     }

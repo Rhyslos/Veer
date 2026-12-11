@@ -3,7 +3,7 @@ event Scored(int points);
 event Paused();
 
 module Door {
-    has { int n: 0; }
+    int n: 0;
     event Opened();
     event n();
     event Scored();

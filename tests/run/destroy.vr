@@ -1,8 +1,6 @@
 module Goblin {
-    has {
-        string name: "Grub";
-        int hp: 3;
-    }
+    string name: "Grub";
+    int hp: 3;
 
     method hit(int damage) {
         hp -: damage;
@@ -40,9 +38,7 @@ print(a == b, a2 == a, a2 == nothing);
 
 -- Holders inside other modules see it too.
 single module Hunter {
-    has {
-        Goblin prey: nothing;
-    }
+    Goblin prey: nothing;
 
     method report() {
         is prey == nothing? then {
@@ -59,25 +55,17 @@ Hunter.report();
 
 -- An assembly's parts go with it.
 module Wheel {
-    has {
-        int size: 16;
-    }
+    int size: 16;
 }
 module Engine {
-    has {
-        int power: 90;
-    }
+    int power: 90;
 }
 assembly Car {
-    has {
-        Wheel front;
-        Engine engine;
-    }
+    Wheel front;
+    Engine engine;
 }
 assembly Convoy {
-    has {
-        Car lead;
-    }
+    Car lead;
 }
 Convoy convoy: new Convoy;
 Wheel wheel: convoy.lead.front;
@@ -94,9 +82,7 @@ print(other.engine == nothing, other.front.size);
 
 -- A one-of-a-kind module can be destroyed too.
 single module Level {
-    has {
-        int number: 1;
-    }
+    int number: 1;
 }
 Level current: Level;
 destroy Level;

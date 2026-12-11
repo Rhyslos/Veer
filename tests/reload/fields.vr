@@ -1,8 +1,8 @@
 module Goblin {
-    has {
-        int hp: 10;
-        string name: "Grub";
-    }
+
+    int hp: 10;
+    string name: "Grub";
+
     method tick() { print("old", hp, name); }
 }
 Goblin g: new Goblin;

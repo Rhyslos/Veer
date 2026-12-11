@@ -22,9 +22,7 @@ ok.steps +: 0.5;
 ok.steps: "three";
 ok.nope: 1;
 module Hero {
-    has {
-        lock Move move: { speed: 1, steps: 0 };
-    }
+    lock Move move: { speed: 1, steps: 0 };
 }
 Hero h: new Hero;
 h.move.speed: 2;

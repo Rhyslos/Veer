@@ -22,7 +22,7 @@ await t;
 
 -- A module's own async method, kept as a value, stays its own.
 module Door {
-    has { string name: "front"; }
+    string name: "front";
     async method open() {
         wait 0.25;
         print(name, "opens");

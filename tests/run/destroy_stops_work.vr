@@ -4,10 +4,8 @@
 event Paused();
 
 module Goblin {
-    has {
-        string name: "Grub";
-        float x: 0;
-    }
+    string name: "Grub";
+    float x: 0;
     event Shouted();
 
     link Paused: freeze;
@@ -32,7 +30,7 @@ module Ear {
 }
 
 module Leader {
-    has { Goblin follower: nothing; }
+    Goblin follower: nothing;
 
     async method command() {
         await follower.march();

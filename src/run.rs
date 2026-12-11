@@ -740,7 +740,7 @@ mod tests {
         use std::rc::Rc;
         let printed = Rc::new(RefCell::new(String::new()));
         let into = printed.clone();
-        let source = "module Spinner {\n    has { int n: 0; }\n    update { n +: 1; print(n); }\n}\n\
+        let source = "module Spinner {\n    int n: 0;\n    update { n +: 1; print(n); }\n}\n\
                       Spinner s: new Spinner;\nprint(\"made\");\nafter 0.5 { print(\"half\"); }\nend";
         let mut game = Game::start(source, move |text| into.borrow_mut().push_str(text)).unwrap();
         assert_eq!(*printed.borrow(), "made\n");

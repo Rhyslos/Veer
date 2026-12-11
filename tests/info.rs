@@ -147,8 +147,7 @@ fn game_host() -> Host {
 #[test]
 fn a_hosted_programs_info_knows_the_hosts_fields_and_library() {
     let main = "module Walker {\n    update {\n        entity.position +: [1, 0];\n    }\n}\nend\n";
-    let library =
-        "export module Entity {\n    has {\n        Vector2 position: [0, 0];\n    }\n}\nend\n";
+    let library = "export module Entity {\n    \n        Vector2 position: [0, 0];\n    \n}\nend\n";
     let mut files = InMemory::default();
     files.files.insert("game".to_string(), library.to_string());
     let plain = gather("main.vr", "main", main, &mut files);
@@ -489,7 +488,7 @@ fn a_program_of_five_thousand_lines_is_quick() {
     let mut n = 0;
     while source.lines().count() < 5000 {
         source.push_str(&format!(
-            "module Goblin{n} {{\n    has {{\n        int hp: 10;\n        Move move: {{ speed: 2 }};\n        state: Mood.Calm;\n    }}\n\n    method hit(int damage) {{\n        hp -: damage;\n        is hp < 5? then {{\n            state: Mood.Angry;\n        }}\n    }}\n}}\n\nGoblin{n} g{n}: new Goblin{n} {{ hp: 3 }};\ng{n}.hit(damage: 2);\nprint(g{n}.hp, g{n}.move.speed, \"{{g{n}.hp}}\");\n\n"
+            "module Goblin{n} {{\n    \n        int hp: 10;\n        Move move: {{ speed: 2 }};\n        state: Mood.Calm;\n    \n\n    method hit(int damage) {{\n        hp -: damage;\n        is hp < 5? then {{\n            state: Mood.Angry;\n        }}\n    }}\n}}\n\nGoblin{n} g{n}: new Goblin{n} {{ hp: 3 }};\ng{n}.hit(damage: 2);\nprint(g{n}.hp, g{n}.move.speed, \"{{g{n}.hp}}\");\n\n"
         ));
         n += 1;
     }
@@ -520,9 +519,9 @@ module Door {
     event Opened();
 }
 module Alarm {
-    has {
+    
         Door door: nothing;
-    }
+    
     link door.Opend: ring;
     link mystery.Opened: ring;
     link door.Opened: ring;
