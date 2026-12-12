@@ -194,14 +194,24 @@ impl Writer {
         match (name, args.len()) {
             ("add", _) => format!("V.add({a}, {})", self.value(&args[0].value)),
             ("remove", _) if by_value(args) => {
-                format!("V.remove_value({a}, {})", self.value(&args[0].value))
+                let tool = if compared_as_they_are(&item) {
+                    "V.remove_plain"
+                } else {
+                    "V.remove_value"
+                };
+                format!("{tool}({a}, {})", self.value(&args[0].value))
             }
             ("remove", _) => format!("V.remove({a}, {})", key(self, 0)),
             ("clear", _) => format!("V.clear({a})"),
             ("count", 0) => format!("V.size({a})"),
             ("count", _) => format!("V.count_where({a}, {})", rule(self, 0)),
             ("has", _) if by_value(args) => {
-                format!("V.contains_value({a}, {})", self.value(&args[0].value))
+                let tool = if compared_as_they_are(&item) {
+                    "V.has_plain"
+                } else {
+                    "V.contains_value"
+                };
+                format!("{tool}({a}, {})", self.value(&args[0].value))
             }
             ("has", _) => format!("V.has({a}, {})", key(self, 0)),
             ("get", 1) => format!("V.get({a}, {})", key(self, 0)),
@@ -407,13 +417,44 @@ impl Writer {
         }
     }
 
-    /// The start of a loop through an array or a grid, keeping each of its variables.
-    pub(super) fn loop_items(&mut self, vars: &[LoopVar], over: &Expr) -> String {
+    /// The start of a loop through an array or a grid, keeping each of its variables, and what
+    /// ends it. Since 0.32 the loop reads the items itself, in the program's own code, rather
+    /// than calling a function for each (`V.walk`, arrays.luau): a `while` loop inside a `do`
+    /// block holding the array (`_t`), its walk (`_w`) and the place reached (`_i`), so `skip`
+    /// (`continue`), `stop` (`break`) and `return` work as in any loop, and waiting code inside
+    /// waits as anywhere. The old way, for tests, calls `V.each` and `V.grid_each` as before.
+    pub(super) fn loop_items(&mut self, vars: &[LoopVar], over: &Expr) -> (String, &'static str) {
         let s = shown(over);
         let a = self.holder(over, "the loop can't go through it");
+        let old = super::checks_as_calls();
         if let Type::Grid(_) = over.ty {
             let names: Vec<String> = vars.iter().map(|v| format!("v_{}", v.name)).collect();
-            return format!("for {} in V.grid_each({a}) do", names.join(", "));
+            if old {
+                return (
+                    format!("for {} in V.grid_each({a}) do", names.join(", ")),
+                    "end;",
+                );
+            }
+            let (g, w, i, width) = (
+                self.hidden("t"),
+                self.hidden("w"),
+                self.hidden("i"),
+                self.hidden("n"),
+            );
+            let [x, y, tile] = names.as_slice() else {
+                unreachable!("the checker lets a grid's loop have three variables")
+            };
+            return (
+                format!(
+                    "do local {g} = {a}; local {w} = V.walk({g}); local {width} = {g}.w; \
+                     local {i} = 0; while true do {i} += 1; \
+                     local {tile} = ({w}.copy or {g}.cells)[{i}]; \
+                     if {tile} == nil then V.walk_end({w}); break end; \
+                     if {tile} == V.NONE then {tile} = nil end; local {x} = ({i} - 1) % {width}; \
+                     local {y} = ({i} - 1 - {x}) // {width};"
+                ),
+                "end; end;",
+            );
         }
         let mut check = String::new();
         let key = match vars.len() {
@@ -435,28 +476,57 @@ impl Writer {
                 held
             }
             2 => format!("v_{}", vars[0].name),
-            _ => "_".to_string(),
+            _ if old => "_".to_string(),
+            _ => self.hidden("k"),
         };
         let v = vars.last().expect("a loop has a variable");
-        if !v.checked {
-            return format!("for {key}, v_{} in V.each({a}) do{check}", v.name);
+        let item = if v.checked {
+            let held = self.hidden("v");
+            let before = format!("An item of `{s}` is ");
+            let after = format!(
+                ", but the loop's `{}` is {}. Keep only {} in `{s}` (an `Array({})` makes sure \
+                 of that), or loop with the type it holds.",
+                v.name,
+                v.ty.plain(),
+                super::values::plural(&v.ty),
+                v.ty.word()
+            );
+            let c = self.taken_out(&held, &v.ty, &before, &after);
+            check = format!("{check} local v_{} = {c};", v.name);
+            held
+        } else {
+            format!("v_{}", v.name)
+        };
+        if old {
+            return (
+                format!("for {key}, {item} in V.each({a}) do{check}"),
+                "end;",
+            );
         }
-        let held = self.hidden("v");
-        let before = format!("An item of `{s}` is ");
-        let after = format!(
-            ", but the loop's `{}` is {}. Keep only {} in `{s}` (an `Array({})` makes sure of \
-             that), or loop with the type it holds.",
-            v.name,
-            v.ty.plain(),
-            super::values::plural(&v.ty),
-            v.ty.word()
-        );
-        let c = self.taken_out(&held, &v.ty, &before, &after);
-        format!(
-            "for {key}, {held} in V.each({a}) do{check} local v_{} = {c};",
-            v.name
+        let (t, w, i) = (self.hidden("t"), self.hidden("w"), self.hidden("i"));
+        (
+            format!(
+                "do local {t} = {a}; local {w} = V.walk({t}); local {i} = 0; while true do \
+                 {i} += 1; local {key}, {item}; if {w}.full then {key}, {item}, {i} = \
+                 V.walk_full({w}, {t}, {i}) else {item} = ({w}.copy or {t})[{i}]; \
+                 {key} = {i} - 1 end; if {item} == nil then V.walk_end({w}); break end; \
+                 if {item} == V.NONE then {item} = nil end;{check}"
+            ),
+            "end; end;",
         )
     }
+}
+
+/// Whether two items of this type are the same only when they're the very same value, so
+/// `has(value: …)` and `remove(value: …)` can compare them as they are (0.32): numbers, text,
+/// `true` and `false`, options and modules, but not vectors, data blocks and the like, which
+/// are the same when what's inside is.
+fn compared_as_they_are(item: &Type) -> bool {
+    !super::checks_as_calls()
+        && matches!(
+            item,
+            Type::Int | Type::Float | Type::Text | Type::Bool | Type::State(_) | Type::Module(_)
+        )
 }
 
 /// A fallback to show in a message about a missing item, by the items' type: `0` for whole

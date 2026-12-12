@@ -3281,3 +3281,97 @@ fn random_block_comments_and_single_quotes_change_nothing() {
         let _ = veer::format::format(&source);
     }
 }
+
+/// Random maths on vectors with `nothing` in a part (`at.y: maybe;`), each in a method of its
+/// own (0.32): every one stops with Veer's own message naming the part, never Luau's own
+/// ("attempt to perform arithmetic on nil"), and the vectors without one still work.
+#[test]
+fn random_vector_maths_with_nothing_parts_stop_plainly() {
+    // A vector written out (`[1, 2, 3]`) is an array until it meets a vector, so it only
+    // comes second.
+    const VECTORS3: &[&str] = &["v", "ok", "d.at", "(-ok)", "v", "[1, 2, 3]"];
+    const VECTORS2: &[&str] = &["p", "q", "p", "[0, 1]"];
+    const MATHS: &[&str] = &[
+        "{a} + {b}",
+        "{a} - {b}",
+        "{a} * f",
+        "f * {a}",
+        "{a} / 2",
+        "{a} / f",
+        "-{a}",
+        "{a}.length()",
+        "{a}.normalized()",
+        "{a}.dot({b})",
+        "{a}.distanceTo({b})",
+        "{a}.lerp({b}, 0.5)",
+        "{a}.angleTo({b})",
+        "{a}.moveTowards({b}, 0.5)",
+        "{a}.reflect({b})",
+        "{a} + {b} * f",
+        "{a} - {b} * 2",
+        "{a} + f * {b}",
+        "sp.follow({a}, {b}, 0.1)",
+        "Maths.bezier({a}, {b}, {a}, 0.5)",
+        "Maths.bezier({a}, {b}, {b}, {a}, f)",
+    ];
+    const ONLY3: &[&str] = &["{a}.cross({b})", "Rotation.lookAt({a}, {b})"];
+    const ONLY2: &[&str] = &["{a}.rotated(90)", "{a}.perpendicular()"];
+    let mut random = Random(0x7e57_0032_0000_0010);
+    let mut ran = 0;
+    for _ in 0..400 {
+        let mut source = String::from(
+            "float maybe: nothing; float f: 1.5;\n\
+             Vector3 v: [1, 2, 3]; v.y: maybe; Vector3 ok: [1, 1, 1];\n\
+             Vector2 p: [1, 2]; p.x: maybe; Vector2 q: [3, 4];\n\
+             Spring sp: 0.3;\nmodule D { Vector3 at: [0, 0, 0]; }\nD d: new D; d.at.z: maybe;\n",
+        );
+        let count = 1 + random.below(5);
+        for m in 0..count {
+            let three = random.below(2) == 0;
+            let (from, extra) = if three {
+                (VECTORS3, ONLY3)
+            } else {
+                (VECTORS2, ONLY2)
+            };
+            let all: Vec<&str> = MATHS.iter().chain(extra.iter()).copied().collect();
+            let shape = all[random.below(all.len())];
+            let maths = shape
+                .replace("{a}", from[random.below(from.len() - 1)])
+                .replace("{b}", from[random.below(from.len())]);
+            let statement = match random.below(3) {
+                0 if !maths.contains("follow") && !maths.contains("lookAt") => {
+                    let ty = if maths.contains("length()")
+                        || maths.contains("dot(")
+                        || maths.contains("distanceTo(")
+                        || maths.contains("angleTo(")
+                    {
+                        "float"
+                    } else if three {
+                        "Vector3"
+                    } else {
+                        "Vector2"
+                    };
+                    format!("{ty} r: {maths}; print(r);")
+                }
+                _ => format!("print({maths});"),
+            };
+            source.push_str(&format!("method m{m}() {{ {statement} }}\n"));
+        }
+        for m in 0..count {
+            source.push_str(&format!("m{m}();\n"));
+        }
+        source.push_str("print(\"the end\");\nend\n");
+        let luau = match veer::translate(&source) {
+            Ok(luau) => luau,
+            // A shape that doesn't fit its vectors (a Vector3 tool on a Vector2) is a mistake
+            // found before running, and fine.
+            Err(_) => continue,
+        };
+        ran_or_stopped_plainly(&source, &luau);
+        ran += 1;
+    }
+    assert!(
+        ran > 300,
+        "only {ran} of 400 random programs had no mistakes"
+    );
+}

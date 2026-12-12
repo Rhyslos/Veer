@@ -132,7 +132,7 @@ do
 	end
 
 	-- A module's own scope, made the first time something belongs to it.
-	function W.module_scope(m)
+	@native function W.module_scope(m)
 		local s = rawget(m, "__scope")
 		if s == nil then
 			s = W.scope()
@@ -269,7 +269,7 @@ do
 	local MOST_GUARDED = 100
 	local guarded = 0
 	function V.guard(f)
-		return function(...)
+		return @native function(...)
 			if guarded >= MOST_GUARDED then
 				return f(...)
 			end
@@ -392,7 +392,7 @@ do
 	-- The events it sent are heard as it ends, and the code running it stops there if it's
 	-- been stopped meanwhile (`W.deliver` and `W.check`, asked here first so the usual case,
 	-- nothing sent and nothing stopped, calls neither: 0.31).
-	function W.piece(module, scope, f, ...)
+	@native function W.piece(module, scope, f, ...)
 		local here, mine, me = W.here, W.module, W.me
 		W.here, W.module, W.me = scope, module, nil
 		local queue = W.queue
@@ -433,7 +433,7 @@ do
 	local FINISHED = table.freeze({})
 	local MOST_SPARE = 64
 	local spare = {}
-	local function worker(t)
+	@native local function worker(t)
 		while true do
 			local f, count, arg = t.f, t.count, t.arg
 			t.f, t.arg = nil, nil
@@ -451,14 +451,14 @@ do
 	end
 
 	-- What happens when a task ends, finished or stopped.
-	local function task_ended(t)
+	@native local function task_ended(t)
 		W.tasks[t] = nil
 		t.waiting = nil
 		W.settle(t)
 	end
 
 	-- Runs a task from where it is until it waits or ends.
-	local function run(t, ...)
+	@native local function run(t, ...)
 		if t.stopped or t.done then
 			return
 		end
@@ -523,7 +523,7 @@ do
 
 	-- Starts `f(…)` as a task belonging to `parent` (and to `module`, if any), running it until
 	-- it first waits.
-	function W.start(parent, module, f, ...)
+	@native function W.start(parent, module, f, ...)
 		local t = setmetatable({
 			stopped = false,
 			done = false,
@@ -593,7 +593,7 @@ do
 	-- Calling an async method without `await`: it runs alongside, and the call gives its Task.
 	-- `owner` is the module whose method it is (then `f` is the method's key), or nothing for
 	-- a method at the top of the file (then `f` is the method).
-	function V.go(owner, f, ...)
+	@native function V.go(owner, f, ...)
 		local t
 		if owner then
 			t = W.start(W.here, owner, function(...)
@@ -665,13 +665,13 @@ do
 	-- The frame loop's heap of things due at a time: the soonest first, and of two due
 	-- together, the one made first. Times a hair apart count as together, so adding 0.2 three
 	-- times is due with 0.6.
-	local function earlier(a, b): boolean
+	@native local function earlier(a, b): boolean
 		if math.abs(a[1] - b[1]) > 1e-9 then
 			return a[1] < b[1]
 		end
 		return a[2] < b[2]
 	end
-	function W.push(due: number, seq: number, thing, wait)
+	@native function W.push(due: number, seq: number, thing, wait)
 		W.push_entry({ due, seq, thing, wait })
 	end
 	-- Puts an entry `{ due, seq, thing, wait }` in the heap: a new one, or one just taken out
@@ -689,7 +689,7 @@ do
 			i = up
 		end
 	end
-	function W.pop()
+	@native function W.pop()
 		local heap = W.timed
 		local top = heap[1]
 		local n = #heap
@@ -715,7 +715,7 @@ do
 	end
 
 	-- `wait 2;`
-	function V.wait(seconds: number)
+	@native function V.wait(seconds: number)
 		if seconds ~= seconds or seconds < 0 then
 			seconds = 0
 		end
@@ -847,7 +847,7 @@ do
 	end
 
 	-- Lets every task that can go on now go on, in the order they became ready.
-	function W.drain()
+	@native function W.drain()
 		if next(W.ready) == nil then
 			return
 		end

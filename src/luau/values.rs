@@ -181,7 +181,11 @@ impl Writer {
                     format!("V.big_negative({v})")
                 } else if value.ty.is_vector() {
                     let helper = super::maths::sized_helper(&value.ty, "neg");
-                    format!("{}({v})", helper.as_deref().unwrap_or("V.vneg"))
+                    format!(
+                        "{}({v}, {})",
+                        helper.as_deref().unwrap_or("V.vneg"),
+                        luau_text(&shown(value))
+                    )
                 } else {
                     format!("(-{v})")
                 }

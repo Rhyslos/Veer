@@ -268,10 +268,13 @@ fn session_file(file: &str, clock: Clock, debugging: bool) -> ExitCode {
 }
 
 fn check_file(file: &str, json: bool) -> ExitCode {
-    let (built, _) = match build(file, false) {
-        Ok(built) => built,
+    // Only the mistakes are wanted, so no Luau is written (0.32).
+    let source = match read(file) {
+        Ok(source) => source,
         Err(code) => return code,
     };
+    let (folder, name) = project_folder(Path::new(file));
+    let built = veer::project::check(file, &name, &source, &mut Disk { folder });
     let mistakes = built.result.err().unwrap_or_default();
     let hints = &built.hints;
     if json {

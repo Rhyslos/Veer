@@ -82,7 +82,7 @@ do
 	end
 
 	-- A timer's time has come: its block runs, and `every` sets its next time.
-	local function fire(t, entry)
+	@native local function fire(t, entry)
 		W.piece(t.module, t.parent, t.f)
 		if t.stopped then
 			return
@@ -108,7 +108,7 @@ do
 		return setmetatable({ seconds = seconds, ends = -math.huge }, Cooldown)
 	end
 
-	function V.cooldown_ready(c): boolean
+	@native function V.cooldown_ready(c): boolean
 		return W.now >= c.ends - EPS
 	end
 
@@ -142,7 +142,7 @@ do
 
 	-- `cam.follow(at, target, delta)`: where `now` gets to after `delta` seconds, for a
 	-- number or a vector.
-	function V.spring_follow(s, now, target, delta: number)
+	function V.spring_follow(s, now, target, delta: number, na: string?, nb: string?)
 		local number = type(now) == "number"
 		local speed = s.speed
 		-- A spring that followed something of another kind starts again from rest.
@@ -151,6 +151,7 @@ do
 				speed = 0
 			end
 		elseif type(speed) ~= "table" or getmetatable(speed) ~= getmetatable(now) then
+			V.vector_missing(now, na, "the spring can't move {}")
 			speed = V.vmul(now, 0)
 		end
 		if delta ~= delta or delta <= 0 then
@@ -158,6 +159,9 @@ do
 			return now
 		end
 		if s.seconds <= 0 then
+			if not number then
+				V.vector_missing(now, na, "the spring can't move {}")
+			end
 			s.speed = if number then 0 else V.vmul(now, 0)
 			return target
 		end
@@ -175,6 +179,8 @@ do
 				out, speed = target, 0
 			end
 		else
+			V.vector_missing(now, na, "the spring can't move {}")
+			V.vector_missing(target, nb, "the spring can't follow {}")
 			local change = V.vsub(now, target)
 			local push = V.vmul(V.vadd(speed, V.vmul(change, omega)), delta)
 			speed = V.vmul(V.vsub(speed, V.vmul(push, omega)), fade)
@@ -403,7 +409,7 @@ do
 
 	-- One frame of a tween. One that has arrived is set exactly to where it was going: where
 	-- it started, after going back.
-	local function slide(tw, delta: number)
+	@native local function slide(tw, delta: number)
 		if V.gone(tw.holder) then
 			W.stop(tw) -- the module it was sliding is gone
 			return
@@ -446,13 +452,20 @@ do
 
 	local frame
 
+	-- For tests only (tests/speed.rs): with `V.old_ways_032()`, each `update` is found and run
+	-- through the calls it went through before 0.32.
+	local old_update = false
+	table.insert(OLD_WAYS, function()
+		old_update = true
+	end)
+
 	local function tween_over(tw): boolean
 		return tw.stopped or tw.done
 	end
 
 	-- `list` without those `over` says are over, in the same order: a new list, as before 0.31,
 	-- but only when one is over (most frames, none is).
-	local function still_going(list, over)
+	@native local function still_going(list, over)
 		for i = 1, #list do
 			if over(list[i]) then
 				local kept = table.move(list, 1, i - 1, 1, {})
@@ -479,7 +492,7 @@ do
 		end
 	end
 
-	function frame(delta: number)
+	@native function frame(delta: number)
 		if delta ~= delta or delta < 0 then
 			delta = 0
 		end
@@ -507,16 +520,48 @@ do
 		W.tweens = still_going(W.tweens, tween_over)
 		W.drain()
 
-		-- `update` blocks.
+		-- `update` blocks. The `update` for a module's option, once found, and its scope are
+		-- looked up here, and waiting code is let go on only when there is some (0.32): the same
+		-- as `W.update_for`, `W.update_scope` and `W.drain`, without the calls.
 		local updaters = W.updaters
 		local count = #updaters
-		for i = 1, count do
-			local m = updaters[i]
-			if not V.gone(m) then
-				local f, path = W.update_for(m)
-				if f then
-					W.piece(m, W.update_scope(m, path), f, m)
-					W.drain()
+		if old_update then
+			for i = 1, count do
+				local m = updaters[i]
+				if not V.gone(m) then
+					local f, path = W.update_for(m)
+					if f then
+						W.piece(m, W.update_scope(m, path), f, m)
+						W.drain()
+					end
+				end
+			end
+		else
+			local ready = W.ready
+			local no_option = W.no_option
+			for i = 1, count do
+				local m = updaters[i]
+				if m.__gone ~= true then
+					local f, path
+					local cache = rawget(getmetatable(m), "__found")
+					local found = cache and cache[rawget(m, "v_state") or no_option]
+					if found then
+						f, path = found[1], found[2]
+					else
+						f, path = W.update_for(m)
+					end
+					if f then
+						local scope
+						if path then
+							scope = W.option_scope(m, path)
+						else
+							scope = rawget(m, "__scope") or W.module_scope(m)
+						end
+						W.piece(m, scope, f, m)
+						if next(ready) ~= nil then
+							W.drain()
+						end
+					end
 				end
 			end
 		end

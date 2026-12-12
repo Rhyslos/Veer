@@ -317,3 +317,51 @@ fn windows_line_endings_give_the_same_lines_and_columns() {
     assert_eq!(mistakes.len(), 1);
     assert_eq!(mistakes[0].pos, veer::Pos::new(2, 9));
 }
+
+/// `veer check` checks without writing any Luau (0.32), and must find the very same mistakes
+/// and hints as translating does: for every program in `run/` and `mistakes/`, and every
+/// project in `projects/`, from its `main.vr`.
+#[test]
+fn checking_finds_the_same_as_translating() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let mut wrong = Vec::new();
+    let mut compare = |file: &Path| {
+        let source = fs::read_to_string(file).unwrap();
+        let (folder, name) = veer::project::project_folder(file);
+        let shown = file.to_string_lossy().to_string();
+        let built = translate(
+            &shown,
+            &name,
+            &source,
+            &mut Disk {
+                folder: folder.clone(),
+            },
+            false,
+        );
+        let checked = veer::project::check(&shown, &name, &source, &mut Disk { folder });
+        let mistakes =
+            |b: &veer::project::Built| b.result.as_ref().err().cloned().unwrap_or_default();
+        if mistakes(&built) != mistakes(&checked) || built.hints != checked.hints {
+            wrong.push(shown);
+        }
+        if let Ok(t) = &checked.result {
+            assert!(
+                t.chunks.is_empty(),
+                "checking wrote Luau for {}",
+                file.display()
+            );
+        }
+    };
+    for folder in ["run", "mistakes"] {
+        for file in vr_files(&root.join(folder)) {
+            compare(&file);
+        }
+    }
+    for project in fs::read_dir(root.join("projects")).unwrap() {
+        let main = project.unwrap().path().join("main.vr");
+        if main.is_file() {
+            compare(&main);
+        }
+    }
+    assert!(wrong.is_empty(), "checked differently: {wrong:?}");
+}

@@ -184,7 +184,24 @@ pub fn translate_hosted(
     tests: bool,
     host: &Host,
 ) -> Built {
-    translate_on_a_thread(shown, name, text, files, tests, host, None)
+    translate_on_a_thread(shown, name, text, files, tests, host, None, true)
+}
+
+/// Checks the program whose first file is `text` for mistakes, as [`translate`] does, finding
+/// the very same mistakes and hints, without writing its Luau (0.32): `veer check`, which an
+/// editor runs as its user types, needs only the mistakes. When there are none, the result's
+/// [`Translated`] holds no Luau to run.
+pub fn check(shown: &str, name: &str, text: &str, files: &mut dyn Files) -> Built {
+    translate_on_a_thread(
+        shown,
+        name,
+        text,
+        files,
+        false,
+        &Host::default(),
+        None,
+        false,
+    )
 }
 
 /// The same as [`translate`], for the debugger (`veer run --debug`): the Luau has a mark before
@@ -227,7 +244,7 @@ pub fn translate_hosted_for_editor(
     host: &Host,
     editing: &crate::luau::Editing,
 ) -> Built {
-    translate_on_a_thread(shown, name, text, files, false, host, Some(editing))
+    translate_on_a_thread(shown, name, text, files, false, host, Some(editing), true)
 }
 
 /// The same as [`translate_for_debugging`], for a program run inside a host, which gives it
@@ -246,6 +263,7 @@ pub fn translate_hosted_for_debugging(
     translate_hosted_for_editor(shown, name, text, files, host, &editing)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn translate_on_a_thread(
     shown: &str,
     name: &str,
@@ -254,20 +272,21 @@ fn translate_on_a_thread(
     tests: bool,
     host: &Host,
     editing: Option<&crate::luau::Editing>,
+    write: bool,
 ) -> Built {
     std::thread::scope(|scope| {
         std::thread::Builder::new()
             .name("veer translator".to_string())
             .stack_size(ROOM)
             .spawn_scoped(scope, || {
-                translate_here(shown, name, text, files, tests, host, editing)
+                translate_here(shown, name, text, files, tests, host, editing, write)
             })
             .map(|worker| worker.join())
     })
     .unwrap_or_else(|_| {
         // No thread could be started (very rare): translate on this one instead.
         Ok(translate_here(
-            shown, name, text, files, tests, host, editing,
+            shown, name, text, files, tests, host, editing, write,
         ))
     })
     .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
@@ -278,6 +297,7 @@ fn translate_on_a_thread(
 /// joined in one statement), with plenty to spare. It's only set aside, not used, until needed.
 pub const ROOM: usize = 256 * 1024 * 1024;
 
+#[allow(clippy::too_many_arguments)]
 fn translate_here(
     shown: &str,
     name: &str,
@@ -286,6 +306,7 @@ fn translate_here(
     tests: bool,
     host: &Host,
     editing: Option<&crate::luau::Editing>,
+    write: bool,
 ) -> Built {
     let mut mistakes = Mistakes::default();
     let mut loaded = link::load(shown, name, text, files, &host.library, &mut mistakes);
@@ -322,6 +343,14 @@ fn translate_here(
         file.program.library_files = library_files(&[name.to_string()]);
         crate::checker::check(&mut file.program, &mut mistakes, sources.clone());
         let hints = mistakes.hints();
+        if !write && mistakes.is_empty() {
+            return Built {
+                names,
+                tests: tests_of_first,
+                hints,
+                result: Ok(nothing_written(test_list, Vec::new(), host_modules)),
+            };
+        }
         let result = if mistakes.is_empty() {
             only_written(&mut file.program);
             let filled = crate::luau::pieces_of(&file.program, &[0]);
@@ -422,6 +451,14 @@ fn translate_here(
             result: Err(list),
         };
     }
+    if !write {
+        return Built {
+            names,
+            tests: tests_of_first,
+            hints,
+            result: Ok(nothing_written(test_list, joined.renamed, host_modules)),
+        };
+    }
     only_written(&mut program);
     let order = crate::luau::pieces_of(&program, &joined.order);
     let (chunks, notes, shape) = match editing {
@@ -461,6 +498,24 @@ fn translate_here(
             shape,
             host_modules,
         }),
+    }
+}
+
+/// A program checked with no mistakes, for [`check`]: no Luau is written.
+fn nothing_written(
+    tests: Vec<(String, usize)>,
+    renamed: Vec<(String, String)>,
+    host_modules: Option<Vec<String>>,
+) -> Translated {
+    Translated {
+        chunks: Vec::new(),
+        several: false,
+        order: Vec::new(),
+        tests,
+        renamed,
+        debug: None,
+        shape: None,
+        host_modules,
     }
 }
 

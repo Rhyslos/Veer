@@ -48,10 +48,12 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Every mistake in a program that can be found before running, in the order they appear.
 /// An empty list means the program is ready to run.
 pub fn check(source: &str) -> Vec<Mistake> {
-    match translate(source) {
-        Ok(_) => Vec::new(),
-        Err(mistakes) => mistakes,
-    }
+    let mut none = project::InMemory::default();
+    // Named `main`, as [`translate`] names it; no Luau is written, as none is wanted.
+    project::check("program.vr", "main", source, &mut none)
+        .result
+        .err()
+        .unwrap_or_default()
 }
 
 /// The program written as Luau, or every mistake that stops it from being written. It's a

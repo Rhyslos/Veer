@@ -1,0 +1,44 @@
+-- Maths on a vector with nothing in one of its parts stops with a message naming the part,
+-- the vector as written and the line (0.32): never Luau's own message. Without `strict;`,
+-- each method stops on its own and the program carries on.
+float maybe: nothing;
+Vector2 at: [0, 0];
+at.y: maybe;
+Vector3 w: [0, 0, 0];
+w.z: maybe;
+Vector3 fine: [1, 2, 3];
+Vector2 one: [1, 1];
+module Ship {
+    Vector2 pos: [1, 1];
+}
+Ship ship: new Ship;
+ship.pos.x: maybe;
+method add() { print(at + [1, 1]); }
+method addOther() { print(one + at); }
+method take() { print(at - [1, 1]); }
+method takeAway() { print(fine - w); }
+method times() { print(at * 2); }
+method timesLeft() { print(2 * w); }
+method divide() { print(w / 2); }
+method negative() { print(-at); }
+method length() { print(at.length()); }
+method normalized() { print(w.normalized()); }
+method dot() { print(at.dot([1, 1])); }
+method distance() { print(fine.distanceTo(w)); }
+method lerp() { print(at.lerp([1, 1], 0.5)); }
+method angle() { print(at.angleTo([1, 1])); }
+method moveTowards() { print(at.moveTowards([1, 1], 0.5)); }
+method rotated() { print(at.rotated(90)); }
+method reflect() { print(one.reflect(at)); }
+method cross() { print(w.cross([1, 0, 0])); }
+method follow() { Spring s: 0.3; print(s.follow(at, [1, 1], 0.1)); }
+method lookAt() { print(Rotation.lookAt(w, [1, 2, 3])); }
+method bezier() { print(Maths.bezier(fine, w, fine, 0.5)); }
+method addTimes() { Vector2 b: [1, 1]; print(b + at * 2); }
+method field() { print(ship.pos + [1, 1]); }
+method inPlace() { at +: [1, 1]; }
+method stillFine() { print(fine + [1, 1, 1], at == [0, 0], at); }
+add(); addOther(); take(); takeAway(); times(); timesLeft(); divide(); negative();
+length(); normalized(); dot(); distance(); lerp(); angle(); moveTowards(); rotated();
+reflect(); cross(); follow(); lookAt(); bezier(); addTimes(); field(); inPlace(); stillFine();
+end

@@ -28,13 +28,13 @@ use mlua::chunk::Compiler;
 use mlua::{Function, Lua, Table};
 
 use crate::debug::core::{Breakpoints, Core, Debugger, Reason, Steer};
-use crate::luau::{DEBUG_RUNTIME, RELOAD_RUNTIME, RUNTIME};
+use crate::luau::{DEBUG_RUNTIME, RELOAD_RUNTIME};
 use crate::mistake::Mistake;
 use crate::project::{Built, Translated};
 use crate::reload::{LinkDropped, Report, Shape};
 
 pub use crate::reload::LinkId;
-use crate::run::{load, problem, shown_problem, store, stuck, Saves, Stop};
+use crate::run::{load, load_runtime, problem, shown_problem, store, stuck, Saves, Stop};
 
 /// What a host gives a program it runs.
 pub struct Options {
@@ -155,8 +155,6 @@ impl Hosted {
             // with every name kept, so a debugger's run isn't optimised: every variable shows.
             lua.set_compiler(Compiler::new().set_debug_level(2).set_optimization_level(0));
         }
-        // Veer's runtime is loaded as plain Luau, as `veer run` loads it (decision 197).
-        lua.enable_jit(false);
         let renamed = Rc::new(RefCell::new(program.renamed.clone()));
         let problems: Rc<RefCell<Vec<Stop>>> = Rc::default();
         let debug =
@@ -198,10 +196,12 @@ impl Hosted {
                 }
                 None => None,
             };
-            let (helpers, inside): (Table, Table) = lua
-                .load(RUNTIME)
-                .set_name("=runtime")
-                .call((write, store(&lua, &options.saves)?, shown, chance))?;
+            let (helpers, inside): (Table, Table) = load_runtime(
+                &lua,
+                debugging,
+                true,
+                (write, store(&lua, &options.saves)?, shown, chance),
+            )?;
             if program.shape.is_some() {
                 lua.load(RELOAD_RUNTIME)
                     .set_name("=reloading")
