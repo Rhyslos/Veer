@@ -376,8 +376,11 @@ impl Writer {
                     let state = self.name(state);
                     self.put(line, &format!("for _, v_{name} in ipairs({state}) do"));
                 } else if let crate::ast::Type::Array(_) | crate::ast::Type::Grid(_) = over.ty {
-                    let text = self.loop_items(vars, over);
+                    let (text, end) = self.loop_items(vars, over);
                     self.put(line, &text);
+                    self.block(body);
+                    self.put(close, end);
+                    return;
                 } else {
                     let (from, to, by) = self.range_parts(over);
                     let by = by.map_or(String::new(), |b| format!(", {b}"));

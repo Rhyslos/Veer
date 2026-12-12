@@ -55,7 +55,8 @@ use crate::ast::{Program, Statement};
 /// The helpers a translated program needs, as Luau. Run it first, giving it a function that
 /// shows text; it gives back the helpers, which the program takes as its one value.
 ///
-/// It's kept in thirteen files, joined into one: `runtime.luau` (nothing, numbers, text, states
+/// It's kept in thirteen files, joined into one by `build.rs` before Veer is built (which also
+/// turns it into Luau's bytecode for `veer run`, 0.32): `runtime.luau` (nothing, numbers, text, states
 /// and modules), `letters.luau` (capitals, small letters and alphabetical order), `arrays.luau`
 /// (arrays and grids), `maths.luau` (vectors, rotations, colours, `Maths` and `Random`),
 /// `data.luau` (data blocks), `kinds.luau` (showing, comparing and checking values of any type),
@@ -74,36 +75,7 @@ use crate::ast::{Program, Statement};
 /// that, each frame of the game is `V.frame(delta)`, with `delta` the seconds since the last
 /// one, and `V.status()` says whether anything is left to happen: `"busy"`, `"done"`, `"quit"`
 /// after `quit;`, or `"stuck"` with a message. `veer run` does this; an engine calls `V.frame` once a frame.
-pub const RUNTIME: &str = concat!(
-    include_str!("runtime.luau"),
-    "\n",
-    include_str!("letters.luau"),
-    "\n",
-    include_str!("arrays.luau"),
-    "\n",
-    include_str!("maths.luau"),
-    "\n",
-    include_str!("data.luau"),
-    "\n",
-    include_str!("kinds.luau"),
-    "\n",
-    include_str!("work.luau"),
-    "\n",
-    include_str!("events.luau"),
-    "\n",
-    include_str!("react.luau"),
-    "\n",
-    include_str!("time.luau"),
-    "\n",
-    include_str!("problems.luau"),
-    "\n",
-    include_str!("saves.luau"),
-    "\n",
-    include_str!("host.luau"),
-    // The helpers, then what only Veer's own extras (the debugger's and reloading's sides) use:
-    // an engine takes the first and needn't know of the second.
-    "\nINSIDE.W, INSIDE.NONE, INSIDE.HOLE, INSIDE.show = W, NONE, HOLE, show\nreturn V, INSIDE\n"
-);
+pub const RUNTIME: &str = include_str!(concat!(env!("OUT_DIR"), "/runtime.luau"));
 
 /// The debugger's side of the runtime (`veer run --debug`), loaded only by the debugger, after
 /// [`RUNTIME`]: it's given the helpers and the inside table [`RUNTIME`] gives back second, so a
@@ -134,7 +106,9 @@ static CHECKS_AS_CALLS: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 
 /// For tests only: from now on, write every check as a call to the runtime, as Veer did
 /// before 0.30 (`V.n(x, "…")`, `V.whole(a + b)`, `V.remainder(a, 7, "…")`), rather than
-/// asking in the program's own code (decision 197). A program must do exactly the same either
+/// asking in the program's own code (decision 197); and, since 0.32, every loop through an array
+/// or grid through `V.each` or `V.grid_each`, and every `has(value: …)` and `remove(value: …)`
+/// the general way. A program must do exactly the same either
 /// way: `tests/speed.rs` runs random programs both ways and compares. It's one switch for the
 /// whole process (translating may happen on a thread of its own), so a test using it keeps
 /// other translations from running meanwhile.

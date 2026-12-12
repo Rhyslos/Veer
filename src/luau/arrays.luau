@@ -38,12 +38,38 @@ local function keep(x)
 end
 V.keep = keep
 
--- Which arrays and grids each module has gone into, as a set: only noted for modules, and let
--- go of with the module or the array.
+-- Which arrays and grids each module has gone into, and where in each: only noted for modules,
+-- and let go of with the module or the array. Each array or grid holding it notes the key it's
+-- the item of (a square's place in a grid), AS_KEY when it's a key itself, or MANY when it went
+-- in more than once, or under a key that's a module, so destroying it looks through that one
+-- array (0.32). A key noted is checked before it's used: the item there may have changed since.
 local holders = setmetatable({}, { __mode = "k" })
+local MANY = table.freeze({})
+local AS_KEY = table.freeze({})
 
--- A value going into array or grid `t`: a module notes that `t` holds it.
-local function hold(t, v)
+-- For tests only (tests/speed.rs): with `V.old_ways_032()`, destroying a module looks through
+-- every array and grid holding it, item by item, as before 0.32.
+local scan_on_destroy = false
+
+-- Whether module `v` is still where `note` says in array or grid `t`.
+local function held_at(t, note, v): boolean
+	local cells = t.cells
+	if cells ~= nil then
+		return cells[note] == v
+	end
+	local vs = t.vs
+	if note == AS_KEY then
+		return vs ~= nil and vs[v] ~= nil
+	end
+	if vs == nil then
+		return type(note) == "number" and t[note + 1] == v
+	end
+	return vs[note] == v
+end
+
+-- A value going into array or grid `t` as the item of key `k` (a square's place in a grid,
+-- AS_KEY for a key, or MANY when that isn't known): a module notes that `t` holds it, and where.
+local function hold(t, v, k)
 	if type(v) == "table" then
 		local meta = getmetatable(v)
 		if meta ~= nil and rawget(meta, "__module") == true then
@@ -52,16 +78,26 @@ local function hold(t, v)
 				held = setmetatable({}, { __mode = "k" })
 				holders[v] = held
 			end
-			held[t] = true
+			if type(k) == "table" and k ~= AS_KEY then
+				k = MANY -- a module or an option as the key: not kept, so nothing is held on to
+			end
+			local before = held[t]
+			if before == nil or before == k then
+				held[t] = k
+			elseif before ~= MANY then
+				-- Still where it went in before: it's in `t` more than once now.
+				held[t] = if held_at(t, before, v) then MANY else k
+			end
 		end
 	end
 end
 
--- Every item of a plain list (or the items `vs` of the fuller form), going into `t`.
-local function hold_all(t, list)
-	for _, v in list do
+-- Every item of a plain list (or the items `vs` of the fuller form, or a grid's squares), going
+-- into `t`. `shift` is 1 for a plain list, whose keys are one less than their places.
+local function hold_all(t, list, shift: number)
+	for i, v in list do
 		if type(v) == "table" then
-			hold(t, v)
+			hold(t, v, if shift == 1 then i - 1 else i)
 		end
 	end
 end
@@ -98,7 +134,7 @@ end
 
 -- An array written as a list: V.list({10, 20, 30}, "int").
 function V.list(items, of: string)
-	hold_all(items, items)
+	hold_all(items, items, 1)
 	return setmetatable(items, array_meta(of))
 end
 
@@ -157,10 +193,13 @@ local function to_full(t)
 	end
 	table.clear(t)
 	t.ks, t.vs, t.at, t.n, t.top, t.holes = ks, vs, at, n, n, 0
+	-- Whether its whole-number keys are in ks smallest first, so the largest is the last one
+	-- in it (0.32): true until a key smaller than one already there is added.
+	t.ordered = true
 end
 
 -- Gives an item its key, adding the key at the end when it's new.
-local function put(t, k, v)
+@native local function put(t, k, v)
 	local vs = t.vs
 	if vs == nil then
 		if type(k) == "number" then
@@ -178,15 +217,19 @@ local function put(t, k, v)
 	end
 	if vs[k] == nil then
 		if type(k) == "table" then
-			hold(t, k) -- a module as a key leaves with it when it's destroyed
+			hold(t, k, AS_KEY) -- a module as a key leaves with it when it's destroyed
 		end
 		local ks = t.ks
 		local i = #ks + 1
 		ks[i] = k
 		t.at[k] = i
 		t.n += 1
-		if type(k) == "number" and k >= t.top then
-			t.top = k + 1
+		if type(k) == "number" then
+			if k >= t.top then
+				t.top = k + 1
+			else
+				t.ordered = false
+			end
 		end
 	end
 	vs[k] = v
@@ -198,13 +241,13 @@ function V.map(pairs, of: string)
 	local t = setmetatable({}, array_meta(of))
 	for i = 1, #pairs, 2 do
 		put(t, pairs[i], pairs[i + 1])
-		hold(t, pairs[i + 1])
+		hold(t, pairs[i + 1], pairs[i])
 	end
 	return t
 end
 
 -- scores[k]: the item, or nothing when there's no such key.
-function V.get(t, k)
+@native function V.get(t, k)
 	local vs = t.vs
 	if vs == nil then
 		if type(k) == "number" then
@@ -271,18 +314,21 @@ end
 function V.set(t, k, v)
 	changing(t)
 	put(t, k, keep(v))
-	hold(t, v)
+	hold(t, v, k)
 end
 
 -- scores.add(v): to the end, with the next whole-number key.
-function V.add(t, v)
+@native function V.add(t, v)
 	changing(t)
-	hold(t, v)
 	if t.vs == nil then
-		t[#t + 1] = keep(v)
+		local n = #t
+		t[n + 1] = keep(v)
+		hold(t, v, n)
 		return
 	end
-	put(t, t.top, keep(v))
+	local k = t.top
+	put(t, k, keep(v))
+	hold(t, v, k)
 end
 
 -- Drops the HOLEs from ks once there are many, so it doesn't keep growing.
@@ -323,19 +369,41 @@ function V.remove(t, k)
 	vs[k] = nil
 	local i = t.at[k]
 	t.at[k] = nil
-	t.ks[i] = HOLE
+	local ks = t.ks
+	ks[i] = HOLE
 	t.holes += 1
 	t.n -= 1
+	if i == #ks then
+		-- The last in ks: it and the holes before it go, so ks doesn't keep growing (0.32).
+		while i > 0 and ks[i] == HOLE do
+			ks[i] = nil
+			i -= 1
+			t.holes -= 1
+		end
+	end
 	if type(k) == "number" and k == t.top - 1 then
 		local top = 0
-		for key in vs do
-			if type(key) == "number" and key >= top then
-				top = key + 1
+		if t.ordered then
+			-- The largest whole-number key left is the last one in ks.
+			for j = #ks, 1, -1 do
+				local key = ks[j]
+				if type(key) == "number" then
+					top = key + 1
+					break
+				end
+			end
+		else
+			for key in vs do
+				if type(key) == "number" and key >= top then
+					top = key + 1
+				end
 			end
 		end
 		t.top = top
 	end
-	if t.holes > 16 and t.holes > t.n then
+	-- Tidied once an eighth are holes (0.32; once half were, before), so `first()` and loops
+	-- never step over many.
+	if t.holes > 16 and t.holes * 8 > t.n then
 		tidy_holes(t)
 	end
 end
@@ -472,9 +540,51 @@ function V.each(t)
 	end
 end
 
+-- A loop through an array or grid, written in the program's own code (0.32): rather than
+-- calling a function for each item, the loop reads the items itself, as `V.each` would:
+--
+--   local w = V.walk(t); local i = 0
+--   while true do
+--       i += 1
+--       local k, v
+--       if w.full then k, v, i = V.walk_full(w, t, i) else v = (w.copy or t)[i]; k = i - 1 end
+--       if v == nil then V.walk_end(w); break end
+--       …
+--
+-- `w.copy` is the array as it was when the loop started, once something has changed it; the
+-- fuller form's keys are found by `V.walk_full`, which steps over the holes.
+@native function V.walk(t)
+	local w, set = walk(t)
+	w.set = set
+	w.full = t.vs ~= nil
+	return w
+end
+
+-- The next key and item of the fuller form from place `i` on, and the place they're at: no key
+-- and no item at the end.
+@native function V.walk_full(w, t, i: number)
+	local from = w.copy or t
+	local ks = from.ks
+	while true do
+		local k = ks[i]
+		if k == nil then
+			return nil, nil, i
+		end
+		if k ~= HOLE then
+			return k, from.vs[k], i
+		end
+		i += 1
+	end
+end
+
+-- The loop has ended: the array needn't be copied for it any more.
+function V.walk_end(w)
+	w.set[w] = nil
+end
+
 -- A new plain list of the items the tools look at, with the same item type.
 local function new_list(t, list)
-	hold_all(list, list)
+	hold_all(list, list, 1)
 	return setmetatable(list, getmetatable(t))
 end
 
@@ -490,23 +600,52 @@ local function present_items(t)
 end
 
 -- Tools that take a rule skip items that are nothing, and destroyed modules, so a rule is
--- never handed something that isn't there, and no tool hands back a module that's gone.
-function V.find(t, rule)
+-- never handed something that isn't there, and no tool hands back a module that's gone. They
+-- go through the array as it was when they started, as a loop does: without copying it, unless
+-- the rule changes it (0.32).
+@native function V.find(t, rule)
 	local found = {}
-	for _, v in items(t) do
+	local w = V.walk(t)
+	local full, i = w.full, 0
+	while true do
+		i += 1
+		local k, v
+		if full then
+			k, v, i = V.walk_full(w, t, i)
+		else
+			v = (w.copy or t)[i]
+		end
+		if v == nil then
+			break
+		end
 		if present(v) and rule(v) then
 			found[#found + 1] = v
 		end
 	end
+	V.walk_end(w)
 	return new_list(t, found)
 end
 
-function V.first_where(t, rule)
-	for _, v in items(t) do
+@native function V.first_where(t, rule)
+	local w = V.walk(t)
+	local full, i = w.full, 0
+	while true do
+		i += 1
+		local k, v
+		if full then
+			k, v, i = V.walk_full(w, t, i)
+		else
+			v = (w.copy or t)[i]
+		end
+		if v == nil then
+			break
+		end
 		if present(v) and rule(v) then
+			V.walk_end(w)
 			return v
 		end
 	end
+	V.walk_end(w)
 	return nil
 end
 
@@ -514,22 +653,49 @@ function V.any(t, rule): boolean
 	return V.first_where(t, rule) ~= nil
 end
 
-function V.all(t, rule): boolean
-	for _, v in items(t) do
+@native function V.all(t, rule): boolean
+	local w = V.walk(t)
+	local full, i = w.full, 0
+	while true do
+		i += 1
+		local k, v
+		if full then
+			k, v, i = V.walk_full(w, t, i)
+		else
+			v = (w.copy or t)[i]
+		end
+		if v == nil then
+			break
+		end
 		if present(v) and not rule(v) then
+			V.walk_end(w)
 			return false
 		end
 	end
+	V.walk_end(w)
 	return true
 end
 
-function V.count_where(t, rule): number
+@native function V.count_where(t, rule): number
 	local n = 0
-	for _, v in items(t) do
+	local w = V.walk(t)
+	local full, i = w.full, 0
+	while true do
+		i += 1
+		local k, v
+		if full then
+			k, v, i = V.walk_full(w, t, i)
+		else
+			v = (w.copy or t)[i]
+		end
+		if v == nil then
+			break
+		end
 		if present(v) and rule(v) then
 			n += 1
 		end
 	end
+	V.walk_end(w)
 	return n
 end
 
@@ -562,7 +728,7 @@ function V.last(t)
 	return nil
 end
 
-local function less(a, b): boolean
+@native local function less(a, b): boolean
 	if type(a) == "table" then
 		return V.big_compare(a, b) < 0
 	elseif type(a) == "string" then
@@ -573,7 +739,7 @@ end
 
 -- A stable sort: items the rule doesn't put in front keep their order. `before(a, b)` says
 -- whether a goes before b.
-local function merge_sort(list, before)
+@native local function merge_sort(list, before)
 	local n = #list
 	if n < 2 then
 		return list
@@ -636,8 +802,238 @@ function V.shuffle(t, g)
 	return new_list(t, list)
 end
 
+-- The items that are there, straight from the array, for the tools below: they run none of the
+-- program's code, so nothing can change the array while they look (0.32: no copy is made).
+-- Gives the list to go through and whether it's the fuller form's keys, to look each up in `vs`.
+local function now(t)
+	local vs = t.vs
+	if vs == nil then
+		return t, nil
+	end
+	return t.ks, vs
+end
+
 -- scores.sum(): `kind` is "int", "float" or "bigInt".
-function V.sum(t, kind: string)
+@native function V.sum(t, kind: string)
+	local list, vs = now(t)
+	if kind == "bigInt" then
+		local total = V.big(0)
+		for _, v in list do
+			if vs then
+				if v == HOLE then
+					continue
+				end
+				v = vs[v]
+			end
+			if present(v) then
+				total = V.big_add(total, v)
+			end
+		end
+		return total
+	end
+	local total = 0
+	for _, v in list do
+		if vs then
+			if v == HOLE then
+				continue
+			end
+			v = vs[v]
+		end
+		if present(v) then
+			total += v
+		end
+	end
+	if kind == "int" then
+		return V.whole(total)
+	end
+	return total
+end
+
+@native function V.min(t)
+	local best = nil
+	local list, vs = now(t)
+	for _, v in list do
+		if vs then
+			if v == HOLE then
+				continue
+			end
+			v = vs[v]
+		end
+		if present(v) and (best == nil or less(v, best)) then
+			best = v
+		end
+	end
+	return best
+end
+
+@native function V.max(t)
+	local best = nil
+	local list, vs = now(t)
+	for _, v in list do
+		if vs then
+			if v == HOLE then
+				continue
+			end
+			v = vs[v]
+		end
+		if present(v) and (best == nil or less(best, v)) then
+			best = v
+		end
+	end
+	return best
+end
+
+-- scores.contains(v): whether any item is the same as v. contains(nothing) asks whether any
+-- item is nothing.
+function V.contains_value(t, v): boolean
+	for _, item in items(t) do
+		if V.equal(out(item), v) then
+			return true
+		end
+	end
+	return false
+end
+
+-- has(value: v) and remove(value: v) for an array of ints, floats, text, bools, options or
+-- modules (0.32): for these, `==` is whether two are the very same value, so each item is
+-- compared as it is, with nothing copied. Nothing, or a module that's gone, is asked about the
+-- general way, which counts it as the same as an item that's nothing.
+@native function V.has_plain(t, v): boolean
+	if v == nil or (type(v) == "table" and v.__gone == true) then
+		return V.contains_value(t, v)
+	end
+	local list, vs = now(t)
+	for _, item in list do
+		if vs then
+			if item == HOLE then
+				continue
+			end
+			item = vs[item]
+		end
+		if rawequal(item, v) then
+			return true
+		end
+	end
+	return false
+end
+
+function V.remove_plain(t, v)
+	if v == nil or (type(v) == "table" and v.__gone == true) then
+		V.remove_value(t, v)
+		return
+	end
+	local vs = t.vs
+	if vs == nil then
+		for i = 1, #t do
+			if rawequal(t[i], v) then
+				V.remove(t, i - 1)
+				return
+			end
+		end
+		return
+	end
+	for _, k in t.ks do
+		if k ~= HOLE and rawequal(vs[k], v) then
+			V.remove(t, k)
+			return
+		end
+	end
+end
+
+-- Random.pick(loot): one item that's there, or nothing when there's none. `g` is a game's own
+-- generator (`dice.pick(loot)`), or nil for the shared one. The items there are counted, then
+-- the one picked is found (0.32: no list of them is made).
+@native function V.pick(t, g)
+	local list, vs = now(t)
+	local count = 0
+	for _, v in list do
+		if vs then
+			if v == HOLE then
+				continue
+			end
+			v = vs[v]
+		end
+		if present(v) then
+			count += 1
+		end
+	end
+	if count == 0 then
+		return nil
+	end
+	local picked = random.whole(1, count, g)
+	for _, v in list do
+		if vs then
+			if v == HOLE then
+				continue
+			end
+			v = vs[v]
+		end
+		if present(v) then
+			picked -= 1
+			if picked == 0 then
+				return v
+			end
+		end
+	end
+	return nil
+end
+
+-- The tools below as they were before 0.32, each copying the array first: for tests only
+-- (tests/speed.rs), through `V.old_ways_032()`, with destroying looking through every array.
+local old = {}
+table.insert(OLD_WAYS, function()
+	for name, f in old do
+		V[name] = f
+	end
+	scan_on_destroy = true
+end)
+
+-- Tools that take a rule skip items that are nothing, and destroyed modules, so a rule is
+-- never handed something that isn't there, and no tool hands back a module that's gone.
+function old.find(t, rule)
+	local found = {}
+	for _, v in items(t) do
+		if present(v) and rule(v) then
+			found[#found + 1] = v
+		end
+	end
+	return new_list(t, found)
+end
+
+function old.first_where(t, rule)
+	for _, v in items(t) do
+		if present(v) and rule(v) then
+			return v
+		end
+	end
+	return nil
+end
+
+function old.any(t, rule): boolean
+	return old.first_where(t, rule) ~= nil
+end
+
+function old.all(t, rule): boolean
+	for _, v in items(t) do
+		if present(v) and not rule(v) then
+			return false
+		end
+	end
+	return true
+end
+
+function old.count_where(t, rule): number
+	local n = 0
+	for _, v in items(t) do
+		if present(v) and rule(v) then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- scores.sum(): `kind` is "int", "float" or "bigInt".
+function old.sum(t, kind: string)
 	local list = present_items(t)
 	if kind == "bigInt" then
 		local total = V.big(0)
@@ -656,7 +1052,7 @@ function V.sum(t, kind: string)
 	return total
 end
 
-function V.min(t)
+function old.min(t)
 	local best = nil
 	for _, v in present_items(t) do
 		if best == nil or less(v, best) then
@@ -666,7 +1062,7 @@ function V.min(t)
 	return best
 end
 
-function V.max(t)
+function old.max(t)
 	local best = nil
 	for _, v in present_items(t) do
 		if best == nil or less(best, v) then
@@ -678,7 +1074,7 @@ end
 
 -- scores.contains(v): whether any item is the same as v. contains(nothing) asks whether any
 -- item is nothing.
-function V.contains_value(t, v): boolean
+function old.contains_value(t, v): boolean
 	for _, item in items(t) do
 		if V.equal(out(item), v) then
 			return true
@@ -689,7 +1085,7 @@ end
 
 -- Random.pick(loot): one item that's there, or nothing when there's none. `g` is a game's own
 -- generator (`dice.pick(loot)`), or nil for the shared one.
-function V.pick(t, g)
+function old.pick(t, g)
 	local list = present_items(t)
 	if #list == 0 then
 		return nil
@@ -811,7 +1207,7 @@ function V.grid(width: number, height: number, start, of: string)
 	end
 	local cells = table.create(width * height, keep(start))
 	local g = setmetatable({ w = width, h = height, cells = cells }, grid_meta(of))
-	hold(g, start)
+	hold(g, start, MANY)
 	return g
 end
 
@@ -883,8 +1279,9 @@ function V.grid_set(g, x: number, y: number, v, where: string)
 		)
 	end
 	changing(g)
-	g.cells[y * g.w + x + 1] = keep(v)
-	hold(g, v)
+	local i = y * g.w + x + 1
+	g.cells[i] = keep(v)
+	hold(g, v, i)
 end
 
 -- For `loop (int x, int y, int tile in tiles)`: row by row, the top row first.
@@ -918,22 +1315,39 @@ function V.grid_each(g)
 end
 
 -- `destroy`: the module leaves every array holding it, as `remove` would, and every grid square
--- holding it holds nothing.
+-- holding it holds nothing. Where it went in once, its key is noted, so only that key is
+-- looked at; where it went in more than once, the array is looked through.
 function V.let_go(thing)
 	local held = holders[thing]
 	if held == nil then
 		return
 	end
 	holders[thing] = nil
-	for t in held do
-		if rawget(getmetatable(t), "__veer") == "Grid" then
+	for t, note in held do
+		if scan_on_destroy then
+			note = MANY
+		end
+		local grid = rawget(getmetatable(t), "__veer") == "Grid"
+		if note ~= MANY and not held_at(t, note, thing) then
+			-- It was taken out, or something else put in its place, since: nothing to do. A grid
+			-- still gets ready for a change, as when it was looked through.
+			if grid then
+				changing(t)
+			end
+		elseif grid then
 			changing(t)
 			local cells = t.cells
-			for i, v in cells do
-				if v == thing then
-					cells[i] = NONE
+			if note ~= MANY then
+				cells[note] = NONE
+			else
+				for i, v in cells do
+					if v == thing then
+						cells[i] = NONE
+					end
 				end
 			end
+		elseif note ~= MANY then
+			V.remove(t, if note == AS_KEY then thing else note)
 		else
 			-- Its keys first, then each removed, so removing doesn't upset the looking. The
 			-- module itself may be a key too.
@@ -990,23 +1404,23 @@ function V.copy_held(x)
 			cells[i] = V.copy_held(v)
 		end
 		copy.cells = cells
-		hold_all(copy, cells)
+		hold_all(copy, cells, 0)
 	elseif x.vs ~= nil then
 		copy.ks, copy.at = table.clone(x.ks), table.clone(x.at)
 		local vs = table.clone(x.vs)
 		for k, v in vs do
 			vs[k] = V.copy_held(v)
 			if type(k) == "table" then
-				hold(copy, k)
+				hold(copy, k, AS_KEY)
 			end
 		end
 		copy.vs = vs
-		hold_all(copy, vs)
+		hold_all(copy, vs, 0)
 	else
 		for i, v in copy do
 			copy[i] = V.copy_held(v)
 		end
-		hold_all(copy, copy)
+		hold_all(copy, copy, 1)
 	end
 	return copy
 end

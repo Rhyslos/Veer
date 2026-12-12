@@ -9,9 +9,13 @@
 //! program's own code, as Veer does now, and with each check a call to the runtime and every
 //! loop copying its array, as Veer did before 0.30; and since 0.31, with every vector sum asking
 //! the vector's size while running, every task its own new coroutine, and every event's links
-//! copied before it's heard, as Veer did before 0.31. Every program in `tests/run` written the
-//! old way must still print its `.out`, and random programs must print exactly the same both
-//! ways.
+//! copied before it's heard, as Veer did before 0.31; and since 0.32, with every loop through an
+//! array calling `V.each`, `has(value: …)` and `remove(value: …)` comparing the general way, the
+//! tools that take a rule copying their array, destroying looking through every array holding
+//! the module, each `update` found through the calls it used, and whole numbers and text
+//! compared the long way (`V.old_ways_032()`), as Veer did before 0.32. Every program in
+//! `tests/run` written the old way must still print its `.out`, and random programs must print
+//! exactly the same both ways.
 
 use std::fs;
 use std::path::Path;
@@ -31,6 +35,7 @@ const MOST_CALLS: &[(&str, &[(&str, usize)])] = &[
     ("arithmetic", &[]),
     ("arrays", &[]),
     ("events", &[("V.m(", 1), ("V.guard(", 1)]),
+    ("game", &[("V.m(", 4), ("V.whole(", 5), ("V.guard(", 1)]),
     ("methods", &[("V.whole(", 1), ("V.guard(", 3)]),
     ("mixed", &[("V.guard(", 1)]),
     ("movement", &[("V.m(", 2)]),
@@ -60,6 +65,12 @@ const WATCHED: &[&str] = &[
     "V.dot(",
     "V.vlerp(",
     "V.with(",
+    // Loops read their arrays in the program's own code (0.32), and `has(value: …)` on an
+    // array of numbers, text, options or modules compares them as they are.
+    "V.each(",
+    "V.grid_each(",
+    "V.contains_value(",
+    "V.remove_value(",
 ];
 
 fn calls(luau: &str, helper: &str) -> usize {
@@ -181,7 +192,7 @@ fn printed(source: &str, old: bool) -> Option<String> {
     if old {
         let start = "local V = ...;";
         assert!(luau.starts_with(start), "{luau}");
-        luau = luau.replacen(start, "local V = ...; V.copy_every_loop = true; V.fresh_tasks = true; V.copy_heard_links = true;", 1);
+        luau = luau.replacen(start, "local V = ...; V.copy_every_loop = true; V.fresh_tasks = true; V.copy_heard_links = true; V.old_ways_032();", 1);
     }
     let mut out = Vec::new();
     let result = run_luau(&luau, &mut out, CLOCK);
@@ -292,6 +303,39 @@ fn statement_031(random: &mut Random) -> String {
     }
 }
 
+/// One random statement with what 0.32 made faster: loops through arrays and grids (with
+/// `skip`, `stop`, `return`, and changes inside), modules destroyed while in arrays, `has` and
+/// `remove` by value, the tools that take a rule, `sum`, `min`, `max` and `Random.pick`, whole
+/// numbers shown, and text compared. Arrays `bs` (of Boxes) and `ts` (of text) and the grid
+/// `gr` are the method's, as well as those [`statement`] uses.
+fn statement_032(random: &mut Random) -> String {
+    const ALL: &[&str] = &[
+        "loop (Box y in bs) { print(y.n); is y.n > 2? then { skip; } y.poke(1); }",
+        "loop (key k, Box y in bs) { print(k, y.n); is y.n > 1? then { stop; } destroy y; }",
+        "loop (Box y in bs) { bs.add(new Box); destroy y; } print(bs.count());",
+        "loop (int gx, int gy, int sq in gr) { print(gx, gy, sq); gr[gx, gy]: sq + gx; }",
+        "loop (int v in xs) { loop (string s in ts) { is s == \"a\"? then { skip; } print(v, s); } }",
+        "loop (int v in xs) { is v == 2? then { return; } print(v); }",
+        "bs.add(x); bs.add(x); destroy x; print(bs.count());",
+        "destroy bs.first(); print(bs.count(), bs.first());",
+        "bs.remove(key: 0); destroy bs.last(); bs.add(new Box); print(bs.count());",
+        "print(xs.has(value: 2), ts.has(value: \"a\"), bs.has(value: x));",
+        "xs.remove(value: 3); ts.remove(value: \"Å\"); bs.remove(value: x); print(xs, ts, bs.count());",
+        "print(ts.min(), ts.max(), ts.sort(), t < \"b\", \"Ab\" < \"ab\", \"é\" < \"f\", t > \"Æ\");",
+        "print(a * 1000003, -a * 99991, b * 999999999, a - 9007199254740990, x.n * -1000000000000000);",
+        "print(xs.sum(), xs.min(), xs.max(), xs.count(int n => n > 1), xs.find(int n => n != 2));",
+        "print(xs.any(int n => n == 3), xs.all(int n => n > 0), xs.first(int n => n > 1));",
+        "print(Random.pick(xs), Random.pick(ts), bs.count(Box y => y.n > 1));",
+        "bs[\"far\"]: x; print(bs.count()); destroy x; print(bs.count());",
+        "gr[0, 0]: a; loop (int gx, int gy, int sq in gr) { is sq > 5? then { stop; } print(sq); }",
+        "x.shift(); bs.add(x); x.shift(); loop (Box y in bs) { y.shift(); }",
+        "loop (int v in xs) { xs.remove(key: 0); xs.add(v * 2); print(v); }",
+        "print(ts.find(string s => s < \"b\"), ts.count(string s => s.count() > 1), ts.sortBy(string s1, string s2 => s1 > s2));",
+        "loop (string s in ts) { ts.add(s + \"!\"); ts.remove(key: 0); print(s); } print(ts);",
+    ];
+    ALL[random.below(ALL.len())].to_string()
+}
+
 /// One random statement, using the method's variables: ints `a` and `b`, float `f`, bool `q`,
 /// text `t`, a `Box` `x`, an `Array(int)` `xs` and a plain `Array` `p`.
 fn statement(random: &mut Random) -> String {
@@ -386,11 +430,24 @@ fn program(random: &mut Random) -> String {
         out.push_str(&format!("    Vector3 va: {};\n", random.pick(VECTORS3)));
         out.push_str(&format!("    Vector3 vb: {};\n", random.pick(VECTORS3)));
         out.push_str(&format!("    Vector2 vc: {};\n", random.pick(VECTORS2)));
+        out.push_str(&format!(
+            "    Array(Box) bs: {};\n",
+            random.pick(&["[new Box, new Box, new Box]", "[]", "[new Box]", "nothing"])
+        ));
+        out.push_str(&format!(
+            "    Array(string) ts: {};\n",
+            random.pick(&[
+                "[\"b\", \"a\", \"Å\", \"ab\", \"B\"]",
+                "[\"é\", \"e\", \"ß\", \"ss\", \"E1\", \"e10\", \"e9\"]",
+                "[]"
+            ])
+        ));
+        out.push_str("    Grid(int) gr: Grid.filled(3, 2, 1);\n");
         for _ in 0..(2 + random.below(6)) {
-            let line = if random.below(2) == 0 {
-                statement(random)
-            } else {
-                statement_031(random)
+            let line = match random.below(3) {
+                0 => statement(random),
+                1 => statement_031(random),
+                _ => statement_032(random),
             };
             out.push_str(&format!("    {line}\n"));
         }
@@ -423,4 +480,108 @@ fn random_programs_print_the_same_both_ways() {
             veer::translate(&source).err()
         );
     }
+}
+
+/// The runtime's helpers, in a Luau of their own, with Luau code run on them as `V`.
+fn with_runtime(code: &str) -> String {
+    let lua = veer::mlua::Lua::new();
+    let write = lua
+        .create_function(|_, _: veer::mlua::LuaString| Ok(()))
+        .unwrap();
+    let helpers: veer::mlua::Table = lua.load(veer::luau::RUNTIME).call(write).unwrap();
+    lua.globals().set("V", helpers).unwrap();
+    lua.load(code).eval().unwrap()
+}
+
+/// Whole numbers show exactly the digits they showed before 0.32, when `string.format("%.0f")`
+/// wrote every one: negative ones, -0, the largest an int holds, either side of 1e15 (where
+/// `tostring` stops being used), and many in between (0.32, decision 199).
+#[test]
+fn whole_numbers_show_the_same_digits_as_before() {
+    let bad = with_runtime(
+        r#"
+        local function before(n)
+            if n == 0 then return "0" end
+            return string.format("%.0f", n)
+        end
+        local bad = {}
+        local function try(n)
+            if V.int_text(n) ~= before(n) then
+                table.insert(bad, before(n) .. " showed as " .. V.int_text(n))
+            end
+        end
+        local edges = { 0, -0, 1, -1, 9, -9, 10, 99, 100, 2^31, 2^32, 2^52, 2^53 - 1,
+            -(2^53 - 1), 9007199254740991, -9007199254740991, 1e15, -1e15, 1e15 - 1,
+            -(1e15 - 1), 1e15 + 1, 1e14, 123456789012345, 999999999999999, 1e16, 1e21 }
+        for _, n in edges do try(n) end
+        local p = 1
+        for _ = 1, 16 do
+            for d = -3, 3 do try(p + d); try(-(p + d)) end
+            p *= 10
+        end
+        local x = 12345
+        for _ = 1, 200000 do
+            x = (x * 48271) % 2147483647
+            local size = x % 17
+            local n = math.floor((x / 2147483647) * 10 ^ size)
+            try(n); try(-n)
+        end
+        return table.concat(bad, "\n")
+        "#,
+    );
+    assert!(bad.is_empty(), "{bad}");
+}
+
+/// Text compares exactly as it did before 0.32, which worked out every letter's weight first:
+/// the very same number for random text with capitals, digits, signs, spaces and letters with
+/// marks or from other alphabets, and text that's the start of other text.
+#[test]
+fn text_compares_the_same_letter_by_letter() {
+    let bad = with_runtime(
+        r#"
+        local new = V.text_compare
+        V.old_ways_032()
+        local old = V.text_compare
+        local letters = { "a", "b", "z", "A", "B", "Z", "0", "1", "9", " ", "-", "_", "!",
+            "é", "É", "e", "E", "ø", "Ø", "æ", "Æ", "å", "ä", "ö", "ü", "y", "ß", "s", "þ", "t",
+            "h", "œ", "ı", "中", "ж", "~", "\t" }
+        local bad = {}
+        local x = 4242
+        local function pick(n)
+            x = (x * 48271) % 2147483647
+            return x % n
+        end
+        local function text()
+            local out = {}
+            for _ = 1, pick(7) do
+                table.insert(out, letters[pick(#letters) + 1])
+            end
+            return table.concat(out)
+        end
+        for _ = 1, 100000 do
+            local a = text()
+            local b = if pick(3) == 0 then a .. text() elseif pick(2) == 0 then string.upper(a) else text()
+            if new(a, b) ~= old(a, b) or new(b, a) ~= old(b, a) then
+                table.insert(bad, string.format("%q %q: %s, before %s", a, b, tostring(new(a, b)), tostring(old(a, b))))
+            end
+        end
+        return table.concat(bad, "\n")
+        "#,
+    );
+    assert!(bad.is_empty(), "{bad}");
+}
+
+/// Only the runtime's busiest helpers are made native code as it loads (0.32): each adds to
+/// every start, and making the whole runtime native added about 86 ms. A new one must earn
+/// its place, and this number then goes up with it.
+#[test]
+fn only_a_few_runtime_helpers_are_native() {
+    let native = veer::luau::RUNTIME.matches("@native").count();
+    assert!(
+        (40..=75).contains(&native),
+        "{native} of the runtime's helpers are marked @native"
+    );
+    // Neither the debugger's side nor reloading's has any: they're loaded as plain Luau.
+    assert!(!veer::luau::DEBUG_RUNTIME.contains("@native"));
+    assert!(!veer::luau::RELOAD_RUNTIME.contains("@native"));
 }

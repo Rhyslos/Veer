@@ -67,7 +67,7 @@ end
 
 -- A number from 0 up to 1: from the game's own generator `g`, or the shared ones when `g` is
 -- nil.
-function random.float_of(g): number
+@native function random.float_of(g): number
 	if g == nil then
 		return random.float()
 	end
@@ -76,8 +76,18 @@ function random.float_of(g): number
 end
 
 -- A whole number from `low` to `high`, both included.
-function random.whole(low: number, high: number, g): number
+@native function random.whole(low: number, high: number, g): number
 	return low + math.floor(random.float_of(g) * (high - low + 1))
+end
+
+-- For tests only (tests/speed.rs): `V.old_ways_032()` makes the runtime do what 0.32 made
+-- faster the way it did before, so the two can be compared. Each part of the runtime adds what
+-- it changes.
+local OLD_WAYS = {}
+function V.old_ways_032()
+	for _, f in OLD_WAYS do
+		f()
+	end
 end
 
 -- Whether the program starts with `strict;` (and every program `veer test` runs): any problem
@@ -148,7 +158,7 @@ function V.miss(message: string): never
 end
 
 -- An int, checked to still fit in an int after maths.
-function V.whole(x: number): number
+@native function V.whole(x: number): number
 	if x ~= x or x > MOST or x < -MOST then
 		V.too_big()
 	end
@@ -220,16 +230,34 @@ end
 ---------------------------------------------------------------------------------------------
 -- Values as text
 
--- An int as text: every digit, never an exponent.
-function V.int_text(n: number?): string
+-- An int as text: every digit, never an exponent. Below 1e15 either way, a whole number has
+-- the very same digits from `tostring`, which is about four times quicker (0.32); bigger ones,
+-- and anything else, take the long way.
+@native function V.int_text(n: number?): string
 	if n == nil then
 		return "nothing"
 	end
 	if n == 0 then
 		return "0" -- never "-0"
 	end
+	if n < 1e15 and n > -1e15 and n % 1 == 0 then
+		return tostring(n)
+	end
 	return string.format("%.0f", n)
 end
+
+local function old_int_text(n: number?): string
+	if n == nil then
+		return "nothing"
+	end
+	if n == 0 then
+		return "0"
+	end
+	return string.format("%.0f", n)
+end
+table.insert(OLD_WAYS, function()
+	V.int_text = old_int_text
+end)
 
 -- A float as text: up to 15 digits, and always with its point, so it can't be taken for an int
 -- (3.0, 0.333333333333333). Very big or very small ones use an exponent: 1.0e+20.

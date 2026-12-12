@@ -34,7 +34,7 @@ do
 	end
 
 	-- The scope of an option the module is in.
-	local function option_scope(m, path: string)
+	@native local function option_scope(m, path: string)
 		local inside = rawget(m, "__in")
 		if inside == nil then
 			inside = {}
@@ -73,7 +73,8 @@ do
 	-- The `update` that runs for a module now, and the option it's written for: the most
 	-- precise one for its state's option, or `update { }`.
 	local NONE = {}
-	function W.update_for(m)
+	W.no_option = NONE -- the key `__found` keeps `update { }` under, for the frame loop
+	@native function W.update_for(m)
 		local module = getmetatable(m)
 		local option = rawget(m, "v_state")
 		local cache = rawget(module, "__found")
@@ -113,7 +114,7 @@ do
 	-- it leaves, innermost first, then `enter` for each it comes into, outermost first. Each
 	-- runs alongside, as a task of its own. If one of them changes the state again, that change
 	-- takes over from here.
-	local function move(m)
+	@native local function move(m)
 		local changes = (rawget(m, "__changes") or 0) + 1
 		rawset(m, "__changes", changes)
 		local module = getmetatable(m)
@@ -161,7 +162,7 @@ do
 
 	-- `state: Phase.Fighting;` inside one of the module's own methods. While a module is being
 	-- destroyed (its `exit` blocks running), its state doesn't change: it's leaving for good.
-	function V.set_state(m, option)
+	@native function V.set_state(m, option)
 		if rawget(m, "v_state") == option or rawget(m, "__destroying") then
 			return
 		end

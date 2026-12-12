@@ -9,11 +9,11 @@ local vector3_meta = { __veer = "Vector3", word = "Vector3" }
 local rotation_meta = { __veer = "Rotation", word = "Rotation" }
 local colour_meta = { __veer = "Colour", word = "Colour" }
 
-function V.v2(x: number, y: number)
+@native function V.v2(x: number, y: number)
 	return setmetatable({ x = x, y = y }, vector2_meta)
 end
 
-function V.v3(x: number, y: number, z: number)
+@native function V.v3(x: number, y: number, z: number)
 	return setmetatable({ x = x, y = y, z = z }, vector3_meta)
 end
 
@@ -28,38 +28,93 @@ local function make(like, x: number, y: number, z: number?)
 	return V.v2(x, y)
 end
 
+-- A vector can hold nothing in a part (`at.y: maybe;`), and maths on it can't be done (0.32):
+-- each tool below first looks for such a part, and stops with a message naming it, and the
+-- vector as the program wrote it (`name`, which the program hands over), or "this vector" when
+-- the runtime itself is the one using it. `doing` says what can't be done, with `{}` for the
+-- vector: "{} can't be added to".
+local function first_missing(v): string?
+	if v.x == nil then
+		return "x"
+	elseif v.y == nil then
+		return "y"
+	elseif v.z == nil and getmetatable(v) == vector3_meta then
+		return "z"
+	end
+	return nil
+end
+
+local function missing(v, name: string?, doing: string)
+	local part = first_missing(v)
+	if part == nil then
+		return
+	end
+	local said = string.gsub(doing, "{}", function()
+		return name or "it"
+	end)
+	if name == nil then
+		stop("This vector's " .. part .. " is nothing, so " .. said .. ". Give its " .. part .. " a number first.")
+	end
+	-- A name that can be given a value shows how: `at.y: 0;`.
+	local fix = if string.match(name, "^[%a_][%w_]*[%w_.]*$") then ": `" .. name .. "." .. part .. ": 0;`." else "."
+	stop(name .. "'s " .. part .. " is nothing, so " .. said .. ". Give " .. part .. " a number first" .. fix)
+end
+V.vector_missing = missing
+
 -- The sums below make their vector in place, without `make`: they're in nearly every line
 -- that moves something, so each call saved counts.
-function V.vadd(a, b)
+function V.vadd(a, b, na: string?, nb: string?)
+	missing(a, na, "{} can't be added to")
+	missing(b, nb, "{} can't be added")
 	if getmetatable(a) == vector3_meta then
 		return setmetatable({ x = a.x + b.x, y = a.y + b.y, z = a.z + b.z }, vector3_meta)
 	end
 	return setmetatable({ x = a.x + b.x, y = a.y + b.y }, vector2_meta)
 end
 
-function V.vsub(a, b)
+function V.vsub(a, b, na: string?, nb: string?)
+	missing(a, na, "{} can't have anything taken from it")
+	missing(b, nb, "{} can't be taken away")
 	if getmetatable(a) == vector3_meta then
 		return setmetatable({ x = a.x - b.x, y = a.y - b.y, z = a.z - b.z }, vector3_meta)
 	end
 	return setmetatable({ x = a.x - b.x, y = a.y - b.y }, vector2_meta)
 end
 
-function V.vmul(v, n: number)
+function V.vmul(v, n: number, name: string?)
+	missing(v, name, "{} can't be multiplied")
 	if getmetatable(v) == vector3_meta then
 		return setmetatable({ x = v.x * n, y = v.y * n, z = v.z * n }, vector3_meta)
 	end
 	return setmetatable({ x = v.x * n, y = v.y * n }, vector2_meta)
 end
 
-function V.vdiv(v, n: number, message: string)
+function V.vdiv(v, n: number, message: string, name: string?)
 	if n == 0 then
 		stop(message)
 	end
+	missing(v, name, "{} can't be divided")
 	return V.vmul(v, 1 / n)
 end
 
-function V.vneg(v)
+function V.vneg(v, name: string?)
+	missing(v, name, "{} can't be made negative")
 	return V.vmul(v, -1)
+end
+
+-- `a + b * n` and `a - b * n`, the general way.
+function V.vaddmul(a, b, n: number, na: string?, nb: string?)
+	-- `b * n` first, as `a + b * n` is worked out.
+	missing(b, nb, "{} can't be multiplied")
+	missing(a, na, "{} can't be added to")
+	return V.vadd(a, V.vmul(b, n))
+end
+
+function V.vsubmul(a, b, n: number, na: string?, nb: string?)
+	-- `b * n` first, as `a + b * n` is worked out.
+	missing(b, nb, "{} can't be multiplied")
+	missing(a, na, "{} can't have anything taken from it")
+	return V.vsub(a, V.vmul(b, n))
 end
 
 -- at.y: 0; gives a new vector with part `part` changed. The writer has made sure `v` isn't
@@ -76,16 +131,20 @@ function V.with(v, part: string, value: number)
 	return make(v, x, y, z)
 end
 
-function V.dot(a, b): number
+function V.dot(a, b, na: string?, nb: string?): number
+	missing(a, na, "the dot product can't be worked out")
+	missing(b, nb, "the dot product can't be worked out")
 	return a.x * b.x + a.y * b.y + (if is3(a) then a.z * b.z else 0)
 end
 
-function V.length(v): number
+function V.length(v, name: string?): number
+	missing(v, name, "{}'s length can't be found")
 	return math.sqrt(V.dot(v, v))
 end
 
 -- The same direction, length 1. A vector of length 0 has no direction, and stays as it is.
-function V.normalized(v)
+function V.normalized(v, name: string?)
+	missing(v, name, "{} can't be made length 1")
 	local length = V.length(v)
 	if length == 0 then
 		return v
@@ -93,20 +152,28 @@ function V.normalized(v)
 	return V.vmul(v, 1 / length)
 end
 
-function V.distance(a, b): number
+function V.distance(a, b, na: string?, nb: string?): number
+	missing(a, na, "the distance can't be measured")
+	missing(b, nb, "the distance can't be measured")
 	return V.length(V.vsub(a, b))
 end
 
-function V.cross(a, b)
+function V.cross(a, b, na: string?, nb: string?)
+	missing(a, na, "the cross product can't be worked out")
+	missing(b, nb, "the cross product can't be worked out")
 	return V.v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
 end
 
-function V.vlerp(a, b, t: number)
+function V.vlerp(a, b, t: number, na: string?, nb: string?)
+	missing(a, na, "{} can't be blended")
+	missing(b, nb, "{} can't be blended")
 	return V.vadd(a, V.vmul(V.vsub(b, a), t))
 end
 
 -- `at` moved towards `target` by at most `step`, never past it.
-function V.vmove(at, target, step: number)
+function V.vmove(at, target, step: number, na: string?, nb: string?)
+	missing(at, na, "{} can't be moved")
+	missing(target, nb, "{} can't be moved towards")
 	local gap = V.vsub(target, at)
 	local length = V.length(gap)
 	if length <= step or length == 0 then
@@ -116,28 +183,34 @@ function V.vmove(at, target, step: number)
 end
 
 -- A Vector2 turned by `degrees`, the way from x towards y.
-function V.rotated(v, degrees: number)
+function V.rotated(v, degrees: number, name: string?)
+	missing(v, name, "{} can't be turned")
 	local c, s = V.cos(degrees), V.sin(degrees)
 	return V.v2(v.x * c - v.y * s + 0, v.x * s + v.y * c + 0)
 end
 
 -- A Vector2 at right angles: turned a quarter, the way from x towards y.
-function V.perpendicular(v)
+function V.perpendicular(v, name: string?)
+	missing(v, name, "{} can't be turned")
 	return V.v2(-v.y + 0, v.x + 0)
 end
 
 -- A direction bounced off a surface facing `normal`, as a ball off a wall. The normal is made
 -- length 1 first; one of length 0 faces nowhere, and the direction stays as it is.
-function V.reflect(v, normal)
+function V.reflect(v, normal, na: string?, nb: string?)
+	missing(normal, nb, "{} can't be bounced off")
 	local n = V.normalized(normal)
 	if V.length(n) == 0 then
 		return v
 	end
+	missing(v, na, "{} can't be bounced")
 	return V.vsub(v, V.vmul(n, 2 * V.dot(v, n)))
 end
 
 -- The angle between two directions, in degrees: 0 when either has no length.
-function V.angle(a, b): number
+function V.angle(a, b, na: string?, nb: string?): number
+	missing(a, na, "the angle can't be measured")
+	missing(b, nb, "the angle can't be measured")
 	local lengths = V.length(a) * V.length(b)
 	if lengths == 0 then
 		return 0
@@ -221,7 +294,9 @@ function V.forward(r)
 end
 
 -- The rotation that faces from `from` towards `to`, with no roll.
-function V.look_at(from, to)
+function V.look_at(from, to, na: string?, nb: string?)
+	missing(from, na, "Rotation.lookAt can't look from {}")
+	missing(to, nb, "Rotation.lookAt can't look at {}")
 	local d = V.vsub(to, from)
 	local length = V.length(d)
 	if length == 0 then
@@ -466,7 +541,7 @@ end
 
 -- Maths.bezier(start, bend, end, t), or (start, bendA, bendB, end, t): a point along a curve
 -- from `start` to `end`, pulled towards the bends, for numbers or vectors.
-function V.bezier(a, b, c, d, e)
+function V.bezier(a, b, c, d, e, ...)
 	local points, weights
 	if e == nil then
 		local t = d :: number
@@ -484,6 +559,10 @@ function V.bezier(a, b, c, d, e)
 		end
 		return total
 	end
+	local names = { ... }
+	for i, p in points do
+		missing(p, names[i], "the curve can't go through {}")
+	end
 	local total = V.vmul(a, 0)
 	for i, p in points do
 		total = V.vadd(total, V.vmul(p, weights[i]))
@@ -495,7 +574,7 @@ end
 -- gives 0, not 0.0000000000000000612.
 local quarter_sines = { [0] = 0, 1, 0, -1 }
 
-function V.sin(x: number): number
+@native function V.sin(x: number): number
 	local turns = x / 90
 	if turns == math.floor(turns) then
 		return quarter_sines[turns % 4]
@@ -503,7 +582,7 @@ function V.sin(x: number): number
 	return math.sin(math.rad(x))
 end
 
-function V.cos(x: number): number
+@native function V.cos(x: number): number
 	return V.sin(x + 90)
 end
 
@@ -660,12 +739,12 @@ end
 -- shared one (`Random.int(1, 6)`), and `name`, how the tool was written, for messages.
 
 -- Random.float(): a number from 0 up to 1, the engine's when it gives them.
-function V.random_float(g): number
+@native function V.random_float(g): number
 	return random.float_of(g)
 end
 
 -- A whole number from `low` to `high`, both ends included.
-function V.random_int(low: number, high: number, g, name: string?): number
+@native function V.random_int(low: number, high: number, g, name: string?): number
 	if low > high then
 		local tool = name or "Random.int"
 		stop(
@@ -752,145 +831,144 @@ V.same_rotation = same_rotation
 -- helper does, step by step in the same order, so every answer is the very same number.
 -- `addmul` is `a + b * n` in one go, which skips making the vector `b * n` in between.
 --
--- A vector can hold nothing in a part (`at.y: maybe;`), and maths on it stops with Luau's own
--- message, from the general helper. So when a part is nothing, each of these hands the work to
--- the general helper, which stops just as it always has. They're written here, after
--- everything else in this file, so the general helpers' lines stay where they were.
+-- A vector can hold nothing in a part (`at.y: maybe;`), and maths on it can't be done. So when
+-- a part is nothing, each of these hands the work to the general helper, with the names the
+-- program wrote, and the general helper stops with a message naming the part (0.32).
 
-function V.v2add(a, b)
+@native function V.v2add(a, b, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
-		return V.vadd(a, b)
+		return V.vadd(a, b, na, nb)
 	end
 	return setmetatable({ x = a.x + b.x, y = a.y + b.y }, vector2_meta)
 end
 
-function V.v3add(a, b)
+@native function V.v3add(a, b, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
-		return V.vadd(a, b)
+		return V.vadd(a, b, na, nb)
 	end
 	return setmetatable({ x = a.x + b.x, y = a.y + b.y, z = a.z + b.z }, vector3_meta)
 end
 
-function V.v2sub(a, b)
+@native function V.v2sub(a, b, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
-		return V.vsub(a, b)
+		return V.vsub(a, b, na, nb)
 	end
 	return setmetatable({ x = a.x - b.x, y = a.y - b.y }, vector2_meta)
 end
 
-function V.v3sub(a, b)
+@native function V.v3sub(a, b, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
-		return V.vsub(a, b)
+		return V.vsub(a, b, na, nb)
 	end
 	return setmetatable({ x = a.x - b.x, y = a.y - b.y, z = a.z - b.z }, vector3_meta)
 end
 
-function V.v2mul(v, n: number)
+@native function V.v2mul(v, n: number, name: string?)
 	if v.x == nil or v.y == nil then
-		return V.vmul(v, n)
+		return V.vmul(v, n, name)
 	end
 	return setmetatable({ x = v.x * n, y = v.y * n }, vector2_meta)
 end
 
-function V.v3mul(v, n: number)
+@native function V.v3mul(v, n: number, name: string?)
 	if v.x == nil or v.y == nil or v.z == nil then
-		return V.vmul(v, n)
+		return V.vmul(v, n, name)
 	end
 	return setmetatable({ x = v.x * n, y = v.y * n, z = v.z * n }, vector3_meta)
 end
 
-function V.v2addmul(a, b, n: number)
+@native function V.v2addmul(a, b, n: number, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
-		return V.vadd(a, V.vmul(b, n))
+		return V.vaddmul(a, b, n, na, nb)
 	end
 	return setmetatable({ x = a.x + b.x * n, y = a.y + b.y * n }, vector2_meta)
 end
 
-function V.v3addmul(a, b, n: number)
+@native function V.v3addmul(a, b, n: number, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
-		return V.vadd(a, V.vmul(b, n))
+		return V.vaddmul(a, b, n, na, nb)
 	end
 	return setmetatable({ x = a.x + b.x * n, y = a.y + b.y * n, z = a.z + b.z * n }, vector3_meta)
 end
 
-function V.v2submul(a, b, n: number)
+function V.v2submul(a, b, n: number, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
-		return V.vsub(a, V.vmul(b, n))
+		return V.vsubmul(a, b, n, na, nb)
 	end
 	return setmetatable({ x = a.x - b.x * n, y = a.y - b.y * n }, vector2_meta)
 end
 
-function V.v3submul(a, b, n: number)
+function V.v3submul(a, b, n: number, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
-		return V.vsub(a, V.vmul(b, n))
+		return V.vsubmul(a, b, n, na, nb)
 	end
 	return setmetatable({ x = a.x - b.x * n, y = a.y - b.y * n, z = a.z - b.z * n }, vector3_meta)
 end
 
-function V.v2div(v, n: number, message: string)
+function V.v2div(v, n: number, message: string, name: string?)
 	if n == 0 or v.x == nil or v.y == nil then
-		return V.vdiv(v, n, message)
+		return V.vdiv(v, n, message, name)
 	end
 	local by = 1 / n
 	return setmetatable({ x = v.x * by, y = v.y * by }, vector2_meta)
 end
 
-function V.v3div(v, n: number, message: string)
+function V.v3div(v, n: number, message: string, name: string?)
 	if n == 0 or v.x == nil or v.y == nil or v.z == nil then
-		return V.vdiv(v, n, message)
+		return V.vdiv(v, n, message, name)
 	end
 	local by = 1 / n
 	return setmetatable({ x = v.x * by, y = v.y * by, z = v.z * by }, vector3_meta)
 end
 
-function V.v2neg(v)
+function V.v2neg(v, name: string?)
 	if v.x == nil or v.y == nil then
-		return V.vneg(v)
+		return V.vneg(v, name)
 	end
 	return setmetatable({ x = v.x * -1, y = v.y * -1 }, vector2_meta)
 end
 
-function V.v3neg(v)
+function V.v3neg(v, name: string?)
 	if v.x == nil or v.y == nil or v.z == nil then
-		return V.vneg(v)
+		return V.vneg(v, name)
 	end
 	return setmetatable({ x = v.x * -1, y = v.y * -1, z = v.z * -1 }, vector3_meta)
 end
 
-function V.v2dot(a, b): number
+function V.v2dot(a, b, na: string?, nb: string?): number
 	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
-		return V.dot(a, b)
+		return V.dot(a, b, na, nb)
 	end
 	return a.x * b.x + a.y * b.y + 0
 end
 
-function V.v3dot(a, b): number
+@native function V.v3dot(a, b, na: string?, nb: string?): number
 	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
-		return V.dot(a, b)
+		return V.dot(a, b, na, nb)
 	end
 	return a.x * b.x + a.y * b.y + a.z * b.z
 end
 
-function V.v2length(v): number
+@native function V.v2length(v, name: string?): number
 	local x, y = v.x, v.y
 	if x == nil or y == nil then
-		return V.length(v)
+		return V.length(v, name)
 	end
 	return math.sqrt(x * x + y * y + 0)
 end
 
-function V.v3length(v): number
+@native function V.v3length(v, name: string?): number
 	local x, y, z = v.x, v.y, v.z
 	if x == nil or y == nil or z == nil then
-		return V.length(v)
+		return V.length(v, name)
 	end
 	return math.sqrt(x * x + y * y + z * z)
 end
 
-function V.v2normalized(v)
+@native function V.v2normalized(v, name: string?)
 	local x, y = v.x, v.y
 	if x == nil or y == nil then
-		return V.normalized(v)
+		return V.normalized(v, name)
 	end
 	local length = math.sqrt(x * x + y * y + 0)
 	if length == 0 then
@@ -900,10 +978,10 @@ function V.v2normalized(v)
 	return setmetatable({ x = x * by, y = y * by }, vector2_meta)
 end
 
-function V.v3normalized(v)
+@native function V.v3normalized(v, name: string?)
 	local x, y, z = v.x, v.y, v.z
 	if x == nil or y == nil or z == nil then
-		return V.normalized(v)
+		return V.normalized(v, name)
 	end
 	local length = math.sqrt(x * x + y * y + z * z)
 	if length == 0 then
@@ -913,32 +991,32 @@ function V.v3normalized(v)
 	return setmetatable({ x = x * by, y = y * by, z = z * by }, vector3_meta)
 end
 
-function V.v2distance(a, b): number
+@native function V.v2distance(a, b, na: string?, nb: string?): number
 	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
-		return V.distance(a, b)
+		return V.distance(a, b, na, nb)
 	end
 	local x, y = a.x - b.x, a.y - b.y
 	return math.sqrt(x * x + y * y + 0)
 end
 
-function V.v3distance(a, b): number
+@native function V.v3distance(a, b, na: string?, nb: string?): number
 	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
-		return V.distance(a, b)
+		return V.distance(a, b, na, nb)
 	end
 	local x, y, z = a.x - b.x, a.y - b.y, a.z - b.z
 	return math.sqrt(x * x + y * y + z * z)
 end
 
-function V.v2lerp(a, b, t: number)
+function V.v2lerp(a, b, t: number, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
-		return V.vlerp(a, b, t)
+		return V.vlerp(a, b, t, na, nb)
 	end
 	return setmetatable({ x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t }, vector2_meta)
 end
 
-function V.v3lerp(a, b, t: number)
+function V.v3lerp(a, b, t: number, na: string?, nb: string?)
 	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
-		return V.vlerp(a, b, t)
+		return V.vlerp(a, b, t, na, nb)
 	end
 	return setmetatable(
 		{ x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t },

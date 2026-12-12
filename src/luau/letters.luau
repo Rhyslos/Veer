@@ -383,16 +383,67 @@ do
 	-- `b` does, and 0 only when they're the very same text. Text that's alike but for capitals
 	-- or marks (`"Ada"`, `"ada"`) comes in the order of its letters' codes, so the order is
 	-- always the same.
-	function V.text_compare(a: string, b: string): number
-		if a == b then
-			return 0
-		end
+	local function compare_whole(a: string, b: string): number
 		local c = compare_keys(key(a), key(b))
 		if c ~= 0 then
 			return c
 		end
 		return if a < b then -1 else 1
 	end
+
+	-- Where a letter from a to z, A to Z, 0 to 9, or a sign or space sorts (a byte below 128):
+	-- one weight each, as `key` gives.
+	local ASCII = {}
+	for c = 0, 127 do
+		local small = if c >= 65 and c <= 90 then c + 32 else c
+		local w = WEIGHT[small]
+		ASCII[c] = if w then w[1] elseif small >= 48 and small <= 57 then 2000 + small else 1000 + small
+	end
+
+	-- Compares letter by letter until the two differ (0.32), rather than working out both keys
+	-- first, giving the very same answer. Letters from a to z, digits, signs and spaces are
+	-- compared straight away; at the first letter beyond those (é, ø, ß …) in either, the
+	-- two are compared the whole way, as before.
+	@native function V.text_compare(a: string, b: string): number
+		if a == b then
+			return 0
+		end
+		local na, nb = #a, #b
+		local n = if na < nb then na else nb
+		for i = 1, n do
+			local x, y = string.byte(a, i), string.byte(b, i)
+			if x >= 128 or y >= 128 then
+				return compare_whole(a, b)
+			end
+			if x ~= y then
+				local wx, wy = ASCII[x], ASCII[y]
+				if wx ~= wy then
+					return wx - wy
+				end
+			end
+		end
+		-- One is the start of the other, letter for letter (but for capitals): the shorter comes
+		-- first, unless the rest of the longer has letters beyond a to z, which may weigh more.
+		local rest = if na > nb then a else b
+		for i = n + 1, #rest do
+			if string.byte(rest, i) >= 128 then
+				return compare_whole(a, b)
+			end
+		end
+		if na ~= nb then
+			return na - nb
+		end
+		return if a < b then -1 else 1
+	end
+
+	table.insert(OLD_WAYS, function()
+		V.text_compare = function(a: string, b: string): number
+			if a == b then
+				return 0
+			end
+			return compare_whole(a, b)
+		end
+	end)
 
 	-- Sorts a list of text alphabetically, working out each one's key only once.
 	function V.text_sort(list: { string }, merge_sort)

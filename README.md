@@ -6,7 +6,9 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.31.0)
+## What works today (version 0.32.0)
+
+Version 0.32 makes **Veer faster again, doing exactly the same**, from the speed review (decision 199, and the [changelog](CHANGELOG.md)): the runtime is made ready when Veer is built and its busiest helpers run as native code, loops read their arrays in the program's own code, destroying a module kept in a big array goes straight to it, `has` and `remove` by value compare plainly, `veer check` writes no Luau, and numbers and text are shown and compared quicker. A game's frame of 300 enemies went from 0.71 to 0.52 ms, and forty tests from 3.4 seconds to a quarter of one. It also **fixes a bug:** maths on a vector with `nothing` in a part now stops with a plain message naming the part and the line ("at's y is nothing, so at can't be added to. Give y a number first: `at.y: 0;`.") rather than Luau's own.
 
 Version 0.31 makes **vectors, events and states faster, doing exactly the same** (decision 198, and the [changelog](CHANGELOG.md)): vector maths uses a helper for each size, Luau finds its own tools once, finished tasks hand their coroutine on, events are heard without copying their links, and frames make no new lists when nothing has ended. Events ran in about two thirds of the time, states in three quarters, and vector-heavy programs in less than half. Nothing a program prints or stops with changes.
 
@@ -356,6 +358,7 @@ The tests are described in [tests/README.md](tests/README.md), and how the code 
 | [src/](src/README.md) | The translator and the `veer` command. |
 | [tests/](tests/README.md) | Test programs and the tests that run them. |
 | [tools/speed/](tools/speed/README.md) | `speed.sh`, which times the speed programs in `tests/speed`, before and after a change. |
+| [build.rs](build.rs) | Joins the runtime's Luau files into one before Veer is built, and turns it into Luau's bytecode once, so starting a program doesn't. |
 | [.cargo/config.toml](.cargo/config.toml) | Builds Luau without its self-checks in release builds, so it runs at full speed. |
 | [.github/](.github/README.md) | The checks GitHub runs on every change, and the workflow that makes a release. |
 | [CLAUDE.md](CLAUDE.md) | Working notes for Claude sessions. |

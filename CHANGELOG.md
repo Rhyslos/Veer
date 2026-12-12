@@ -2,6 +2,50 @@
 
 What each version of Veer added, newest first.
 
+## 0.32.0: faster again, from the speed review, and plain messages for vectors with nothing in a part
+
+Decision 199 (2026-12-12), the project lead's: the speed review's nine findings, all approved, and one bug fixed. Apart from the bug fix, nothing a program does or prints changes: the same output, the same mistakes and problems with the same words and lines, and the debugger, hot reload, hosts and saves as before.
+
+- **Starting is quicker:** Veer's runtime is turned into Luau's bytecode once, when Veer is built (`build.rs`), rather than every time a program starts, and at Luau's optimisation level 2. Its busiest helpers (loops' and arrays' tools, vector maths, events, `update`, timers, tasks) are marked `@native` and made native code as it loads: only those, as making all of it native added about 86 ms to every start. Its lines are kept, so a problem inside it names the same line. The debugger still reads it as plain Luau at level 0, with nothing native.
+- **`veer test` no longer makes the whole runtime native for every test:** forty tests took 3.4 seconds and now take a quarter of one. Each test loads the ready-made runtime, with no native code, as each runs only briefly.
+- **Loops through arrays and grids read their items in the program's own code** rather than calling a function for each one, about two and a half times as fast. Everything stays as it was: a loop goes through the items as they were when it started (a copy is made only when something changes the array during the loop), `skip`, `stop` and `return` work as before, waiting code inside a loop waits as before, and a method can still hold as many loops inside each other. `find`, `first`, `any`, `all` and `count` with a rule go through the array the same way, with nothing copied unless the rule changes it.
+- **Destroying a module kept in a big array** goes straight to the key it's under, noted as it went in, rather than looking through the whole array (a module in an array more than once is still looked for), and the array's largest key is found from its end: about thirteen times as fast with a thousand items.
+- **`has(value: …)` and `remove(value: …)`** on an array of `int`, `float`, `string`, `bool`, options or modules compare each item as it is, without copying the array: about seventeen times as fast. `sum()`, `min()`, `max()` and `Random.pick` copy nothing either.
+- **`update`** is found and run with fewer calls in between, and waiting code is let go on only when there is some.
+- **`veer check`** (what Ledger runs as you type) checks without writing the program's Luau, finding the very same mistakes and hints: nearly a third quicker.
+- **Text:** whole numbers are turned into text three to four times as fast below 1e15 (`tostring`, with the very same digits), and text is compared letter by letter until two differ, rather than working out every letter of both first: about thirty times as fast, in exactly the same order.
+- **Speed tests:** a new program, `game` (a game's frame as it might really be: 300 enemies, bullets, a grid, an event and a line about it all). `tests/speed.rs` also counts calls to `V.each`, `V.grid_each` and the general `has`/`remove` in the speed programs, sweeps whole numbers to check they show the same digits as before, compares random text both ways, and writes random programs with loops, destroying, `has`/`remove`, rule tools and text both ways (the old way now also calls `V.each`, compares the general way, copies for every tool, looks through every array when destroying, finds each `update` through the old calls, and shows numbers and compares text the long way).
+
+### Fixed
+
+- **Maths on a vector with `nothing` in a part** (`at.y: maybe;`, then `at + [1, 1]`) showed Luau's own message, like `runtime:2495: attempt to perform arithmetic (mul) on nil`, with no line of the program; such messages from different lines looked the same, so only one was shown. Now it stops with a plain message naming the part, the vector as the program wrote it and the line: "at's y is nothing, so at can't be added to. Give y a number first: `at.y: 0;`." Each says what couldn't be done: added to, taken away, multiplied, divided, made negative, its length found, made length 1, blended, moved, turned, bounced off, and so on. This covers `+`, `-`, `*`, `/`, `-v`, `length`, `normalized`, `dot`, `distanceTo`, `lerp`, `angleTo`, `moveTowards`, `rotated`, `reflect`, `perpendicular`, `cross`, `Spring.follow`, `Rotation.lookAt` and `Maths.bezier`. A vector the runtime itself is using (a tween's) is called "this vector".
+
+**One thing that can move, as before:** how many times a method that calls itself without end gets to call itself before it stops (with the same message) depends on how deep each helper goes, which moved again for some such programs.
+
+Before and after, the quickest of five runs, with starting Veer (2-core computer):
+
+| Program | Veer 0.31.0 | Veer 0.32.0 |
+| --- | ---: | ---: |
+| arithmetic | 112 ms | 108 ms |
+| arrays | 342 ms | 184 ms |
+| events | 719 ms | 526 ms |
+| game | 481 ms | 341 ms |
+| methods | 400 ms | 280 ms |
+| mixed | 466 ms | 346 ms |
+| movement | 389 ms | 285 ms |
+| states | 688 ms | 564 ms |
+| timers | 374 ms | 255 ms |
+| vectors | 127 ms | 92 ms |
+
+| Also measured | Veer 0.31.0 | Veer 0.32.0 |
+| --- | ---: | ---: |
+| Starting (`print("hi");`) | 19 ms | 16 ms |
+| One frame of `game` | 0.71 ms | 0.52 ms |
+| `veer test`, forty tests | 3,430 ms | 232 ms |
+| `veer check`, 14,000 lines | 95 ms | 66 ms |
+
+**Changing your code:** nothing needs changing. Hosts: nothing needs changing either (docs/host-api.md, "Changed in 0.32").
+
 ## 0.31.0: faster vectors, events and states, doing exactly the same
 
 Decision 198 (2026-12-12), the project lead's, the second part of decision 197's work. Nothing a program does or prints changes: the same output, the same mistakes and problems with the same words and lines, and the debugger, hot reload, hosts and saves as before.

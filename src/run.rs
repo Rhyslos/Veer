@@ -180,25 +180,56 @@ pub(crate) fn runtime(
     program: &Translated,
     values: impl mlua::IntoLuaMulti,
 ) -> mlua::Result<Table> {
-    // The runtime runs as plain Luau: made native, it would take about 50 ms longer to load,
-    // every run, for little gain (decision 197). The program itself, loaded after, is native.
-    lua.enable_jit(false);
-    if program.debug.is_none() {
+    let debugging = program.debug.is_some();
+    if !debugging {
         fast_builtins(lua);
     }
-    let (helpers, inside): (Table, Table) = lua.load(RUNTIME).set_name("=runtime").call(values)?;
+    let (helpers, inside): (Table, Table) = load_runtime(lua, debugging, true, values)?;
     if program.shape.is_some() {
         lua.load(RELOAD_RUNTIME)
             .set_name("=reloading")
             .call::<()>((&helpers, &inside))?;
     }
-    if program.debug.is_some() {
+    if debugging {
         lua.load(DEBUG_RUNTIME)
             .set_name("=debugger")
             .call::<()>((&helpers, &inside))?;
     }
-    lua.enable_jit(program.debug.is_none());
+    lua.enable_jit(!debugging);
     Ok(helpers)
+}
+
+/// Veer's runtime, turned into Luau's bytecode once, when Veer was built (build.rs), at
+/// optimisation level 2.
+const RUNTIME_BYTECODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/runtime.luauc"));
+
+/// Loads Veer's runtime into `lua` and runs it with `values`, giving back what it gives (0.32,
+/// decision 199). It's loaded ready-made, as the bytecode made when Veer was built, and with
+/// `native`, its busiest helpers, marked `@native` in it, are made native code as it's loaded:
+/// only those, since making all of it native would add about 86 ms to every start. `veer test`
+/// leaves that out, as each test starts the runtime afresh and runs only briefly. When debugging, it's
+/// read from its text instead, with the `Lua`'s own compiler (optimisation level 0, which the
+/// debugger sets) and nothing made native, as the debugger reads each piece of code's place on
+/// the call stack, which only plain Luau keeps exactly. Native code is left off, for the
+/// debugger's and reloading's sides loaded next: the caller turns it on for the program.
+pub(crate) fn load_runtime<R: mlua::FromLuaMulti>(
+    lua: &Lua,
+    debugging: bool,
+    native: bool,
+    values: impl mlua::IntoLuaMulti,
+) -> mlua::Result<R> {
+    if debugging {
+        lua.enable_jit(false);
+        return lua.load(RUNTIME).set_name("=runtime").call(values);
+    }
+    lua.enable_jit(native);
+    let runtime = lua
+        .load(RUNTIME_BYTECODE)
+        .set_name("=runtime")
+        .set_mode(mlua::chunk::ChunkMode::Binary)
+        .into_function();
+    lua.enable_jit(false);
+    runtime?.call(values)
 }
 
 /// Lets Luau take its own tools (`math.sqrt`, `setmetatable`, `table.insert` …) as fixed
@@ -532,10 +563,10 @@ fn run_test(
             write(&text.to_str()?);
             Ok(())
         })?;
-        let helpers: Table = lua
-            .load(RUNTIME)
-            .set_name("=runtime")
-            .call((show, store(&lua, &Saves::Memory)?))?;
+        let helpers: Table =
+            load_runtime(&lua, false, false, (show, store(&lua, &Saves::Memory)?))?;
+        // The program is native code, as for `veer run`.
+        lua.enable_jit(true);
         // Tests run as strict, so a problem fails the test: none is shown on the way.
         load(&lua, &helpers, program)?;
         let start: Function = helpers.get("start_test")?;

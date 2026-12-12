@@ -22,6 +22,14 @@ impl Writer {
         let message = format!("{} is nothing, so {name}() can't be used on it.", shown(of));
         let v = self.checked(of, &message);
         let values = self.tool_args(&format!("{name}()"), args);
+        // The vectors' names as written, for a message when one holds nothing in a part (0.32).
+        let mut names = Vec::new();
+        if of.ty.is_vector() {
+            names.push(luau_text(&shown(of)));
+            if let Some(other) = args.first().filter(|a| a.value.ty.is_vector()) {
+                names.push(luau_text(&shown(&other.value)));
+            }
+        }
         let sized = match name {
             "length" => Some("length"),
             "normalized" => Some("normalized"),
@@ -33,6 +41,7 @@ impl Writer {
         if let Some(size) = sized.and_then(|tool| sized_helper(&of.ty, tool)) {
             let mut all = vec![v];
             all.extend(values);
+            all.extend(names);
             return format!("{size}({})", all.join(", "));
         }
         let helper = match name {
@@ -54,6 +63,9 @@ impl Writer {
         };
         let mut all = vec![v];
         all.extend(values);
+        if helper != "V.colour_lerp" && helper != "V.forward" && helper != "V.with_alpha" {
+            all.extend(names);
+        }
         format!("{helper}({})", all.join(", "))
     }
 
@@ -90,7 +102,21 @@ impl Writer {
             ("Maths", "deltaAngle") => format!("V.delta_angle({}, {})", v[0], v[1]),
             ("Maths", "moveTowardsAngle") => format!("V.move_towards_angle({})", v.join(", ")),
             ("Maths", "lerpAngle") => format!("V.lerp_angle({})", v.join(", ")),
-            ("Maths", "bezier") => format!("V.bezier({})", v.join(", ")),
+            ("Maths", "bezier") => {
+                // With nothing for `e` when there are four values, so the vectors' names follow.
+                let mut all = v;
+                if all.len() == 4 {
+                    all.push("nil".to_string());
+                }
+                if args[0].value.ty.is_vector() {
+                    all.extend(
+                        args.iter()
+                            .filter(|a| a.value.ty.is_vector())
+                            .map(|a| luau_text(&shown(&a.value))),
+                    );
+                }
+                format!("V.bezier({})", all.join(", "))
+            }
             ("Random", "range") => format!("V.random_range(nil, {}, {})", v[0], v[1]),
             ("Random", "insideCircle") => "V.inside_circle(nil)".to_string(),
             ("Random", "insideSphere") => "V.inside_sphere(nil)".to_string(),
@@ -103,7 +129,13 @@ impl Writer {
             ("Random", "weighted") => format!("V.weighted({})", v[0]),
             ("Random", "direction") => "V.direction()".to_string(),
             ("Random", "seed") => format!("V.seed({})", v[0]),
-            ("Rotation", "lookAt") => format!("V.look_at({}, {})", v[0], v[1]),
+            ("Rotation", "lookAt") => format!(
+                "V.look_at({}, {}, {}, {})",
+                v[0],
+                v[1],
+                luau_text(&shown(&args[0].value)),
+                luau_text(&shown(&args[1].value))
+            ),
             ("Grid", "filled") => {
                 let tag = match &e.ty {
                     Type::Grid(item) => item.tag(),
@@ -150,6 +182,17 @@ impl Writer {
         );
         let spring = self.checked(of, &message);
         let v = self.tool_args("follow()", args);
+        if args[0].value.ty.is_vector() {
+            let (now, target) = (shown(&args[0].value), shown(&args[1].value));
+            return format!(
+                "V.spring_follow({spring}, {}, {}, {}, {}, {})",
+                v[0],
+                v[1],
+                v[2],
+                luau_text(&now),
+                luau_text(&target)
+            );
+        }
         format!("V.spring_follow({spring}, {}, {}, {})", v[0], v[1], v[2])
     }
 
@@ -206,7 +249,12 @@ impl Writer {
         ) {
             if matches!(sign, "+" | "-") && links(right) <= 1 {
                 let (v, n) = self.product(bl, br);
-                return format!("{helper}({a}, {v}, {n})");
+                let named_v = if bl.ty.is_vector() { bl } else { br };
+                return format!(
+                    "{helper}({a}, {v}, {n}, {}, {})",
+                    luau_text(&l),
+                    luau_text(&shown(named_v))
+                );
             }
         }
         let b = self.checked(
@@ -214,17 +262,23 @@ impl Writer {
             &format!("{r} is nothing, so it can't be used with {sign}."),
         );
         let named = |general: &str, tool: &str| sized(tool).unwrap_or_else(|| general.to_string());
+        // The vectors' names as written, for a message when one holds nothing in a part (0.32).
+        let (nl, nr) = (luau_text(&l), luau_text(&r));
         match sign {
-            "+" => format!("{}({a}, {b})", named("V.vadd", "add")),
-            "-" => format!("{}({a}, {b})", named("V.vsub", "sub")),
-            "*" if left.ty.is_vector() => format!("{}({a}, {b})", named("V.vmul", "mul")),
-            "*" => format!("{}({b}, {a})", named("V.vmul", "mul")),
+            "+" => format!("{}({a}, {b}, {nl}, {nr})", named("V.vadd", "add")),
+            "-" => format!("{}({a}, {b}, {nl}, {nr})", named("V.vsub", "sub")),
+            "*" if left.ty.is_vector() => format!("{}({a}, {b}, {nl})", named("V.vmul", "mul")),
+            "*" => format!("{}({b}, {a}, {nr})", named("V.vmul", "mul")),
             _ => {
                 let zero = format!(
                     "{r} is 0, and vectors can't be divided by 0. Ask first: \
                      `is {r} != 0? then {{ … }}`."
                 );
-                format!("{}({a}, {b}, {})", named("V.vdiv", "div"), luau_text(&zero))
+                format!(
+                    "{}({a}, {b}, {}, {nl})",
+                    named("V.vdiv", "div"),
+                    luau_text(&zero)
+                )
             }
         }
     }

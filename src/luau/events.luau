@@ -18,7 +18,7 @@ do
 	local wide = {}
 	INSIDE.wide = wide
 
-	local function links(source, name: string, make: boolean)
+	@native local function links(source, name: string, make: boolean)
 		local by
 		if source == nil then
 			by = wide
@@ -107,7 +107,7 @@ do
 
 	-- `send Opened();` in a module, or `send Paused();` for a game-wide event (`source` nothing).
 	-- An event is one table: who sent it, its name, and its values (`n` of them) in order.
-	function V.send(source, name: string, ...)
+	@native function V.send(source, name: string, ...)
 		table.insert(W.queue, { source = source, name = name, n = select("#", ...), ... })
 	end
 
@@ -116,7 +116,7 @@ do
 	local HEARD = table.freeze({})
 
 	-- Everyone linked to an event hears it, in the order they were linked.
-	local function hear(event)
+	@native local function hear(event)
 		local source = event.source
 		if source ~= nil and V.gone(source) then
 			return -- its links went with it
@@ -157,7 +157,7 @@ do
 	-- the linked methods) join the end of the same queue, so every event is heard in the order
 	-- it was sent.
 	local hearing = false
-	local function hear_all(queue, mark: number)
+	@native local function hear_all(queue, mark: number)
 		while #queue > mark do
 			local event = table.remove(queue, mark + 1)
 			if event ~= HEARD then
@@ -165,7 +165,7 @@ do
 			end
 		end
 	end
-	function W.deliver(mark: number)
+	@native function W.deliver(mark: number)
 		-- Nothing sent since `mark` is the usual case: then there's nothing to do.
 		if hearing or #W.queue <= mark then
 			return
