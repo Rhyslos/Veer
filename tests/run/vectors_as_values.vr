@@ -1,0 +1,71 @@
+-- Vectors are values, like numbers: a copy never changes the original, and setting a part
+-- makes a new vector. Every sum, tool, part, text and save is the same as before 0.31, when
+-- each sum asked a vector's size while running.
+Vector3 a: [1, 2, 3];
+Vector3 b: a;
+b.x: 10;
+b.z +: 0.5;
+print(a, b, a == b, a == [1, 2, 3]);
+Vector2 p: [3, 4];
+Vector2 q: p;
+q.y -: 1;
+q.x *: 2;
+print(p, q, p != q);
+
+-- Sums of each size, with a number on either side.
+print(a + b, a - b, a * 2, 2 * a, a / 4, -a);
+print(p + q, p - q, p * 0.5, 0.5 * p, p / 2, -p);
+print(a + b * 2, a - b * 2, a + 2 * b, a - 0.5 * b, b * 2 + a);
+print(p + q * 3, p - q * 3, p + 3 * q, p - 3 * q);
+
+-- The tools.
+print(a.length(), p.length(), a.normalized(), p.normalized());
+print(a.distanceTo(b), p.distanceTo(q), a.dot(b), p.dot(q));
+print(a.lerp(b, 0.25), p.lerp(q, 0.75), a.cross(b));
+Vector3 zero: [0, 0, 0];
+Vector2 none: [0, 0];
+print(zero.normalized(), none.normalized(), zero.length(), none.length());
+Vector2 negative: [-0.0, -0.0];
+print(negative, negative.dot(negative), negative.length(), -none);
+print(a.moveTowards(b, 1), p.angleTo(q), p.rotated(90), p.perpendicular());
+print(Vector3.up + Vector3.left, Vector2.down * 3);
+
+-- Parts read and set, on variables, fields and array items.
+module Ship {
+    Vector3 at: [0, 0, 0];
+    Vector3 speed: [1, 2, 3];
+    Vector2 aim: [1, 0];
+    method move(float step) {
+        at +: speed * step;
+        at.y -: 0.5;
+        aim.x: aim.x + step;
+    }
+}
+Ship s: new Ship;
+Vector3 kept: s.at;
+s.move(0.5);
+s.move(2);
+print(s.at, kept, s.aim);
+s.speed.z: 0;
+s.move(1);
+print(s.at, s.speed);
+Array(Vector3) path: [[0, 0, 0], [1, 1, 1]];
+Vector3 first: path[0];
+path[0]: path[0] + [1, 0, 0];
+print(path, first);
+
+-- In text, with number patterns.
+print("at {a}, aim {p}, x {a.x:0.00}, length {p.length():0.0}");
+print("{a + b}", "{a.normalized()}");
+
+-- Big and small numbers stay exactly as they were.
+Vector3 big: [9007199254740991, 0.1, 0.000001];
+print(big, big * 1, big + [0, 0.2, 0], big.y + 0.2);
+
+-- Saved and read back.
+Save.write("v3", a);
+Save.write("v2", q);
+Vector3 back3: Save.read("v3");
+Vector2 back2: Save.read("v2");
+print(back3, back2, back3 == a, back2 == q);
+end

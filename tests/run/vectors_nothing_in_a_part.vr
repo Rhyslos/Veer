@@ -1,0 +1,16 @@
+-- A vector can hold nothing in a part: shown, compared, read, copied and changed as it always
+-- was. (Maths on such a vector stops with Luau's own message, not a plain one: a gap noted in
+-- 0.31's pull request, left as it was.)
+Vector3 a: [1, 2, 3];
+float missing: nothing;
+Vector3 b: a;
+b.y: missing;
+Vector2 p: [1, 2];
+p.x: missing;
+Vector2 q: p;
+print(a, b, p, q);
+print(b == a, b == b, p == q, b.y, p.x, b.z);
+b.x: 5;
+q.y: 7;
+print(b, p, q);
+end

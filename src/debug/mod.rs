@@ -190,7 +190,12 @@ pub fn session_run(
         chance: None,
         steer: Some(Box::new(Listener { talk: talk.clone() })),
     };
-    let mut hosted = Hosted::new(Lua::new(), program, &built.names, options);
+    let lua = Lua::new();
+    if program.debug.is_none() {
+        // A `--reload` session: the Luau is Veer's own, as for `veer run`.
+        crate::run::fast_builtins(&lua);
+    }
+    let mut hosted = Hosted::new(lua, program, &built.names, options);
     // Before starting: breakpoints, a pause, and `start`.
     loop {
         let message = talk.borrow().commands.recv();

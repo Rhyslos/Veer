@@ -38,8 +38,6 @@ do
 			)
 		end
 		local t = setmetatable({
-			kids = {},
-			owners = {},
 			stopped = false,
 			done = false,
 			every = every,
@@ -84,14 +82,15 @@ do
 	end
 
 	-- A timer's time has come: its block runs, and `every` sets its next time.
-	local function fire(t)
+	local function fire(t, entry)
 		W.piece(t.module, t.parent, t.f)
 		if t.stopped then
 			return
 		end
 		if t.every then
 			t.due += t.seconds
-			W.push(t.due, t.seq, t)
+			entry[1] = t.due
+			W.push_entry(entry)
 		else
 			W.finish(t)
 		end
@@ -362,11 +361,8 @@ do
 			W.stop(old)
 		end
 		local tw = setmetatable({
-			kids = {},
-			owners = {},
 			stopped = false,
 			done = false,
-			awaiters = {},
 			holder = holder,
 			key = key,
 			get = get,
@@ -450,6 +446,28 @@ do
 
 	local frame
 
+	local function tween_over(tw): boolean
+		return tw.stopped or tw.done
+	end
+
+	-- `list` without those `over` says are over, in the same order: a new list, as before 0.31,
+	-- but only when one is over (most frames, none is).
+	local function still_going(list, over)
+		for i = 1, #list do
+			if over(list[i]) then
+				local kept = table.move(list, 1, i - 1, 1, {})
+				for j = i + 1, #list do
+					local thing = list[j]
+					if not over(thing) then
+						table.insert(kept, thing)
+					end
+				end
+				return kept
+			end
+		end
+		return list
+	end
+
 	-- One frame of the game, `delta` seconds after the last. After `quit;`, nothing moves.
 	function V.frame(delta: number)
 		if W.quit then
@@ -486,13 +504,7 @@ do
 				end
 			end
 		end
-		local sliding_now = {}
-		for _, tw in W.tweens do
-			if not (tw.stopped or tw.done) then
-				table.insert(sliding_now, tw)
-			end
-		end
-		W.tweens = sliding_now
+		W.tweens = still_going(W.tweens, tween_over)
 		W.drain()
 
 		-- `update` blocks.
@@ -508,13 +520,7 @@ do
 				end
 			end
 		end
-		local kept = {}
-		for _, m in updaters do
-			if not V.gone(m) then
-				table.insert(kept, m)
-			end
-		end
-		W.updaters = kept
+		W.updaters = still_going(updaters, V.gone)
 
 		-- Timers, and code waiting for time.
 		local heap = W.timed
@@ -523,7 +529,7 @@ do
 			local thing, wait = item[3], item[4]
 			if wait == nil then
 				if not (thing.stopped or thing.done) then
-					fire(thing)
+					fire(thing, item)
 				end
 			elseif thing.waiting == wait then
 				W.run(thing)
@@ -533,7 +539,10 @@ do
 
 		-- Code waiting for a question to say yes, or for its time limit.
 		local conds = W.conds
-		W.conds = {}
+		-- Nothing waiting is the usual case: then no new list is made.
+		if conds[1] ~= nil then
+			W.conds = {}
+		end
 		for _, w in conds do
 			local t = w.task
 			if t.waiting ~= w then

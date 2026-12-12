@@ -24,6 +24,12 @@ W.tweens = {} -- tweens sliding, in the order they started
 W.updaters = {} -- modules with `update` blocks, in the order they were made
 W.tasks = {} -- every task that hasn't finished, as a set
 V.delta = 0 -- `delta`: the seconds since the last frame
+-- Every task gets a coroutine of its own, never a kept one: for the debugger, and for
+-- tests/speed.rs's old way (as before 0.31).
+V.fresh_tasks = false
+-- For tests/speed.rs's old way only: each event's links are copied before it's heard, as
+-- before 0.31 (events.luau).
+V.copy_heard_links = false
 
 -- What only Veer's extras (reloading's side, `reload.luau`) use from inside the runtime, kept
 -- apart from W so the frame loop's own table stays as it is.
@@ -68,8 +74,10 @@ do
 	-------------------------------------------------------------------------------------------
 	-- Scopes
 
+	-- A scope's `kids` (a set) and `owners` (a list), and a task's `awaiters`, are made the
+	-- first time something goes in them (0.31): most tasks and option scopes never need them.
 	function W.scope()
-		return { kids = {}, owners = {}, stopped = false, done = false }
+		return { stopped = false, done = false }
 	end
 
 	local game = W.scope()
@@ -89,11 +97,23 @@ do
 
 	-- Puts `thing` in `scope`.
 	function W.adopt(scope, thing)
-		if scope == nil or scope.kids[thing] then
+		if scope == nil then
 			return
 		end
-		scope.kids[thing] = true
-		table.insert(thing.owners, scope)
+		local kids = scope.kids
+		if kids == nil then
+			kids = {}
+			scope.kids = kids
+		elseif kids[thing] then
+			return
+		end
+		kids[thing] = true
+		local owners = thing.owners
+		if owners == nil then
+			thing.owners = { scope }
+		else
+			table.insert(owners, scope)
+		end
 		if scope.stopped then
 			W.stop(thing)
 		end
@@ -101,10 +121,14 @@ do
 
 	-- Takes `thing` out of every scope it's in.
 	local function release(thing)
-		for _, owner in thing.owners do
+		local owners = thing.owners
+		if owners == nil then
+			return
+		end
+		for _, owner in owners do
 			owner.kids[thing] = nil
 		end
-		table.clear(thing.owners)
+		table.clear(owners)
 	end
 
 	-- A module's own scope, made the first time something belongs to it.
@@ -124,10 +148,13 @@ do
 		end
 		thing.stopped = true
 		release(thing)
-		for kid in thing.kids do
-			W.stop(kid)
+		local kids = thing.kids
+		if kids then
+			for kid in kids do
+				W.stop(kid)
+			end
+			table.clear(kids)
 		end
-		table.clear(thing.kids)
 		if thing.ended then
 			thing.ended(thing)
 		end
@@ -143,14 +170,17 @@ do
 		thing.value = value
 		release(thing)
 		local parent = thing.parent
-		for kid in thing.kids do
-			table.remove(kid.owners, table.find(kid.owners, thing) :: number)
-			if kid.parent == thing then
-				kid.parent = parent
+		local kids = thing.kids
+		if kids then
+			for kid in kids do
+				table.remove(kid.owners, table.find(kid.owners, thing) :: number)
+				if kid.parent == thing then
+					kid.parent = parent
+				end
+				W.adopt(parent, kid)
 			end
-			W.adopt(parent, kid)
+			table.clear(kids)
 		end
-		table.clear(thing.kids)
 		if thing.ended then
 			thing.ended(thing)
 		end
@@ -359,10 +389,14 @@ do
 	-- Pieces: code the runtime runs to its end, which can't wait (an `update`, a timer's block,
 	-- a linked method).
 
+	-- The events it sent are heard as it ends, and the code running it stops there if it's
+	-- been stopped meanwhile (`W.deliver` and `W.check`, asked here first so the usual case,
+	-- nothing sent and nothing stopped, calls neither: 0.31).
 	function W.piece(module, scope, f, ...)
 		local here, mine, me = W.here, W.module, W.me
 		W.here, W.module, W.me = scope, module, nil
-		local mark = #W.queue
+		local queue = W.queue
+		local mark = #queue
 		W.running += 1
 		local ok, err = pcall(f, ...)
 		W.running -= 1
@@ -373,14 +407,48 @@ do
 			end
 			V.report(err)
 		end
-		W.deliver(mark)
-		W.check()
+		if #queue > mark then
+			W.deliver(mark)
+		end
+		local t = W.current
+		if (t and t.stopped) or (mine and V.gone(mine)) then
+			W.check()
+		end
 	end
 
 	-------------------------------------------------------------------------------------------
 	-- Tasks
 
 	local Task = { __name = "Task" }
+	local NO_AWAITERS = table.freeze({})
+
+	-- Coroutines kept to run tasks again (0.31): making a coroutine for each task cost more
+	-- than the task itself when it's an `enter` or `exit` that runs to its end at once. A kept
+	-- one runs `worker`, which runs a task, hands back FINISHED and its value, and waits for
+	-- the next. A task that goes wrong or is stopped ends its coroutine, which isn't kept.
+	-- `worker` calls the task's code straight, as the coroutine made for each task did, so code
+	-- inside is just as deep and runs out of room at the same place. Never with
+	-- `V.fresh_tasks`: the debugger (whose stepping keeps to the coroutine it started in) and
+	-- tests/speed.rs's old way make a new coroutine for each task, as before.
+	local FINISHED = table.freeze({})
+	local MOST_SPARE = 64
+	local spare = {}
+	local function worker(t)
+		while true do
+			local f, count, arg = t.f, t.count, t.arg
+			t.f, t.arg = nil, nil
+			local value
+			if count == 0 then
+				value = f()
+			elseif count == 1 then
+				value = f(arg)
+			else
+				value = f(table.unpack(arg, 1, count))
+			end
+			W.deliver(t.mark)
+			t = coroutine.yield(FINISHED, value)
+		end
+	end
 
 	-- What happens when a task ends, finished or stopped.
 	local function task_ended(t)
@@ -399,25 +467,36 @@ do
 		t.mark = #W.queue
 		t.waiting = nil
 		W.running += 1
-		local ok, err = coroutine.resume(t.co, ...)
+		local co = t.co
+		local ok, err, value = coroutine.resume(co, ...)
 		W.running -= 1
 		W.current, W.here, W.module, W.me = task, here, mine, me
+		if ok and err == FINISHED then
+			-- Run to its end in a coroutine that's kept: it can run the next task.
+			t.co = nil
+			if #spare < MOST_SPARE then
+				table.insert(spare, co)
+			end
+			W.finish(t, value)
+			return
+		end
 		if not ok then
 			if err == QUIT then
 				error(err, 0)
 			end
 			if err ~= STOPPED and err ~= ENDED then
+				local awaiters = t.awaiters or NO_AWAITERS
 				local awaited_in_try = false
-				for _, w in t.awaiters do
+				for _, w in awaiters do
 					if w.task and (W.trying[w.task.co] or 0) > 0 then
 						awaited_in_try = true
 					end
 				end
-				if #t.awaiters == 0 and (V.strict or (t.starting and t.in_try)) then
+				if #awaiters == 0 and (V.strict or (t.starting and t.in_try)) then
 					-- Started from a `try`, before it first waited: the `try` catches it.
 					error(err, 0)
 				end
-				if #t.awaiters > 0 and (V.strict or awaited_in_try) then
+				if #awaiters > 0 and (V.strict or awaited_in_try) then
 					-- Code is waiting for this task with `await`: the problem goes to it, where
 					-- a `try` can catch it, rather than stopping the game here.
 					t.failed = err
@@ -446,11 +525,8 @@ do
 	-- it first waits.
 	function W.start(parent, module, f, ...)
 		local t = setmetatable({
-			kids = {},
-			owners = {},
 			stopped = false,
 			done = false,
-			awaiters = {},
 			parent = parent,
 			module = module,
 			mark = 0,
@@ -463,20 +539,42 @@ do
 		if t.stopped then
 			return t
 		end
-		t.co = coroutine.create(function(...)
-			local value = f(...)
-			W.deliver(t.mark)
-			return value
-		end)
+		local co = if V.fresh_tasks then nil else table.remove(spare)
+		if co == nil then
+			if V.fresh_tasks then
+				co = coroutine.create(function(...)
+					local value = f(...)
+					W.deliver(t.mark)
+					return value
+				end)
+			else
+				co = coroutine.create(worker)
+			end
+		end
+		t.co = co
 		-- Started inside a `try`: problems inside it go on to the task, so code awaiting it
 		-- can catch them.
 		if trying() then
 			t.in_try = true
-			W.trying[t.co] = 1
+			W.trying[co] = 1
+		else
+			W.trying[co] = nil
 		end
 		W.tasks[t] = true
 		t.starting = true
-		run(t, ...)
+		if V.fresh_tasks then
+			run(t, ...)
+		else
+			-- What the task runs, kept on it for `worker` (no closure made for each task).
+			local count = select("#", ...)
+			t.f, t.count = f, count
+			if count == 1 then
+				t.arg = ...
+			elseif count > 1 then
+				t.arg = { ... }
+			end
+			run(t, t)
+		end
 		t.starting = false
 		return t
 	end
@@ -574,9 +672,14 @@ do
 		return a[2] < b[2]
 	end
 	function W.push(due: number, seq: number, thing, wait)
+		W.push_entry({ due, seq, thing, wait })
+	end
+	-- Puts an entry `{ due, seq, thing, wait }` in the heap: a new one, or one just taken out
+	-- again (an `every` timer's, with its next time), so no new table is made for it (0.31).
+	function W.push_entry(entry)
 		local heap = W.timed
 		local i = #heap + 1
-		heap[i] = { due, seq, thing, wait }
+		heap[i] = entry
 		while i > 1 do
 			local up = i // 2
 			if not earlier(heap[i], heap[up]) then
@@ -645,7 +748,11 @@ do
 
 	-- Code waiting for `thing` (a task or a tween) goes on if `thing` was the last it needed.
 	function W.settle(thing)
-		for _, w in thing.awaiters do
+		local awaiters = thing.awaiters
+		if awaiters == nil then
+			return
+		end
+		for _, w in awaiters do
 			if w.task and w.task.waiting == w then
 				-- A task that went wrong wakes its awaiters at once, to hand them the problem.
 				w.left -= if thing.failed then math.huge else 1
@@ -654,7 +761,7 @@ do
 				end
 			end
 		end
-		table.clear(thing.awaiters)
+		table.clear(awaiters)
 	end
 
 	-- Waits for tasks (or tweens) to finish: `need` of them, or all when `need` is nothing.
@@ -683,7 +790,12 @@ do
 		end
 		local w = { kind = "await", left = left }
 		for _, thing in waiting do
-			table.insert(thing.awaiters, w)
+			local awaiters = thing.awaiters
+			if awaiters == nil then
+				thing.awaiters = { w }
+			else
+				table.insert(awaiters, w)
+			end
 		end
 		W.pause(w)
 	end

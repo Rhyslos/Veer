@@ -6,7 +6,9 @@ It follows [Lust 2](https://github.com/Rhyslos/Lust), but starts over: only what
 
 Veer programs are translated into [Luau](https://luau.org), the fast Lua made by Roblox, which runs them. The translator is written in Rust.
 
-## What works today (version 0.30.0)
+## What works today (version 0.31.0)
+
+Version 0.31 makes **vectors, events and states faster, doing exactly the same** (decision 198, and the [changelog](CHANGELOG.md)): vector maths uses a helper for each size, Luau finds its own tools once, finished tasks hand their coroutine on, events are heard without copying their links, and frames make no new lists when nothing has ended. Events ran in about two thirds of the time, states in three quarters, and vector-heavy programs in less than half. Nothing a program prints or stops with changes.
 
 Version 0.30 makes **programs run faster, doing exactly the same** (decision 197, and the [changelog](CHANGELOG.md)): checks for `nothing` are asked in place rather than by calling a helper, checks that can't fail are left out, loops copy their array only when it changes during the loop, and the program runs as Luau's native code. A program mixing a thousand modules' method calls with a long sum went from about 1.1 seconds to under half a second. Nothing a program prints or stops with changes. `tools/speed/speed.sh` times the speed programs in `tests/speed`.
 

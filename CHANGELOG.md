@@ -2,6 +2,36 @@
 
 What each version of Veer added, newest first.
 
+## 0.31.0: faster vectors, events and states, doing exactly the same
+
+Decision 198 (2026-12-12), the project lead's, the second part of decision 197's work. Nothing a program does or prints changes: the same output, the same mistakes and problems with the same words and lines, and the debugger, hot reload, hosts and saves as before.
+
+- **Vector sums and tools for a size known before running:** `a + b`, `v * 2`, `-v`, `at.length()`, `normalized()`, `distanceTo`, `dot`, `lerp` and setting a part (`at.y: 0;`) each call a helper for that size (`V.v3add`), which doesn't ask the vector's size while running or call another helper, and `at +: speed * delta;` makes one vector, not two. Each works out the very same numbers in the same order. A vector holding `nothing` in a part goes to the general helper, which stops with the message it always has.
+- **Vectors stay as they were underneath,** each a small table that's never changed. Luau has a vector of its own, but it keeps each part in less room than a number, so `0.1` would come back as `0.10000000149011612` and `16777217` as `16777216`: what programs print would change.
+- **Luau finds its own tools once:** for a run Veer starts itself (`veer run`, `veer test`, `veer run --reload` and `Game`), Luau is told its built-in tools (`math`, `table`, `setmetatable` …) never change, so it finds each as the code is loaded and runs the simplest in place rather than calling them. Not when debugging, and not in a host's own Luau, whose globals are the host's (docs/host-api.md says how a host can turn it on).
+- **`enter`, `exit` and tasks:** a task that ran to its end hands its coroutine on to the next task rather than a new one being made each time; a task, timer or scope makes its lists of what's inside it, who it belongs to and who awaits it only once something goes in them.
+- **Events:** hearing an event no longer copies the list of its links (a list being heard is never changed: a link made or cut meanwhile changes a copy), and an event is one table rather than two.
+- **Frames:** the lists of modules with `update`, of tweens and of code waiting for a question are made again only when something in them has ended, an `every` timer reuses its place in the queue of timers, and a piece of code that sent no events and wasn't stopped calls nothing more as it ends.
+- **Speed tests:** two more programs, `movement` (five hundred modules steering with vectors) and `timers` (timers and tweens). `tests/speed.rs` now also counts calls to the general vector helpers, checks that hearing an event copies nothing, that a frame makes no new lists when nothing ended and that tasks reuse their coroutines, and writes random programs with vectors, events and states both ways (the old way now also asks each vector's size while running, makes each task a new coroutine and copies each event's links).
+- **Kept as it was:** an `enter` or `exit` that can't wait still runs as a task of its own, in its own coroutine, with as much room for code inside it as before.
+- **One thing that can move, as it could between 0.29 and 0.30:** a method that calls itself without end still stops with the same message, but how many times it gets to call itself before Luau runs out of room depends on how deep each helper it uses goes, so for some such programs it now gets one level further, and the message may name the line it was on rather than no line.
+
+Before and after, the quickest of five runs (with starting Veer; `mixed` is the program first measured for 0.30):
+
+| Program | Veer 0.30.0 | Veer 0.31.0 |
+| --- | ---: | ---: |
+| arithmetic | 109 ms | 114 ms |
+| arrays | 356 ms | 335 ms |
+| events | 1215 ms | 765 ms |
+| methods | 460 ms | 398 ms |
+| mixed | 664 ms | 471 ms |
+| movement | 752 ms | 384 ms |
+| states | 915 ms | 701 ms |
+| timers | 458 ms | 355 ms |
+| vectors | 286 ms | 124 ms |
+
+**Changing your code:** nothing needs changing. Hosts: nothing needs changing either (docs/host-api.md, "Changed in 0.31").
+
 ## 0.30.0: faster, doing exactly the same
 
 Decision 197 (2026-12-11), the project lead's. Programs run faster; nothing a program does or prints changes: the same output, the same mistakes and problems with the same words and lines, and the debugger, hot reload, hosts and saves as before.

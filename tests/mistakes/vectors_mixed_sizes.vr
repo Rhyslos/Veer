@@ -1,0 +1,13 @@
+-- A Vector2 and a Vector3 never mix: each sum, tool and part says which size it needs.
+Vector3 a: [1, 2, 3];
+Vector2 p: [3, 4];
+Vector3 sum: a + p;
+Vector2 back: a;
+Vector3 short: [1, 2];
+float d: a.distanceTo(p);
+float dot: p.dot(a);
+Vector2 between: p.lerp(a, 0.5);
+p.z: 1;
+a +: p;
+Vector2 turned: a.rotated(90);
+end

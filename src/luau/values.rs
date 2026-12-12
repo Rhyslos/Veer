@@ -180,7 +180,8 @@ impl Writer {
                 if value.ty == Type::BigInt {
                     format!("V.big_negative({v})")
                 } else if value.ty.is_vector() {
-                    format!("V.vneg({v})")
+                    let helper = super::maths::sized_helper(&value.ty, "neg");
+                    format!("{}({v})", helper.as_deref().unwrap_or("V.vneg"))
                 } else {
                     format!("(-{v})")
                 }
@@ -598,7 +599,7 @@ impl Writer {
                 let b = self.joined_text(right);
                 format!("({a} .. {b})")
             }
-            _ if e.ty.is_vector() => self.vector_maths(sign, left, right),
+            _ if e.ty.is_vector() => self.vector_maths(&e.ty, sign, left, right),
             _ => {
                 let (left_message, right_message) = nothing_in_maths(sign, &l, &r);
                 let a = self.checked(left, &left_message);
@@ -638,7 +639,7 @@ impl Writer {
 
 /// How many signs join the values of a chain like `a + b - c`, counting along its left side,
 /// up to one more than [`ROOM_LINKS`].
-fn links(e: &Expr) -> usize {
+pub(super) fn links(e: &Expr) -> usize {
     let mut count = 0;
     let mut at = e;
     while let ExprKind::Binary { left, .. } = &at.kind {

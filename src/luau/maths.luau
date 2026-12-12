@@ -745,3 +745,225 @@ function V.seed(n: number?)
 end
 
 V.same_rotation = same_rotation
+
+---------------------------------------------------------------------------------------------
+-- Vector sums and tools for a size the translator knows (0.31), so nothing asks the size
+-- while running and each tool asks no other helper. Each works out exactly what the general
+-- helper does, step by step in the same order, so every answer is the very same number.
+-- `addmul` is `a + b * n` in one go, which skips making the vector `b * n` in between.
+--
+-- A vector can hold nothing in a part (`at.y: maybe;`), and maths on it stops with Luau's own
+-- message, from the general helper. So when a part is nothing, each of these hands the work to
+-- the general helper, which stops just as it always has. They're written here, after
+-- everything else in this file, so the general helpers' lines stay where they were.
+
+function V.v2add(a, b)
+	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
+		return V.vadd(a, b)
+	end
+	return setmetatable({ x = a.x + b.x, y = a.y + b.y }, vector2_meta)
+end
+
+function V.v3add(a, b)
+	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
+		return V.vadd(a, b)
+	end
+	return setmetatable({ x = a.x + b.x, y = a.y + b.y, z = a.z + b.z }, vector3_meta)
+end
+
+function V.v2sub(a, b)
+	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
+		return V.vsub(a, b)
+	end
+	return setmetatable({ x = a.x - b.x, y = a.y - b.y }, vector2_meta)
+end
+
+function V.v3sub(a, b)
+	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
+		return V.vsub(a, b)
+	end
+	return setmetatable({ x = a.x - b.x, y = a.y - b.y, z = a.z - b.z }, vector3_meta)
+end
+
+function V.v2mul(v, n: number)
+	if v.x == nil or v.y == nil then
+		return V.vmul(v, n)
+	end
+	return setmetatable({ x = v.x * n, y = v.y * n }, vector2_meta)
+end
+
+function V.v3mul(v, n: number)
+	if v.x == nil or v.y == nil or v.z == nil then
+		return V.vmul(v, n)
+	end
+	return setmetatable({ x = v.x * n, y = v.y * n, z = v.z * n }, vector3_meta)
+end
+
+function V.v2addmul(a, b, n: number)
+	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
+		return V.vadd(a, V.vmul(b, n))
+	end
+	return setmetatable({ x = a.x + b.x * n, y = a.y + b.y * n }, vector2_meta)
+end
+
+function V.v3addmul(a, b, n: number)
+	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
+		return V.vadd(a, V.vmul(b, n))
+	end
+	return setmetatable({ x = a.x + b.x * n, y = a.y + b.y * n, z = a.z + b.z * n }, vector3_meta)
+end
+
+function V.v2submul(a, b, n: number)
+	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
+		return V.vsub(a, V.vmul(b, n))
+	end
+	return setmetatable({ x = a.x - b.x * n, y = a.y - b.y * n }, vector2_meta)
+end
+
+function V.v3submul(a, b, n: number)
+	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
+		return V.vsub(a, V.vmul(b, n))
+	end
+	return setmetatable({ x = a.x - b.x * n, y = a.y - b.y * n, z = a.z - b.z * n }, vector3_meta)
+end
+
+function V.v2div(v, n: number, message: string)
+	if n == 0 or v.x == nil or v.y == nil then
+		return V.vdiv(v, n, message)
+	end
+	local by = 1 / n
+	return setmetatable({ x = v.x * by, y = v.y * by }, vector2_meta)
+end
+
+function V.v3div(v, n: number, message: string)
+	if n == 0 or v.x == nil or v.y == nil or v.z == nil then
+		return V.vdiv(v, n, message)
+	end
+	local by = 1 / n
+	return setmetatable({ x = v.x * by, y = v.y * by, z = v.z * by }, vector3_meta)
+end
+
+function V.v2neg(v)
+	if v.x == nil or v.y == nil then
+		return V.vneg(v)
+	end
+	return setmetatable({ x = v.x * -1, y = v.y * -1 }, vector2_meta)
+end
+
+function V.v3neg(v)
+	if v.x == nil or v.y == nil or v.z == nil then
+		return V.vneg(v)
+	end
+	return setmetatable({ x = v.x * -1, y = v.y * -1, z = v.z * -1 }, vector3_meta)
+end
+
+function V.v2dot(a, b): number
+	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
+		return V.dot(a, b)
+	end
+	return a.x * b.x + a.y * b.y + 0
+end
+
+function V.v3dot(a, b): number
+	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
+		return V.dot(a, b)
+	end
+	return a.x * b.x + a.y * b.y + a.z * b.z
+end
+
+function V.v2length(v): number
+	local x, y = v.x, v.y
+	if x == nil or y == nil then
+		return V.length(v)
+	end
+	return math.sqrt(x * x + y * y + 0)
+end
+
+function V.v3length(v): number
+	local x, y, z = v.x, v.y, v.z
+	if x == nil or y == nil or z == nil then
+		return V.length(v)
+	end
+	return math.sqrt(x * x + y * y + z * z)
+end
+
+function V.v2normalized(v)
+	local x, y = v.x, v.y
+	if x == nil or y == nil then
+		return V.normalized(v)
+	end
+	local length = math.sqrt(x * x + y * y + 0)
+	if length == 0 then
+		return v
+	end
+	local by = 1 / length
+	return setmetatable({ x = x * by, y = y * by }, vector2_meta)
+end
+
+function V.v3normalized(v)
+	local x, y, z = v.x, v.y, v.z
+	if x == nil or y == nil or z == nil then
+		return V.normalized(v)
+	end
+	local length = math.sqrt(x * x + y * y + z * z)
+	if length == 0 then
+		return v
+	end
+	local by = 1 / length
+	return setmetatable({ x = x * by, y = y * by, z = z * by }, vector3_meta)
+end
+
+function V.v2distance(a, b): number
+	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
+		return V.distance(a, b)
+	end
+	local x, y = a.x - b.x, a.y - b.y
+	return math.sqrt(x * x + y * y + 0)
+end
+
+function V.v3distance(a, b): number
+	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
+		return V.distance(a, b)
+	end
+	local x, y, z = a.x - b.x, a.y - b.y, a.z - b.z
+	return math.sqrt(x * x + y * y + z * z)
+end
+
+function V.v2lerp(a, b, t: number)
+	if a.x == nil or a.y == nil or b.x == nil or b.y == nil then
+		return V.vlerp(a, b, t)
+	end
+	return setmetatable({ x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t }, vector2_meta)
+end
+
+function V.v3lerp(a, b, t: number)
+	if a.x == nil or a.y == nil or a.z == nil or b.x == nil or b.y == nil or b.z == nil then
+		return V.vlerp(a, b, t)
+	end
+	return setmetatable(
+		{ x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t },
+		vector3_meta
+	)
+end
+
+-- `at.y: 0;` for a size and part the translator knows: no arithmetic, so a part that's
+-- nothing is copied as it is, as `V.with` does.
+function V.v2x(v, x: number)
+	return setmetatable({ x = x, y = v.y }, vector2_meta)
+end
+
+function V.v2y(v, y: number)
+	return setmetatable({ x = v.x, y = y }, vector2_meta)
+end
+
+function V.v3x(v, x: number)
+	return setmetatable({ x = x, y = v.y, z = v.z }, vector3_meta)
+end
+
+function V.v3y(v, y: number)
+	return setmetatable({ x = v.x, y = y, z = v.z }, vector3_meta)
+end
+
+function V.v3z(v, z: number)
+	return setmetatable({ x = v.x, y = v.y, z = z }, vector3_meta)
+end

@@ -2,8 +2,9 @@
 //! tool boxes `Maths`, `Random`, `Rotation`, `Grid` and `Vector3`. The helpers are in
 //! `maths.luau`.
 
+use super::values::links;
 use super::{luau_text, Writer};
-use crate::ast::{shown, Arg, Expr, Type};
+use crate::ast::{shown, Arg, Expr, ExprKind, Type};
 
 impl Writer {
     /// The values given to a tool, each checked not to be `nothing`.
@@ -21,6 +22,19 @@ impl Writer {
         let message = format!("{} is nothing, so {name}() can't be used on it.", shown(of));
         let v = self.checked(of, &message);
         let values = self.tool_args(&format!("{name}()"), args);
+        let sized = match name {
+            "length" => Some("length"),
+            "normalized" => Some("normalized"),
+            "distanceTo" => Some("distance"),
+            "dot" => Some("dot"),
+            "lerp" if of.ty != Type::Colour => Some("lerp"),
+            _ => None,
+        };
+        if let Some(size) = sized.and_then(|tool| sized_helper(&of.ty, tool)) {
+            let mut all = vec![v];
+            all.extend(values);
+            return format!("{size}({})", all.join(", "));
+        }
         let helper = match name {
             "length" => "V.length",
             "normalized" => "V.normalized",
@@ -163,29 +177,89 @@ impl Writer {
         format!("{v}.{name}")
     }
 
-    /// `a + b`, `heading * 20`, `v / 2` and the like, between vectors and numbers.
-    pub(super) fn vector_maths(&mut self, sign: &str, left: &Expr, right: &Expr) -> String {
+    /// `a + b`, `heading * 20`, `v / 2` and the like, between vectors and numbers. `ty` is
+    /// the answer's type: a vector of a size known before running takes that size's helper
+    /// (`V.v3add`), and `a + b * n` or `a - b * n` takes one helper for both signs (0.31).
+    pub(super) fn vector_maths(
+        &mut self,
+        ty: &Type,
+        sign: &str,
+        left: &Expr,
+        right: &Expr,
+    ) -> String {
         let (l, r) = (shown(left), shown(right));
         let a = self.checked(
             left,
             &format!("{l} is nothing, so it can't be used with {sign}."),
         );
+        let sized = |tool: &str| sized_helper(ty, tool);
+        if let (
+            Some(helper),
+            ExprKind::Binary {
+                sign: "*",
+                left: bl,
+                right: br,
+            },
+        ) = (
+            sized(if sign == "+" { "addmul" } else { "submul" }),
+            &right.kind,
+        ) {
+            if matches!(sign, "+" | "-") && links(right) <= 1 {
+                let (v, n) = self.product(bl, br);
+                return format!("{helper}({a}, {v}, {n})");
+            }
+        }
         let b = self.checked(
             right,
             &format!("{r} is nothing, so it can't be used with {sign}."),
         );
+        let named = |general: &str, tool: &str| sized(tool).unwrap_or_else(|| general.to_string());
         match sign {
-            "+" => format!("V.vadd({a}, {b})"),
-            "-" => format!("V.vsub({a}, {b})"),
-            "*" if left.ty.is_vector() => format!("V.vmul({a}, {b})"),
-            "*" => format!("V.vmul({b}, {a})"),
+            "+" => format!("{}({a}, {b})", named("V.vadd", "add")),
+            "-" => format!("{}({a}, {b})", named("V.vsub", "sub")),
+            "*" if left.ty.is_vector() => format!("{}({a}, {b})", named("V.vmul", "mul")),
+            "*" => format!("{}({b}, {a})", named("V.vmul", "mul")),
             _ => {
                 let zero = format!(
                     "{r} is 0, and vectors can't be divided by 0. Ask first: \
                      `is {r} != 0? then {{ … }}`."
                 );
-                format!("V.vdiv({a}, {b}, {})", luau_text(&zero))
+                format!("{}({a}, {b}, {})", named("V.vdiv", "div"), luau_text(&zero))
             }
         }
     }
+
+    /// `b * n` or `n * b` inside `a + b * n`: the vector and the number, each checked in the
+    /// order `V.vmul` would have them checked (the vector first, the way it's written).
+    fn product(&mut self, left: &Expr, right: &Expr) -> (String, String) {
+        let (l, r) = (shown(left), shown(right));
+        let a = self.checked(
+            left,
+            &format!("{l} is nothing, so it can't be used with *."),
+        );
+        let b = self.checked(
+            right,
+            &format!("{r} is nothing, so it can't be used with *."),
+        );
+        if left.ty.is_vector() {
+            (a, b)
+        } else {
+            (b, a)
+        }
+    }
+}
+
+/// The helper for `tool` on a vector of type `ty` known before running (`V.v3add`), or
+/// nothing when the size isn't known, or when writing the old way (tests/speed.rs), which
+/// uses the general helper that asks the size while running, as before 0.31.
+pub(super) fn sized_helper(ty: &Type, tool: &str) -> Option<String> {
+    if super::checks_as_calls() {
+        return None;
+    }
+    let size = match ty {
+        Type::Vector2 => "v2",
+        Type::Vector3 => "v3",
+        _ => return None,
+    };
+    Some(format!("V.{size}{tool}"))
 }
