@@ -1,5 +1,5 @@
-//! Veer 0.30 made programs faster without changing what they do (decision 197). These tests
-//! keep it that way.
+//! Veer 0.30 and 0.31 made programs faster without changing what they do (decisions 197 and
+//! 198). These tests keep it that way.
 //!
 //! Times are too noisy to test on shared computers, so slowdowns are caught by counting
 //! instead: the speed programs in `tests/speed` must be translated with no more calls to the
@@ -7,8 +7,11 @@
 //!
 //! What a program does is checked by writing it both ways: with each check asked in the
 //! program's own code, as Veer does now, and with each check a call to the runtime and every
-//! loop copying its array, as Veer did before. Every program in `tests/run` written the old way
-//! must still print its `.out`, and random programs must print exactly the same both ways.
+//! loop copying its array, as Veer did before 0.30; and since 0.31, with every vector sum asking
+//! the vector's size while running, every task its own new coroutine, and every event's links
+//! copied before it's heard, as Veer did before 0.31. Every program in `tests/run` written the
+//! old way must still print its `.out`, and random programs must print exactly the same both
+//! ways.
 
 use std::fs;
 use std::path::Path;
@@ -30,7 +33,9 @@ const MOST_CALLS: &[(&str, &[(&str, usize)])] = &[
     ("events", &[("V.m(", 1), ("V.guard(", 1)]),
     ("methods", &[("V.whole(", 1), ("V.guard(", 3)]),
     ("mixed", &[("V.guard(", 1)]),
+    ("movement", &[("V.m(", 2)]),
     ("states", &[("V.guard(", 1)]),
+    ("timers", &[("V.m(", 1), ("V.guard(", 1)]),
     ("vectors", &[]),
 ];
 
@@ -42,6 +47,19 @@ const WATCHED: &[&str] = &[
     "V.divide(",
     "V.as_module(",
     "V.guard(",
+    // The general vector helpers, which ask a vector's size while running (0.31): a vector
+    // whose size is known before running uses its size's own (`V.v3add`).
+    "V.vadd(",
+    "V.vsub(",
+    "V.vmul(",
+    "V.vdiv(",
+    "V.vneg(",
+    "V.length(",
+    "V.normalized(",
+    "V.distance(",
+    "V.dot(",
+    "V.vlerp(",
+    "V.with(",
 ];
 
 fn calls(luau: &str, helper: &str) -> usize {
@@ -99,6 +117,53 @@ fn loops_copy_only_arrays_changed_while_looping() {
     assert_eq!(copies, 0, "V.each copies only through `changing`:\n{each}");
 }
 
+/// The part of a runtime file from `start` to the end of that function.
+fn runtime_function(file: &str, start: &str) -> String {
+    let all = file.replace("\r\n", "\n");
+    let from = &all[all
+        .find(start)
+        .unwrap_or_else(|| panic!("{start} is there"))..];
+    let end = from
+        .find("\n\tend\n")
+        .unwrap_or_else(|| panic!("{start} ends"));
+    from[..end].to_string()
+}
+
+/// Hearing an event goes through its links without copying them, except the old way
+/// (`V.copy_heard_links`, for the tests here): a list being heard is never changed (0.31).
+#[test]
+fn events_are_heard_without_copying_their_links() {
+    let hear = runtime_function(
+        include_str!("../src/luau/events.luau"),
+        "local function hear(",
+    );
+    assert_eq!(hear.matches("table.move").count(), 1, "{hear}");
+    assert!(hear.contains("if V.copy_heard_links then"), "{hear}");
+}
+
+/// A frame makes no new lists of modules with `update`, tweens or waiting code when nothing in
+/// them has ended (0.31): `still_going` makes one only when it must.
+#[test]
+fn frames_make_no_new_lists_when_nothing_ended() {
+    let time = include_str!("../src/luau/time.luau");
+    let frame = runtime_function(time, "function frame(delta: number)");
+    assert!(!frame.contains("local kept = {}"), "{frame}");
+    assert!(!frame.contains("local sliding_now = {}"), "{frame}");
+    assert!(frame.contains("if conds[1] ~= nil then"), "{frame}");
+    let going = runtime_function(time, "local function still_going(");
+    assert_eq!(going.matches("{}").count(), 1, "{going}");
+}
+
+/// Tasks that run to their end hand their coroutine on to the next task, and none is made for
+/// each task, except for the debugger and the old way (`V.fresh_tasks`) (0.31).
+#[test]
+fn tasks_reuse_their_coroutines() {
+    let start = runtime_function(include_str!("../src/luau/work.luau"), "function W.start(");
+    assert!(start.contains("table.remove(spare)"), "{start}");
+    assert_eq!(start.matches("coroutine.create(").count(), 2, "{start}");
+    assert!(start.contains("if V.fresh_tasks then"), "{start}");
+}
+
 /// A program as Luau, written the old way (`old`) or the new. Writing the old way is one
 /// switch for the whole process, so only one translation happens at a time.
 fn translate(source: &str, old: bool) -> Result<String, Vec<veer::Mistake>> {
@@ -116,7 +181,7 @@ fn printed(source: &str, old: bool) -> Option<String> {
     if old {
         let start = "local V = ...;";
         assert!(luau.starts_with(start), "{luau}");
-        luau = luau.replacen(start, "local V = ...; V.copy_every_loop = true;", 1);
+        luau = luau.replacen(start, "local V = ...; V.copy_every_loop = true; V.fresh_tasks = true; V.copy_heard_links = true;", 1);
     }
     let mut out = Vec::new();
     let result = run_luau(&luau, &mut out, CLOCK);
@@ -191,6 +256,42 @@ const BOOLS: &[&str] = &["nothing", "true", "false"];
 const TEXTS: &[&str] = &["nothing", "\"\"", "\"ab\""];
 const DIVISORS: &[&str] = &["1", "2", "7", "-3", "0.5", "a", "b", "f"];
 
+const VECTORS3: &[&str] = &[
+    "nothing",
+    "[0, 0, 0]",
+    "[1, 2, 3]",
+    "[-0.5, 0.25, 9007199254740991]",
+];
+const VECTORS2: &[&str] = &["nothing", "[0, 0]", "[3, 4]", "[-1.5, 0.1]"];
+
+/// One random statement with vectors, events or states (0.31): Vector3s `va` and `vb`, a
+/// Vector2 `vc`, and the Box `x`, whose state changes run its `enter` and `exit` and whose
+/// links hear `Poked`.
+fn statement_031(random: &mut Random) -> String {
+    match random.below(20) {
+        0 => "va +: vb * f;".to_string(),
+        1 => "va: va - vb * 2;".to_string(),
+        2 => "va: 0.5 * vb + va;".to_string(),
+        3 => "print(va, va.length(), va.normalized(), -va);".to_string(),
+        4 => "va.y +: f;".to_string(),
+        5 => "print(va.distanceTo(vb), va.dot(vb), va.lerp(vb, 0.25), va == vb);".to_string(),
+        6 => "vc: vc + [1, 2] * f; print(vc, -vc, vc.length(), vc.normalized());".to_string(),
+        7 => "print(va / f, vc / 2, vc.dot(vc), vc.distanceTo([1, 1]));".to_string(),
+        8 => "vb.x: f; print(vb);".to_string(),
+        9 => "vc.x -: 1; vc: vc.lerp([0, 1], 0.5); print(vc);".to_string(),
+        10 => "print(va + vb, va - vb, vc - vc * 3);".to_string(),
+        11 => "x.at +: va * 0.5; x.at.z: f; print(x.at);".to_string(),
+        12 => "x.shift();".to_string(),
+        13 => "x.shift(); x.shift();".to_string(),
+        14 => "send Poked(a);".to_string(),
+        15 => "x.poked(); print(x.n);".to_string(),
+        16 => "unlink Poked: x.heard; send Poked(b); link Poked: x.heard;".to_string(),
+        17 => "destroy x;".to_string(),
+        18 => "print(x.state, x.stateTime);".to_string(),
+        _ => "x.shift(); send Poked(1); x.shift();".to_string(),
+    }
+}
+
 /// One random statement, using the method's variables: ints `a` and `b`, float `f`, bool `q`,
 /// text `t`, a `Box` `x`, an `Array(int)` `xs` and a plain `Array` `p`.
 fn statement(random: &mut Random) -> String {
@@ -247,9 +348,20 @@ fn statement(random: &mut Random) -> String {
 /// nothing) and random statements, each method called once, so a problem in one stops only it.
 fn program(random: &mut Random) -> String {
     let mut out = String::from(
-        "module Box {\n    int n: 1;\n    float f: 0.5;\n    bool b: false;\n    Box other: nothing;\n\
+        "state Phase = [Calm, Busy, Gone];\nevent Poked(int by);\n\
+         module Box {\n    int n: 1;\n    float f: 0.5;\n    bool b: false;\n    Box other: nothing;\n\
+         \x20   Vector3 at: [0, 0, 0];\n    state: Phase.Calm;\n    link Poked: heard;\n\
          \x20   method int get() { return n; }\n    method poke(int by) { n +: by; f *: 2; }\n\
-         \x20   method flip() { b: not b; }\n}\n",
+         \x20   method flip() { b: not b; }\n\
+         \x20   method heard(int by) { n +: by; print(\"heard\", by, n); }\n\
+         \x20   method poked() { send Poked(n); n -: 1; }\n\
+         \x20   method shift() { check state { when Calm => state: Phase.Busy; \
+         when Busy => state: Phase.Gone; when Gone => state: Phase.Calm; } }\n\
+         \x20   enter Busy { print(\"busy\", n, stateOrigin); send Poked(1); n +: other.n; }\n\
+         \x20   exit Busy { print(\"not busy\", stateTime); at.x +: 1; }\n\
+         \x20   enter Gone { print(\"gone\"); wait 0.25; print(\"gone a while\", n); n *: 2; }\n\
+         \x20   exit Gone { print(\"back\"); }\n\
+         \x20   update Busy { n +: 1; is n > 50? then { print(\"busy a long time\", f); } }\n}\n",
     );
     let methods = 2 + random.below(4);
     for m in 0..methods {
@@ -271,15 +383,23 @@ fn program(random: &mut Random) -> String {
             "    Array p: {};\n",
             random.pick(&["[false, 1]", "[true, nothing]", "[nothing, 2]"])
         ));
+        out.push_str(&format!("    Vector3 va: {};\n", random.pick(VECTORS3)));
+        out.push_str(&format!("    Vector3 vb: {};\n", random.pick(VECTORS3)));
+        out.push_str(&format!("    Vector2 vc: {};\n", random.pick(VECTORS2)));
         for _ in 0..(2 + random.below(6)) {
-            out.push_str(&format!("    {}\n", statement(random)));
+            let line = if random.below(2) == 0 {
+                statement(random)
+            } else {
+                statement_031(random)
+            };
+            out.push_str(&format!("    {line}\n"));
         }
         out.push_str("}\n");
     }
     for m in 0..methods {
         out.push_str(&format!("m{m}();\n"));
     }
-    out.push_str("print(\"the end\");\nend\n");
+    out.push_str("wait 1;\nprint(\"the end\");\nend\n");
     out
 }
 

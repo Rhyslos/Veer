@@ -16,6 +16,10 @@
 local V, I = ...
 local NONE, HOLE, show = I.NONE, I.HOLE, I.show
 
+-- Stepping keeps to the coroutine it started in, so each task gets a coroutine of its own
+-- (see `W.start` in work.luau).
+V.fresh_tasks = true
+
 do
 	local hit = nil -- the debugger, told of a line: gives back true to stop the program
 	local on = false -- whether every mark calls the debugger

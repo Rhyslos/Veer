@@ -1,6 +1,6 @@
 # tools/speed
 
-`speed.sh` times the speed programs in `tests/speed` (0.30, decision 197). Each program runs several times (`RUNS`, 5 unless given) and the quickest run is kept, since the slower ones were only held up by the computer doing something else. What each run prints is checked against the program's `.out`, so a faster Veer that does something different is caught.
+`speed.sh` times the speed programs in `tests/speed` (0.30 and 0.31, decisions 197 and 198). Each program runs several times (`RUNS`, 5 unless given) and the quickest run is kept, since the slower ones were only held up by the computer doing something else. What each run prints is checked against the program's `.out`, so a faster Veer that does something different is caught.
 
 ```
 cargo build --release

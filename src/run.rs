@@ -183,6 +183,9 @@ pub(crate) fn runtime(
     // The runtime runs as plain Luau: made native, it would take about 50 ms longer to load,
     // every run, for little gain (decision 197). The program itself, loaded after, is native.
     lua.enable_jit(false);
+    if program.debug.is_none() {
+        fast_builtins(lua);
+    }
     let (helpers, inside): (Table, Table) = lua.load(RUNTIME).set_name("=runtime").call(values)?;
     if program.shape.is_some() {
         lua.load(RELOAD_RUNTIME)
@@ -196,6 +199,15 @@ pub(crate) fn runtime(
     }
     lua.enable_jit(program.debug.is_none());
     Ok(helpers)
+}
+
+/// Lets Luau take its own tools (`math.sqrt`, `setmetatable`, `table.insert` …) as fixed
+/// (0.31): it then finds each once, as the code is loaded, and runs the simplest ones in place
+/// rather than calling them. Only for a Luau that Veer made itself, whose globals nothing
+/// changes after loading: a host's Luau is left as it is (docs/host-api.md), and so is a
+/// debugger's, so stepping sees every call as before.
+pub(crate) fn fast_builtins(lua: &Lua) {
+    lua.globals().set_safeenv(true);
 }
 
 /// Loads a translated program's pieces into `lua`, which runs its top of the file until it
@@ -512,6 +524,7 @@ fn run_test(
     write: impl FnMut(&str) + 'static,
 ) -> Result<(), Stop> {
     let lua = Lua::new();
+    fast_builtins(&lua);
     let mut write = write;
     let renamed = &program.renamed;
     let result = (|| {

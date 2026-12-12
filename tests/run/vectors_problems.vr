@@ -1,0 +1,44 @@
+-- Problems with vectors while running: each stops only its own method, with the same message
+-- and line as before 0.31.
+Vector3 a: [1, 2, 3];
+Vector2 p: [3, 4];
+Vector3 gone: nothing;
+Vector2 lost: nothing;
+float nought: 0;
+float missing: nothing;
+
+method readPart() { print(gone.x); }
+method sum() { print(a + gone); }
+method sumTwo() { print(lost - p); }
+method scaled() { print(a + gone * 2); }
+method scaledFirst() { print(gone + a * 2); }
+method scaledBy() { print(a + a * missing); }
+method scaledLeft() { print(p - missing * p); }
+method divided() { print(a / nought); }
+method dividedTwo() { print(p / nought); }
+method negative() { print(-lost); }
+method length() { print(gone.length(), lost.normalized()); }
+method partNothing() { Vector3 b: a; b.y: missing; print(b); }
+method partOnNothing() { gone.z: 1; print(gone); }
+method partAdded() { lost.x +: 1; print(lost); }
+method towards() { print(a.distanceTo(gone)); }
+method between() { print(p.lerp(lost, 0.5)); }
+
+readPart();
+sum();
+sumTwo();
+scaled();
+scaledFirst();
+scaledBy();
+scaledLeft();
+divided();
+dividedTwo();
+negative();
+length();
+partNothing();
+partOnNothing();
+partAdded();
+towards();
+between();
+print("the end");
+end

@@ -29,6 +29,11 @@ LUAU_CXXFLAGS = "-DNDEBUG"
 
 **Native code** (since 0.30, decision 197): Veer's `run` feature turns on mlua's `luau-jit`, so the Luau Veer brings can turn code into the computer's own native code, which runs faster. Cargo joins features together, so this is the host's Luau too, on Windows and Linux alike. `Hosted::new` loads Veer's runtime as plain Luau (made native, it would take about 50 ms longer to load, for little gain), then leaves native code on for what's loaded after it: the program, new code from a reload, and the host's own Luau. When the program was translated for debugging, native code stays off, since the debugger reads each piece of code's place on the call stack, which only plain Luau keeps exactly. A host that wants plain Luau calls `game.lua().enable_jit(false)` after `Hosted::new` and before `start()`: the program and everything loaded after it is then plain Luau, doing exactly the same, only slower. What a host chooses before `Hosted::new` is replaced by it.
 
+**Changed in 0.31** (decision 198): nothing a host must do. In detail:
+
+- **Vectors are the same tables as before**, read with `.x`, `.y` and `.z` and made with `V.vector2` and `V.vector3`; what a host's methods receive and give back, `gather_hosted`, `attach_with` and `Fields` are unchanged. Translated programs now call new helpers for vector maths (`V.v3add`, `V.v2length` …), which are in the 0.31 runtime: a host that loads `luau::RUNTIME` itself always loads the one from the same Veer, so this needs nothing.
+- **A host can make its Luau's built-in tools faster:** `veer run` tells Luau that its globals never change (`lua.globals().set_safeenv(true)`, before loading anything), so Luau finds `math.sqrt`, `setmetatable` and the rest once and runs the simplest in place. Events and states ran about a quarter faster with it. `Hosted::new` doesn't do this for a host, since a host's own Luau may change a global it reads, which code already loaded would then not see. A host whose Luau never changes its globals after loading code, other than by adding new ones, can call `lua.globals().set_safeenv(true)` on its `Lua` before `Hosted::new`; leave it off when debugging.
+
 When Veer moves to a newer `mlua`, the host moves with it by taking the newer Veer, and Veer's changelog says what changed for hosts.
 
 ## Running a program: `Hosted`

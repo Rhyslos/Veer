@@ -232,7 +232,10 @@ impl Writer {
         }
         for (((step, holder), held), ks) in steps.iter().zip(&holders).zip(&keys).rev() {
             new = match step {
-                Step::Part(name) => format!("V.with({held}, \"{name}\", {new})"),
+                Step::Part(name) => match super::maths::sized_helper(&holder.ty, name) {
+                    Some(helper) => format!("{helper}({held}, {new})"),
+                    None => format!("V.with({held}, \"{name}\", {new})"),
+                },
                 Step::Value(name) => format!("V.dwith({held}, \"v_{name}\", {new})"),
                 Step::Item(_) if matches!(holder.ty, Type::Grid(_)) => format!(
                     "V.changed({held}, V.grid_set, {}, {new}, {})",
